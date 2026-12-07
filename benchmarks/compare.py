@@ -22,6 +22,17 @@ CONFIGS = [
 ]
 
 
+def wilson(k, n, z=1.96):
+    """95% Wilson score interval for a binomial pass rate."""
+    if n == 0:
+        return (0.0, 0.0)
+    p = k / n
+    den = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / den
+    half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / den
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
 def load(name):
     path = RESULTS / name
     return json.loads(path.read_text()) if path.exists() else None
@@ -83,7 +94,18 @@ def main():
                 f"| {r['agent']} | {r['instance_id']} | {r.get('resolved')} | {r.get('agent_seconds')} "
                 f"| {r.get('tool_calls')} | {toks} | {r.get('cost_usd')} | {r.get('patch_bytes')} |"
             )
-        lines += ["", "See docs/OFFICIAL.md for protocol, probe results and analysis."]
+        lines += ["", "See docs/OFFICIAL.md for protocol, probe results and analysis.", "",
+                  "## Official pass-rate uncertainty (95% Wilson intervals)", ""]
+        by_agent = {}
+        for r in official["records"]:
+            a = by_agent.setdefault(r["agent"], [0, 0])
+            a[1] += 1
+            a[0] += 1 if r.get("resolved") else 0
+        for agent, (k, n) in sorted(by_agent.items()):
+            lo, hi = wilson(k, n)
+            lines.append(f"- {agent}: {k}/{n} = {k/n:.0%} (95% CI {lo:.0%}–{hi:.0%})")
+        lines.append("- Single runs per instance (model temperature 0.2): treat "
+                       "intervals as lower bounds on true uncertainty; repeats queued.")
     text = "\n".join(lines) + "\n"
     (RESULTS / "comparison.md").write_text(text)
     (RESULTS / "comparison.json").write_text(json.dumps({"rows": rows, "detail": detail}, indent=2))

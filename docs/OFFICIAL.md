@@ -25,12 +25,14 @@ listed at $0 pricing — recorded cost $0.00, token counts are real).
 
 ## Results (records in `benchmarks/results/official.json`, regenerated into `comparison.md`)
 
-Autobuild: **9/21 resolved** (1,440.3s, ~2.40M tokens, $0),
-including the fresh cohort below.
-Codex (same model): **7/20 resolved** on shared instances (1,290.8s,
-~8.95M tokens by its own counter — accounting differs, see below).
-Shared twenty: **Autobuild 9/20 vs Codex 7/20**; original nine were
-parity 3/9, fresh eleven went Autobuild 6/11 vs Codex 4/11.
+Autobuild: **14/31 resolved** (2,099.5s, ~3.67M tokens, $0).
+Codex (same model): **12/30 resolved** on shared instances (1,910.9s,
+~13.18M tokens by its own counter — accounting differs, see below).
+Shared thirty: **Autobuild 14/30 vs Codex 12/30**. By cohort:
+original nine parity 3/9 each; fresh-eleven Autobuild 6/11 vs
+Codex 4/11; cohort-2 ten parity 5/10 each. 95% Wilson intervals are
+published in comparison.md — with n=30 they overlap substantially,
+so this is suggestive, not proof of superiority.
 
 | Agent | Instance | Resolved | Agent s | Tools | Tokens | Patch |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -78,14 +80,14 @@ parity 3/9, fresh eleven went Autobuild 6/11 vs Codex 4/11.
 
 *Codex's own "tokens used" counter — different accounting, not
 directly comparable to Autobuild's prompt+completion split.
-On the shared twenty: **Autobuild 9/20 vs Codex 7/20**. Original nine
-were parity (3/9 each, Codex faster there); fresh eleven went
-Autobuild 6/11 vs Codex 4/11. Codex remains faster per instance and
-smaller-patched where both resolved (pylint-7993), and its empty-patch
-rate is its dominant failure mode on fresh instances (6/11), while
-Autobuild's is F2P-failing patches. Both agents produced empty
-patches on pytest-11148. Instance #21 (requests-3362, 2016-era)
-Autobuild-only: unresolved, empty patch after import-probe repair.
+On the shared thirty: **Autobuild 14/30 vs Codex 12/30**. Original
+nine were parity (3/9 each, Codex faster there); fresh eleven went
+Autobuild 6/11 vs Codex 4/11; cohort-2 ten were parity 5/10 each.
+Codex remains faster per instance and smaller-patched where both
+resolved (pylint-7993). Wilson 95% intervals (comparison.md) overlap
+substantially at n=30 — suggestive, not proof of superiority. Both
+agents produced empty patches on pytest-11148. Instance #31
+(requests-3362, 2016-era) Autobuild-only: unresolved, empty patch.
 
 Autobuild re-runs on sympy-24909/pytest-11148 with the shell-exploration
 budget (and later empty-reply compaction) still failed (F2P / empty
@@ -114,13 +116,17 @@ sympy-24909/pytest-11148 re-runs in the table above).
   empty ones, unnamed calls dropped) and surfacing provider error
   bodies in retry messages.
 
-## Fresh cohort (same selection rules, relaxed era/F2P caps)
-11 instances, both agents complete: Autobuild 6/11, Codex 4/11
-(per-instance rows in the table above). Django eval uses
-`tests/runtests.py` label conversion (generic pytest rc=4 even for
-correct patches).
+## Fresh cohorts (same selection rules, relaxed era/F2P caps)
+Cohort 1 (11): Autobuild 6/11, Codex 4/11.
+Cohort 2 (10: sympy-22840/22714/22005/21847, django-16910/16873,
+sphinx-10451, pytest-8365/7432, pylint-7080): **5/10 each** —
+Autobuild unique: sympy-21847; Codex unique: sympy-22840; both
+resolved sympy-22714/22005, django-16873, sphinx-10451.
+Per-instance rows for both cohorts are in comparison.md (generated
+from official.json). Django eval uses `tests/runtests.py` label
+conversion (generic pytest rc=4 even for correct patches).
 
 ## Next loop targets
-A second fresh cohort drawn by the same rules (guard against
-subset overfitting); Claude Code/Kimi only if installs or accounts
-become available; paid-model cost run when pricing is non-zero.
+Repeat runs on a subset for variance (single-run pass@1 is noisy);
+Claude Code/Kimi only if installs/accounts appear; paid-model cost
+run when pricing is non-zero.
