@@ -1,0 +1,57 @@
+{
+  "provider": "http",
+  "model": "stealth/tinsel-alpha",
+  "passed": 4,
+  "total": 4,
+  "pass_rate": 1.0,
+  "mean_seconds": 9.5,
+  "mean_tool_calls": 7.8,
+  "total_tool_errors": 0,
+  "max_turns": 10,
+  "results": [
+    {
+      "task": "multifile-bugfix",
+      "pass": true,
+      "seconds": 7.0,
+      "tool_calls": 8,
+      "tool_errors": 0,
+      "agent_exit": 0,
+      "checker": "PASS",
+      "agent_tail": "ur:\n- pricing.total_with_tax(subtotal) adds 20% tax (not a flat $20) and rounds to 2 decimals. E.g. total_with_tax(100) == 120.0, total_with_tax(50) == 60.0.\n- cart.discounted_total(items) sums price*qty per item; if the subtotal is over 100 it applies a 10% discount (subtotal over 100, not item count), then rounds to 2 decimals. E.g. one $120 item -> 108.0; a $50 cart -> 50.0.\n- receipt.format_receipt(title, total) returns \"Title: $X.XX\" with exactly two decimals. E.g. format_receipt(\"Order\", 108.0) == \"Order: $108.00\".\n\nFind and fix all three bugs across pricing.py, cart.py and receipt.py, then verify with a quick python check of every example above.\n  [1/9] Understand: Issue: checkout totals are wrong (three related bugs).\n\nExpected behaviour:\n- pricing.total_with_tax(subtotal) adds 20% tax (not a flat $20) and rounds to 2 decimals. E.g. total_with_tax(100) == 120.0, total_with_tax(50) == 60.0.\n- cart.discounted_total(items) sums price*qty per item; if the subtotal is over 100 it applies a 10% discount (subtotal over 100, not item count), then rounds to 2 decimals. E.g. one $120 item -> 108.0; a $50 cart -> 50.0.\n- receipt.format_receipt(title, total) returns \"Title: $X.XX\" with exactly two decimals. E.g. format_receipt(\"Order\", 108.0) == \"Order: $108.00\".\n\nFind and fix all three bugs across pricing.py, cart.py and receipt.py, then verify with a quick python check of every example above.\n  [2/9] Tool: list_files \n  [3/9] Tool: read_file path=pricing.py\n  [4/9] Tool: read_file path=cart.py\n  [5/9] Tool: read_file path=receipt.py\n  [6/9] Tool: edit_file path=pricing.py\n  [7/9] Tool: edit_file path=cart.py\n  [8/9] Tool: edit_file path=receipt.py\n  [9/9] Tool: run_shell command=python3 -c \"\nimport pricing, cart, receipt\nassert pricing.total_with_tax(100) ==\n\u2026[truncated]\n    list_files -> /tmp/autobuild-bench-multifile-bugfix-mqcaki67/cart.py\n    read_file -> def total_with_tax(subtotal):\n    read_file -> from pricing import apply_discount\n    read_file -> def format_receipt(title, total):\n    edit_file -> edited /tmp/autobuild-bench-multifile-bugfix-mqcaki67/pricing.py\n    edit_file -> edited /tmp/autobuild-bench-multifile-bugfix-mqcaki67/cart.py\n    edit_file -> edited /tmp/autobuild-bench-multifile-bugfix-mqcaki67/receipt.py\n    run_shell -> all checks passed\n  Provider (http / stealth/tinsel-alpha): Fixed all three checkout bugs:\n\n- **pricing.py**: `total_with_tax` now applies 20% tax (`subtotal * 1.2`, rounded to 2 decimals) instead of adding a flat $20.\n- **cart.py**: `discounted_total` now applies a 10% discount when the subtotal is over 100 (instead of 15% when item count > 3).\n- **receipt.py**: `format_receipt` now formats the total with exactly two decimals (`${total:.2f}`).\n\nVerified with a Python check of all specified examples \u2014 `total_with_tax(100)==120.0`, `total_with_tax(50)==60.0`, one $120 item \u2192 `108.0`, $50 cart \u2192 `50.0`, and `format_receipt(\"Order\", 108.0)==\"Order: $108.00\"` \u2014 all passed.\n  perf 7042ms \u00b7 tools 8 \u00b7 provider http",
+      "workspace": "/tmp/autobuild-bench-multifile-bugfix-mqcaki67"
+    },
+    {
+      "task": "duration-parser",
+      "pass": true,
+      "seconds": 14.4,
+      "tool_calls": 6,
+      "tool_errors": 0,
+      "agent_exit": 0,
+      "checker": "PASS",
+      "agent_tail": "\u203a Issue: duration parsing/formatting is broken for combined units.\n\nExpected:\n- parser.parse_duration(text) -> total seconds (int). Supports combined units in order h, m, s: \"1h30m15s\" == 5415, \"2m\" == 120, \"45s\" == 45, \"1h\" == 3600, \"1h30m\" == 5400. Empty or malformed input (\"\", \"abc\", \"10x\", \"30m1h\") raises ValueError.\n- formatter.format_duration(seconds) -> human string omitting zero units: 5415 -> \"1h 30m 15s\", 3600 -> \"1h\", 120 -> \"2m\", 45 -> \"45s\", 0 -> \"0s\". Negative input raises ValueError.\n- Round-trip: parse_duration(format_duration(n).replace(\" \", \"\")) == n for n >= 0.\n\nFix parser.py and formatter.py, then verify all examples with a quick python check.\n  [1/7] Understand: Issue: duration parsing/formatting is broken for combined units.\n\nExpected:\n- parser.parse_duration(text) -> total seconds (int). Supports combined units in order h, m, s: \"1h30m15s\" == 5415, \"2m\" == 120, \"45s\" == 45, \"1h\" == 3600, \"1h30m\" == 5400. Empty or malformed input (\"\", \"abc\", \"10x\", \"30m1h\") raises ValueError.\n- formatter.format_duration(seconds) -> human string omitting zero units: 5415 -> \"1h 30m 15s\", 3600 -> \"1h\", 120 -> \"2m\", 45 -> \"45s\", 0 -> \"0s\". Negative input raises ValueError.\n- Round-trip: parse_duration(format_duration(n).replace(\" \", \"\")) == n for n >= 0.\n\nFix parser.py and formatter.py, then verify all examples with a quick python check.\n  [2/7] Tool: list_files \n  [3/7] Tool: read_file path=parser.py\n  [4/7] Tool: read_file path=formatter.py\n  [5/7] Tool: write_file path=parser.py\n  [6/7] Tool: write_file path=formatter.py\n  [7/7] Tool: run_shell command=python3 -c \"\nimport parser, formatter\n\n# parser examples\nassert parser.parse_dur\n\u2026[truncated]\n    list_files -> /tmp/autobuild-bench-duration-parser-jhea7yw0/formatter.py\n    read_file -> import re\n    read_file -> def format_duration(seconds):\n    write_file -> wrote /tmp/autobuild-bench-duration-parser-jhea7yw0/parser.py (740 bytes)\n    write_file -> wrote /tmp/autobuild-bench-duration-parser-jhea7yw0/formatter.py (412 bytes)\n    run_shell -> all checks passed\n  Provider (http / stealth/tinsel-alpha): Fixed combined-unit duration parsing/formatting:\n\n- **`parser.py`**: Replaced single-unit regex with an ordered pattern `(?:(\\d+)h)?(?:(\\d+)m)?(?:(\\d+)s)?` using `fullmatch`. Sums present units (h=3600, m=60, s=1). Empty input, non-strings, malformed (`\"abc\"`, `\"10x\"`), and out-of-order (`\"30m1h\"`) inputs raise `ValueError`.\n- **`formatter.py`**: Decomposes seconds via `divmod` into h/m/s, omits zero units, joins with spaces (`5415 -> \"1h 30m 15s\"`, `3600 -> \"1h\"`), returns `\"0s\"` for 0, and raises `ValueError` for negative input.\n\nVerified with a Python check covering all spec examples, malformed/negative cases, and round-trip `parse_duration(format_duration(n).replace(\" \", \"\")) == n` for values including 0, 45, 120, 3600, 5415, 90061 \u2014 all passed.\n  perf 14362ms \u00b7 tools 6 \u00b7 provider http",
+      "workspace": "/tmp/autobuild-bench-duration-parser-jhea7yw0"
+    },
+    {
+      "task": "terminal-fix-script",
+      "pass": true,
+      "seconds": 7.5,
+      "tool_calls": 9,
+      "tool_errors": 0,
+      "agent_exit": 0,
+      "checker": "PASS",
+      "agent_tail": "\u203a The project's test entry point ./run_tests.sh is broken \u2014 it fails before/while running the unit tests, and at least one test also fails on the code itself. Diagnose by running ./run_tests.sh, fix whatever is wrong in the script and/or app.py (do NOT weaken or edit the tests in test_app.py), and verify ./run_tests.sh passes cleanly.\n  [1/10] Understand: The project's test entry point ./run_tests.sh is broken \u2014 it fails before/while running the unit tests, and at least one test also fails on the code itself. Diagnose by running ./run_tests.sh, fix whatever is wrong in the script and/or app.py (do NOT weaken or edit the tests in test_app.py), and verify ./run_tests.sh passes cleanly.\n  [2/10] Tool: list_files \n  [3/10] Tool: read_file path=app.py\n  [4/10] Tool: read_file path=run_tests.sh\n  [5/10] Tool: read_file path=test_app.py\n  [6/10] Tool: run_shell command=./run_tests.sh; echo EXIT:$?\n  [7/10] Tool: run_shell command=ls -l; sh ./run_tests.sh; echo EXIT:$?\n  [8/10] Tool: edit_file path=app.py\n  [9/10] Tool: edit_file path=run_tests.sh\n  [10/10] Tool: run_shell command=chmod +x run_tests.sh && ./run_tests.sh; echo EXIT:$?\n    list_files -> /tmp/autobuild-bench-terminal-fix-script-isgl3icw/app.py\n    read_file -> def clamp(value, low, high):\n    read_file -> #!/bin/sh\n    read_file -> import unittest\n    run_shell -> EXIT:126\n    run_shell -> total 12\n    edit_file -> edited /tmp/autobuild-bench-terminal-fix-script-isgl3icw/app.py\n    edit_file -> edited /tmp/autobuild-bench-terminal-fix-script-isgl3icw/run_tests.sh\n    run_shell -> EXIT:0\n  Provider (http / stealth/tinsel-alpha): Fixed all failures so `./run_tests.sh` passes cleanly (3 tests OK, exit 0):\n\n- **`run_tests.sh`**: Made executable (`chmod +x`, was permission-denied) and corrected discovery path from non-existent `tests/` to project root: `python3 -m unittest discover -s . -v`.\n- **`app.py`**: Fixed `clamp()` to respect the high bound: changed `max(low, value)` to `min(high, max(low, value))`.\n\nVerified by running `./run_tests.sh` \u2014 all 3 `TestClamp` tests pass.\n  perf 7496ms \u00b7 tools 9 \u00b7 provider http",
+      "workspace": "/tmp/autobuild-bench-terminal-fix-script-isgl3icw"
+    },
+    {
+      "task": "rust-bugfix",
+      "pass": true,
+      "seconds": 9.0,
+      "tool_calls": 8,
+      "tool_errors": 0,
+      "agent_exit": 0,
+      "checker": "PASS",
+      "agent_tail": "\u203a This Rust crate has failing tests. Run `cargo test`, diagnose each failure, and fix src/lib.rs so all tests pass. Do not modify the tests. Verify with a final `cargo test` run.\n  [1/9] Understand: This Rust crate has failing tests. Run `cargo test`, diagnose each failure, and fix src/lib.rs so all tests pass. Do not modify the tests. Verify with a final `cargo test` run.\n  [2/9] Tool: list_files \n  [3/9] Tool: read_file path=Cargo.toml\n  [4/9] Tool: read_file path=src/lib.rs\n  [5/9] Tool: run_shell command=cargo test 2>&1\n  [6/9] Tool: edit_file path=src/lib.rs\n  [7/9] Tool: edit_file path=src/lib.rs\n  [8/9] Tool: edit_file path=src/lib.rs\n  [9/9] Tool: run_shell command=cargo test 2>&1\n    list_files -> /tmp/autobuild-bench-rust-bugfix-i2xn4tdp/Cargo.toml\n    read_file -> [package]\n    read_file -> /// Mean of `values`, scaled by 1000 and rounded to nearest integer.\n    run_shell ->    Compiling rustbug v0.1.0 (/tmp/autobuild-bench-rust-bugfix-i2xn4tdp)\n    edit_file -> edited /tmp/autobuild-bench-rust-bugfix-i2xn4tdp/src/lib.rs\n    edit_file -> edited /tmp/autobuild-bench-rust-bugfix-i2xn4tdp/src/lib.rs\n    edit_file -> edited /tmp/autobuild-bench-rust-bugfix-i2xn4tdp/src/lib.rs\n    run_shell ->    Compiling rustbug v0.1.0 (/tmp/autobuild-bench-rust-bugfix-i2xn4tdp)\n  Provider (http / stealth/tinsel-alpha): Fixed all 3 failing tests in `src/lib.rs`:\n\n- **`average_milli`**: Added `.round()` before casting to `i32` so the scaled mean rounds to nearest (e.g. 1666.67 \u2192 1667) instead of truncating.\n- **`percentage`**: Added a `whole == 0` guard returning `0` instead of panicking on division by zero.\n- **`clamp_percent`**: Added upper-bound clamp (`x > 100 \u2192 100`) in addition to the existing lower-bound clamp.\n\nVerified with a final `cargo test` run: **3 passed, 0 failed**.\n  perf 9032ms \u00b7 tools 8 \u00b7 provider http",
+      "workspace": "/tmp/autobuild-bench-rust-bugfix-i2xn4tdp"
+    }
+  ]
+}

@@ -16,6 +16,7 @@ Usage:
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -41,7 +42,8 @@ def run_task(task_id: str, args) -> dict:
         shutil.copytree(src, work, dirs_exist_ok=True)
 
     env = dict(os.environ)
-    env.setdefault("AUTOBUILD_MAX_TURNS", "10")
+    env["NO_COLOR"] = "1"  # plain output: perf/tool metrics stay parseable
+    env["AUTOBUILD_MAX_TURNS"] = str(args.max_turns)
     cmd = [
         str(args.binary), "--provider", args.provider, "--model", args.model,
         "--endpoint", args.endpoint, "--unattended", "--allow-shell", prompt,
@@ -63,10 +65,13 @@ def run_task(task_id: str, args) -> dict:
     check = subprocess.run([sys.executable, str(task_dir / "check.py")], cwd=work,
                            env=check_env, capture_output=True, text=True, timeout=120)
     passed = check.returncode == 0
+    perf = re.findall(r"perf (\d+)ms · tools (\d+) · provider (\S+)", agent_out)
     result = {
         "task": task_id,
         "pass": passed,
         "seconds": elapsed,
+        "tool_calls": sum(int(t[1]) for t in perf),
+        "tool_errors": agent_out.count("ERROR:"),
         "agent_exit": agent_rc,
         "checker": redact((check.stdout + check.stderr).strip())[-1500:],
         "agent_tail": redact(agent_out.strip())[-3000:],
@@ -83,6 +88,8 @@ def main() -> int:
     ap.add_argument("--endpoint", default="https://openrouter.ai/api/v1/chat/completions")
     ap.add_argument("--tasks", nargs="*", default=None, help="task ids (default: all)")
     ap.add_argument("--timeout", type=int, default=600)
+    ap.add_argument("--max-turns", type=int, default=10,
+                    help="agent turn budget (1 = loop ablation baseline)")
     ap.add_argument("--out", default=str(ROOT / "benchmarks/results/latest.json"))
     ap.add_argument("--strict", action="store_true", help="exit 1 unless all pass")
     args = ap.parse_args()
@@ -103,6 +110,9 @@ def main() -> int:
         "total": len(results),
         "pass_rate": round(passed / len(results), 3) if results else 0,
         "mean_seconds": round(sum(r["seconds"] for r in results) / len(results), 1) if results else 0,
+        "mean_tool_calls": round(sum(r.get("tool_calls", 0) for r in results) / len(results), 1) if results else 0,
+        "total_tool_errors": sum(r.get("tool_errors", 0) for r in results),
+        "max_turns": args.max_turns,
         "results": results,
     }
     out = Path(args.out)

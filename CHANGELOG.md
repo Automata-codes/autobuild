@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased — benchmark suite v2
+- Harder standardized-style tasks: multi-file bugfix, SWE-style
+  duration parser, terminal script diagnosis, Rust `cargo test` fix.
+- Harness metrics: tool calls + tool errors per task, `--max-turns`
+  ablation flag, `benchmarks/compare.py` publishing comparison.md/json.
+- Measured: full suite **9/9 (100%)**, mean 7.4s, 6.1 tools/task,
+  0 tool errors; max_turns=1 ablation 0/4 on v2; mock baseline 0%.
+- Two checker bugs found & fixed by the loop (sys.path import, wrong
+  expected cart total) — agent code was correct in both cases.
+
+
 ## 0.3.0 — real model tool-loop + benchmarks
 - Provider trait is now chat-with-tools (`Message`/native `tool_calls`):
   model → sandbox tools → ground-truth results → model, with bounded

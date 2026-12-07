@@ -1,0 +1,57 @@
+{
+  "provider": "http",
+  "model": "stealth/tinsel-alpha",
+  "passed": 0,
+  "total": 4,
+  "pass_rate": 0.0,
+  "mean_seconds": 1.2,
+  "mean_tool_calls": 1.0,
+  "total_tool_errors": 0,
+  "max_turns": 1,
+  "results": [
+    {
+      "task": "multifile-bugfix",
+      "pass": false,
+      "seconds": 1.3,
+      "tool_calls": 1,
+      "tool_errors": 0,
+      "agent_exit": 0,
+      "checker": "Traceback (most recent call last):\n  File \"/home/administrator/autocodes/benchmarks/tasks/multifile-bugfix/check.py\", line 6, in <module>\n    assert total_with_tax(50) == 60.0, total_with_tax(50)\nAssertionError: 70",
+      "agent_tail": "\u203a Issue: checkout totals are wrong (three related bugs).\n\nExpected behaviour:\n- pricing.total_with_tax(subtotal) adds 20% tax (not a flat $20) and rounds to 2 decimals. E.g. total_with_tax(100) == 120.0, total_with_tax(50) == 60.0.\n- cart.discounted_total(items) sums price*qty per item; if the subtotal is over 100 it applies a 10% discount (subtotal over 100, not item count), then rounds to 2 decimals. E.g. one $120 item -> 108.0; a $50 cart -> 50.0.\n- receipt.format_receipt(title, total) returns \"Title: $X.XX\" with exactly two decimals. E.g. format_receipt(\"Order\", 108.0) == \"Order: $108.00\".\n\nFind and fix all three bugs across pricing.py, cart.py and receipt.py, then verify with a quick python check of every example above.\n  [1/2] Understand: Issue: checkout totals are wrong (three related bugs).\n\nExpected behaviour:\n- pricing.total_with_tax(subtotal) adds 20% tax (not a flat $20) and rounds to 2 decimals. E.g. total_with_tax(100) == 120.0, total_with_tax(50) == 60.0.\n- cart.discounted_total(items) sums price*qty per item; if the subtotal is over 100 it applies a 10% discount (subtotal over 100, not item count), then rounds to 2 decimals. E.g. one $120 item -> 108.0; a $50 cart -> 50.0.\n- receipt.format_receipt(title, total) returns \"Title: $X.XX\" with exactly two decimals. E.g. format_receipt(\"Order\", 108.0) == \"Order: $108.00\".\n\nFind and fix all three bugs across pricing.py, cart.py and receipt.py, then verify with a quick python check of every example above.\n  [2/2] Tool: list_files \n    list_files -> /tmp/autobuild-bench-multifile-bugfix-xq2tcz34/cart.py\n  Stopped after reaching max turns (1); work may be incomplete \u2014 inspect the workspace and continue the task.\n  perf 1258ms \u00b7 tools 1 \u00b7 provider http",
+      "workspace": "/tmp/autobuild-bench-multifile-bugfix-xq2tcz34"
+    },
+    {
+      "task": "duration-parser",
+      "pass": false,
+      "seconds": 1.2,
+      "tool_calls": 1,
+      "tool_errors": 0,
+      "agent_exit": 0,
+      "checker": "Traceback (most recent call last):\n  File \"/home/administrator/autocodes/benchmarks/tasks/duration-parser/check.py\", line 4, in <module>\n    assert parse_duration(\"1h30m15s\") == 5415\n  File \"/tmp/autobuild-bench-duration-parser-b8xtxhuz/parser.py\", line 10, in parse_duration\n    raise ValueError(f\"invalid duration: {text!r}\")\nValueError: invalid duration: '1h30m15s'",
+      "agent_tail": "\u203a Issue: duration parsing/formatting is broken for combined units.\n\nExpected:\n- parser.parse_duration(text) -> total seconds (int). Supports combined units in order h, m, s: \"1h30m15s\" == 5415, \"2m\" == 120, \"45s\" == 45, \"1h\" == 3600, \"1h30m\" == 5400. Empty or malformed input (\"\", \"abc\", \"10x\", \"30m1h\") raises ValueError.\n- formatter.format_duration(seconds) -> human string omitting zero units: 5415 -> \"1h 30m 15s\", 3600 -> \"1h\", 120 -> \"2m\", 45 -> \"45s\", 0 -> \"0s\". Negative input raises ValueError.\n- Round-trip: parse_duration(format_duration(n).replace(\" \", \"\")) == n for n >= 0.\n\nFix parser.py and formatter.py, then verify all examples with a quick python check.\n  [1/2] Understand: Issue: duration parsing/formatting is broken for combined units.\n\nExpected:\n- parser.parse_duration(text) -> total seconds (int). Supports combined units in order h, m, s: \"1h30m15s\" == 5415, \"2m\" == 120, \"45s\" == 45, \"1h\" == 3600, \"1h30m\" == 5400. Empty or malformed input (\"\", \"abc\", \"10x\", \"30m1h\") raises ValueError.\n- formatter.format_duration(seconds) -> human string omitting zero units: 5415 -> \"1h 30m 15s\", 3600 -> \"1h\", 120 -> \"2m\", 45 -> \"45s\", 0 -> \"0s\". Negative input raises ValueError.\n- Round-trip: parse_duration(format_duration(n).replace(\" \", \"\")) == n for n >= 0.\n\nFix parser.py and formatter.py, then verify all examples with a quick python check.\n  [2/2] Tool: list_files \n    list_files -> /tmp/autobuild-bench-duration-parser-b8xtxhuz/formatter.py\n  Stopped after reaching max turns (1); work may be incomplete \u2014 inspect the workspace and continue the task.\n  perf 1147ms \u00b7 tools 1 \u00b7 provider http",
+      "workspace": "/tmp/autobuild-bench-duration-parser-b8xtxhuz"
+    },
+    {
+      "task": "terminal-fix-script",
+      "pass": false,
+      "seconds": 1.3,
+      "tool_calls": 1,
+      "tool_errors": 0,
+      "agent_exit": 0,
+      "checker": "Traceback (most recent call last):\n  File \"/home/administrator/autocodes/benchmarks/tasks/terminal-fix-script/check.py\", line 10, in <module>\n    assert proc.returncode == 0, f\"run_tests.sh failed:\\n{proc.stdout}\\n{proc.stderr}\"\nAssertionError: run_tests.sh failed:\n\nTraceback (most recent call last):\n  File \"/usr/lib/python3.10/runpy.py\", line 196, in _run_module_as_main\n    return _run_code(code, main_globals, None,\n  File \"/usr/lib/python3.10/runpy.py\", line 86, in _run_code\n    exec(code, run_globals)\n  File \"/usr/lib/python3.10/unittest/__main__.py\", line 18, in <module>\n    main(module=None)\n  File \"/usr/lib/python3.10/unittest/main.py\", line 100, in __init__\n    self.parseArgs(argv)\n  File \"/usr/lib/python3.10/unittest/main.py\", line 124, in parseArgs\n    self._do_discovery(argv[2:])\n  File \"/usr/lib/python3.10/unittest/main.py\", line 244, in _do_discovery\n    self.createTests(from_discovery=True, Loader=Loader)\n  File \"/usr/lib/python3.10/unittest/main.py\", line 154, in createTests\n    self.test = loader.discover(self.start, self.pattern, self.top)\n  File \"/usr/lib/python3.10/unittest/loader.py\", line 346, in discover\n    raise ImportError('Start directory is not importable: %r' % start_dir)\nImportError: Start directory is not importable: 'tests'",
+      "agent_tail": "\u203a The project's test entry point ./run_tests.sh is broken \u2014 it fails before/while running the unit tests, and at least one test also fails on the code itself. Diagnose by running ./run_tests.sh, fix whatever is wrong in the script and/or app.py (do NOT weaken or edit the tests in test_app.py), and verify ./run_tests.sh passes cleanly.\n  [1/2] Understand: The project's test entry point ./run_tests.sh is broken \u2014 it fails before/while running the unit tests, and at least one test also fails on the code itself. Diagnose by running ./run_tests.sh, fix whatever is wrong in the script and/or app.py (do NOT weaken or edit the tests in test_app.py), and verify ./run_tests.sh passes cleanly.\n  [2/2] Tool: list_files \n    list_files -> /tmp/autobuild-bench-terminal-fix-script-dkrv40ir/app.py\n  Stopped after reaching max turns (1); work may be incomplete \u2014 inspect the workspace and continue the task.\n  perf 1317ms \u00b7 tools 1 \u00b7 provider http",
+      "workspace": "/tmp/autobuild-bench-terminal-fix-script-dkrv40ir"
+    },
+    {
+      "task": "rust-bugfix",
+      "pass": false,
+      "seconds": 1.0,
+      "tool_calls": 1,
+      "tool_errors": 0,
+      "agent_exit": 0,
+      "checker": "Traceback (most recent call last):\n  File \"/home/administrator/autocodes/benchmarks/tasks/rust-bugfix/check.py\", line 10, in <module>\n    assert proc.returncode == 0, f\"cargo test failed:\\n{proc.stdout}\\n{proc.stderr}\"\nAssertionError: cargo test failed:\n\nrunning 3 tests\ntests::average_scales_and_rounds --- FAILED\ntests::clamp_percent_bounds --- FAILED\ntests::percentage_handles_zero_whole --- FAILED\n\nfailures:\n\n---- tests::average_scales_and_rounds stdout ----\n\nthread 'tests::average_scales_and_rounds' (368460) panicked at src/lib.rs:38:9:\nassertion `left == right` failed\n  left: 1666\n right: 1667\nnote: run with `RUST_BACKTRACE=1` environment variable to display a backtrace\n\n---- tests::clamp_percent_bounds stdout ----\n\nthread 'tests::clamp_percent_bounds' (368461) panicked at src/lib.rs:51:9:\nassertion `left == right` failed\n  left: 150\n right: 100\n\n---- tests::percentage_handles_zero_whole stdout ----\n\nthread 'tests::percentage_handles_zero_whole' (368462) panicked at src/lib.rs:16:5:\nattempt to divide by zero\n\n\nfailures:\n    tests::average_scales_and_rounds\n    tests::clamp_percent_bounds\n    tests::percentage_handles_zero_whole\n\ntest result: FAILED. 0 passed; 3 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s\n\n\nerror: test failed, to rerun pass `--lib`",
+      "agent_tail": "\u203a This Rust crate has failing tests. Run `cargo test`, diagnose each failure, and fix src/lib.rs so all tests pass. Do not modify the tests. Verify with a final `cargo test` run.\n  [1/2] Understand: This Rust crate has failing tests. Run `cargo test`, diagnose each failure, and fix src/lib.rs so all tests pass. Do not modify the tests. Verify with a final `cargo test` run.\n  [2/2] Tool: list_files \n    list_files -> /tmp/autobuild-bench-rust-bugfix-cdv1kgnm/Cargo.toml\n  Stopped after reaching max turns (1); work may be incomplete \u2014 inspect the workspace and continue the task.\n  perf 978ms \u00b7 tools 1 \u00b7 provider http",
+      "workspace": "/tmp/autobuild-bench-rust-bugfix-cdv1kgnm"
+    }
+  ]
+}

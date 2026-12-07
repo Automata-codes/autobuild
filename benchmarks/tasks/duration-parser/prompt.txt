@@ -1,0 +1,8 @@
+Issue: duration parsing/formatting is broken for combined units.
+
+Expected:
+- parser.parse_duration(text) -> total seconds (int). Supports combined units in order h, m, s: "1h30m15s" == 5415, "2m" == 120, "45s" == 45, "1h" == 3600, "1h30m" == 5400. Empty or malformed input ("", "abc", "10x", "30m1h") raises ValueError.
+- formatter.format_duration(seconds) -> human string omitting zero units: 5415 -> "1h 30m 15s", 3600 -> "1h", 120 -> "2m", 45 -> "45s", 0 -> "0s". Negative input raises ValueError.
+- Round-trip: parse_duration(format_duration(n).replace(" ", "")) == n for n >= 0.
+
+Fix parser.py and formatter.py, then verify all examples with a quick python check.

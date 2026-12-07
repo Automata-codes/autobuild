@@ -1,0 +1,24 @@
+{
+  "provider": "http",
+  "model": "stealth/tinsel-alpha",
+  "passed": 1,
+  "total": 1,
+  "pass_rate": 1.0,
+  "mean_seconds": 8.1,
+  "mean_tool_calls": 8.0,
+  "total_tool_errors": 0,
+  "max_turns": 10,
+  "results": [
+    {
+      "task": "multifile-bugfix",
+      "pass": true,
+      "seconds": 8.1,
+      "tool_calls": 8,
+      "tool_errors": 0,
+      "agent_exit": 0,
+      "checker": "PASS",
+      "agent_tail": "ng.total_with_tax(subtotal) adds 20% tax (not a flat $20) and rounds to 2 decimals. E.g. total_with_tax(100) == 120.0, total_with_tax(50) == 60.0.\n- cart.discounted_total(items) sums price*qty per item; if the subtotal is over 100 it applies a 10% discount (subtotal over 100, not item count), then rounds to 2 decimals. E.g. one $120 item -> 108.0; a $50 cart -> 50.0.\n- receipt.format_receipt(title, total) returns \"Title: $X.XX\" with exactly two decimals. E.g. format_receipt(\"Order\", 108.0) == \"Order: $108.00\".\n\nFind and fix all three bugs across pricing.py, cart.py and receipt.py, then verify with a quick python check of every example above.\n  [1/9] Understand: Issue: checkout totals are wrong (three related bugs).\n\nExpected behaviour:\n- pricing.total_with_tax(subtotal) adds 20% tax (not a flat $20) and rounds to 2 decimals. E.g. total_with_tax(100) == 120.0, total_with_tax(50) == 60.0.\n- cart.discounted_total(items) sums price*qty per item; if the subtotal is over 100 it applies a 10% discount (subtotal over 100, not item count), then rounds to 2 decimals. E.g. one $120 item -> 108.0; a $50 cart -> 50.0.\n- receipt.format_receipt(title, total) returns \"Title: $X.XX\" with exactly two decimals. E.g. format_receipt(\"Order\", 108.0) == \"Order: $108.00\".\n\nFind and fix all three bugs across pricing.py, cart.py and receipt.py, then verify with a quick python check of every example above.\n  [2/9] Tool: list_files \n  [3/9] Tool: read_file path=pricing.py\n  [4/9] Tool: read_file path=cart.py\n  [5/9] Tool: read_file path=receipt.py\n  [6/9] Tool: edit_file path=pricing.py\n  [7/9] Tool: edit_file path=cart.py\n  [8/9] Tool: edit_file path=receipt.py\n  [9/9] Tool: run_shell command=python3 -c \"\nimport pricing, cart, receipt\nassert pricing.total_with_tax(100) ==\n\u2026[truncated]\n    list_files -> /tmp/autobuild-bench-multifile-bugfix-707gruyc/cart.py\n    read_file -> def total_with_tax(subtotal):\n    read_file -> from pricing import apply_discount\n    read_file -> def format_receipt(title, total):\n    edit_file -> edited /tmp/autobuild-bench-multifile-bugfix-707gruyc/pricing.py\n    edit_file -> edited /tmp/autobuild-bench-multifile-bugfix-707gruyc/cart.py\n    edit_file -> edited /tmp/autobuild-bench-multifile-bugfix-707gruyc/receipt.py\n    run_shell -> all checks passed\n  Provider (http / stealth/tinsel-alpha): Fixed all three checkout bugs:\n\n- **pricing.py**: `total_with_tax` now applies 20% tax (`subtotal * 1.2`, rounded to 2 decimals) instead of adding a flat $20.\n- **cart.py**: `discounted_total` now applies a 10% discount when the subtotal is over 100 (instead of 15% when item count > 3).\n- **receipt.py**: `format_receipt` now formats the total with exactly two decimals (`${total:.2f}`).\n\nVerified with a Python check of all specified examples:\n- `total_with_tax(100) == 120.0`, `total_with_tax(50) == 60.0`\n- One $120 item \u2192 `108.0`; $50 cart \u2192 `50.0`\n- `format_receipt(\"Order\", 108.0) == \"Order: $108.00\"`\n\nAll checks passed.\n  perf 8121ms \u00b7 tools 8 \u00b7 provider http",
+      "workspace": "/tmp/autobuild-bench-multifile-bugfix-707gruyc"
+    }
+  ]
+}

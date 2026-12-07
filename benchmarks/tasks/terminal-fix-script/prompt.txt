@@ -1,0 +1,1 @@
+The project's test entry point ./run_tests.sh is broken — it fails before/while running the unit tests, and at least one test also fails on the code itself. Diagnose by running ./run_tests.sh, fix whatever is wrong in the script and/or app.py (do NOT weaken or edit the tests in test_app.py), and verify ./run_tests.sh passes cleanly.

@@ -1,0 +1,8 @@
+Issue: checkout totals are wrong (three related bugs).
+
+Expected behaviour:
+- pricing.total_with_tax(subtotal) adds 20% tax (not a flat $20) and rounds to 2 decimals. E.g. total_with_tax(100) == 120.0, total_with_tax(50) == 60.0.
+- cart.discounted_total(items) sums price*qty per item; if the subtotal is over 100 it applies a 10% discount (subtotal over 100, not item count), then rounds to 2 decimals. E.g. one $120 item -> 108.0; a $50 cart -> 50.0.
+- receipt.format_receipt(title, total) returns "Title: $X.XX" with exactly two decimals. E.g. format_receipt("Order", 108.0) == "Order: $108.00".
+
+Find and fix all three bugs across pricing.py, cart.py and receipt.py, then verify with a quick python check of every example above.

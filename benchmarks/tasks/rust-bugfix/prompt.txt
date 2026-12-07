@@ -1,0 +1,1 @@
+This Rust crate has failing tests. Run `cargo test`, diagnose each failure, and fix src/lib.rs so all tests pass. Do not modify the tests. Verify with a final `cargo test` run.
