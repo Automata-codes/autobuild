@@ -153,7 +153,9 @@ the 24909 t2 records; repaired.)
 
 Flipped-instance repeats from cohorts 4/5 (trial 2): django-16046
 Autobuild ✗→✓ (1/2), Codex ✓/✓ (2/2); django-15400 Autobuild ✗/✗
-(0/2), Codex ✓/✓ (2/2).
+(0/2), Codex ✓/✓ (2/2). Cohort-6 flips (trial 2): sympy-21171
+Autobuild ✗/✗ (0/2), Codex ✓→✗ (1/2); django-14580 Autobuild ✓/✓
+(2/2), Codex ✗/✗ (0/2).
 
 ## Cohort 3 (complete, both agents)
 10 instances (pytest/pylint pools exhausted, so sympy/django/sphinx

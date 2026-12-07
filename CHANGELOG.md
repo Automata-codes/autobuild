@@ -24,6 +24,7 @@
   (3/10 each). Repeat subset (5 instances × 2 trials): Autobuild
   stable across trials (subset 9/13), frontier CLI 6/13 with flips
   on 3/5 instances (7993 and 24213 still 1/3 after trial 3).
+  Flipped-instance t2 repeats from cohorts 4–6 recorded in OFFICIAL.md.
 
 
 ## 0.3.0 — real model tool-loop + benchmarks

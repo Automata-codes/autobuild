@@ -31,6 +31,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | Agent | Instance | Resolved | Agent s | Tools | Tokens | Cost $ | Patch B |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | autobuild | django__django-14580 | True | 57.7 | 18 | 133323 | 0.0 | 599 |
+| autobuild t2 | django__django-14580 | True | 42.2 | 21 | 147978 | 0.0 | 599 |
 | autobuild | django__django-14608 | False | 56.5 | 25 | 158019 | 0.0 | 893 |
 | autobuild | django__django-14667 | False | 139.7 | 19 | 86700 | 0.0 | 0 |
 | autobuild | django__django-14730 | False | 83.0 | 21 | 145753 | 0.0 | 712 |
@@ -107,6 +108,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | sphinx-doc__sphinx-8801 | False | 29.9 | 21 | 163676 | 0.0 | 680 |
 | autobuild | sympy__sympy-21055 | True | 98.3 | 20 | 98575 | 0.0 | 2185 |
 | autobuild | sympy__sympy-21171 | False | 225.1 | 17 | 163828 | 0.0 | 743 |
+| autobuild t2 | sympy__sympy-21171 | False | 215.6 | 23 | 213118 | 0.0 | 743 |
 | autobuild | sympy__sympy-21379 | True | 144.0 | 19 | 129607 | 0.0 | 870 |
 | autobuild | sympy__sympy-21612 | False | 40.8 | 21 | 134607 | 0.0 | 0 |
 | autobuild | sympy__sympy-21614 | True | 308.6 | 24 | 126272 | 0.0 | 410 |
@@ -127,6 +129,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | sympy__sympy-24909 | False | 89.6 | 19 | 103060 | 0.0 | 1607 |
 | autobuild t2 | sympy__sympy-24909 | False | 52.8 | 24 | 137225 | 0.0 | 1575 |
 | codex | django__django-14580 | False | 40.8 | 0 | 339482 | 0 | 0 |
+| codex t2 | django__django-14580 | False | 13.7 | 0 | 99267 | 0 | 0 |
 | codex | django__django-14608 | False | 52.4 | 0 | 617367 | 0 | 2734 |
 | codex | django__django-14667 | False | 53.9 | 0 | 485746 | 0 | 0 |
 | codex | django__django-14730 | False | 56.2 | 0 | 727044 | 0 | 892 |
@@ -202,6 +205,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | sphinx-doc__sphinx-8801 | False | 119.1 | 0 | 866487 | 0 | 0 |
 | codex | sympy__sympy-21055 | True | 33.5 | 0 | 240021 | 0 | 2113 |
 | codex | sympy__sympy-21171 | True | 75.7 | 0 | 613957 | 0 | 1924 |
+| codex t2 | sympy__sympy-21171 | False | 25.7 | 0 | 228152 | 0 | 0 |
 | codex | sympy__sympy-21379 | True | 117.0 | 0 | 1112350 | 0 | 1043 |
 | codex | sympy__sympy-21612 | False | 6.0 | 0 | 29100 | 0 | 0 |
 | codex | sympy__sympy-21614 | True | 88.3 | 0 | 971741 | 0 | 1530 |
