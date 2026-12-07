@@ -37,6 +37,16 @@ pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
         }
     }
     println!("  {}", theme::paint(theme::ACCENT_STRONG, &result.summary));
+    println!(
+        "  {}",
+        theme::paint(
+            theme::TEXT_FAINT,
+            &format!(
+                "perf {}ms · tools {} · provider {}",
+                result.elapsed_ms, result.tool_calls, result.provider_name
+            )
+        )
+    );
 }
 
 pub fn interactive(cfg: &Config) {
@@ -112,7 +122,7 @@ fn run_session(cfg: &Config, tui_mode: bool) {
             "/doctor" => println!("  {}", doctor(cfg)),
             _ if input.starts_with('/') => println!("  Unknown command. Try /help"),
             _ => {
-                let approved = input.contains("--yes");
+                let approved = input.contains("--yes") || cfg.auto_approve;
                 let clean = input.replace("--yes", "").trim().to_string();
                 let result = agent.run(&clean, approved);
                 let _ = store.append("user", &clean);
@@ -145,11 +155,13 @@ pub fn doctor(cfg: &Config) -> String {
         "api key: none — local provider active"
     };
     format!(
-        "workspace={} provider={} model={} endpoint={} shell={} {key}",
+        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key}",
         cfg.workspace.display(),
         cfg.provider,
         cfg.model,
         cfg.endpoint,
+        cfg.max_turns,
+        cfg.auto_approve,
         if cfg.allow_shell { "allowed" } else { "disabled" }
     )
 }

@@ -1,0 +1,1 @@
+Write a Python script totals.py that reads data.csv (columns: category,amount) and writes totals.csv with columns category,total sorted by category, where total is the sum of amount per category formatted with two decimal places. Run it so totals.csv exists, and verify the output.

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0 — real model tool-loop + benchmarks
+- Provider trait is now chat-with-tools (`Message`/native `tool_calls`):
+  model → sandbox tools → ground-truth results → model, with bounded
+  context, per-turn read cache, `max_turns` stopping rule, perf line
+  (ms/tools/provider) per turn, and HTTP retries/backoff.
+- Direct one-shot grammar anchored to first word + filename/command
+  tokens (live-found hijack: “empty list” in a bugfix task).
+- `--unattended` approval mode; `AUTOBUILD_MAX_TURNS/UNATTENDED`.
+- Benchmark harness (`benchmarks/`): 5 isolated tasks, external
+  checkers, pass@1/time scoring. First real run **5/5 (100%)**,
+  mean 5.6s on `stealth/tinsel-alpha`. Mock provider scores 0/5 by
+  design (no model) — recorded as baseline, never gamed.
+- 38 tests green (27 unit + 3 loop + 8 integration), zero warnings.
+
 ## 0.2.0 — full codebase rebuild
 - Lib+bin crate layout; thin `main.rs` over `autobuild_lib` (12 modules).
 - `provider` seam: offline `MockProvider` + `HttpProvider`

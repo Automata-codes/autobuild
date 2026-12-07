@@ -5,7 +5,7 @@
 //! antenna accent. This module is the single source of truth in Rust;
 //! `branding/tokens.json` mirrors it for web/docs use.
 
-pub const VERSION: &str = "0.2.0";
+pub const VERSION: &str = "0.3.0";
 
 pub const BG: &str = "#0c0e10";
 pub const BG_ELEV: &str = "#141619";

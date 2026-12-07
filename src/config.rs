@@ -10,6 +10,8 @@ pub struct Config {
     pub model: String,
     pub provider: String,
     pub endpoint: String,
+    pub max_turns: usize,
+    pub auto_approve: bool,
     pub workspace: PathBuf,
     pub allow_shell: bool,
     values: BTreeMap<String, String>,
@@ -20,7 +22,9 @@ impl Default for Config {
         Self {
             model: "autobuild-auto".to_string(),
             provider: "mock".to_string(),
-            endpoint: "https://api.autobuild.local/v1/chat/completions".to_string(),
+            endpoint: "https://openrouter.ai/api/v1/chat/completions".to_string(),
+            max_turns: 10,
+            auto_approve: false,
             workspace: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             allow_shell: false,
             values: BTreeMap::new(),
@@ -54,6 +58,8 @@ impl Config {
             ("AUTOBUILD_MODEL", "model"),
             ("AUTOBUILD_PROVIDER", "provider"),
             ("AUTOBUILD_ENDPOINT", "endpoint"),
+            ("AUTOBUILD_MAX_TURNS", "max_turns"),
+            ("AUTOBUILD_UNATTENDED", "auto_approve"),
             ("AUTOBUILD_ALLOW_SHELL", "allow_shell"),
         ] {
             if let Ok(v) = std::env::var(env) {
@@ -68,6 +74,12 @@ impl Config {
             "model" => self.model = value.to_string(),
             "provider" => self.provider = value.to_string(),
             "endpoint" => self.endpoint = value.to_string(),
+            "max_turns" => {
+                self.max_turns = value.trim().parse().unwrap_or(self.max_turns).max(1)
+            }
+            "auto_approve" | "unattended" => {
+                self.auto_approve = matches!(value, "1" | "true" | "yes" | "on")
+            }
             "allow_shell" => {
                 self.allow_shell = matches!(value, "1" | "true" | "yes" | "on")
             }

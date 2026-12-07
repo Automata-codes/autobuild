@@ -1,0 +1,1 @@
+Implement slugify() in textutil.py (it currently raises NotImplementedError). Rules: lowercase, replace runs of non-alphanumeric characters with a single hyphen, strip leading/trailing hyphens. Examples: slugify('Hello, World!') == 'hello-world', slugify('  Trim   Me  ') == 'trim-me', slugify('C++ & Rust') == 'c-rust'. Verify with a quick python check.

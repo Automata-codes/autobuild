@@ -1,6 +1,6 @@
 [package]
 name = "autobuild"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2021"
 description = "Autobuild — Automata's professional terminal coding agent"
 license = "Apache-2.0"

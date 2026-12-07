@@ -7,7 +7,7 @@
 Plan → approved tools → summary. Local-first, no telemetry, Rust throughout.</p>
 
 <p align="center">
-  <code>Rust</code> · <code>offline by default</code> · <code>Apache-2.0</code> · <code>v0.2.0</code>
+  <code>Rust</code> · <code>offline by default</code> · <code>Apache-2.0</code> · <code>v0.3.0</code>
 </p>
 
 ---

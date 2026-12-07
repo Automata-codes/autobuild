@@ -1,0 +1,1 @@
+Fix stats.py: average() raises ZeroDivisionError on an empty list. Make average([]) raise ValueError with the message 'empty list', keep normal behaviour for non-empty lists, and verify your fix by running a quick python check.

@@ -17,6 +17,7 @@ pub struct ParsedArgs {
     pub action: Action,
     pub approved: bool,
     pub allow_shell: bool,
+    pub unattended: bool,
     pub tui: bool,
     pub model: Option<String>,
     pub provider: Option<String>,
@@ -29,6 +30,7 @@ impl Default for ParsedArgs {
             action: Action::Interactive,
             approved: false,
             allow_shell: false,
+            unattended: false,
             tui: false,
             model: None,
             provider: None,
@@ -54,6 +56,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             }
             "--yes" | "-y" => out.approved = true,
             "--allow-shell" => out.allow_shell = true,
+            "--unattended" => out.unattended = true,
             "--tui" => out.tui = true,
             "--model" => {
                 i += 1;

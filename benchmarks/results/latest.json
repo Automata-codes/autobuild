@@ -1,0 +1,55 @@
+{
+  "provider": "http",
+  "model": "stealth/tinsel-alpha",
+  "passed": 5,
+  "total": 5,
+  "pass_rate": 1.0,
+  "mean_seconds": 5.6,
+  "results": [
+    {
+      "task": "add-slugify",
+      "pass": true,
+      "seconds": 8.0,
+      "agent_exit": 0,
+      "checker": "PASS",
+      "agent_tail": "\u001b[38;2;155;161;171m\u203a Implement slugify() in textutil.py (it currently raises NotImplementedError). Rules: lowercase, replace runs of non-alphanumeric characters with a single hyphen, strip leading/trailing hyphens. Examples: slugify('Hello, World!') == 'hello-world', slugify('  Trim   Me  ') == 'trim-me', slugify('C++ & Rust') == 'c-rust'. Verify with a quick python check.\u001b[0m\n  \u001b[38;2;201;206;214m[1/4]\u001b[0m Understand: Implement slugify() in textutil.py (it currently raises NotImplementedError). Rules: lowercase, replace runs of non-alphanumeric characters with a single hyphen, strip leading/trailing hyphens. Examples: slugify('Hello, World!') == 'hello-world', slugify('  Trim   Me  ') == 'trim-me', slugify('C++ & Rust') == 'c-rust'. Verify with a quick python check.\n  \u001b[38;2;201;206;214m[2/4]\u001b[0m Tool: read_file path=textutil.py\n  \u001b[38;2;201;206;214m[3/4]\u001b[0m Tool: edit_file path=textutil.py\n  \u001b[38;2;201;206;214m[4/4]\u001b[0m Tool: run_shell command=python3 -c \"\nfrom textutil import slugify\nassert slugify('Hello, World!') == 'he\n\u2026[truncated]\n    read_file -> def slugify(text: str) -> str:\n    edit_file -> edited /tmp/autobuild-bench-add-slugify-goxrc78u/textutil.py\n    run_shell -> all checks passed\n  \u001b[38;2;242;244;247mProvider (http / stealth/tinsel-alpha): Implemented `slugify()` in `textutil.py`: lowercases input, collapses runs of non-alphanumeric characters into a single hyphen, and strips leading/trailing hyphens (by joining alphanumeric runs).\n\nVerified with `python3` checks:\n- `slugify('Hello, World!') == 'hello-world'`\n- `slugify('  Trim   Me  ') == 'trim-me'`\n- `slugify('C++ & Rust') == 'c-rust'`\n- Edge cases: empty string, all-hyphens, and underscores \u2014 all passed.\u001b[0m\n  \u001b[38;2;102;108;118mperf 8003ms \u00b7 tools 3 \u00b7 provider http\u001b[0m",
+      "workspace": "/tmp/autobuild-bench-add-slugify-goxrc78u"
+    },
+    {
+      "task": "csv-totals",
+      "pass": true,
+      "seconds": 4.5,
+      "agent_exit": 0,
+      "checker": "PASS",
+      "agent_tail": "\u001b[38;2;155;161;171m\u203a Write a Python script totals.py that reads data.csv (columns: category,amount) and writes totals.csv with columns category,total sorted by category, where total is the sum of amount per category formatted with two decimal places. Run it so totals.csv exists, and verify the output.\u001b[0m\n  \u001b[38;2;201;206;214m[1/5]\u001b[0m Understand: Write a Python script totals.py that reads data.csv (columns: category,amount) and writes totals.csv with columns category,total sorted by category, where total is the sum of amount per category formatted with two decimal places. Run it so totals.csv exists, and verify the output.\n  \u001b[38;2;201;206;214m[2/5]\u001b[0m Tool: list_files \n  \u001b[38;2;201;206;214m[3/5]\u001b[0m Tool: read_file path=data.csv\n  \u001b[38;2;201;206;214m[4/5]\u001b[0m Tool: write_file path=totals.py\n  \u001b[38;2;201;206;214m[5/5]\u001b[0m Tool: run_shell command=python3 totals.py && cat totals.csv\n    list_files -> /tmp/autobuild-bench-csv-totals-_t4w3rtv/data.csv\n    read_file -> category,amount\n    write_file -> wrote /tmp/autobuild-bench-csv-totals-_t4w3rtv/totals.py (662 bytes)\n    run_shell -> category,total\n  \u001b[38;2;242;244;247mProvider (http / stealth/tinsel-alpha): Created `totals.py` that reads `data.csv` (using `Decimal` for accurate sums), aggregates `amount` per `category`, and writes `totals.csv` sorted by category with totals formatted to two decimal places.\n\nRan `python3 totals.py` and verified `totals.csv`:\n```\ncategory,total\nfood,20.00\nrent,900.00\ntravel,45.25\n```\n\u001b[0m\n  \u001b[38;2;102;108;118mperf 4533ms \u00b7 tools 4 \u00b7 provider http\u001b[0m",
+      "workspace": "/tmp/autobuild-bench-csv-totals-_t4w3rtv"
+    },
+    {
+      "task": "fix-average",
+      "pass": true,
+      "seconds": 4.7,
+      "agent_exit": 0,
+      "checker": "PASS",
+      "agent_tail": "\u001b[38;2;155;161;171m\u203a Fix stats.py: average() raises ZeroDivisionError on an empty list. Make average([]) raise ValueError with the message 'empty list', keep normal behaviour for non-empty lists, and verify your fix by running a quick python check.\u001b[0m\n  \u001b[38;2;201;206;214m[1/5]\u001b[0m Understand: Fix stats.py: average() raises ZeroDivisionError on an empty list. Make average([]) raise ValueError with the message 'empty list', keep normal behaviour for non-empty lists, and verify your fix by running a quick python check.\n  \u001b[38;2;201;206;214m[2/5]\u001b[0m Tool: list_files \n  \u001b[38;2;201;206;214m[3/5]\u001b[0m Tool: read_file path=stats.py\n  \u001b[38;2;201;206;214m[4/5]\u001b[0m Tool: edit_file path=stats.py\n  \u001b[38;2;201;206;214m[5/5]\u001b[0m Tool: run_shell command=python3 -c \"\nfrom stats import average\nprint(average([1, 2, 3]))\ntry:\n    averag\n\u2026[truncated]\n    list_files -> /tmp/autobuild-bench-fix-average-eo_je561/stats.py\n    read_file -> def average(xs):\n    edit_file -> edited /tmp/autobuild-bench-fix-average-eo_je561/stats.py\n    run_shell -> 2.0\n  \u001b[38;2;242;244;247mProvider (http / stealth/tinsel-alpha): Fixed `average()` in `stats.py` to raise `ValueError('empty list')` for empty input instead of `ZeroDivisionError`, preserving normal behavior for non-empty lists.\n\nVerified with a quick Python check: `average([1, 2, 3])` returns `2.0`, and `average([])` raises `ValueError: empty list`.\u001b[0m\n  \u001b[38;2;102;108;118mperf 4717ms \u00b7 tools 4 \u00b7 provider http\u001b[0m",
+      "workspace": "/tmp/autobuild-bench-fix-average-eo_je561"
+    },
+    {
+      "task": "project-scaffold",
+      "pass": true,
+      "seconds": 5.6,
+      "agent_exit": 0,
+      "checker": "PASS",
+      "agent_tail": "\u001b[38;2;155;161;171m\u203a Set up standard project files for a Rust project: create a .gitignore (must ignore /target, *.log, .env) and a GitHub Actions workflow at .github/workflows/ci.yml that runs cargo test on pushes. Verify both files exist with the right contents (e.g. grep them).\u001b[0m\n  \u001b[38;2;201;206;214m[1/9]\u001b[0m Understand: Set up standard project files for a Rust project: create a .gitignore (must ignore /target, *.log, .env) and a GitHub Actions workflow at .github/workflows/ci.yml that runs cargo test on pushes. Verify both files exist with the right contents (e.g. grep them).\n  \u001b[38;2;201;206;214m[2/9]\u001b[0m Tool: list_files \n  \u001b[38;2;201;206;214m[3/9]\u001b[0m Tool: write_file path=.gitignore\n  \u001b[38;2;201;206;214m[4/9]\u001b[0m Tool: write_file path=.github/workflows/ci.yml\n  \u001b[38;2;201;206;214m[5/9]\u001b[0m Tool: read_file path=.gitignore\n  \u001b[38;2;201;206;214m[6/9]\u001b[0m Tool: read_file path=.github/workflows/ci.yml\n  \u001b[38;2;201;206;214m[7/9]\u001b[0m Tool: grep pattern=/target\n  \u001b[38;2;201;206;214m[8/9]\u001b[0m Tool: grep pattern=cargo test\n  \u001b[38;2;201;206;214m[9/9]\u001b[0m Tool: run_shell command=ls -l .gitignore .github/workflows/ci.yml && echo \"--- .gitignore ---\" && cat .g\n\u2026[truncated]\n    list_files -> \n    write_file -> wrote /tmp/autobuild-bench-project-scaffold-1lx_0ub9/.gitignore (19 bytes)\n    write_file -> wrote /tmp/autobuild-bench-project-scaffold-1lx_0ub9/.github/workflows/ci.yml (154 bytes)\n    read_file -> /target\n    read_file -> name: CI\n    grep -> /tmp/autobuild-bench-project-scaffold-1lx_0ub9/.gitignore:1: /target\n    grep -> /tmp/autobuild-bench-project-scaffold-1lx_0ub9/.github/workflows/ci.yml:11: run: cargo test\n    run_shell -> -rw-rw-r-- 1 administrator administrator 154 Dec  7 04:28 .github/workflows/ci.yml\n  \u001b[38;2;242;244;247mProvider (http / stealth/tinsel-alpha): Created standard Rust project files:\n\n- **`.gitignore`** \u2014 ignores `/target`, `*.log`, and `.env`\n- **`.github/workflows/ci.yml`** \u2014 GitHub Actions workflow triggered on `push`, running on `ubuntu-latest` with `actions/checkout@v4` and `cargo test`\n\nVerified by reading both files, grepping for `/target` and `cargo test`, and running a shell check (`ls`, `cat`, `grep -Fx` for each `.gitignore` entry plus `push`/`cargo test` in the workflow) \u2014 all checks passed.\u001b[0m\n  \u001b[38;2;102;108;118mperf 5569ms \u00b7 tools 8 \u00b7 provider http\u001b[0m",
+      "workspace": "/tmp/autobuild-bench-project-scaffold-1lx_0ub9"
+    },
+    {
+      "task": "readme-from-code",
+      "pass": true,
+      "seconds": 5.3,
+      "agent_exit": 0,
+      "checker": "PASS",
+      "agent_tail": "\u001b[38;2;155;161;171m\u203a Document this tiny project: rewrite README.md so it explains what app.py does, lists each public function (add, clamp) with a one-line description and a short usage example showing real calls. Verify every function name in app.py appears in the README.\u001b[0m\n  \u001b[38;2;201;206;214m[1/6]\u001b[0m Understand: Document this tiny project: rewrite README.md so it explains what app.py does, lists each public function (add, clamp) with a one-line description and a short usage example showing real calls. Verify every function name in app.py appears in the README.\n  \u001b[38;2;201;206;214m[2/6]\u001b[0m Tool: list_files \n  \u001b[38;2;201;206;214m[3/6]\u001b[0m Tool: read_file path=app.py\n  \u001b[38;2;201;206;214m[4/6]\u001b[0m Tool: read_file path=README.md\n  \u001b[38;2;201;206;214m[5/6]\u001b[0m Tool: write_file path=README.md\n  \u001b[38;2;201;206;214m[6/6]\u001b[0m Tool: run_shell command=python3 -c \"\nimport ast, pathlib\ntree = ast.parse(pathlib.Path('app.py').read_te\n\u2026[truncated]\n    list_files -> /tmp/autobuild-bench-readme-from-code-2y257huf/README.md\n    read_file -> \"\"\"Tiny numeric helpers used by the demo CLI.\"\"\"\n    read_file -> # Demo\n    write_file -> wrote /tmp/autobuild-bench-readme-from-code-2y257huf/README.md (450 bytes)\n    run_shell -> public functions: ['add', 'clamp']\n  \u001b[38;2;242;244;247mProvider (http / stealth/tinsel-alpha): Rewrote `README.md` to document `app.py` (tiny numeric helpers for the demo CLI):\n\n- **`add(a, b)`** \u2014 Return the sum of `a` and `b`.\n- **`clamp(value, low, high)`** \u2014 Constrain `value` to the inclusive range `[low, high]`.\n\nAdded a usage example with real calls (`add(2, 3)`, `clamp(15, 0, 10)`, etc.).\n\nVerified via script: parsed `app.py` for public functions (`add`, `clamp`), confirmed both appear in `README.md`, and executed the example calls to confirm their outputs.\u001b[0m\n  \u001b[38;2;102;108;118mperf 5278ms \u00b7 tools 5 \u00b7 provider http\u001b[0m",
+      "workspace": "/tmp/autobuild-bench-readme-from-code-2y257huf"
+    }
+  ]
+}

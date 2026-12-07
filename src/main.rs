@@ -23,6 +23,7 @@ USAGE
 FLAGS
   --yes                          approve writes/edits for this run
   --allow-shell                  allow shell tool for this run (default off)
+  --unattended                   pre-approve writes/edits (benchmarks/scripts)
   --model <name>                 override model for this run
   --provider <name>              mock (default, offline) or http
   --endpoint <url>               provider endpoint (chat-completions API)
@@ -50,6 +51,9 @@ fn main() -> ExitCode {
     let mut cfg = Config::load();
     if parsed.allow_shell {
         cfg.allow_shell = true;
+    }
+    if parsed.unattended {
+        cfg.set("auto_approve", "true");
     }
     if let Some(v) = &parsed.model {
         cfg.set("model", v);

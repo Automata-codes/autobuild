@@ -1,0 +1,1 @@
+Document this tiny project: rewrite README.md so it explains what app.py does, lists each public function (add, clamp) with a one-line description and a short usage example showing real calls. Verify every function name in app.py appears in the README.

@@ -1,0 +1,28 @@
+{
+  "provider": "mock",
+  "model": "autobuild-auto",
+  "passed": 0,
+  "total": 2,
+  "pass_rate": 0.0,
+  "mean_seconds": 0.0,
+  "results": [
+    {
+      "task": "fix-average",
+      "pass": false,
+      "seconds": 0.0,
+      "agent_exit": 0,
+      "checker": "Traceback (most recent call last):\n  File \"/home/administrator/autocodes/benchmarks/tasks/fix-average/check.py\", line 6, in <module>\n    average([])\n  File \"/tmp/autobuild-bench-fix-average-5z6yy98u/stats.py\", line 2, in average\n    return sum(xs) / len(xs)\nZeroDivisionError: division by zero",
+      "agent_tail": "\u001b[38;2;155;161;171m\u203a Fix stats.py: average() raises ZeroDivisionError on an empty list. Make average([]) raise ValueError with the message 'empty list', keep normal behaviour for non-empty lists, and verify your fix by running a quick python check.\u001b[0m\n  \u001b[38;2;201;206;214m[1/1]\u001b[0m Understand: Fix stats.py: average() raises ZeroDivisionError on an empty list. Make average([]) raise ValueError with the message 'empty list', keep normal behaviour for non-empty lists, and verify your fix by running a quick python check.\n  \u001b[38;2;242;244;247mLocal provider (mock / autobuild-auto): Draft plan for \"Workspace map:\n/tmp/autobuild-bench-fix-average-5z6yy98u/stats.py\n\nTask: Fix stats.py: average() raises ZeroDivisionError on an empty list. Make average([]) raise ValueError with the message 'empty list', keep normal behaviour for non-empty lists, and verify your fix by running a quick python check.\" (model autobuild-auto, 0 turn(s) in context): 1) inspect the workspace, 2) act only through approved tools, 3) verify, 4) summarise what changed. Configure a hosted provider (--features http + AUTOBUILD_API_KEY) for model-driven tool use.\u001b[0m\n  \u001b[38;2;102;108;118mperf 0ms \u00b7 tools 0 \u00b7 provider mock\u001b[0m",
+      "workspace": "/tmp/autobuild-bench-fix-average-5z6yy98u"
+    },
+    {
+      "task": "add-slugify",
+      "pass": false,
+      "seconds": 0.0,
+      "agent_exit": 0,
+      "checker": "Traceback (most recent call last):\n  File \"/home/administrator/autocodes/benchmarks/tasks/add-slugify/check.py\", line 3, in <module>\n    assert slugify(\"Hello, World!\") == \"hello-world\", slugify(\"Hello, World!\")\n  File \"/tmp/autobuild-bench-add-slugify-me_89ui0/textutil.py\", line 2, in slugify\n    raise NotImplementedError(\"TODO: implement slugify\")\nNotImplementedError: TODO: implement slugify",
+      "agent_tail": "\u001b[38;2;155;161;171m\u203a Implement slugify() in textutil.py (it currently raises NotImplementedError). Rules: lowercase, replace runs of non-alphanumeric characters with a single hyphen, strip leading/trailing hyphens. Examples: slugify('Hello, World!') == 'hello-world', slugify('  Trim   Me  ') == 'trim-me', slugify('C++ & Rust') == 'c-rust'. Verify with a quick python check.\u001b[0m\n  \u001b[38;2;201;206;214m[1/1]\u001b[0m Understand: Implement slugify() in textutil.py (it currently raises NotImplementedError). Rules: lowercase, replace runs of non-alphanumeric characters with a single hyphen, strip leading/trailing hyphens. Examples: slugify('Hello, World!') == 'hello-world', slugify('  Trim   Me  ') == 'trim-me', slugify('C++ & Rust') == 'c-rust'. Verify with a quick python check.\n  \u001b[38;2;242;244;247mLocal provider (mock / autobuild-auto): Draft plan for \"Workspace map:\n/tmp/autobuild-bench-add-slugify-me_89ui0/textutil.py\n\nTask: Implement slugify() in textutil.py (it currently raises NotImplementedError). Rules: lowercase, replace runs of non-alphanumeric characters with a single hyphen, strip leading/trailing hyphens. Examples: slugify('Hello, World!') == 'hello-world', slugify('  Trim   Me  ') == 'trim-me', slugify('C++ & Rust') == 'c-rust'. Verify with a quick python check.\" (model autobuild-auto, 0 turn(s) in context): 1) inspect the workspace, 2) act only through approved tools, 3) verify, 4) summarise what changed. Configure a hosted provider (--features http + AUTOBUILD_API_KEY) for model-driven tool use.\u001b[0m\n  \u001b[38;2;102;108;118mperf 0ms \u00b7 tools 0 \u00b7 provider mock\u001b[0m",
+      "workspace": "/tmp/autobuild-bench-add-slugify-me_89ui0"
+    }
+  ]
+}

@@ -1,0 +1,120 @@
+#!/usr/bin/env python3
+"""Autobuild benchmark harness (SWE-bench-style, original tasks).
+
+Each task: isolated workspace copied from tasks/<id>/input/, the agent
+runs unattended against its prompt.txt, then an external checker
+(tasks/<id>/check.py) scores the result — the agent never sees checkers.
+Metrics per task: pass/fail, wall time. Aggregate: pass rate (pass@1),
+mean seconds. Secrets: AUTOBUILD_API_KEY is passed via env only and
+redacted from all recorded output. Nothing task-specific is hardcoded
+in the agent; the harness is the honest outer loop.
+
+Usage:
+  AUTOBUILD_API_KEY=... python3 benchmarks/run_bench.py --tasks fix-average csv-totals
+  python3 benchmarks/run_bench.py --provider mock --tasks fix-average add-slugify
+"""
+import argparse
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+TASKS_DIR = Path(__file__).resolve().parent / "tasks"
+
+
+def redact(text: str) -> str:
+    key = os.environ.get("AUTOBUILD_API_KEY", "")
+    return text.replace(key, "***") if key else text
+
+
+def run_task(task_id: str, args) -> dict:
+    task_dir = TASKS_DIR / task_id
+    prompt = (task_dir / "prompt.txt").read_text().strip()
+    work = Path(tempfile.mkdtemp(prefix=f"autobuild-bench-{task_id}-"))
+    src = task_dir / "input"
+    if src.is_dir():
+        shutil.copytree(src, work, dirs_exist_ok=True)
+
+    env = dict(os.environ)
+    env.setdefault("AUTOBUILD_MAX_TURNS", "10")
+    cmd = [
+        str(args.binary), "--provider", args.provider, "--model", args.model,
+        "--endpoint", args.endpoint, "--unattended", "--allow-shell", prompt,
+    ]
+    started = time.time()
+    try:
+        proc = subprocess.run(cmd, cwd=work, env=env, capture_output=True,
+                              text=True, timeout=args.timeout)
+        agent_out, agent_rc = proc.stdout + proc.stderr, proc.returncode
+    except subprocess.TimeoutExpired as e:
+        agent_out, agent_rc = (e.stdout or b"").decode(errors="ignore") if isinstance(e.stdout, bytes) else (e.stdout or ""), "timeout"
+    elapsed = round(time.time() - started, 1)
+
+    # PYTHONPATH=<workspace>: python puts the *checker's* dir on sys.path,
+    # not cwd — without this, `from stats import …` in a checker fails
+    # even when the agent's work is correct (found in loop cycle 1).
+    check_env = dict(os.environ)
+    check_env["PYTHONPATH"] = str(work) + os.pathsep + check_env.get("PYTHONPATH", "")
+    check = subprocess.run([sys.executable, str(task_dir / "check.py")], cwd=work,
+                           env=check_env, capture_output=True, text=True, timeout=120)
+    passed = check.returncode == 0
+    result = {
+        "task": task_id,
+        "pass": passed,
+        "seconds": elapsed,
+        "agent_exit": agent_rc,
+        "checker": redact((check.stdout + check.stderr).strip())[-1500:],
+        "agent_tail": redact(agent_out.strip())[-3000:],
+        "workspace": str(work),
+    }
+    return result
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--binary", default=str(ROOT / "target/release/autobuild"))
+    ap.add_argument("--provider", default="http")
+    ap.add_argument("--model", default="stealth/tinsel-alpha")
+    ap.add_argument("--endpoint", default="https://openrouter.ai/api/v1/chat/completions")
+    ap.add_argument("--tasks", nargs="*", default=None, help="task ids (default: all)")
+    ap.add_argument("--timeout", type=int, default=600)
+    ap.add_argument("--out", default=str(ROOT / "benchmarks/results/latest.json"))
+    ap.add_argument("--strict", action="store_true", help="exit 1 unless all pass")
+    args = ap.parse_args()
+
+    task_ids = args.tasks or sorted(p.name for p in TASKS_DIR.iterdir() if p.is_dir())
+    results = []
+    print(f"{'TASK':<22} {'RESULT':<8} {'SECS':>6}")
+    for tid in task_ids:
+        r = run_task(tid, args)
+        results.append(r)
+        print(f"{tid:<22} {'PASS' if r['pass'] else 'FAIL':<8} {r['seconds']:>6}", flush=True)
+
+    passed = sum(r["pass"] for r in results)
+    summary = {
+        "provider": args.provider,
+        "model": args.model,
+        "passed": passed,
+        "total": len(results),
+        "pass_rate": round(passed / len(results), 3) if results else 0,
+        "mean_seconds": round(sum(r["seconds"] for r in results) / len(results), 1) if results else 0,
+        "results": results,
+    }
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(summary, indent=2))
+    print(f"\npass@1 {passed}/{len(results)} ({summary['pass_rate']:.0%}) · "
+          f"mean {summary['mean_seconds']}s · results: {out}")
+    for r in results:
+        if not r["pass"]:
+            print(f"\n--- FAIL {r['task']} checker ---\n{r['checker']}")
+    return 1 if (args.strict and passed < len(results)) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
