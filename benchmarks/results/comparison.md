@@ -35,10 +35,12 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | django__django-13447 | False | 61.9 | 20 | 97668 | 0.0 | 509 |
 | autobuild | django__django-13448 | False | 147.9 | 18 | 83901 | 0.0 | 0 |
 | autobuild t2 | django__django-13448 | False | 165.6 | 20 | 107845 | 0.0 | 412 |
+| autobuild t3 | django__django-13448 | False | 233.1 | 16 | 103090 | 0.0 | 0 |
 | autobuild | django__django-13551 | False | 69.4 | 23 | 124420 | 0.0 | 1682 |
 | autobuild | django__django-13590 | True | 26.3 | 7 | 35408 | 0.0 | 970 |
 | autobuild | django__django-13658 | True | 99.5 | 21 | 152579 | 0.0 | 896 |
 | autobuild t2 | django__django-13658 | True | 22.9 | 10 | 69352 | 0.0 | 896 |
+| autobuild t3 | django__django-13658 | True | 43.4 | 22 | 141786 | 0.0 | 896 |
 | autobuild | django__django-13660 | False | 36.4 | 11 | 46245 | 0.0 | 917 |
 | autobuild | django__django-13710 | False | 88.2 | 20 | 134759 | 0.0 | 581 |
 | autobuild | django__django-13757 | False | 130.7 | 17 | 69424 | 0.0 | 0 |
@@ -139,12 +141,14 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | sphinx-doc__sphinx-8627 | False | 73.7 | 23 | 127425 | 0.0 | 4095 |
 | autobuild | sphinx-doc__sphinx-8713 | True | 47.1 | 20 | 122316 | 0.0 | 952 |
 | autobuild t2 | sphinx-doc__sphinx-8713 | False | 43.4 | 20 | 120809 | 0.0 | 952 |
+| autobuild t3 | sphinx-doc__sphinx-8713 | False | 41.0 | 20 | 119446 | 0.0 | 952 |
 | autobuild | sphinx-doc__sphinx-8721 | False | 79.8 | 21 | 128570 | 0.0 | 607 |
 | autobuild | sphinx-doc__sphinx-8801 | False | 29.9 | 21 | 163676 | 0.0 | 680 |
 | autobuild | sympy__sympy-20154 | True | 49.3 | 16 | 97059 | 0.0 | 1774 |
 | autobuild | sympy__sympy-20212 | True | 86.3 | 21 | 98183 | 0.0 | 837 |
 | autobuild | sympy__sympy-20322 | False | 77.1 | 22 | 145418 | 0.0 | 0 |
 | autobuild t2 | sympy__sympy-20322 | False | 74.1 | 21 | 134652 | 0.0 | 0 |
+| autobuild t3 | sympy__sympy-20322 | False | 74.7 | 20 | 143257 | 0.0 | 0 |
 | autobuild | sympy__sympy-20442 | True | 52.3 | 22 | 161384 | 0.0 | 502 |
 | autobuild | sympy__sympy-20590 | True | 45.0 | 21 | 112189 | 0.0 | 476 |
 | autobuild | sympy__sympy-20639 | False | 83.5 | 19 | 103142 | 0.0 | 0 |
@@ -177,10 +181,12 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | django__django-13447 | False | 30.5 | 0 | 261331 | 0 | 3005 |
 | codex | django__django-13448 | True | 69.7 | 0 | 705249 | 0 | 7912 |
 | codex t2 | django__django-13448 | False | 67.4 | 0 | 389829 | 0 | 0 |
+| codex t3 | django__django-13448 | True | 72.4 | 0 | 662719 | 0 | 2493 |
 | codex | django__django-13551 | False | 6.0 | 0 | 35919 | 0 | 0 |
 | codex | django__django-13590 | True | 59.6 | 0 | 272128 | 0 | 825 |
 | codex | django__django-13658 | False | 4.5 | 0 | 17983 | 0 | 0 |
 | codex t2 | django__django-13658 | False | 12.9 | 0 | 97733 | 0 | 0 |
+| codex t3 | django__django-13658 | True | 61.8 | 0 | 465319 | 0 | 896 |
 | codex | django__django-13660 | False | 25.1 | 0 | 119387 | 0 | 0 |
 | codex | django__django-13710 | False | 45.7 | 0 | 372768 | 0 | 5589 |
 | codex | django__django-13757 | True | 28.8 | 0 | 299032 | 0 | 1457 |
@@ -280,12 +286,14 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | sphinx-doc__sphinx-8627 | False | 59.8 | 0 | 698871 | 0 | 1147 |
 | codex | sphinx-doc__sphinx-8713 | False | 77.8 | 0 | 520091 | 0 | 952 |
 | codex t2 | sphinx-doc__sphinx-8713 | False | 59.6 | 0 | 449664 | 0 | 0 |
+| codex t3 | sphinx-doc__sphinx-8713 | False | 59.7 | 0 | 272574 | 0 | 952 |
 | codex | sphinx-doc__sphinx-8721 | False | 106.7 | 0 | 1122449 | 0 | 607 |
 | codex | sphinx-doc__sphinx-8801 | False | 119.1 | 0 | 866487 | 0 | 0 |
 | codex | sympy__sympy-20154 | True | 54.7 | 0 | 333977 | 0 | 3980 |
 | codex | sympy__sympy-20212 | False | 124.1 | 0 | 1254233 | 0 | 0 |
 | codex | sympy__sympy-20322 | True | 133.2 | 0 | 1080117 | 0 | 4973 |
 | codex t2 | sympy__sympy-20322 | False | 92.5 | 0 | 456599 | 0 | 0 |
+| codex t3 | sympy__sympy-20322 | False | 92.8 | 0 | 496597 | 0 | 0 |
 | codex | sympy__sympy-20442 | True | 94.8 | 0 | 562887 | 0 | 1061 |
 | codex | sympy__sympy-20590 | True | 65.1 | 0 | 405281 | 0 | 1143 |
 | codex | sympy__sympy-20639 | True | 110.8 | 0 | 651378 | 0 | 2489 |

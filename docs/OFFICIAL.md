@@ -166,8 +166,11 @@ Cohort-7 flip trials: Autobuild 3/10, Codex 7/10. Cohort-8 flips
 (trial 2): django-13658 Autobuild ✓/✓ (2/2), Codex ✗/✗ (0/2);
 sphinx-8713 Autobuild ✓→✗ (1/2), Codex ✗/✗ (0/2); django-13448
 Autobuild ✗/✗ (0/2), Codex ✓→✗ (1/2); sympy-20322 Autobuild ✗/✗
-(0/2), Codex ✓→✗ (1/2). Cohort-8 flip trials: Autobuild 3/8,
-Codex 2/8.
+(0/2), Codex ✓→✗ (1/2). Cohort-8 flip trials after t2: Autobuild
+3/8, Codex 2/8. Trial 3: Autobuild resolves only django-13658
+(→3/3; 8713→1/3, 13448/20322 stay 0/3 — final 4/12); Codex resolves
+django-13658 + django-13448 (→1/3 and 2/3; 8713 stays 0/3,
+20322→1/3 — final 4/12). Dead even again.
 Trial 3 on cohort-7 flips: Autobuild resolved only django-13768
 (→2/3; 13925/14017 stay 1/3, 13757/20639 stay 0/3 — final 4/15);
 Codex resolved none (14017/13768/13757 →2/3 each, 20639 →1/3,
@@ -218,7 +221,14 @@ apply (empty __init__ files have no +++ line) — runner fixed to
 parse diff headers and the rerun resolved. Per-instance rows are
 in comparison.md (generated from official.json).
 
+## Cohort 9 (pre-registered, runs queued)
+Rules fixed before runs: django×11, sympy×2, sphinx×2 = 15;
+F2P 1..10, statement <20000 chars, created ≥2020-01-01, newest
+first per repo, excluding every previously attempted instance.
+Drawn: django-13265/13230/13220/13158/13033/13028/12983/12915/
+12908/12856/12747, sympy-20049/19487, sphinx-8506/8474.
+
 ## Next loop targets
-Trial-3 repeats on cohort-8 flips; cohort-9 drawn by the same
-pre-registered rules; Claude Code/Kimi only if installs/accounts
-appear; paid-model cost run when pricing is non-zero.
+Cohort-9 runs (both agents); Claude Code/Kimi only if
+installs/accounts appear; paid-model cost run when pricing is
+non-zero.
