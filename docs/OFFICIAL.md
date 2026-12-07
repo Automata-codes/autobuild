@@ -25,14 +25,14 @@ listed at $0 pricing — recorded cost $0.00, token counts are real).
 
 ## Results (records in `benchmarks/results/official.json`, regenerated into `comparison.md`)
 
-Autobuild: **14/31 resolved** (2,099.5s, ~3.67M tokens, $0).
-Codex (same model): **12/30 resolved** on shared instances (1,910.9s,
-~13.18M tokens by its own counter — accounting differs, see below).
-Shared thirty: **Autobuild 14/30 vs Codex 12/30**. By cohort:
+Autobuild: **17/41 resolved** (2,982.9s, ~5.01M tokens, $0).
+Codex (same model): **15/40 resolved** on shared instances (2,468.4s,
+~18.16M tokens by its own counter — accounting differs, see below).
+Shared forty: **Autobuild 17/40 vs Codex 15/40**. By cohort:
 original nine parity 3/9 each; fresh-eleven Autobuild 6/11 vs
-Codex 4/11; cohort-2 ten parity 5/10 each. 95% Wilson intervals are
-published in comparison.md — with n=30 they overlap substantially,
-so this is suggestive, not proof of superiority.
+Codex 4/11; cohort-2 parity 5/10 each; cohort-3 parity 3/10 each.
+95% Wilson intervals are published in comparison.md — they overlap
+substantially, so this is suggestive, not proof of superiority.
 
 | Agent | Instance | Resolved | Agent s | Tools | Tokens | Patch |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -80,9 +80,10 @@ so this is suggestive, not proof of superiority.
 
 *Codex's own "tokens used" counter — different accounting, not
 directly comparable to Autobuild's prompt+completion split.
-On the shared thirty: **Autobuild 14/30 vs Codex 12/30**. Original
+On the shared forty: **Autobuild 17/40 vs Codex 15/40**. Original
 nine were parity (3/9 each, Codex faster there); fresh eleven went
-Autobuild 6/11 vs Codex 4/11; cohort-2 ten were parity 5/10 each.
+Autobuild 6/11 vs Codex 4/11; cohort-2 and cohort-3 were parity
+(5/10 and 3/10 each).
 Codex remains faster per instance and smaller-patched where both
 resolved (pylint-7993). Wilson 95% intervals (comparison.md) overlap
 substantially at n=30 — suggestive, not proof of superiority. Both
@@ -133,12 +134,13 @@ conversion (generic pytest rc=4 even for correct patches).
   not run-to-run noise. Records carry `trial: 2`; headline rates
   above remain trial-1 per instance.
 
-## Cohort 3 (drawn, pending)
+## Cohort 3 (complete, both agents)
 10 instances (pytest/pylint pools exhausted, so sympy/django/sphinx
-fill): sympy-21627/21614/21612, django-16816/16595/16527/16408/
-16400/16379, sphinx-10325. Both agents queued.
+fill): **3/10 each**. Autobuild unique: sympy-21627; Codex unique:
+django-16408; both resolved sympy-21614, sphinx-10325. Per-instance
+rows are in comparison.md (generated from official.json).
 
 ## Next loop targets
-Cohort-3 runs (both agents); more repeat trials (pytest-11148);
+More repeat trials for variance (pytest-11148 both agents);
 Claude Code/Kimi only if installs/accounts appear; paid-model cost
 run when pricing is non-zero.
