@@ -30,6 +30,17 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 
 | Agent | Instance | Resolved | Agent s | Tools | Tokens | Cost $ | Patch B |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| autobuild | django__django-15790 | False | 54.0 | 22 | 129872 | 0.0 | 945 |
+| autobuild | django__django-15814 | False | 58.8 | 20 | 161266 | 0.0 | 705 |
+| autobuild | django__django-15819 | False | 120.9 | 18 | 107490 | 0.0 | 0 |
+| autobuild | django__django-15851 | True | 55.4 | 36 | 129932 | 0.0 | 530 |
+| autobuild | django__django-15902 | False | 77.2 | 25 | 153820 | 0.0 | 468 |
+| autobuild | django__django-15996 | False | 98.5 | 19 | 93641 | 0.0 | 0 |
+| autobuild | django__django-16041 | False | 62.1 | 21 | 161493 | 0.0 | 1327 |
+| autobuild | django__django-16046 | False | 53.3 | 22 | 141833 | 0.0 | 528 |
+| autobuild | django__django-16139 | True | 74.2 | 22 | 149009 | 0.0 | 735 |
+| autobuild | django__django-16229 | False | 232.0 | 12 | 66003 | 0.0 | 0 |
+| autobuild | django__django-16255 | False | 56.7 | 21 | 158136 | 0.0 | 600 |
 | autobuild | django__django-16379 | False | 67.1 | 14 | 99749 | 0.0 | 964 |
 | autobuild | django__django-16400 | False | 78.2 | 24 | 125233 | 0.0 | 0 |
 | autobuild | django__django-16408 | False | 38.6 | 24 | 145482 | 0.0 | 800 |
@@ -42,6 +53,9 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | django__django-17087 | True | 40.0 | 23 | 145237 | 0.0 | 616 |
 | autobuild t2 | django__django-17087 | True | 37.5 | 21 | 138967 | 0.0 | 616 |
 | autobuild t3 | django__django-17087 | True | 51.4 | 21 | 146664 | 0.0 | 616 |
+| autobuild | matplotlib__matplotlib-25498 | None | None | None | 0 | None | None |
+| autobuild | matplotlib__matplotlib-26011 | None | None | None | 0 | None | None |
+| autobuild | mwaskom__seaborn-3407 | False | 316.2 | 21 | 143544 | 0.0 | 618 |
 | autobuild | psf__requests-3362 | False | 80.9 | 20 | 108389 | 0.0 | 0 |
 | autobuild | pylint-dev__pylint-5859 | True | 94.5 | 26 | 84242 | 0.0 | 652 |
 | autobuild | pylint-dev__pylint-6506 | False | 71.5 | 25 | 134361 | 0.0 | 1409 |
@@ -58,6 +72,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | pytest-dev__pytest-8365 | False | 92.3 | 24 | 155407 | 0.0 | 417 |
 | autobuild | pytest-dev__pytest-8906 | False | 70.4 | 21 | 108999 | 0.0 | 1767 |
 | autobuild | pytest-dev__pytest-9359 | False | 50.2 | 16 | 121509 | 0.0 | 1582 |
+| autobuild | scikit-learn__scikit-learn-25747 | None | None | None | 0 | None | None |
 | autobuild | sphinx-doc__sphinx-10325 | True | 39.6 | 26 | 161513 | 0.0 | 1347 |
 | autobuild | sphinx-doc__sphinx-10451 | True | 52.3 | 21 | 134306 | 0.0 | 1203 |
 | autobuild | sphinx-doc__sphinx-11445 | True | 80.1 | 22 | 107417 | 0.0 | 451 |
@@ -79,6 +94,17 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild t3 | sympy__sympy-24213 | True | 46.6 | 20 | 142352 | 0.0 | 691 |
 | autobuild | sympy__sympy-24909 | False | 89.6 | 19 | 103060 | 0.0 | 1607 |
 | autobuild t2 | sympy__sympy-24909 | False | 52.8 | 24 | 137225 | 0.0 | 1575 |
+| codex | django__django-15790 | False | 36.5 | 0 | 215275 | 0 | 1407 |
+| codex | django__django-15814 | False | 109.4 | 0 | 405957 | 0 | 0 |
+| codex | django__django-15819 | False | 35.7 | 0 | 351827 | 0 | 3022 |
+| codex | django__django-15851 | True | 32.3 | 0 | 218785 | 0 | 530 |
+| codex | django__django-15902 | False | 40.8 | 0 | 337945 | 0 | 0 |
+| codex | django__django-15996 | False | 80.3 | 0 | 274578 | 0 | 0 |
+| codex | django__django-16041 | False | 17.9 | 0 | 120550 | 0 | 904 |
+| codex | django__django-16046 | True | 43.2 | 0 | 393920 | 0 | 1067 |
+| codex | django__django-16139 | True | 25.4 | 0 | 249550 | 0 | 735 |
+| codex | django__django-16229 | False | 66.6 | 0 | 733771 | 0 | 0 |
+| codex | django__django-16255 | False | 39.8 | 0 | 280316 | 0 | 560 |
 | codex | django__django-16379 | False | 36.7 | 0 | 199667 | 0 | 629 |
 | codex | django__django-16400 | False | 49.5 | 0 | 475837 | 0 | 0 |
 | codex | django__django-16408 | True | 120.2 | 0 | 1306519 | 0 | 2425 |
@@ -91,6 +117,9 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | django__django-17087 | False | 46.9 | 0 | 315406 | 0 | 0 |
 | codex t2 | django__django-17087 | True | 33.7 | 0 | 327774 | 0 | 616 |
 | codex t3 | django__django-17087 | True | 47.3 | 0 | 296871 | 0 | 616 |
+| codex | matplotlib__matplotlib-25498 | None | None | None | 0 | None | None |
+| codex | matplotlib__matplotlib-26011 | None | None | None | 0 | None | None |
+| codex | mwaskom__seaborn-3407 | False | 36.7 | 0 | 146992 | 0 | 0 |
 | codex | pylint-dev__pylint-5859 | True | 41.3 | 0 | 210548 | 0 | 666 |
 | codex | pylint-dev__pylint-6506 | True | 70.3 | 0 | 443524 | 0 | 717 |
 | codex | pylint-dev__pylint-7080 | False | 67.5 | 0 | 696946 | 0 | 0 |
@@ -106,6 +135,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | pytest-dev__pytest-8365 | False | 26.8 | 0 | 247675 | 0 | 2338 |
 | codex | pytest-dev__pytest-8906 | False | 35.8 | 0 | 297616 | 0 | 1791 |
 | codex | pytest-dev__pytest-9359 | False | 65.0 | 0 | 422201 | 0 | 941 |
+| codex | scikit-learn__scikit-learn-25747 | None | None | None | 0 | None | None |
 | codex | sphinx-doc__sphinx-10325 | True | 102.7 | 0 | 931271 | 0 | 1462 |
 | codex | sphinx-doc__sphinx-10451 | True | 63.4 | 0 | 587106 | 0 | 1652 |
 | codex | sphinx-doc__sphinx-11445 | False | 26.9 | 0 | 141962 | 0 | 0 |
@@ -132,6 +162,6 @@ See docs/OFFICIAL.md for protocol, probe results and analysis.
 
 ## Official pass-rate uncertainty (95% Wilson intervals)
 
-- autobuild: 17/41 = 41% (95% CI 28%–57%)
-- codex: 15/40 = 38% (95% CI 24%–53%)
+- autobuild: 19/56 = 34% (95% CI 23%–47%)
+- codex: 18/55 = 33% (95% CI 22%–46%)
 - Trial-1 records only (model temperature 0.2). Repeat trials (t2+) are listed in the table; see OFFICIAL.md variance notes.
