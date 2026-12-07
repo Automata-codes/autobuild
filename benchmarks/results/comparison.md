@@ -30,16 +30,18 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 
 | Agent | Instance | Resolved | Agent s | Tools | Tokens | Cost $ | Patch B |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| autobuild | django__django-17087 | True | 40.0 | 23 | 145237 | 0.0 | 616 |
 | autobuild | psf__requests-3362 | False | 80.9 | 20 | 108389 | 0.0 | 0 |
 | autobuild | pylint-dev__pylint-7114 | False | 52.3 | 13 | 62375 | 0.0 | 0 |
 | autobuild | pylint-dev__pylint-7228 | False | 33.6 | 24 | 104137 | 0.0 | 2371 |
 | autobuild | pylint-dev__pylint-7993 | True | 104.6 | 18 | 108866 | 0.0 | 4630 |
 | autobuild | pytest-dev__pytest-11143 | False | 50.8 | 20 | 137943 | 0.0 | 557 |
-| autobuild | pytest-dev__pytest-11148 | False | 183.8 | 9 | 187381 | 0.0 | 0 |
+| autobuild | pytest-dev__pytest-11148 | False | 138.6 | 11 | 105961 | 0.0 | 0 |
+| autobuild | sympy__sympy-24066 | False | 93.4 | 18 | 75323 | 0.0 | 0 |
 | autobuild | sympy__sympy-24102 | False | 53.8 | 21 | 135837 | 0.0 | 468 |
 | autobuild | sympy__sympy-24152 | True | 93.9 | 8 | 51669 | 0.0 | 932 |
 | autobuild | sympy__sympy-24213 | True | 39.8 | 20 | 144931 | 0.0 | 691 |
-| autobuild | sympy__sympy-24909 | False | 101.5 | 22 | 136279 | 0.0 | 1462 |
+| autobuild | sympy__sympy-24909 | False | 89.6 | 19 | 103060 | 0.0 | 1607 |
 | codex | pylint-dev__pylint-7114 | False | 97.0 | 0 | 1021772 | 0 | 0 |
 | codex | pylint-dev__pylint-7228 | True | 60.7 | 0 | 668072 | 0 | 1898 |
 | codex | pylint-dev__pylint-7993 | True | 61.7 | 0 | 357138 | 0 | 584 |

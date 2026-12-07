@@ -286,6 +286,7 @@ impl<'a> Agent<'a> {
         let mut usage = (0u64, 0u64, 0.0f64);
         let mut mutations = 0usize;
         let mut explore_readonly = 0usize;
+        let mut empty_streak = 0usize;
 
         for turn_idx in 0..self.cfg.max_turns {
             // Mechanical budget: advice in the prompt is not enforcement.
@@ -325,14 +326,28 @@ impl<'a> Agent<'a> {
             usage.0 += reply.prompt_tokens;
             usage.1 += reply.completion_tokens;
             usage.2 += reply.cost_usd;
+            if !(reply.content.trim().is_empty() && reply.tool_calls.is_empty()) {
+                empty_streak = 0;
+            }
             if reply.tool_calls.is_empty() {
-                // Empty glitch replies happen (live-found); nudge once
-                // per turn instead of terminating the whole task.
+                // Empty glitch replies happen (live-found: 239 completion
+                // tokens over 20 turns on pytest-11148). Aggressively
+                // compact context and escalate the nudge instead of
+                // terminating or burning turns on a bloated prompt.
                 if reply.content.trim().is_empty() && turn_idx + 1 < self.cfg.max_turns {
-                    messages.push(Message::system(
+                    empty_streak += 1;
+                    aggressive_compact(&mut messages);
+                    let nudge = if empty_streak >= 2 {
+                        "Your replies have been empty repeatedly. Your NEXT reply \
+                         must be a tool call: edit_file/write_file from your best \
+                         hypothesis, or run_shell to verify one. Do not reply with \
+                         text only."
+                    } else {
                         "Your last reply was empty. Continue the task now: call a tool \
-                         (read/edit/run) or give a concrete progress answer.",
-                    ));
+                         (read/edit/run) or give a concrete progress answer."
+                    };
+                    messages.push(Message::system(nudge));
+                    plan.push(format!("Empty reply {empty_streak}: compacted + nudged"));
                     continue;
                 }
                 let text = if reply.content.trim().is_empty() {
@@ -565,6 +580,30 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
 fn is_exploratory_shell(cmd: &str) -> bool {
     let first = cmd.trim().split_whitespace().next().unwrap_or("");
     matches!(first, "cat" | "sed" | "grep" | "rg" | "ls" | "find" | "head" | "tail" | "wc")
+}
+
+/// Emergency compaction after empty replies: truncate every tool result
+/// to 160 chars and shrink the initial context message (keep its head
+/// and the Task suffix). Structure/pairing is preserved for providers.
+fn aggressive_compact(messages: &mut Vec<Message>) {
+    for m in messages.iter_mut() {
+        if m.role == "tool" && m.content.chars().count() > 160 {
+            m.content = format!("{}…[compacted]", truncate(&m.content, 160));
+        }
+    }
+    // The big initial user message carries repo map + task; keep both ends.
+    if let Some(first_user) = messages.iter_mut().find(|m| m.role == "user") {
+        if first_user.content.chars().count() > 2_000 {
+            if let Some(idx) = first_user.content.rfind("\n\nTask:") {
+                let (head, tail) = first_user.content.split_at(idx);
+                first_user.content = format!(
+                    "{}…[context compacted]{}",
+                    truncate(head, 500),
+                    tail
+                );
+            }
+        }
+    }
 }
 
 fn non_empty(v: Vec<String>) -> Option<String> {
@@ -970,6 +1009,88 @@ mod tests {
         assert!(
             all.iter().any(|m| m.role == "tool" && m.content.contains("exploration budget")),
             "shell exploration bypassed the budget"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    struct SequencedProvider {
+        replies: std::cell::RefCell<std::collections::VecDeque<crate::provider::AssistantReply>>,
+        seen: std::sync::Arc<std::sync::Mutex<Vec<Message>>>,
+    }
+
+    impl Provider for SequencedProvider {
+        fn name(&self) -> &str {
+            "sequenced"
+        }
+        fn chat(
+            &self,
+            messages: &[Message],
+            _tools: &[crate::provider::ToolDef],
+        ) -> Result<crate::provider::AssistantReply, String> {
+            self.seen.lock().unwrap().extend(messages.iter().cloned());
+            self.replies
+                .borrow_mut()
+                .pop_front()
+                .ok_or_else(|| "script exhausted".to_string())
+        }
+    }
+
+    fn read_reply() -> crate::provider::AssistantReply {
+        crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![crate::provider::ToolCall {
+                id: "c".to_string(),
+                name: "read_file".to_string(),
+                arguments: r#"{"path":"a.txt"}"#.to_string(),
+            }],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cost_usd: 0.0,
+        }
+    }
+
+    #[test]
+    fn aggressive_compaction_shrinks_context_but_keeps_task() {
+        let mut msgs = vec![
+            Message::system("s"),
+            Message::user(format!("{}…\n\nTask: fix it", "y".repeat(5_000))),
+            Message::tool("z".repeat(5_000), "c1", "read_file"),
+        ];
+        aggressive_compact(&mut msgs);
+        assert_eq!(msgs.len(), 3);
+        assert!(msgs[1].content.contains("Task: fix it"));
+        assert!(msgs[1].content.contains("[context compacted]"));
+        assert!(msgs[2].content.chars().count() <= 200, "{}", msgs[2].content.len());
+    }
+
+    #[test]
+    fn empty_replies_trigger_compaction_and_recovery() {
+        let dir = std::env::temp_dir().join(format!("ab-empty-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "x".repeat(5_000)).unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                read_reply(),
+                read_reply(),
+                crate::provider::AssistantReply::text(""),
+                crate::provider::AssistantReply::text(""),
+                crate::provider::AssistantReply::text("Recovered and done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("investigate a.txt thoroughly", true);
+        assert!(r.summary.contains("Recovered"), "summary: {}", r.summary);
+        let all = seen.lock().unwrap();
+        // By the final call, earlier tool outputs were compacted.
+        let last_tools: Vec<&Message> = all.iter().rev().filter(|m| m.role == "tool").take(2).collect();
+        assert!(
+            last_tools.iter().all(|m| m.content.chars().count() <= 220),
+            "tool outputs not compacted: {:?}",
+            last_tools.iter().map(|m| m.content.len()).collect::<Vec<_>>()
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

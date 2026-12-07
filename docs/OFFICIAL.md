@@ -25,7 +25,8 @@ listed at $0 pricing — recorded cost $0.00, token counts are real).
 
 ## Results (records in `benchmarks/results/official.json`, regenerated into `comparison.md`)
 
-Autobuild: **3/10 resolved** (795.0s agent time, ~1.18M tokens, $0).
+Autobuild: **4/12 resolved** (871.3s agent time, ~1.28M tokens, $0;
+10 original-selection + 2 of the fresh cohort below).
 Codex (same model, shared 9 instances): **3/9 resolved** (667.0s,
 ~4.67M tokens by its own counter — accounting differs, see below).
 Shared-nine parity: **3/9 vs 3/9**.
@@ -42,6 +43,8 @@ Shared-nine parity: **3/9 vs 3/9**.
 | Autobuild | pytest-dev__pytest-11143 | False (F2P) | 50.8 | 20 | 137,943 | 557 B |
 | Autobuild | pytest-dev__pytest-11148 | False (empty patch) | 183.8 | 9 | 187,381 | 0 B |
 | Autobuild | psf__requests-3362 | False (empty patch) | 80.9 | 20 | 108,389 | 0 B |
+| Autobuild | django__django-17087 | **True** | 40.0 | 23 | 145,237 | 616 B |
+| Autobuild | sympy__sympy-24066 | False (empty patch) | 93.4 | 18 | 75,323 | 0 B |
 | Codex | pylint-dev__pylint-7993 | **True** | 61.7 | n/r | 357,138* | 584 B |
 | Codex | sympy__sympy-24909 | **True** | 62.9 | n/r | 451,311* | 1,054 B |
 | Codex | pytest-dev__pytest-11148 | False (empty patch) | 42.2 | n/r | 335,863* | 0 B |
@@ -90,7 +93,12 @@ sympy-24909/pytest-11148 re-runs in the table above).
   empty ones, unnamed calls dropped) and surfacing provider error
   bodies in retry messages.
 
+## Fresh cohort (same selection rules, relaxed era/F2P caps)
+11 selected: sympy-24066 + django-17087 attempted (1 resolved);
+pending: sympy-23262/23191/23117, pytest-9359/8906, pylint-6506/5859,
+django-17051, sphinx-11445. Django eval uses `tests/runtests.py`
+label conversion (generic pytest rc=4 even for correct patches).
+
 ## Next loop targets
-Empty-reply compaction retry; Codex/Autobuild on a fresh ten-instance
-expansion drawn by the same selection rules (avoid overfitting to
-this subset); Claude Code/Kimi only if installs/accounts appear.
+Remaining 9 fresh instances (both agents); Claude Code/Kimi only if
+installs or accounts become available.

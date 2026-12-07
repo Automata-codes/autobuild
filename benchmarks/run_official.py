@@ -268,10 +268,30 @@ def run_instance(inst, args) -> dict:
 
         py = str(venv / "bin/python")
 
+        def django_label(tid):
+            m = re.search(r"\(([^)]+)\)", tid)
+            if m:
+                return m.group(1)
+            if "::" in tid:
+                path, rest = tid.split("::", 1)
+                path = path.removesuffix(".py").replace("/", ".")
+                if path.startswith("tests."):
+                    path = path[len("tests."):]
+                return f"{path}.{rest.replace('::', '.')}"
+            return tid
+
         def pytest(ids, timeout=900):
-            ids = resolve_bare_ids(repo, ids)
             eval_env = dict(os.environ)
             eval_env["PYTHONPATH"] = str(repo) + os.pathsep + eval_env.get("PYTHONPATH", "")
+            if inst["repo"] == "django/django":
+                # Django's suite runs via tests/runtests.py with dotted
+                # labels ("test_x (mod.Class.test_x)"), not pytest ids —
+                # generic pytest gives rc=4 even for a correct patch.
+                labels = [django_label(i) for i in ids]
+                rc, out = run([py, "tests/runtests.py", *labels, "-v", "0"],
+                              cwd=repo, env=eval_env, timeout=timeout)
+                return rc, redact(out)[-2000:]
+            ids = resolve_bare_ids(repo, ids)
             rc, out = run([py, "-m", "pytest", *ids, "-q", "-p", "no:cacheprovider"],
                           cwd=repo, env=eval_env, timeout=timeout)
             return rc, redact(out)[-2000:]
