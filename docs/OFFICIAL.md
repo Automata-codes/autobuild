@@ -162,7 +162,12 @@ Autobuild ✓→✗ (1/2), Codex ✗/✗ (0/2); django-14017 Autobuild
 ✗→✓ (1/2), Codex ✓/✓ (2/2); django-13768 Autobuild ✗→✓ (1/2),
 Codex ✓/✓ (2/2); django-13757 Autobuild ✗/✗ (0/2), Codex ✓/✓
 (2/2); sympy-20639 Autobuild ✗/✗ (0/2), Codex ✓→✗ (1/2).
-Cohort-7 flip trials: Autobuild 3/10, Codex 7/10.
+Cohort-7 flip trials: Autobuild 3/10, Codex 7/10. Cohort-8 flips
+(trial 2): django-13658 Autobuild ✓/✓ (2/2), Codex ✗/✗ (0/2);
+sphinx-8713 Autobuild ✓→✗ (1/2), Codex ✗/✗ (0/2); django-13448
+Autobuild ✗/✗ (0/2), Codex ✓→✗ (1/2); sympy-20322 Autobuild ✗/✗
+(0/2), Codex ✓→✗ (1/2). Cohort-8 flip trials: Autobuild 3/8,
+Codex 2/8.
 Trial 3 on cohort-7 flips: Autobuild resolved only django-13768
 (→2/3; 13925/14017 stay 1/3, 13757/20639 stay 0/3 — final 4/15);
 Codex resolved none (14017/13768/13757 →2/3 each, 20639 →1/3,
@@ -214,7 +219,6 @@ parse diff headers and the rerun resolved. Per-instance rows are
 in comparison.md (generated from official.json).
 
 ## Next loop targets
-Trial-2 repeats on cohort-8 flips (Autobuild-only django-13658,
-sphinx-8713; Codex-only django-13448, sympy-20322); Claude
-Code/Kimi only if installs/accounts appear; paid-model cost run
-when pricing is non-zero.
+Trial-3 repeats on cohort-8 flips; cohort-9 drawn by the same
+pre-registered rules; Claude Code/Kimi only if installs/accounts
+appear; paid-model cost run when pricing is non-zero.

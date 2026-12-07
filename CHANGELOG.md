@@ -26,6 +26,7 @@
   on 3/5 instances (7993 and 24213 still 1/3 after trial 3).
   Cohort-7 flip repeats: Autobuild 3/10 trials, frontier CLI 7/10;
   trial-3 flips dead-even the 10-instance subset at 13/26 trials each.
+  Cohort-8 flip repeats: Autobuild 3/8 trials, frontier CLI 2/8.
   Flipped-instance t2 repeats from cohorts 4–6 recorded in OFFICIAL.md.
 
 
