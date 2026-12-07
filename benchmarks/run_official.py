@@ -251,7 +251,11 @@ def run_instance(inst, args) -> dict:
         if rc != 0:
             rec.update(status="unresolved", reason="patch_apply_failed", eval_tail=redact(out)[-1500:])
             return rec
-        test_files = re.findall(r"^\+\+\+ b/(.+)$", inst["test_patch"], re.M)
+        # Parse diff headers, not +++ lines: empty new files (e.g. Django
+        # app_unmigrated/__init__.py) have no +++ line, and agent-created
+        # copies of them collide with test_patch application (live-found).
+        test_files = list(dict.fromkeys(
+            re.findall(r"^diff --git a/.+ b/(.+)$", inst["test_patch"], re.M)))
         for f in test_files:
             run(["git", "checkout", inst["base_commit"], "--", f], cwd=repo)
             p = repo / f
