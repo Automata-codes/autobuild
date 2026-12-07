@@ -87,6 +87,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | django__django-17051 | False | 5.2 | 0 | 27908 | 0 | 0 |
 | codex | django__django-17087 | False | 46.9 | 0 | 315406 | 0 | 0 |
 | codex t2 | django__django-17087 | True | 33.7 | 0 | 327774 | 0 | 616 |
+| codex t3 | django__django-17087 | True | 47.3 | 0 | 296871 | 0 | 616 |
 | codex | pylint-dev__pylint-5859 | True | 41.3 | 0 | 210548 | 0 | 666 |
 | codex | pylint-dev__pylint-6506 | True | 70.3 | 0 | 443524 | 0 | 717 |
 | codex | pylint-dev__pylint-7080 | False | 67.5 | 0 | 696946 | 0 | 0 |
@@ -94,6 +95,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | pylint-dev__pylint-7228 | True | 60.7 | 0 | 668072 | 0 | 1898 |
 | codex | pylint-dev__pylint-7993 | True | 61.7 | 0 | 357138 | 0 | 584 |
 | codex t2 | pylint-dev__pylint-7993 | False | 35.8 | 0 | 196407 | 0 | 0 |
+| codex t3 | pylint-dev__pylint-7993 | False | 42.5 | 0 | 190145 | 0 | 0 |
 | codex | pytest-dev__pytest-11143 | False | 49.7 | 0 | 248142 | 0 | 0 |
 | codex | pytest-dev__pytest-11148 | False | 42.2 | 0 | 335863 | 0 | 0 |
 | codex t2 | pytest-dev__pytest-11148 | False | 33.8 | 0 | 219400 | 0 | 0 |
@@ -119,6 +121,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | sympy__sympy-24152 | False | 85.9 | 0 | 268294 | 0 | 0 |
 | codex | sympy__sympy-24213 | False | 54.6 | 0 | 483103 | 0 | 0 |
 | codex t2 | sympy__sympy-24213 | True | 109.9 | 0 | 973628 | 0 | 2396 |
+| codex t3 | sympy__sympy-24213 | False | 40.3 | 0 | 306591 | 0 | 0 |
 | codex | sympy__sympy-24909 | True | 62.9 | 0 | 451311 | 0 | 1054 |
 | codex t2 | sympy__sympy-24909 | True | 88.7 | 0 | 635463 | 0 | 1166 |
 

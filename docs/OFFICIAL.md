@@ -1,7 +1,9 @@
 # Official SWE-bench Lite subset — protocol & results
 
 ## Probe (this machine, measured)
-- Docker: **not installed** → official Docker harness cannot run here.
+- Docker: **not installed** (re-probed: no docker/podman/nerdctl/dockerd
+  binaries, no socket, `sudo` requires a password) → official Docker
+  harness cannot run here; installing it is blocked on sudo access.
   Protocol below mirrors its semantics without Docker (isolated clone +
   venv per instance, gold/test patches never shown to the agent).
 - Python: 3.10.12 system; no `pip`/`python3-venv` → envs via `uv`.
@@ -136,11 +138,16 @@ conversion (generic pytest rc=4 even for correct patches).
 | sympy__sympy-24213 | ✓/✓ | ✗/✓ |
 | django__django-17087 | ✓/✓ | ✗/✓ |
 
-Subset trial totals: **Autobuild 6/10, Codex 5/10**. Autobuild was
-stable on every subset instance (same outcome t1→t2); Codex flipped
-on 3 of 5. Records carry `trial: 2`; headline rates above remain
-trial-1 per instance. (Merge note: append-only — a rebuild-from-
-sources merge once dropped the 24909 t2 records; repaired.)
+Subset trial totals after t2: **Autobuild 6/10, Codex 5/10**.
+Autobuild was stable on every subset instance (same outcome t1→t2);
+Codex flipped on 3 of 5. Records carry `trial: 2`; headline rates
+above remain trial-1 per instance. (Merge note: append-only — a
+rebuild-from-sources merge once dropped the 24909 t2 records; repaired.)
+
+Trial 3 on the flipped instances (Codex only): pylint-7993 ✗
+(→1/3), sympy-24213 ✗ (→1/3), django-17087 ✓ (→2/3). Codex subset
+trials now 6/13. Autobuild trial-3 repeats on those instances are
+queued for symmetry.
 
 ## Cohort 3 (complete, both agents)
 10 instances (pytest/pylint pools exhausted, so sympy/django/sphinx
