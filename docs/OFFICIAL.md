@@ -195,8 +195,10 @@ Cohort-10 flips (trial 2): django-12708 Autobuild ✓→✗ (1/2),
 Codex ✗/✗ (0/2); django-12700 Autobuild ✓→✗ (1/2), Codex ✗→✓
 (1/2); django-12453 Autobuild ✓/✓ (2/2), Codex ✗→✓ (1/2);
 django-12308 Autobuild ✗/✗ (0/2), Codex ✓/✓ (2/2). Cohort-10
-flip trials after t2: dead even 4/8 each. Trial 3 (12708 so far):
-Autobuild ✗ (1/3), Codex ✓ (1/3).
+flip trials after t2: dead even 4/8 each. Trial 3 completes the
+flips: Autobuild resolves django-12700/12453 (finals: 12708 1/3,
+12700 2/3, 12453 3/3, 12308 0/3 — 6/12); Codex resolves
+django-12708/12700/12308 (finals: 1/3, 2/3, 1/3, 3/3 — 7/12).
 
 ## Cohort 3 (complete, both agents)
 10 instances (pytest/pylint pools exhausted, so sympy/django/sphinx
@@ -255,6 +257,6 @@ Autobuild-only: django-12708/12700/12453. Codex-only: django-12308.
 Per-instance rows are in comparison.md (generated from official.json).
 
 ## Next loop targets
-Trial-3 repeats on cohort-10 flips; cohort-11 drawn by the same
-pre-registered rules; Claude Code/Kimi only if installs/accounts
-appear; paid-model cost run when pricing is non-zero.
+Cohort-11 drawn by the same pre-registered rules; Claude Code/Kimi
+only if installs/accounts appear; paid-model cost run when pricing
+is non-zero.
