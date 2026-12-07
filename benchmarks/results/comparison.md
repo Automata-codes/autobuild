@@ -43,6 +43,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild t2 | django__django-12700 | False | 63.3 | 13 | 84481 | 0.0 | 592 |
 | autobuild | django__django-12708 | True | 47.9 | 21 | 170564 | 0.0 | 786 |
 | autobuild t2 | django__django-12708 | False | 62.4 | 20 | 87598 | 0.0 | 0 |
+| autobuild t3 | django__django-12708 | False | 42.7 | 21 | 179959 | 0.0 | 0 |
 | autobuild | django__django-12747 | True | 85.1 | 22 | 140028 | 0.0 | 1571 |
 | autobuild | django__django-12856 | False | 72.0 | 22 | 128284 | 0.0 | 987 |
 | autobuild t2 | django__django-12856 | False | 101.5 | 21 | 88528 | 0.0 | 358 |
@@ -231,6 +232,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex t2 | django__django-12700 | True | 43.0 | 0 | 183183 | 0 | 707 |
 | codex | django__django-12708 | False | 36.3 | 0 | 394153 | 0 | 0 |
 | codex t2 | django__django-12708 | False | 41.5 | 0 | 574814 | 0 | 0 |
+| codex t3 | django__django-12708 | True | 90.9 | 0 | 1130203 | 0 | 839 |
 | codex | django__django-12747 | True | 49.4 | 0 | 355796 | 0 | 1070 |
 | codex | django__django-12856 | True | 95.9 | 0 | 1287039 | 0 | 2326 |
 | codex t2 | django__django-12856 | False | 104.5 | 0 | 1122592 | 0 | 753 |
