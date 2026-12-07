@@ -127,12 +127,20 @@ Per-instance rows for both cohorts are in comparison.md (generated
 from official.json). Django eval uses `tests/runtests.py` label
 conversion (generic pytest rc=4 even for correct patches).
 
-## Variance repeats (trial 2)
-- sympy__sympy-24909: Autobuild **0/2** (both F2P-failing patches
-  ~1.5KB), Codex **2/2** (t2: 88.7s, 635,463 tokens by its counter) —
-  consistent per-agent outcome: a capability gap on this instance,
-  not run-to-run noise. Records carry `trial: 2`; headline rates
-  above remain trial-1 per instance.
+## Variance repeats (trial 2, 5-instance subset × both agents)
+| Instance | Autobuild t1/t2 | Codex t1/t2 |
+| --- | --- | --- |
+| sympy__sympy-24909 | ✗/✗ | ✓/✓ |
+| pytest-dev__pytest-11148 | ✗/✗ | ✗/✗ |
+| pylint-dev__pylint-7993 | ✓/✓ | ✓/✗ |
+| sympy__sympy-24213 | ✓/✓ | ✗/✓ |
+| django__django-17087 | ✓/✓ | ✗/✓ |
+
+Subset trial totals: **Autobuild 6/10, Codex 5/10**. Autobuild was
+stable on every subset instance (same outcome t1→t2); Codex flipped
+on 3 of 5. Records carry `trial: 2`; headline rates above remain
+trial-1 per instance. (Merge note: append-only — a rebuild-from-
+sources merge once dropped the 24909 t2 records; repaired.)
 
 ## Cohort 3 (complete, both agents)
 10 instances (pytest/pylint pools exhausted, so sympy/django/sphinx
@@ -141,6 +149,7 @@ django-16408; both resolved sympy-21614, sphinx-10325. Per-instance
 rows are in comparison.md (generated from official.json).
 
 ## Next loop targets
-More repeat trials for variance (pytest-11148 both agents);
-Claude Code/Kimi only if installs/accounts appear; paid-model cost
-run when pricing is non-zero.
+Cohort-4 expansion or trial-3 repeats on flipped instances
+(pylint-7993/sympy-24213/django-17087 for Codex); Claude Code/Kimi
+only if installs/accounts appear; paid-model cost run when
+pricing is non-zero.

@@ -18,7 +18,9 @@
   verification reminders, paged reads, empty-reply retry, tool-output
   compaction, token/cost accounting. See docs/OFFICIAL.md.
 - Variance repeats begun: sympy-24909 trial-2 confirms consistency
-  (Autobuild 0/2, frontier CLI 2/2). Cohort-3 (10) drawn, runs queued.
+  (Autobuild 0/2, frontier CLI 2/2). Cohort-3 (10) drawn and completed
+  (3/10 each). Repeat subset (5 instances × 2 trials): Autobuild
+  stable 6/10 trials, frontier CLI 5/10 with flips on 3/5 instances.
 
 
 ## 0.3.0 — real model tool-loop + benchmarks
