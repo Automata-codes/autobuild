@@ -39,6 +39,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | django__django-15347 | False | 25.7 | 10 | 62300 | 0.0 | 711 |
 | autobuild | django__django-15388 | True | 99.5 | 23 | 156020 | 0.0 | 771 |
 | autobuild | django__django-15400 | False | 110.9 | 14 | 77542 | 0.0 | 0 |
+| autobuild t2 | django__django-15400 | False | 111.8 | 17 | 71328 | 0.0 | 1317 |
 | autobuild | django__django-15498 | False | 44.3 | 23 | 159408 | 0.0 | 492 |
 | autobuild | django__django-15695 | False | 50.0 | 21 | 137211 | 0.0 | 871 |
 | autobuild | django__django-15738 | False | 60.7 | 25 | 62110 | 0.0 | 571 |
@@ -52,6 +53,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | django__django-15996 | False | 98.5 | 19 | 93641 | 0.0 | 0 |
 | autobuild | django__django-16041 | False | 62.1 | 21 | 161493 | 0.0 | 1327 |
 | autobuild | django__django-16046 | False | 53.3 | 22 | 141833 | 0.0 | 528 |
+| autobuild t2 | django__django-16046 | True | 75.7 | 25 | 127253 | 0.0 | 445 |
 | autobuild | django__django-16139 | True | 74.2 | 22 | 149009 | 0.0 | 735 |
 | autobuild | django__django-16229 | False | 232.0 | 12 | 66003 | 0.0 | 0 |
 | autobuild | django__django-16255 | False | 56.7 | 21 | 158136 | 0.0 | 600 |
@@ -118,6 +120,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | django__django-15347 | False | 34.8 | 0 | 245395 | 0 | 711 |
 | codex | django__django-15388 | True | 36.8 | 0 | 328913 | 0 | 1584 |
 | codex | django__django-15400 | True | 31.5 | 0 | 267506 | 0 | 1594 |
+| codex t2 | django__django-15400 | True | 63.4 | 0 | 438406 | 0 | 1594 |
 | codex | django__django-15498 | False | 23.9 | 0 | 182664 | 0 | 492 |
 | codex | django__django-15695 | False | 90.4 | 0 | 532189 | 0 | 1668 |
 | codex | django__django-15738 | False | 49.6 | 0 | 625913 | 0 | 0 |
@@ -131,6 +134,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | django__django-15996 | False | 80.3 | 0 | 274578 | 0 | 0 |
 | codex | django__django-16041 | False | 17.9 | 0 | 120550 | 0 | 904 |
 | codex | django__django-16046 | True | 43.2 | 0 | 393920 | 0 | 1067 |
+| codex t2 | django__django-16046 | True | 56.6 | 0 | 475579 | 0 | 1067 |
 | codex | django__django-16139 | True | 25.4 | 0 | 249550 | 0 | 735 |
 | codex | django__django-16229 | False | 66.6 | 0 | 733771 | 0 | 0 |
 | codex | django__django-16255 | False | 39.8 | 0 | 280316 | 0 | 560 |

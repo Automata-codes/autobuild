@@ -149,6 +149,10 @@ carry `trial: N`; headline rates above remain trial-1 per instance.
 (Merge note: append-only — a rebuild-from-sources merge once dropped
 the 24909 t2 records; repaired.)
 
+Flipped-instance repeats from cohorts 4/5 (trial 2): django-16046
+Autobuild ✗→✓ (1/2), Codex ✓/✓ (2/2); django-15400 Autobuild ✗/✗
+(0/2), Codex ✓/✓ (2/2).
+
 ## Cohort 3 (complete, both agents)
 10 instances (pytest/pylint pools exhausted, so sympy/django/sphinx
 fill): **3/10 each**. Autobuild unique: sympy-21627; Codex unique:
@@ -170,7 +174,14 @@ Autobuild 2/15 (django-15388, django-15320), Codex 3/15
 (django-15400, django-15388, django-15320). Per-instance rows are
 in comparison.md (generated from official.json).
 
+## Cohort 6 (pre-registered, runs queued)
+Rules fixed before any run: django×10, sympy×3, sphinx×2 = 15;
+F2P 1..10, statement <20000 chars, created ≥2020-01-01, newest
+first per repo, excluding every previously attempted instance.
+Drawn: django-16820/14997/14915/14855/14787/14752/14730/14667/
+14608/14580, sympy-21379/21171/21055, sphinx-8801/8721.
+
 ## Next loop targets
-Trial-2/3 repeats on cohort-4/5 flipped instances for variance;
-Claude Code/Kimi only if installs/accounts appear; paid-model cost
-run when pricing is non-zero.
+Cohort-6 runs (both agents); Claude Code/Kimi only if
+installs/accounts appear; paid-model cost run when pricing is
+non-zero.
