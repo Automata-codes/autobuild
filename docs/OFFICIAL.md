@@ -25,7 +25,7 @@ listed at $0 pricing — recorded cost $0.00, token counts are real).
 
 ## Results (records in `benchmarks/results/official.json`, regenerated into `comparison.md`)
 
-Autobuild: **3/9 resolved** (659.6s agent time, ~1.04M tokens, $0).
+Autobuild: **3/10 resolved** (740.5s agent time, ~1.15M tokens, $0).
 Codex (same model, shared 3 instances): **2/3 resolved** (166.8s).
 
 | Agent | Instance | Resolved | Agent s | Tools | Tokens | Patch |
@@ -39,6 +39,7 @@ Codex (same model, shared 3 instances): **2/3 resolved** (166.8s).
 | Autobuild | pylint-dev__pylint-7114 | False (empty patch) | 52.3 | 13 | 62,375 | 0 B |
 | Autobuild | pytest-dev__pytest-11143 | False (F2P) | 50.8 | 20 | 137,943 | 557 B |
 | Autobuild | pytest-dev__pytest-11148 | False (empty patch) | 144.3 | 15 | 170,383 | 0 B |
+| Autobuild | psf__requests-3362 | False (empty patch) | 80.9 | 20 | 108,389 | 0 B |
 | Codex | pylint-dev__pylint-7993 | **True** | 61.7 | n/r | 357,138* | 584 B |
 | Codex | sympy__sympy-24909 | **True** | 62.9 | n/r | 451,311* | 1,054 B |
 | Codex | pytest-dev__pytest-11148 | False (empty patch) | 42.2 | n/r | 335,863* | 0 B |
@@ -47,8 +48,9 @@ Codex (same model, shared 3 instances): **2/3 resolved** (166.8s).
 directly comparable to Autobuild's prompt+completion split.
 On the shared three: Codex 2/3 vs Autobuild 1/3; Codex was faster and
 smaller-patched on pylint. Both agents produced empty patches on
-pytest-11148 (hard import-machinery issue). Unattempted: the
-2016-era requests instance (queued as #10).
+pytest-11148 (hard import-machinery issue). Instance #10
+(requests-3362, 2016-era) attempted after an import-probe env repair
+(urllib3/chardet): still unresolved with an empty patch at capture.
 
 Note on run order: sympy-24909/pytest-11148 Autobuild records predate
 the exploratory-shell budget; the six expansion instances ran with
@@ -65,12 +67,14 @@ sympy/pylint, plus pylint-7993 earlier = 3/9 overall).
 - Large files forcing shell `sed`: paged `read_file(offset=…)`.
 - Prompt-token growth: tool-result cap 6KB + older outputs compacted.
 - Eval/tooling gaps: checker `PYTHONPATH`, missing `pytest` in venv,
-  pre-PEP660 editable fallback, bare test-id resolution.
-- Open weakness (pylint-7114): a malformed tool call led to provider
-  HTTP 400 on the next request; HttpProvider now needs error-body
-  surfacing + argument sanitisation before re-sending history.
+  pre-PEP660 editable fallback, bare test-id resolution, import-probe
+  repair for under-declared era deps (requests-3362).
+- Provider HTTP 400 after a malformed tool call (pylint-7114): fixed by
+  sanitising re-sent history (JSON-object arguments, synthetic ids for
+  empty ones, unnamed calls dropped) and surfacing provider error
+  bodies in retry messages.
 
 ## Next loop targets
-Attempt requests-3362 (#10); Codex on the six expansion instances;
-provider-error body surfacing; Claude Code/Kimi only if installs or
-accounts become available.
+Codex on the six expansion instances (shared-subset completion);
+Autobuild re-runs on sympy-24909/pytest-11148 with the shell-exploration
+budget; Claude Code/Kimi only if installs or accounts become available.

@@ -2,11 +2,11 @@
   "dataset": "SWE-bench_Lite selected subset (no-Docker protocol)",
   "summary_by_agent": {
     "autobuild": {
-      "instances": 9,
+      "instances": 10,
       "resolved": 3,
       "infra_fail": 0,
-      "agent_seconds": 659.6,
-      "tokens": 1039995,
+      "agent_seconds": 740.5,
+      "tokens": 1148384,
       "cost_usd": 0.0
     },
     "codex": {
@@ -19,6 +19,28 @@
     }
   },
   "records": [
+    {
+      "instance_id": "psf__requests-3362",
+      "repo": "psf/requests",
+      "base_commit": "36453b95b13079296776d11b09cab2567ea3e703",
+      "agent": "autobuild",
+      "model": "stealth/tinsel-alpha",
+      "setup_seconds": 1.9,
+      "setup_mode": "editable",
+      "agent_seconds": 80.9,
+      "agent_status": "ok",
+      "tool_calls": 20,
+      "prompt_tokens": 107812,
+      "completion_tokens": 577,
+      "total_tokens_reported": 0,
+      "cost_usd": 0.0,
+      "tool_errors": 10,
+      "agent_tail": "n budget exhausted (8 read/grep/list calls with no edit). Your next tool call must be edit_file or write_file from your best hypothesis, or run_shell to test a hypothesis. More reading will not be executed until you edit.\n    edit_file -> ERROR: pattern not found:     if r.encoding is None:\n    read_file -> ERROR: exploration budget exhausted (8 read/grep/list calls with no edit). Your next tool call must be edit_file or write_file from your best hypothesis, or run_shell to test a hypothesis. More reading will not be executed until you edit.\n    run_shell -> ERROR: exploration budget exhausted (8 read/grep/list calls with no edit). Your next tool call must be edit_file or write_file from your best hypothesis, or run_shell to test a hypothesis. More reading will not be executed until you edit.\n    grep -> ERROR: exploration budget exhausted (8 read/grep/list calls with no edit). Your next tool call must be edit_file or write_file from your best hypothesis, or run_shell to test a hypothesis. More reading will not be executed until you edit.\n    edit_file -> ERROR: pattern not found:             if decode_unicode:\n    read_file -> ERROR: exploration budget exhausted (8 read/grep/list calls with no edit). Your next tool call must be edit_file or write_file from your best hypothesis, or run_shell to test a hypothesis. More reading will not be executed until you edit.\n    read_file -> ERROR: exploration budget exhausted (8 read/grep/list calls with no edit). Your next tool call must be edit_file or write_file from your best hypothesis, or run_shell to test a hypothesis. More reading will not be executed until you edit.\n    read_file -> ERROR: exploration budget exhausted (8 read/grep/list calls with no edit). Your next tool call must be edit_file or write_file from your best hypothesis, or run_shell to test a hypothesis. More reading will not be executed until you edit.\n    run_shell -> ERROR: exploration budget exhausted (8 read/grep/list calls with no edit). Your next tool call must be edit_file or write_file from your best hypothesis, or run_shell to test a hypothesis. More reading will not be executed until you edit.\n    edit_file -> edited /home/administrator/autocodes/benchmarks/official-work/psf__requests-3362/repo/requests/utils.py\n    read_file -> aders['Cookie'] = cookie_header\n  Stopped after reaching max turns (20); work may be incomplete \u2014 inspect the workspace and continue the task.\n  perf 80917ms \u00b7 tools 20 \u00b7 provider http \u00b7 tok 107812+577 $0.0000",
+      "patch_bytes": 0,
+      "resolved": false,
+      "status": "unresolved",
+      "reason": "empty_patch"
+    },
     {
       "instance_id": "pylint-dev__pylint-7114",
       "repo": "pylint-dev/pylint",

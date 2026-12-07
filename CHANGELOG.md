@@ -9,7 +9,7 @@
   0 tool errors; max_turns=1 ablation 0/4 on v2; mock baseline 0%.
 - Two checker bugs found & fixed by the loop (sys.path import, wrong
   expected cart total) — agent code was correct in both cases.
-- Official SWE-bench Lite subset (no-Docker): Autobuild **3/9
+- Official SWE-bench Lite subset (no-Docker): Autobuild **3/10
   resolved** (pylint-7993, sympy-24213, sympy-24152 ✓); same-model
   frontier CLI 2/3 on shared instances (pylint-7993 + sympy-24909 ✓,
   faster/smaller patches). Live-found loop fixes: keyword

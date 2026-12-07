@@ -46,6 +46,31 @@ def run(cmd, cwd=None, env=None, timeout=600):
     return proc.returncode, proc.stdout + proc.stderr
 
 
+def _repair_imports(py: str, repo: Path, install_prefix: list, timeout: int) -> str:
+    """Import-probe top-level packages; install missing third-party
+    modules (era repos often under-declare deps — requests-3362 needed
+    urllib3/chardet that its old setup.py didn't pull in)."""
+    notes = []
+    candidates = [
+        d.name for d in sorted(repo.iterdir())
+        if d.is_dir() and (d / "__init__.py").exists()
+        and d.name not in ("tests", "test", "docs", "doc", "scripts", "examples")
+    ][:3]
+    for _ in range(3):
+        repaired = False
+        for name in candidates:
+            rc, out = run([py, "-c", f"import {name}"], cwd=repo, timeout=120)
+            m = re.search(r"No module named '([\w.-]+)'", out)
+            if rc != 0 and m and re.fullmatch(r"[A-Za-z0-9_.-]+", m.group(1)):
+                mod = m.group(1)
+                notes.append(f"installed missing dep {mod} for import {name}")
+                run([*install_prefix, mod], timeout=timeout)
+                repaired = True
+        if not repaired:
+            break
+    return "; ".join(notes)
+
+
 def make_venv(venv: Path, repo: Path, timeout: int):
     """uv venv + install. Returns (ok, tail, mode).
 
@@ -64,11 +89,14 @@ def make_venv(venv: Path, repo: Path, timeout: int):
         rc, out = run(["uv", "pip", "install", "--python", py,
                        "-e", str(repo), "pytest"], timeout=timeout)
         if rc == 0:
-            return True, out[-2000:], "editable"
+            note = _repair_imports(py, repo, ["uv", "pip", "install", "--python", py], timeout)
+            return True, (out + "\n[import repair] " + note)[-2000:], "editable"
         rc2, out2 = run(["uv", "pip", "install", "--python", py,
                          str(repo), "pytest"], timeout=timeout)
-        return rc2 == 0, (out + "\n[fallback regular install]\n" + out2)[-2000:], \
-            ("regular+PYTHONPATH" if rc2 == 0 else "none")
+        if rc2 == 0:
+            note = _repair_imports(py, repo, ["uv", "pip", "install", "--python", py], timeout)
+            return True, (out2 + "\n[import repair] " + note)[-2000:], "regular+PYTHONPATH"
+        return False, (out + "\n[fallback regular install]\n" + out2)[-2000:], "none"
     rc, out = run([sys.executable, "-m", "venv", str(venv)], timeout=300)
     if rc != 0:
         return False, f"venv failed:\n{out[-1500:]}", "none"
@@ -76,10 +104,13 @@ def make_venv(venv: Path, repo: Path, timeout: int):
     rc, out = run([py, "-m", "pip", "install", "-e", str(repo), "pytest"],
                   timeout=timeout)
     if rc == 0:
-        return True, out[-2000:], "editable"
+        note = _repair_imports(py, repo, [py, "-m", "pip", "install"], timeout)
+        return True, (out + "\n[import repair] " + note)[-2000:], "editable"
     rc2, out2 = run([py, "-m", "pip", "install", str(repo), "pytest"], timeout=timeout)
-    return rc2 == 0, (out + "\n[fallback regular install]\n" + out2)[-2000:], \
-        ("regular+PYTHONPATH" if rc2 == 0 else "none")
+    if rc2 == 0:
+        note = _repair_imports(py, repo, [py, "-m", "pip", "install"], timeout)
+        return True, (out2 + "\n[import repair] " + note)[-2000:], "regular+PYTHONPATH"
+    return False, (out + "\n[fallback regular install]\n" + out2)[-2000:], "none"
 
 
 def perf_metrics(agent_out: str):

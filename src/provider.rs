@@ -187,6 +187,17 @@ impl Provider for MockProvider {
     }
 }
 
+/// Tool-call arguments must be a JSON-object string when history is
+/// re-sent; anything else (empty, non-object, unterminated) becomes {}.
+pub fn sanitize_tool_arguments(args: &str) -> String {
+    let t = args.trim();
+    if t.starts_with('{') && t.ends_with('}') && t.len() >= 2 {
+        t.to_string()
+    } else {
+        "{}".to_string()
+    }
+}
+
 pub struct HttpProvider {
     pub endpoint: String,
     pub model: String,
@@ -222,39 +233,63 @@ fn http_chat(
     messages: &[Message],
     tools: &[ToolDef],
 ) -> Result<AssistantReply, String> {
-    let msgs: Vec<serde_json::Value> = messages
-        .iter()
-        .map(|m| {
-            let mut obj = serde_json::json!({"role": m.role, "content": m.content});
-            if let Some(id) = &m.tool_call_id {
-                obj.as_object_mut()
-                    .unwrap()
-                    .insert("tool_call_id".into(), serde_json::Value::String(id.clone()));
+    // Sanitise history before re-sending: a malformed tool call from the
+    // model (empty id, non-JSON arguments) otherwise poisons every later
+    // request with HTTP 400 (live-found on pylint-7114).
+    let mut synthetic_ids: Vec<String> = Vec::new();
+    let mut synthetic_n = 0usize;
+    let mut msgs: Vec<serde_json::Value> = Vec::new();
+    for m in messages {
+        let mut obj = serde_json::json!({"role": m.role, "content": m.content});
+        if m.role == "tool" {
+            let tid = match &m.tool_call_id {
+                Some(id) if !id.is_empty() => id.clone(),
+                _ => synthetic_ids.first().cloned().unwrap_or_else(|| "call_unknown".to_string()),
+            };
+            if m.tool_call_id.as_deref().map(|s| s.is_empty()).unwrap_or(true)
+                && !synthetic_ids.is_empty()
+            {
+                synthetic_ids.remove(0);
             }
-            if let Some(name) = &m.tool_name {
+            obj.as_object_mut()
+                .unwrap()
+                .insert("tool_call_id".into(), serde_json::Value::String(tid));
+        }
+        if let Some(name) = &m.tool_name {
+            if m.role == "tool" {
                 obj.as_object_mut()
                     .unwrap()
                     .insert("name".into(), serde_json::Value::String(name.clone()));
             }
-            if !m.tool_calls.is_empty() {
-                let calls: Vec<serde_json::Value> = m
-                    .tool_calls
-                    .iter()
-                    .map(|c| {
-                        serde_json::json!({
-                            "id": c.id,
-                            "type": "function",
-                            "function": {"name": c.name, "arguments": c.arguments}
-                        })
-                    })
-                    .collect();
-                obj.as_object_mut()
-                    .unwrap()
-                    .insert("tool_calls".into(), serde_json::Value::Array(calls));
+        }
+        let sanitized_calls: Vec<&ToolCall> = m
+            .tool_calls
+            .iter()
+            .filter(|c| !c.name.is_empty())
+            .collect();
+        if !sanitized_calls.is_empty() {
+            let mut calls = Vec::new();
+            for c in sanitized_calls {
+                let id = if c.id.is_empty() {
+                    synthetic_n += 1;
+                    let sid = format!("call_synthetic_{synthetic_n}");
+                    synthetic_ids.push(sid.clone());
+                    sid
+                } else {
+                    c.id.clone()
+                };
+                calls.push(serde_json::json!({
+                    "id": id,
+                    "type": "function",
+                    "function": {"name": c.name, "arguments": sanitize_tool_arguments(&c.arguments)}
+                }));
             }
-            obj
-        })
-        .collect();
+            obj.as_object_mut()
+                .unwrap()
+                .insert("tool_calls".into(), serde_json::Value::Array(calls));
+        }
+        msgs.push(obj);
+    }
     let tools_json: Vec<serde_json::Value> = tools
         .iter()
         .map(|t| {
@@ -327,6 +362,20 @@ fn http_chat(
                     cost_usd: value["usage"]["cost"].as_f64().unwrap_or(0.0),
                 });
             }
+            Err(ureq::Error::Status(code, resp)) => {
+                // Surface the provider's error body (previous code lost it,
+                // making HTTP 400s undebuggable). Key never appears in bodies.
+                let body = resp.into_string().unwrap_or_default();
+                let body: String = body.chars().take(500).collect();
+                last_err = format!(
+                    "provider request failed (attempt {}): status {code}: {}",
+                    attempt + 1,
+                    body.replace(&p.api_key, "***")
+                );
+                if attempt < 2 {
+                    std::thread::sleep(std::time::Duration::from_millis(400 * (attempt + 1)));
+                }
+            }
             Err(e) => {
                 last_err = format!("provider request failed (attempt {}): {e}", attempt + 1);
                 if attempt < 2 {
@@ -361,6 +410,15 @@ mod tests {
         let p = MockProvider { model: "m".into() };
         let out = p.complete("ship it", &[("a".into(), "b".into())]).unwrap();
         assert!(out.contains("ship it") && out.contains("1 turn"), "out: {out}");
+    }
+
+    #[test]
+    fn sanitizes_tool_arguments() {
+        assert_eq!(sanitize_tool_arguments(r#"{"path":"x"}"#), r#"{"path":"x"}"#);
+        assert_eq!(sanitize_tool_arguments(""), "{}");
+        assert_eq!(sanitize_tool_arguments("not json"), "{}");
+        assert_eq!(sanitize_tool_arguments("[1,2]"), "{}");
+        assert_eq!(sanitize_tool_arguments("{unterminated"), "{}");
     }
 
     #[test]
