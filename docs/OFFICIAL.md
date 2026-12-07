@@ -195,7 +195,8 @@ Cohort-10 flips (trial 2): django-12708 Autobuild ✓→✗ (1/2),
 Codex ✗/✗ (0/2); django-12700 Autobuild ✓→✗ (1/2), Codex ✗→✓
 (1/2); django-12453 Autobuild ✓/✓ (2/2), Codex ✗→✓ (1/2);
 django-12308 Autobuild ✗/✗ (0/2), Codex ✓/✓ (2/2). Cohort-10
-flip trials: dead even 4/8 each.
+flip trials after t2: dead even 4/8 each. Trial 3 (12708 so far):
+Autobuild ✗ (1/3), Codex ✓ (1/3).
 
 ## Cohort 3 (complete, both agents)
 10 instances (pytest/pylint pools exhausted, so sympy/django/sphinx
