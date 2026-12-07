@@ -1,0 +1,19 @@
+[package]
+name = "autobuild"
+version = "0.1.0"
+edition = "2021"
+description = "Autobuild — Automata's professional terminal coding agent"
+license = "Apache-2.0"
+repository = "https://github.com/automata/autocodes"
+keywords = ["coding-agent", "terminal", "automation", "cli"]
+categories = ["command-line-utilities"]
+
+[[bin]]
+name = "autobuild"
+path = "src/main.rs"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+opt-level = 3

@@ -1,0 +1,37 @@
+#!/usr/bin/env python3
+"""Brand/originality sweep for autocodes.
+
+Fails (exit 1) if upstream names, domains or colours survive in product
+files. Research docs (docs/) and NOTICE are intentionally excluded —
+honest attribution lives there, never in the product surface.
+Usage: python3 scripts/sweep.py [root]
+"""
+import pathlib
+import sys
+
+ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
+AVOID = ["codex", "openai", "chatgpt.com/codex"]
+SKIP_DIRS = {".git", "target", "docs", "node_modules"}
+SKIP_FILES = {"NOTICE", "sweep.py"}
+
+hits = []
+for path in ROOT.rglob("*"):
+    if not path.is_file() or any(part in SKIP_DIRS for part in path.relative_to(ROOT).parts):
+        continue
+    if path.name in SKIP_FILES:
+        continue
+    try:
+        text = path.read_text(errors="ignore")
+    except OSError:
+        continue
+    low = text.lower()
+    for term in AVOID:
+        if term in low:
+            hits.append(f"{path.relative_to(ROOT)}: contains '{term}'")
+
+if hits:
+    print("SWEEP FAILED — upstream traces in product files:")
+    print("\n".join(hits))
+    sys.exit(1)
+print("SWEEP CLEAN — no upstream names in product code, copy or assets.")
+print("Note: docs/RECON.md and NOTICE keep honest attribution by design.")

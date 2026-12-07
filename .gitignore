@@ -1,0 +1,5 @@
+/target
+*.log
+.autobuild/
+.env
+__pycache__/

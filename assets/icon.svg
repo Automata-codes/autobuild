@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Autobuild app icon">
+  <title>Autobuild by Automata — app icon</title>
+  <rect width="1024" height="1024" rx="200" fill="#0c0e10"/>
+  <rect x="16" y="16" width="992" height="992" rx="188" fill="none" stroke="#262a30" stroke-width="4"/>
+  <g transform="translate(112 112) scale(4)">
+    <defs>
+      <linearGradient id="metal" x1="0" y1="0" x2="0" y2="1">
+        <stop offset="0" stop-color="#f2f4f7"/><stop offset="0.45" stop-color="#c9ced6"/>
+        <stop offset="0.55" stop-color="#aeb2ba"/><stop offset="1" stop-color="#767b85"/>
+      </linearGradient>
+      <radialGradient id="face" cx="0.5" cy="0.42" r="0.75">
+        <stop offset="0" stop-color="#363a42"/><stop offset="1" stop-color="#1d1f24"/>
+      </radialGradient>
+    </defs>
+    <g fill="url(#metal)" stroke="#5f646d" stroke-width="1.5">
+      <rect x="92" y="7" width="16" height="25" rx="3"/>
+      <rect x="92" y="7" width="16" height="25" rx="3" transform="rotate(36 100 100)"/>
+      <rect x="92" y="7" width="16" height="25" rx="3" transform="rotate(72 100 100)"/>
+      <rect x="92" y="7" width="16" height="25" rx="3" transform="rotate(108 100 100)"/>
+      <rect x="92" y="7" width="16" height="25" rx="3" transform="rotate(144 100 100)"/>
+      <rect x="92" y="7" width="16" height="25" rx="3" transform="rotate(180 100 100)"/>
+      <rect x="92" y="7" width="16" height="25" rx="3" transform="rotate(216 100 100)"/>
+      <rect x="92" y="7" width="16" height="25" rx="3" transform="rotate(252 100 100)"/>
+      <rect x="92" y="7" width="16" height="25" rx="3" transform="rotate(288 100 100)"/>
+      <rect x="92" y="7" width="16" height="25" rx="3" transform="rotate(324 100 100)"/>
+      <circle cx="100" cy="100" r="72"/>
+    </g>
+    <circle cx="100" cy="100" r="58" fill="url(#face)" stroke="#121317" stroke-width="2"/>
+    <line x1="100" y1="44" x2="100" y2="30" stroke="#8b9099" stroke-width="3" stroke-linecap="round"/>
+    <circle cx="100" cy="25" r="6" fill="#c43b3b"/>
+    <path d="M72 74 L86 84 L72 94" fill="none" stroke="#eceef1" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <path d="M128 74 L114 84 L128 94" fill="none" stroke="#eceef1" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+    <line x1="104" y1="76" x2="96" y2="92" stroke="#c9ced6" stroke-width="4" stroke-linecap="round"/>
+    <ellipse cx="82" cy="106" rx="10" ry="12" fill="#eceef1"/>
+    <ellipse cx="118" cy="106" rx="10" ry="12" fill="#eceef1"/>
+    <circle cx="82" cy="108" r="4" fill="#15161a"/><circle cx="118" cy="108" r="4" fill="#15161a"/>
+    <path d="M80 130 Q100 148 120 130" fill="none" stroke="#eceef1" stroke-width="5" stroke-linecap="round"/>
+  </g>
+</svg>
