@@ -2,8 +2,9 @@
 """Brand/originality sweep for autocodes.
 
 Fails (exit 1) if upstream names, domains or colours survive in product
-files. Research docs (docs/) and NOTICE are intentionally excluded —
-honest attribution lives there, never in the product surface.
+files. Research docs (docs/), eval code (benchmarks/) and NOTICE are
+intentionally excluded — honest attribution lives there, never in
+the product surface.
 Usage: python3 scripts/sweep.py [root]
 """
 import pathlib
@@ -11,7 +12,7 @@ import sys
 
 ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 AVOID = ["codex", "openai", "chatgpt.com/codex"]
-SKIP_DIRS = {".git", "target", "docs", "node_modules"}
+SKIP_DIRS = {".git", "target", "docs", "node_modules", "benchmarks", "official-work"}
 SKIP_FILES = {"NOTICE", "sweep.py"}
 
 hits = []

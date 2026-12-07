@@ -65,12 +65,18 @@ def run_task(task_id: str, args) -> dict:
     check = subprocess.run([sys.executable, str(task_dir / "check.py")], cwd=work,
                            env=check_env, capture_output=True, text=True, timeout=120)
     passed = check.returncode == 0
-    perf = re.findall(r"perf (\d+)ms · tools (\d+) · provider (\S+)", agent_out)
+    perf = re.findall(
+        r"perf (\d+)ms · tools (\d+) · provider (\S+)(?: · tok (\d+)\+(\d+) \$([0-9.]+))?",
+        agent_out,
+    )
     result = {
         "task": task_id,
         "pass": passed,
         "seconds": elapsed,
         "tool_calls": sum(int(t[1]) for t in perf),
+        "prompt_tokens": sum(int(t[3]) for t in perf if t[3]),
+        "completion_tokens": sum(int(t[4]) for t in perf if t[4]),
+        "cost_usd": round(sum(float(t[5]) for t in perf if t[5]), 6),
         "tool_errors": agent_out.count("ERROR:"),
         "agent_exit": agent_rc,
         "checker": redact((check.stdout + check.stderr).strip())[-1500:],
@@ -112,6 +118,8 @@ def main() -> int:
         "mean_seconds": round(sum(r["seconds"] for r in results) / len(results), 1) if results else 0,
         "mean_tool_calls": round(sum(r.get("tool_calls", 0) for r in results) / len(results), 1) if results else 0,
         "total_tool_errors": sum(r.get("tool_errors", 0) for r in results),
+        "total_tokens": sum(r.get("prompt_tokens", 0) + r.get("completion_tokens", 0) for r in results),
+        "total_cost_usd": round(sum(r.get("cost_usd", 0.0) for r in results), 6),
         "max_turns": args.max_turns,
         "results": results,
     }

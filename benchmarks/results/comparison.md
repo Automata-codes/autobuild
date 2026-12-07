@@ -1,8 +1,8 @@
 # Autobuild benchmark comparison
 
 Original standardized-style tasks (SWE-bench/terminal-bench methodology:
-isolated workspace → agent run → external checker). Frontier agents are
-not scored — see compare.py docstring for why, and the queued next step.
+isolated workspace → agent run → external checker). Frontier CLIs are
+scored only where installs/accounts permit — see docs/OFFICIAL.md.
 
 | Config | Pass | Mean s | Mean tools | Tool errors |
 | --- | --- | --- | --- | --- |
@@ -25,3 +25,14 @@ not scored — see compare.py docstring for why, and the queued next step.
 | readme-from-code | PASS | 6.3 | 5 | 0 |
 | rust-bugfix | PASS | 13.2 | 8 | 0 |
 | terminal-fix-script | PASS | 8.7 | 9 | 0 |
+
+## Official SWE-bench Lite subset (no-Docker protocol)
+
+| Agent | Instance | Resolved | Agent s | Tools | Tokens | Cost $ | Patch B |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| autobuild | sympy__sympy-24909 | False | 49.4 | 21 | 124131 | 0.0 | 1317 |
+| autobuild | pytest-dev__pytest-11148 | False | 104.0 | 15 | 160316 | 0.0 | 0 |
+| autobuild | pylint-dev__pylint-7993 | True | 104.6 | 18 | 108866 | 0.0 | 4630 |
+| codex | pylint-dev__pylint-7993 | True | 61.7 | 0 | 357138 | 0 | 584 |
+
+See docs/OFFICIAL.md for protocol, probe results and analysis.

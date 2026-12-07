@@ -1,0 +1,313 @@
+#!/usr/bin/env python3
+"""Official SWE-bench Lite subset runner (no-Docker protocol).
+
+Protocol per instance (mirrors SWE-bench eval semantics):
+  clone repo @ base_commit -> isolated venv (uv) + pip install -e .
+  -> agent runs on problem_statement ONLY (gold patch/test patch never
+     enter the agent workspace or prompt)
+  -> agent git diff captured as patch
+  -> eval: reset to base, apply agent patch, reset test files touched
+     by the official test_patch to base, apply test_patch, run
+     FAIL_TO_PASS tests, then a PASS_TO_PASS sample (cap 10).
+  resolved = F2P all pass AND sampled P2P pass.
+
+Agents: `autobuild` (ours) and `codex` (Codex CLI 0.174 exec mode with
+an isolated CODEX_HOME pointing at the same OpenRouter model — a
+same-model harness head-to-head, where the CLI permits it).
+
+Data: expects a JSON list (Lite rows with FAIL_TO_PASS/PASS_TO_PASS
+already decoded to lists) at --data (default $SWE_LITE_JSON or
+/tmp/opencode/swe_selected.json). Selected-instance data is kept out
+of the repo on purpose: the agent must never see gold/test patches.
+
+Secrets: AUTOBUILD_API_KEY via env only, redacted from all output.
+"""
+import argparse
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def redact(text: str) -> str:
+    key = os.environ.get("AUTOBUILD_API_KEY", "")
+    return text.replace(key, "***") if key else text
+
+
+def run(cmd, cwd=None, env=None, timeout=600):
+    proc = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True,
+                          text=True, timeout=timeout)
+    return proc.returncode, proc.stdout + proc.stderr
+
+
+def make_venv(venv: Path, repo: Path, timeout: int):
+    """uv venv + install. Returns (ok, tail, mode).
+
+    Mode "editable" preferred. Some era repos pin setuptools without
+    PEP 660 editable support (pylint 2.15: setuptools~=62.6) — fall back
+    to a regular install and shadow site-packages with PYTHONPATH=<repo>
+    (set by callers), so agent edits in the repo still take effect.
+    pytest is eval tooling (official envs preinstall test deps).
+    """
+    if shutil.which("uv"):
+        rc, out = run(["uv", "venv", str(venv), "--python", "3.10", "--clear"],
+                      timeout=300)
+        if rc != 0:
+            return False, f"uv venv failed:\n{out[-1500:]}", "none"
+        py = str(venv / "bin/python")
+        rc, out = run(["uv", "pip", "install", "--python", py,
+                       "-e", str(repo), "pytest"], timeout=timeout)
+        if rc == 0:
+            return True, out[-2000:], "editable"
+        rc2, out2 = run(["uv", "pip", "install", "--python", py,
+                         str(repo), "pytest"], timeout=timeout)
+        return rc2 == 0, (out + "\n[fallback regular install]\n" + out2)[-2000:], \
+            ("regular+PYTHONPATH" if rc2 == 0 else "none")
+    rc, out = run([sys.executable, "-m", "venv", str(venv)], timeout=300)
+    if rc != 0:
+        return False, f"venv failed:\n{out[-1500:]}", "none"
+    py = str(venv / "bin/python")
+    rc, out = run([py, "-m", "pip", "install", "-e", str(repo), "pytest"],
+                  timeout=timeout)
+    if rc == 0:
+        return True, out[-2000:], "editable"
+    rc2, out2 = run([py, "-m", "pip", "install", str(repo), "pytest"], timeout=timeout)
+    return rc2 == 0, (out + "\n[fallback regular install]\n" + out2)[-2000:], \
+        ("regular+PYTHONPATH" if rc2 == 0 else "none")
+
+
+def perf_metrics(agent_out: str):
+    perf = re.findall(
+        r"perf (\d+)ms · tools (\d+) · provider (\S+)(?: · tok (\d+)\+(\d+) \$([0-9.]+))?",
+        agent_out)
+    # Codex exec reports a single "tokens used" total instead.
+    m = re.search(r"tokens used\s*\n?([\d,]+)", agent_out)
+    return {
+        "tool_calls": sum(int(t[1]) for t in perf),
+        "prompt_tokens": sum(int(t[3]) for t in perf if t[3]),
+        "completion_tokens": sum(int(t[4]) for t in perf if t[4]),
+        "total_tokens_reported": int(m.group(1).replace(",", "")) if m else 0,
+        "cost_usd": round(sum(float(t[5]) for t in perf if t[5]), 6),
+        "tool_errors": agent_out.count("ERROR:"),
+    }
+
+
+def run_autobuild(binary, repo, prompt, env, timeout):
+    cmd = [str(binary), "--provider", "http", "--model", os.environ.get("AUTOBUILD_MODEL", "stealth/tinsel-alpha"),
+           "--endpoint", "https://openrouter.ai/api/v1/chat/completions",
+           "--unattended", "--allow-shell", prompt]
+    proc = subprocess.run(cmd, cwd=repo, env=env, capture_output=True, text=True, timeout=timeout)
+    return proc.returncode, proc.stdout + proc.stderr
+
+
+def run_codex(repo, prompt, env, timeout, codex_home: Path):
+    codex_home.mkdir(parents=True, exist_ok=True)
+    (codex_home / "config.toml").write_text(
+        'model_provider = "openrouter"\n'
+        'model = "stealth/tinsel-alpha"\n'
+        '[model_providers.openrouter]\n'
+        'name = "OpenRouter"\n'
+        'base_url = "https://openrouter.ai/api/v1"\n'
+        'env_key = "AUTOBUILD_API_KEY"\n'
+        'wire_api = "responses"\n'
+        '[sandbox]\n'
+        'mode = "danger-full-access"\n'
+    )
+    cmd = ["codex", "exec", "-s", "danger-full-access",
+           "--dangerously-bypass-approvals-and-sandbox", prompt]
+    cenv = dict(env)
+    cenv["CODEX_HOME"] = str(codex_home)
+    proc = subprocess.run(cmd, cwd=repo, env=cenv, capture_output=True, text=True, timeout=timeout)
+    return proc.returncode, proc.stdout + proc.stderr
+
+
+def resolve_bare_ids(repo: Path, ids):
+    """Some Lite ids are bare function names; locate defs in test files."""
+    out = []
+    for tid in ids:
+        if "/" in tid or "::" in tid:
+            out.append(tid)
+            continue
+        found = None
+        for path in repo.rglob("test_*.py"):
+            if "venv" in path.parts:
+                continue
+            try:
+                if re.search(rf"^def {re.escape(tid)}\b", path.read_text(errors="ignore"), re.M):
+                    found = f"{path.relative_to(repo)}::{tid}"
+                    break
+            except OSError:
+                continue
+        out.append(found or tid)
+    return out
+
+
+def run_instance(inst, args) -> dict:
+    iid = inst["instance_id"]
+    base = args.work_root / iid
+    repo, venv = base / "repo", base / "venv"
+    base.mkdir(parents=True, exist_ok=True)
+    rec = {"instance_id": iid, "repo": inst["repo"], "base_commit": inst["base_commit"],
+           "agent": args.agent, "model": "stealth/tinsel-alpha"}
+    try:
+        if not (repo / ".git").exists():
+            rc, out = run(["git", "clone", "--filter=blob:none",
+                           f"https://github.com/{inst['repo']}.git", str(repo)], timeout=900)
+            if rc != 0:
+                rec.update(status="infra_fail", stage="clone", tail=redact(out)[-1500:])
+                return rec
+        run(["git", "checkout", "-f", inst["base_commit"]], cwd=repo, timeout=300)
+        run(["git", "clean", "-fdx"], cwd=repo, timeout=300)
+        rec["setup_seconds"] = 0
+        t0 = time.time()
+        ok, tail, setup_mode = make_venv(venv, repo, args.setup_timeout)
+        rec["setup_mode"] = setup_mode
+        rec["setup_seconds"] = round(time.time() - t0, 1)
+        if not ok:
+            rec.update(status="infra_fail", stage="setup", tail=redact(tail)[-1500:])
+            return rec
+
+        prompt = (
+            "Resolve this GitHub issue in the current repository. "
+            "Investigate the code, make the minimal fix, and verify with the "
+            "relevant existing tests using run_shell where possible.\n\n"
+            f"Issue:\n{inst['problem_statement']}\n"
+        )
+        env = dict(os.environ)
+        env["NO_COLOR"] = "1"
+        # Mirror SWE-bench's activated conda env: the agent's shell must
+        # resolve python/pytest to THIS instance's venv (live-found waste:
+        # the model burned turns hunting for an interpreter).
+        env["PATH"] = str(venv / "bin") + os.pathsep + env.get("PATH", "")
+        env["PYTHONPATH"] = str(repo) + os.pathsep + env.get("PYTHONPATH", "")
+        env["AUTOBUILD_MAX_TURNS"] = str(args.max_turns)
+        t0 = time.time()
+        try:
+            if args.agent == "codex":
+                rc, agent_out = run_codex(repo, prompt, env, args.timeout, base / "codex-home")
+            else:
+                rc, agent_out = run_autobuild(args.binary, repo, prompt, env, args.timeout)
+            agent_status = "ok" if rc == 0 else f"exit-{rc}"
+        except subprocess.TimeoutExpired:
+            agent_out, agent_status = "", "timeout"
+        rec["agent_seconds"] = round(time.time() - t0, 1)
+        rec["agent_status"] = agent_status
+        rec.update(perf_metrics(agent_out))
+        rec["agent_tail"] = redact(agent_out.strip())[-2500:]
+
+        # Capture patch (agent-created files included, caches excluded).
+        run(["git", "add", "-A", "--", ".", ":(exclude)*__pycache__*", ":(exclude)*.pyc"], cwd=repo)
+        _, patch = run(["git", "diff", "--cached"], cwd=repo)
+        patch_path = base / "agent.patch"
+        patch_path.write_text(patch)
+        rec["patch_bytes"] = len(patch)
+
+        # Eval: reset, apply patch, reset test files, apply official test patch.
+        run(["git", "reset", "--hard", inst["base_commit"]], cwd=repo, timeout=300)
+        run(["git", "clean", "-fdx"], cwd=repo, timeout=300)
+        rec["resolved"] = False
+        if not patch.strip():
+            rec.update(status="unresolved", reason="empty_patch")
+            return rec
+        rc, out = run(["git", "apply", "--whitespace=nowarn", str(patch_path)], cwd=repo, timeout=300)
+        rec["patch_apply_ok"] = rc == 0
+        if rc != 0:
+            rec.update(status="unresolved", reason="patch_apply_failed", eval_tail=redact(out)[-1500:])
+            return rec
+        test_files = re.findall(r"^\+\+\+ b/(.+)$", inst["test_patch"], re.M)
+        for f in test_files:
+            run(["git", "checkout", inst["base_commit"], "--", f], cwd=repo)
+            p = repo / f
+            run(["git", "show", f"{inst['base_commit']}:{f}"], cwd=repo)  # existence probe
+            if subprocess.run(["git", "cat-file", "-e", f"{inst['base_commit']}:{f}"],
+                              cwd=repo, capture_output=True).returncode != 0 and p.exists():
+                p.unlink()
+        tp = base / "test_patch.diff"
+        tp.write_text(inst["test_patch"])
+        rc, out = run(["git", "apply", "--whitespace=nowarn", str(tp)], cwd=repo, timeout=300)
+        if rc != 0:
+            rec.update(status="infra_fail", stage="test_patch_apply", tail=redact(out)[-1500:])
+            return rec
+
+        py = str(venv / "bin/python")
+
+        def pytest(ids, timeout=900):
+            ids = resolve_bare_ids(repo, ids)
+            eval_env = dict(os.environ)
+            eval_env["PYTHONPATH"] = str(repo) + os.pathsep + eval_env.get("PYTHONPATH", "")
+            rc, out = run([py, "-m", "pytest", *ids, "-q", "-p", "no:cacheprovider"],
+                          cwd=repo, env=eval_env, timeout=timeout)
+            return rc, redact(out)[-2000:]
+
+        f2p_rc, f2p_tail = pytest(inst["FAIL_TO_PASS"], timeout=args.eval_timeout)
+        rec["f2p_rc"] = f2p_rc
+        p2p_sample = (inst.get("PASS_TO_PASS") or [])[:10]
+        p2p_rc, p2p_tail = pytest(p2p_sample, timeout=args.eval_timeout) if p2p_sample else (0, "(none sampled)")
+        rec["p2p_sampled"] = len(p2p_sample)
+        rec["p2p_rc"] = p2p_rc
+        rec["resolved"] = f2p_rc == 0 and p2p_rc == 0
+        rec["status"] = "resolved" if rec["resolved"] else "unresolved"
+        rec["eval_tail"] = f"F2P rc={f2p_rc}:\n{f2p_tail}\nP2P(sampled {len(p2p_sample)}) rc={p2p_rc}:\n{p2p_tail}"
+        return rec
+    except subprocess.TimeoutExpired as e:
+        rec.update(status="timeout", stage="internal", tail=str(e)[:500])
+        return rec
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--data", default=os.environ.get("SWE_LITE_JSON", "/tmp/opencode/swe_selected.json"))
+    ap.add_argument("--binary", default=str(ROOT / "target/release/autobuild"))
+    ap.add_argument("--agent", choices=["autobuild", "codex"], default="autobuild")
+    ap.add_argument("--instances", nargs="*", default=None)
+    ap.add_argument("--work-root", type=Path, default=ROOT / "benchmarks/official-work")
+    ap.add_argument("--out", default=str(ROOT / "benchmarks/results/official.json"))
+    ap.add_argument("--max-turns", type=int, default=15)
+    ap.add_argument("--timeout", type=int, default=1800)
+    ap.add_argument("--setup-timeout", type=int, default=900)
+    ap.add_argument("--eval-timeout", type=int, default=900)
+    args = ap.parse_args()
+
+    instances = json.loads(Path(args.data).read_text())
+    if args.instances:
+        instances = [i for i in instances if i["instance_id"] in args.instances]
+    if args.agent == "autobuild" and not os.environ.get("AUTOBUILD_API_KEY"):
+        print("BLOCKED: AUTOBUILD_API_KEY not set (env only, never hardcoded)")
+        return 2
+
+    records = []
+    for inst in instances:
+        print(f"== {inst['instance_id']} ({args.agent}) ==", flush=True)
+        rec = run_instance(inst, args)
+        records.append(rec)
+        print(f"   -> {rec.get('status')} resolved={rec.get('resolved')} "
+              f"agent={rec.get('agent_seconds')}s tools={rec.get('tool_calls')} "
+              f"tokens={rec.get('prompt_tokens', 0)+rec.get('completion_tokens', 0)} "
+              f"cost=${rec.get('cost_usd', 0)}", flush=True)
+
+    summary = {
+        "agent": args.agent,
+        "instances": len(records),
+        "resolved": sum(1 for r in records if r.get("resolved")),
+        "infra_fail": sum(1 for r in records if r.get("status") == "infra_fail"),
+        "total_seconds": round(sum(r.get("agent_seconds", 0) for r in records), 1),
+        "total_tokens": sum(r.get("prompt_tokens", 0) + r.get("completion_tokens", 0) for r in records),
+        "total_cost_usd": round(sum(r.get("cost_usd", 0.0) for r in records), 6),
+        "records": records,
+    }
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    out.write_text(json.dumps(summary, indent=2))
+    print(f"\nresolved {summary['resolved']}/{summary['instances']} · "
+          f"tokens {summary['total_tokens']} · cost ${summary['total_cost_usd']} · -> {out}")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

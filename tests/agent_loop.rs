@@ -38,6 +38,9 @@ fn tool_reply(id: &str, name: &str, arguments: &str) -> AssistantReply {
             name: name.to_string(),
             arguments: arguments.to_string(),
         }],
+        prompt_tokens: 0,
+        completion_tokens: 0,
+        cost_usd: 0.0,
     }
 }
 
@@ -64,10 +67,7 @@ fn loop_reads_edits_and_finishes() {
                 "edit_file",
                 r#"{"path":"stats.py","find":"return sum(xs) / len(xs)","replace":"if not xs:\n    raise ValueError('empty list')\n    return sum(xs) / len(xs)"}"#,
             ),
-            AssistantReply {
-                content: "Fixed average for empty lists.".to_string(),
-                tool_calls: vec![],
-            },
+            AssistantReply::text("Fixed average for empty lists."),
         ])),
     };
     let mut cfg = Config::default();

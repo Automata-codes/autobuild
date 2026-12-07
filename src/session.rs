@@ -42,8 +42,13 @@ pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
         theme::paint(
             theme::TEXT_FAINT,
             &format!(
-                "perf {}ms · tools {} · provider {}",
-                result.elapsed_ms, result.tool_calls, result.provider_name
+                "perf {}ms · tools {} · provider {} · tok {}+{} ${:.4}",
+                result.elapsed_ms,
+                result.tool_calls,
+                result.provider_name,
+                result.prompt_tokens,
+                result.completion_tokens,
+                result.cost_usd
             )
         )
     );

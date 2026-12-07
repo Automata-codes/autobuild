@@ -30,6 +30,9 @@ pub struct TurnResult {
     pub elapsed_ms: u64,
     pub tool_calls: usize,
     pub provider_name: String,
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    pub cost_usd: f64,
 }
 
 pub struct Agent<'a> {
@@ -45,9 +48,10 @@ How to work:
 - Inspect before you edit: use list_files, read_file and grep to learn the code.
 - Prefer edit_file for small changes (exact find string from a read), write_file for new files.
 - Paths are workspace-relative. Stay inside the workspace.
-- After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested.
+- After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested. Run the existing test file(s) most relevant to the files you changed (grep tests for the module/class names you touched) — ad-hoc snippets alone are not verification. If a relevant test fails, read its assertion, fix the code, and re-run that same test.
 - If a tool returns ERROR, change approach (re-read the file, use a different anchor) instead of repeating the identical call.
 - Minimal scope: no unrelated refactors, no invented APIs — read the actual signatures.
+- Turn budget: explore for at most 2-3 tool calls, then EDIT your best hypothesis, then verify. Do not spend turn after turn reading/grepping without editing — an unverified edit you can iterate on beats a perfect understanding you never applied. Use python3/pytest/cargo from PATH for verification; do not waste calls hunting for interpreters. For reading/searching files use read_file/grep tools (bounded, cached), not shell cat/grep/ls pipelines.
 - When finished, answer with a concise final summary: what changed, which files, and how you verified it.";
 
 impl<'a> Agent<'a> {
@@ -135,6 +139,7 @@ impl<'a> Agent<'a> {
         } else {
             None
         };
+        let mut usage = (0u64, 0u64, 0.0f64);
         let (summary, tool_output) = if is_list_cmd {
             plan.push("Inspect workspace tree (read-only)".into());
             tool_calls = 1;
@@ -225,9 +230,10 @@ impl<'a> Agent<'a> {
             }
         } else {
             // General task: model-driven loop.
-            let (final_text, output, calls) =
+            let (final_text, output, calls, u) =
                 self.run_llm_loop(prompt, approved_eff, &mut plan);
             tool_calls = calls;
+            usage = u;
             (final_text, output)
         };
 
@@ -240,6 +246,9 @@ impl<'a> Agent<'a> {
             elapsed_ms: started.elapsed().as_millis() as u64,
             tool_calls,
             provider_name,
+            prompt_tokens: usage.0,
+            completion_tokens: usage.1,
+            cost_usd: usage.2,
         }
     }
 
@@ -250,7 +259,7 @@ impl<'a> Agent<'a> {
         prompt: &str,
         approved: bool,
         plan: &mut Vec<String>,
-    ) -> (String, Option<String>, usize) {
+    ) -> (String, Option<String>, usize, (u64, u64, f64)) {
         let ws = self.cfg.workspace.clone();
         let system = SYSTEM_PROMPT_TEMPLATE.replace("{workspace}", &ws.display().to_string());
         let mut messages: Vec<Message> = vec![Message::system(system)];
@@ -259,17 +268,46 @@ impl<'a> Agent<'a> {
             messages.push(Message::user(u.clone()));
             messages.push(Message::assistant(a.clone()));
         }
+        let relevance = relevant_context(&self.cfg.workspace, prompt);
         messages.push(Message::user(format!(
-            "{}\n\nTask: {prompt}",
-            self.repo_context()
+            "{}{}\n\nTask: {prompt}",
+            self.repo_context(),
+            if relevance.is_empty() {
+                String::new()
+            } else {
+                format!("\n\nKeyword-relevant lines (pre-retrieved):\n{relevance}")
+            }
         )));
 
         let tools = tool_definitions();
         let mut cache: HashMap<String, String> = HashMap::new();
         let mut transcript: Vec<String> = Vec::new();
         let mut executed = 0usize;
+        let mut usage = (0u64, 0u64, 0.0f64);
+        let mut mutations = 0usize;
 
-        for _turn in 0..self.cfg.max_turns {
+        for turn_idx in 0..self.cfg.max_turns {
+            // Mechanical budget: advice in the prompt is not enforcement.
+            // If we have explored for several turns without editing, say so.
+            if turn_idx == 12 && mutations > 0 {
+                messages.push(Message::system(
+                    "Verification reminder: stop exploring. Run the existing test \
+                     file(s) most relevant to the files you changed (grep tests for \
+                     those module names first if unsure), read any failure assertion, \
+                     fix, and re-run the same test before finishing.",
+                ));
+                plan.push("Verification reminder: run relevant tests".to_string());
+            }
+            if (turn_idx == 4 || turn_idx == 9) && mutations == 0 {
+                messages.push(Message::system(
+                    "Budget reminder: you have spent several turns exploring without \
+                     making any edit. Edit your best hypothesis NOW with edit_file or \
+                     write_file, then verify with run_shell. Iterating on a concrete \
+                     edit is more productive than more exploration.",
+                ));
+                plan.push("Budget reminder: edit before more exploration".to_string());
+            }
+            compact_messages(&mut messages);
             let reply = match self.provider.chat(&messages, &tools) {
                 Ok(r) => r,
                 Err(e) => {
@@ -277,10 +315,23 @@ impl<'a> Agent<'a> {
                         format!("Provider error ({} / {}): {e}", self.provider.name(), self.cfg.model),
                         non_empty(transcript),
                         executed,
+                        usage,
                     )
                 }
             };
+            usage.0 += reply.prompt_tokens;
+            usage.1 += reply.completion_tokens;
+            usage.2 += reply.cost_usd;
             if reply.tool_calls.is_empty() {
+                // Empty glitch replies happen (live-found); nudge once
+                // per turn instead of terminating the whole task.
+                if reply.content.trim().is_empty() && turn_idx + 1 < self.cfg.max_turns {
+                    messages.push(Message::system(
+                        "Your last reply was empty. Continue the task now: call a tool \
+                         (read/edit/run) or give a concrete progress answer.",
+                    ));
+                    continue;
+                }
                 let text = if reply.content.trim().is_empty() {
                     "Provider returned an empty final answer.".to_string()
                 } else {
@@ -291,7 +342,7 @@ impl<'a> Agent<'a> {
                 } else {
                     format!("Provider ({} / {}): {text}", self.provider.name(), self.cfg.model)
                 };
-                return (summary, non_empty(transcript), executed);
+                return (summary, non_empty(transcript), executed, usage);
             }
             let mut assistant_msg = Message::assistant(reply.content.clone());
             assistant_msg.tool_calls = reply.tool_calls.clone();
@@ -299,6 +350,11 @@ impl<'a> Agent<'a> {
             for call in &reply.tool_calls {
                 plan.push(format!("Tool: {} {}", call.name, call_brief(call)));
                 let result = self.execute_tool(call, approved, &mut cache);
+                if (call.name == "write_file" || call.name == "edit_file")
+                    && !result.starts_with("ERROR")
+                {
+                    mutations += 1;
+                }
                 transcript.push(format!("{} -> {}", call.name, first_line(&result)));
                 messages.push(Message::tool(result, &call.id, &call.name));
                 executed += 1;
@@ -311,6 +367,7 @@ impl<'a> Agent<'a> {
             ),
             non_empty(transcript),
             executed,
+            usage,
         )
     }
 
@@ -346,11 +403,16 @@ impl<'a> Agent<'a> {
                     .map_err(|e| e.to_string()),
                 "read_file" => {
                     let path = arg_string(args, "path").ok_or("missing arg: path")?;
-                    if let Some(hit) = cache.get(&path) {
-                        return Ok(hit.clone());
+                    let offset = arg_u64(args, "offset").unwrap_or(0) as usize;
+                    let cache_key = format!("{path}@{offset}");
+                    if offset == 0 {
+                        if let Some(hit) = cache.get(&cache_key) {
+                            return Ok(hit.clone());
+                        }
                     }
-                    let text = tools::read_file(ws, &path, 16_384).map_err(|e| e.to_string())?;
-                    cache.insert(path, text.clone());
+                    let text = tools::read_range(ws, &path, offset, 8_192)
+                        .map_err(|e| e.to_string())?;
+                    cache.insert(cache_key, text.clone());
                     Ok(text)
                 }
                 "write_file" => {
@@ -358,7 +420,7 @@ impl<'a> Agent<'a> {
                     let content = arg_string(args, "content").unwrap_or_default();
                     let p = tools::write_file(ws, &path, &content, approved)
                         .map_err(|e| e.to_string())?;
-                    cache.remove(&path);
+                    cache.retain(|k, _| !k.starts_with(&format!("{path}@")));
                     Ok(format!("wrote {} ({} bytes)", p.display(), content.len()))
                 }
                 "edit_file" => {
@@ -367,7 +429,7 @@ impl<'a> Agent<'a> {
                     let repl = arg_string(args, "replace").unwrap_or_default();
                     let p = tools::edit_replace(ws, &path, &find, &repl, approved)
                         .map_err(|e| e.to_string())?;
-                    cache.remove(&path);
+                    cache.retain(|k, _| !k.starts_with(&format!("{path}@")));
                     Ok(format!("edited {}", p.display()))
                 }
                 "grep" => {
@@ -394,10 +456,83 @@ impl<'a> Agent<'a> {
             }
         })();
         match result {
-            Ok(text) => truncate(&text, 12_000),
+            // Tool results are re-sent every turn: cap them hard (perf).
+            Ok(text) => truncate(&text, 6_000),
             Err(e) => format!("ERROR: {e}"),
         }
     }
+}
+
+/// Keep the last 6 tool results verbatim; compact older ones so prompt
+/// tokens don't grow linearly with turns (measured live: 179k prompt
+/// tokens over 15 turns before this existed).
+fn compact_messages(messages: &mut Vec<Message>) {
+    let tool_idx: Vec<usize> = messages
+        .iter()
+        .enumerate()
+        .filter(|(_, m)| m.role == "tool")
+        .map(|(i, _)| i)
+        .collect();
+    if tool_idx.len() <= 6 {
+        return;
+    }
+    for &i in &tool_idx[..tool_idx.len() - 6] {
+        if messages[i].content.chars().count() > 240 {
+            messages[i].content = format!("{}…[compacted]", truncate(&messages[i].content, 240));
+        }
+    }
+}
+
+/// Identifier-like tokens worth grepping for: snake_case, CamelCase,
+/// dotted paths, and anything in backticks. Sentence words are skipped.
+pub fn salient_tokens(prompt: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let push = |tok: &str, out: &mut Vec<String>| {
+        let t = tok.trim_matches(|c| c == '"' || c == '\'' || c == '(' || c == ')' || c == ':' || c == ',');
+        if t.len() >= 4 && !t.chars().all(|c| c.is_ascii_digit() || c == '.') && !out.iter().any(|x| x == t) {
+            out.push(t.to_string());
+        }
+    };
+    // Backticked spans first (authors quote identifiers deliberately).
+    let parts: Vec<&str> = prompt.split('`').collect();
+    for (i, part) in parts.iter().enumerate() {
+        if i % 2 == 1 {
+            for w in part.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')) {
+                push(w, &mut out);
+            }
+        }
+    }
+    for w in prompt.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')) {
+        let has_us = w.contains('_');
+        let has_dot = w.contains('.') && w.rsplit('.').next().map(|s| !s.is_empty()).unwrap_or(false);
+        let camel = w.chars().skip(1).any(|c| c.is_ascii_uppercase())
+            && w.chars().next().map(|c| c.is_ascii_uppercase()).unwrap_or(false);
+        if has_us || has_dot || camel {
+            push(w, &mut out);
+        }
+        if out.len() >= 6 {
+            break;
+        }
+    }
+    out.truncate(6);
+    out
+}
+
+/// Pre-retrieval: grep the workspace for salient task tokens so the
+/// model starts from relevant lines instead of burning turns exploring.
+fn relevant_context(ws: &Path, prompt: &str) -> String {
+    let mut sections = Vec::new();
+    for tok in salient_tokens(prompt) {
+        if let Ok(hits) = tools::grep(ws, &tok, 4) {
+            if !hits.is_empty() {
+                sections.push(format!("{tok}:\n{}", hits.join("\n")));
+            }
+        }
+        if sections.len() >= 4 {
+            break;
+        }
+    }
+    truncate(&sections.join("\n"), 3_000)
 }
 
 fn non_empty(v: Vec<String>) -> Option<String> {
@@ -437,6 +572,16 @@ pub fn truncate(s: &str, max_chars: usize) -> String {
 pub fn arg_string(json: &str, key: &str) -> Option<String> {
     let start = value_start(json, key)?;
     parse_json_string(&json[start..])
+}
+
+pub fn arg_u64(json: &str, key: &str) -> Option<u64> {
+    let start = value_start(json, key)?;
+    let digits: String = json[start..]
+        .chars()
+        .skip_while(|c| c.is_whitespace())
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    digits.parse().ok()
 }
 
 fn value_start(json: &str, key: &str) -> Option<usize> {
@@ -619,10 +764,96 @@ mod tests {
     }
 
     #[test]
+    fn compaction_bounds_old_tool_outputs() {
+        let mut msgs = vec![Message::system("s"), Message::user("u")];
+        for i in 0..10 {
+            msgs.push(Message::tool("x".repeat(1000), &format!("c{i}"), "read_file"));
+        }
+        compact_messages(&mut msgs);
+        let tools: Vec<&Message> = msgs.iter().filter(|m| m.role == "tool").collect();
+        assert_eq!(tools.len(), 10, "structure preserved");
+        // Oldest 4 compacted, newest 6 verbatim.
+        assert!(tools[0].content.contains("[compacted]"), "{}", tools[0].content.len());
+        assert_eq!(tools[9].content.len(), 1000);
+    }
+
+    struct RecordingProvider {
+        seen: std::sync::Arc<std::sync::Mutex<Vec<Message>>>,
+        calls: std::sync::Arc<std::sync::Mutex<usize>>,
+    }
+
+    impl Provider for RecordingProvider {
+        fn name(&self) -> &str {
+            "recording"
+        }
+        fn chat(
+            &self,
+            messages: &[Message],
+            _tools: &[crate::provider::ToolDef],
+        ) -> Result<crate::provider::AssistantReply, String> {
+            self.seen.lock().unwrap().extend(messages.iter().cloned());
+            let mut n = self.calls.lock().unwrap();
+            *n += 1;
+            if *n <= 5 {
+                Ok(crate::provider::AssistantReply {
+                    content: String::new(),
+                    tool_calls: vec![crate::provider::ToolCall {
+                        id: format!("c{n}"),
+                        name: "read_file".to_string(),
+                        arguments: r#"{"path":"a.txt"}"#.to_string(),
+                    }],
+                    prompt_tokens: 0,
+                    completion_tokens: 0,
+                    cost_usd: 0.0,
+                })
+            } else {
+                Ok(crate::provider::AssistantReply::text("done"))
+            }
+        }
+    }
+
+    #[test]
+    fn budget_reminder_fires_without_edits() {
+        let dir = std::env::temp_dir().join(format!("ab-budget-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let calls = std::sync::Arc::new(std::sync::Mutex::new(0usize));
+        let provider = RecordingProvider {
+            seen: seen.clone(),
+            calls: calls.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let _ = agent.run("investigate a.txt thoroughly and then improve it", true);
+        let all = seen.lock().unwrap();
+        assert!(
+            all.iter().any(|m| m.content.contains("Budget reminder")),
+            "no budget reminder was injected"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevance_retrieval_finds_identifier_lines() {
+        let dir = std::env::temp_dir().join(format!("ab-rel-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("code.py"), "def frobnicate_widget(x):\n    return x\n").unwrap();
+        let ctx = relevant_context(&dir, "fix the frobnicate_widget bug");
+        assert!(ctx.contains("code.py"), "ctx: {ctx}");
+        let toks = salient_tokens("Fix `Prefix` handling in QuantityWatt");
+        assert!(toks.iter().any(|t| t.contains("Prefix")), "{toks:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn arg_string_decodes_escapes() {
         let j = r#"{"path":"a/b.rs","content":"line1\nline2 \"q\" \\ A"}"#;
         assert_eq!(arg_string(j, "path").unwrap(), "a/b.rs");
         assert_eq!(arg_string(j, "content").unwrap(), "line1\nline2 \"q\" \\ A");
         assert_eq!(arg_string(j, "missing"), None);
+        assert_eq!(arg_u64(r#"{"offset": 4096}"#, "offset"), Some(4096));
+        assert_eq!(arg_u64(j, "offset"), None);
     }
 }

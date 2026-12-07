@@ -24,6 +24,21 @@ pub struct ToolCall {
 pub struct AssistantReply {
     pub content: String,
     pub tool_calls: Vec<ToolCall>,
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    pub cost_usd: f64,
+}
+
+impl AssistantReply {
+    pub fn text(content: impl Into<String>) -> Self {
+        Self {
+            content: content.into(),
+            tool_calls: vec![],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cost_usd: 0.0,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -85,8 +100,8 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "read_file",
-            description: "Read a workspace text file (bounded to 16KB). Always read a file before editing it.",
-            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"}},"required":["path"]}"#,
+            description: "Read a workspace text file in bounded pages (~8KB). Always read a file before editing it. For large files pass offset (character offset) to page through instead of using shell sed/cat.",
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"offset":{"type":"integer","description":"Byte offset to start reading at (default 0)"}},"required":["path"]}"#,
         },
         ToolDef {
             name: "write_file",
@@ -162,16 +177,13 @@ impl Provider for MockProvider {
             .map(|m| m.content.as_str())
             .unwrap_or("");
         let turns = messages.iter().filter(|m| m.role == "user").count().saturating_sub(1);
-        Ok(AssistantReply {
-            content: format!(
-                "Draft plan for \"{last_user}\" (model {}, {turns} turn(s) in context): \
-                 1) inspect the workspace, 2) act only through approved tools, \
-                 3) verify, 4) summarise what changed. Configure a hosted provider \
-                 (--features http + AUTOBUILD_API_KEY) for model-driven tool use.",
-                self.model
-            ),
-            tool_calls: vec![],
-        })
+        Ok(AssistantReply::text(format!(
+            "Draft plan for \"{last_user}\" (model {}, {turns} turn(s) in context): \
+             1) inspect the workspace, 2) act only through approved tools, \
+             3) verify, 4) summarise what changed. Configure a hosted provider \
+             (--features http + AUTOBUILD_API_KEY) for model-driven tool use.",
+            self.model
+        )))
     }
 }
 
@@ -308,6 +320,11 @@ fn http_chat(
                 return Ok(AssistantReply {
                     content,
                     tool_calls: calls,
+                    prompt_tokens: value["usage"]["prompt_tokens"].as_u64().unwrap_or(0),
+                    completion_tokens: value["usage"]["completion_tokens"]
+                        .as_u64()
+                        .unwrap_or(0),
+                    cost_usd: value["usage"]["cost"].as_f64().unwrap_or(0.0),
                 });
             }
             Err(e) => {

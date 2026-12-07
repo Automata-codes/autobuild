@@ -3,12 +3,11 @@
 
 Reads results/*.json produced by separate harness runs (full loop,
 ablations, mock baseline) and writes results/comparison.md + .json.
-Frontier commercial coding agents are NOT scored here:
-no installs/accounts for them exist in this environment, and inventing
-their numbers would be fabrication. The honest comparison available
-today is full-loop vs loop-off ablation vs no-model baseline on the
-same standardized-style tasks; official SWE-bench instances are the
-queued outer validation.
+Frontier commercial agents are scored only where installs/accounts
+permit (Codex CLI via an isolated OpenRouter provider config, same
+model — see docs/OFFICIAL.md); Claude Code/Kimi have neither here.
+The self-hosted comparison is full-loop vs loop-off ablation vs
+no-model baseline on identical tasks, plus the official subset.
 """
 import json
 from pathlib import Path
@@ -57,8 +56,8 @@ def main():
         "# Autobuild benchmark comparison",
         "",
         "Original standardized-style tasks (SWE-bench/terminal-bench methodology:",
-        "isolated workspace → agent run → external checker). Frontier agents are",
-        "not scored — see compare.py docstring for why, and the queued next step.",
+        "isolated workspace → agent run → external checker). Frontier CLIs are",
+        "scored only where installs/accounts permit — see docs/OFFICIAL.md.",
         "",
         "| Config | Pass | Mean s | Mean tools | Tool errors |",
         "| --- | --- | --- | --- | --- |",
@@ -73,6 +72,18 @@ def main():
                   "| Task | Result | Seconds | Tools | Errors |", "| --- | --- | --- | --- | --- |"]
         for r in detail.get("Autobuild full loop — full suite (9 tasks)", []):
             lines.append(f"| {r['task']} | {'PASS' if r['pass'] else 'FAIL'} | {r['seconds']} | {r['tool_calls']} | {r['tool_errors']} |")
+    official = load("official.json")
+    if official:
+        lines += ["", "## Official SWE-bench Lite subset (no-Docker protocol)", "",
+                  "| Agent | Instance | Resolved | Agent s | Tools | Tokens | Cost $ | Patch B |",
+                  "| --- | --- | --- | --- | --- | --- | --- | --- |"]
+        for r in official["records"]:
+            toks = (r.get("prompt_tokens") or 0) + (r.get("completion_tokens") or 0) + (r.get("total_tokens_reported") or 0)
+            lines.append(
+                f"| {r['agent']} | {r['instance_id']} | {r.get('resolved')} | {r.get('agent_seconds')} "
+                f"| {r.get('tool_calls')} | {toks} | {r.get('cost_usd')} | {r.get('patch_bytes')} |"
+            )
+        lines += ["", "See docs/OFFICIAL.md for protocol, probe results and analysis."]
     text = "\n".join(lines) + "\n"
     (RESULTS / "comparison.md").write_text(text)
     (RESULTS / "comparison.json").write_text(json.dumps({"rows": rows, "detail": detail}, indent=2))

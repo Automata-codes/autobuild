@@ -65,6 +65,25 @@ pub fn read_file(workspace: &Path, rel: &str, max_bytes: usize) -> Result<String
     Ok(String::from_utf8_lossy(slice).to_string())
 }
 
+/// Paged read for large files: `max_bytes` starting at byte `offset`.
+pub fn read_range(
+    workspace: &Path,
+    rel: &str,
+    offset: usize,
+    max_bytes: usize,
+) -> Result<String, ToolError> {
+    let path = resolve_inside(workspace, rel)?;
+    if !path.exists() {
+        return Err(ToolError::NotFound(path));
+    }
+    let bytes = std::fs::read(&path).map_err(ToolError::Io)?;
+    if offset >= bytes.len() {
+        return Ok(String::new());
+    }
+    let end = (offset + max_bytes).min(bytes.len());
+    Ok(String::from_utf8_lossy(&bytes[offset..end]).to_string())
+}
+
 /// Write is only for callers that recorded explicit user approval.
 pub fn write_file(
     workspace: &Path,
@@ -190,6 +209,16 @@ mod tests {
     #[test]
     fn write_needs_approval() {
         assert!(write_file(Path::new("/tmp"), "x.txt", "hi", false).is_err());
+    }
+
+    #[test]
+    fn read_range_pages_large_files() {
+        let dir = std::env::temp_dir().join(format!("ab-range-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("big.txt"), "0123456789".repeat(100)).unwrap();
+        assert_eq!(read_range(&dir, "big.txt", 10, 10).unwrap(), "0123456789");
+        assert_eq!(read_range(&dir, "big.txt", 9999, 10).unwrap(), "");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
