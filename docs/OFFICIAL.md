@@ -162,6 +162,13 @@ Autobuild ✓→✗ (1/2), Codex ✗/✗ (0/2); django-14017 Autobuild
 Codex ✓/✓ (2/2); django-13757 Autobuild ✗/✗ (0/2), Codex ✓/✓
 (2/2); sympy-20639 Autobuild ✗/✗ (0/2), Codex ✓→✗ (1/2).
 Cohort-7 flip trials: Autobuild 3/10, Codex 7/10.
+Trial 3 on cohort-7 flips: Autobuild resolved only django-13768
+(→2/3; 13925/14017 stay 1/3, 13757/20639 stay 0/3 — final 4/15);
+Codex resolved none (14017/13768/13757 →2/3 each, 20639 →1/3,
+13925 stays 0/3 — final 7/15). Combined 10-instance repeat subset
+(26 trials each): **dead even 13/26 vs 13/26**. One Autobuild
+trial hit upstream HTTP 429 (free shared pool) and was retried
+successfully into a real run.
 
 ## Cohort 3 (complete, both agents)
 10 instances (pytest/pylint pools exhausted, so sympy/django/sphinx
@@ -197,6 +204,6 @@ Autobuild 4/15 (django-13933/13925, sympy-20590/20442), Codex
 Per-instance rows are in comparison.md (generated from official.json).
 
 ## Next loop targets
-Trial-3 repeats on cohort-7 flips; cohort-8 drawn by the same
-pre-registered rules; Claude Code/Kimi only if installs/accounts
-appear; paid-model cost run when pricing is non-zero.
+Cohort-8 runs (both agents, pre-registered above); Claude Code/Kimi
+only if installs/accounts appear; paid-model cost run when pricing
+is non-zero.
