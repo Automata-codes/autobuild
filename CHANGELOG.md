@@ -9,10 +9,11 @@
   0 tool errors; max_turns=1 ablation 0/4 on v2; mock baseline 0%.
 - Two checker bugs found & fixed by the loop (sys.path import, wrong
   expected cart total) — agent code was correct in both cases.
-- Official SWE-bench Lite subset (no-Docker): Autobuild 1/3 resolved
-  (pylint-7993 ✓, sympy-24909 F2P ✗, pytest-11148 empty patch ✗);
-  same-model frontier CLI also resolved pylint-7993 faster w/ smaller
-  patch. Live-found loop fixes: keyword pre-retrieval, budget +
+- Official SWE-bench Lite subset (no-Docker): Autobuild **3/9
+  resolved** (pylint-7993, sympy-24213, sympy-24152 ✓); same-model
+  frontier CLI 2/3 on shared instances (pylint-7993 + sympy-24909 ✓,
+  faster/smaller patches). Live-found loop fixes: keyword
+  pre-retrieval, hard exploration budget incl. exploratory shell,
   verification reminders, paged reads, empty-reply retry, tool-output
   compaction, token/cost accounting. See docs/OFFICIAL.md.
 

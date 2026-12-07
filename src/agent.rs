@@ -285,6 +285,7 @@ impl<'a> Agent<'a> {
         let mut executed = 0usize;
         let mut usage = (0u64, 0u64, 0.0f64);
         let mut mutations = 0usize;
+        let mut explore_readonly = 0usize;
 
         for turn_idx in 0..self.cfg.max_turns {
             // Mechanical budget: advice in the prompt is not enforcement.
@@ -298,14 +299,16 @@ impl<'a> Agent<'a> {
                 ));
                 plan.push("Verification reminder: run relevant tests".to_string());
             }
-            if (turn_idx == 4 || turn_idx == 9) && mutations == 0 {
+            if turn_idx >= 4 && mutations == 0 {
                 messages.push(Message::system(
                     "Budget reminder: you have spent several turns exploring without \
                      making any edit. Edit your best hypothesis NOW with edit_file or \
                      write_file, then verify with run_shell. Iterating on a concrete \
                      edit is more productive than more exploration.",
                 ));
-                plan.push("Budget reminder: edit before more exploration".to_string());
+                if turn_idx == 4 {
+                    plan.push("Budget reminder: edit before more exploration".to_string());
+                }
             }
             compact_messages(&mut messages);
             let reply = match self.provider.chat(&messages, &tools) {
@@ -349,7 +352,28 @@ impl<'a> Agent<'a> {
             messages.push(assistant_msg);
             for call in &reply.tool_calls {
                 plan.push(format!("Tool: {} {}", call.name, call_brief(call)));
-                let result = self.execute_tool(call, approved, &mut cache);
+                // Hard exploration budget: after 8 read/grep/list calls
+                // with no edit, further read-only calls are refused with
+                // steering instead of execution (live-found failure mode
+                // on multi-file issues: turns burned reading, patch empty).
+                let readonly = matches!(call.name.as_str(), "read_file" | "grep" | "list_files")
+                    || (call.name == "run_shell"
+                        && arg_string(&call.arguments, "command")
+                            .map(|c| is_exploratory_shell(&c))
+                            .unwrap_or(false));
+                let result = if readonly && mutations == 0 && explore_readonly >= 8 {
+                    "ERROR: exploration budget exhausted (8 read/grep/list calls \
+                     with no edit). Your next tool call must be edit_file or \
+                     write_file from your best hypothesis, or run_shell to test \
+                     a hypothesis. More reading will not be executed until you edit."
+                        .to_string()
+                } else {
+                    let r = self.execute_tool(call, approved, &mut cache);
+                    if readonly {
+                        explore_readonly += 1;
+                    }
+                    r
+                };
                 if (call.name == "write_file" || call.name == "edit_file")
                     && !result.starts_with("ERROR")
                 {
@@ -533,6 +557,14 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
         }
     }
     truncate(&sections.join("\n"), 3_000)
+}
+
+/// Shell commands that only read/explore (vs verifying via python/pytest/
+/// cargo). Counted toward the exploration budget so the model cannot
+/// bypass it with `cat`/`sed`/`grep` pipelines (live-found on pytest-11148).
+fn is_exploratory_shell(cmd: &str) -> bool {
+    let first = cmd.trim().split_whitespace().next().unwrap_or("");
+    matches!(first, "cat" | "sed" | "grep" | "rg" | "ls" | "find" | "head" | "tail" | "wc")
 }
 
 fn non_empty(v: Vec<String>) -> Option<String> {
@@ -831,6 +863,113 @@ mod tests {
         assert!(
             all.iter().any(|m| m.content.contains("Budget reminder")),
             "no budget reminder was injected"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    struct AlwaysReadProvider {
+        seen: std::sync::Arc<std::sync::Mutex<Vec<Message>>>,
+    }
+
+    impl Provider for AlwaysReadProvider {
+        fn name(&self) -> &str {
+            "always-read"
+        }
+        fn chat(
+            &self,
+            messages: &[Message],
+            _tools: &[crate::provider::ToolDef],
+        ) -> Result<crate::provider::AssistantReply, String> {
+            self.seen.lock().unwrap().extend(messages.iter().cloned());
+            Ok(crate::provider::AssistantReply {
+                content: String::new(),
+                tool_calls: vec![crate::provider::ToolCall {
+                    id: "c".to_string(),
+                    name: "read_file".to_string(),
+                    arguments: r#"{"path":"a.txt"}"#.to_string(),
+                }],
+                prompt_tokens: 0,
+                completion_tokens: 0,
+                cost_usd: 0.0,
+            })
+        }
+    }
+
+    #[test]
+    fn exploration_budget_blocks_endless_reads() {
+        let dir = std::env::temp_dir().join(format!("ab-explore-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 12;
+        let mut agent = Agent::with_provider(
+            Box::new(AlwaysReadProvider { seen: seen.clone() }),
+            &cfg,
+        );
+        let r = agent.run("investigate a.txt forever", true);
+        assert!(r.summary.contains("max turns"), "{}", r.summary);
+        let all = seen.lock().unwrap();
+        assert!(
+            all.iter().any(|m| m.role == "tool" && m.content.contains("exploration budget")),
+            "read-only budget never enforced"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    struct ShellCatProvider {
+        seen: std::sync::Arc<std::sync::Mutex<Vec<Message>>>,
+    }
+
+    impl Provider for ShellCatProvider {
+        fn name(&self) -> &str {
+            "shell-cat"
+        }
+        fn chat(
+            &self,
+            messages: &[Message],
+            _tools: &[crate::provider::ToolDef],
+        ) -> Result<crate::provider::AssistantReply, String> {
+            self.seen.lock().unwrap().extend(messages.iter().cloned());
+            Ok(crate::provider::AssistantReply {
+                content: String::new(),
+                tool_calls: vec![crate::provider::ToolCall {
+                    id: "c".to_string(),
+                    name: "run_shell".to_string(),
+                    arguments: r#"{"command":"cat a.txt"}"#.to_string(),
+                }],
+                prompt_tokens: 0,
+                completion_tokens: 0,
+                cost_usd: 0.0,
+            })
+        }
+    }
+
+    #[test]
+    fn exploration_budget_also_covers_shell_reads() {
+        assert!(is_exploratory_shell("cat src/main.rs"));
+        assert!(is_exploratory_shell("grep -rn foo src/"));
+        assert!(!is_exploratory_shell("cargo test"));
+        assert!(!is_exploratory_shell("python3 -m pytest -q"));
+        let dir = std::env::temp_dir().join(format!("ab-shellbudget-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        std::fs::write(dir.join(".autobuild-test-marker"), "").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.allow_shell = true;
+        cfg.max_turns = 12;
+        let mut agent = Agent::with_provider(
+            Box::new(ShellCatProvider { seen: seen.clone() }),
+            &cfg,
+        );
+        let _ = agent.run("inspect a.txt via shell forever", true);
+        let all = seen.lock().unwrap();
+        assert!(
+            all.iter().any(|m| m.role == "tool" && m.content.contains("exploration budget")),
+            "shell exploration bypassed the budget"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
