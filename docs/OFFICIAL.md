@@ -25,11 +25,12 @@ listed at $0 pricing — recorded cost $0.00, token counts are real).
 
 ## Results (records in `benchmarks/results/official.json`, regenerated into `comparison.md`)
 
-Autobuild: **4/12 resolved** (871.3s agent time, ~1.28M tokens, $0;
-10 original-selection + 2 of the fresh cohort below).
-Codex (same model, shared 9 instances): **3/9 resolved** (667.0s,
-~4.67M tokens by its own counter — accounting differs, see below).
-Shared-nine parity: **3/9 vs 3/9**.
+Autobuild: **9/21 resolved** (1,440.3s, ~2.40M tokens, $0),
+including the fresh cohort below.
+Codex (same model): **7/20 resolved** on shared instances (1,290.8s,
+~8.95M tokens by its own counter — accounting differs, see below).
+Shared twenty: **Autobuild 9/20 vs Codex 7/20**; original nine were
+parity 3/9, fresh eleven went Autobuild 6/11 vs Codex 4/11.
 
 | Agent | Instance | Resolved | Agent s | Tools | Tokens | Patch |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -54,22 +55,42 @@ Shared-nine parity: **3/9 vs 3/9**.
 | Codex | sympy__sympy-24102 | False (empty patch) | 152.3 | n/r | 836,647* | 0 B |
 | Codex | pytest-dev__pytest-11143 | False (empty patch) | 49.7 | n/r | 248,142* | 0 B |
 | Codex | pylint-dev__pylint-7114 | False (empty patch) | 97.0 | n/r | 1,021,772* | 0 B |
+| Autobuild | sympy__sympy-23262 | **True** | 67.2 | 22 | 141,391 | 627 B |
+| Autobuild | sympy__sympy-23191 | False (empty patch) | 61.5 | 22 | 128,117 | 0 B |
+| Autobuild | sympy__sympy-23117 | **True** | 44.5 | 21 | 147,536 | 1,510 B |
+| Autobuild | pytest-dev__pytest-9359 | False (F2P) | 50.2 | 16 | 121,509 | 1,582 B |
+| Autobuild | pytest-dev__pytest-8906 | False (F2P) | 70.4 | 21 | 108,999 | 1,767 B |
+| Autobuild | pylint-dev__pylint-6506 | False (F2P) | 71.5 | 25 | 134,361 | 1,409 B |
+| Autobuild | pylint-dev__pylint-5859 | **True** | 94.5 | 26 | 84,242 | 652 B |
+| Autobuild | django__django-17051 | **True** | 29.1 | 20 | 143,705 | 1,496 B |
+| Autobuild | sphinx-doc__sphinx-11445 | **True** | 80.1 | 22 | 107,417 | 451 B |
+| Codex | sympy__sympy-24066 | **True** | 53.0 | n/r | 280,773* | 919 B |
+| Codex | sympy__sympy-23262 | **True** | 103.7 | n/r | 1,215,810* | 936 B |
+| Codex | sympy__sympy-23191 | False (empty patch) | 75.0 | n/r | 403,918* | 0 B |
+| Codex | sympy__sympy-23117 | False (empty patch) | 100.7 | n/r | 524,647* | 0 B |
+| Codex | pytest-dev__pytest-9359 | False (F2P) | 65.0 | n/r | 422,201* | 941 B |
+| Codex | pytest-dev__pytest-8906 | False (F2P) | 35.8 | n/r | 297,616* | 1,791 B |
+| Codex | pylint-dev__pylint-6506 | **True** | 70.3 | n/r | 443,524* | 717 B |
+| Codex | pylint-dev__pylint-5859 | **True** | 41.3 | n/r | 210,548* | 666 B |
+| Codex | django__django-17087 | False (empty patch) | 46.9 | n/r | 315,406* | 0 B |
+| Codex | django__django-17051 | False (empty patch) | 5.2 | n/r | 27,908* | 0 B |
+| Codex | sphinx-doc__sphinx-11445 | False (empty patch) | 26.9 | n/r | 141,962* | 0 B |
 
 *Codex's own "tokens used" counter — different accounting, not
 directly comparable to Autobuild's prompt+completion split.
-On the shared nine: **Codex 3/9 vs Autobuild 3/9** — parity on
-pass rate, Codex faster overall (667s vs 714s on shared nine) and
-smaller-patched where both resolved (pylint-7993). Notably Autobuild
-resolved sympy-24213/24152 where Codex returned empty patches, and
-Codex resolved sympy-24909/pylint-7228 where Autobuild failed —
-different failure modes, same score. Both agents produced empty
-patches on pytest-11148. Instance #10 (requests-3362, 2016-era)
+On the shared twenty: **Autobuild 9/20 vs Codex 7/20**. Original nine
+were parity (3/9 each, Codex faster there); fresh eleven went
+Autobuild 6/11 vs Codex 4/11. Codex remains faster per instance and
+smaller-patched where both resolved (pylint-7993), and its empty-patch
+rate is its dominant failure mode on fresh instances (6/11), while
+Autobuild's is F2P-failing patches. Both agents produced empty
+patches on pytest-11148. Instance #21 (requests-3362, 2016-era)
 Autobuild-only: unresolved, empty patch after import-probe repair.
 
 Autobuild re-runs on sympy-24909/pytest-11148 with the shell-exploration
-budget still failed (F2P / empty patch): on pytest-11148 the model
-returned repeated empty replies (239 completion tokens in 20 turns) —
-next loop target is aggressive compaction on empty replies.
+budget (and later empty-reply compaction) still failed (F2P / empty
+patch): on pytest-11148 the model returned repeated empty replies
+(227 completion tokens in 20 turns) despite compaction nudges.
 
 Note on run order: records are the latest run per instance; loop
 fixes landed mid-campaign (compaction/retrieval/paged reads before
@@ -94,11 +115,12 @@ sympy-24909/pytest-11148 re-runs in the table above).
   bodies in retry messages.
 
 ## Fresh cohort (same selection rules, relaxed era/F2P caps)
-11 selected: sympy-24066 + django-17087 attempted (1 resolved);
-pending: sympy-23262/23191/23117, pytest-9359/8906, pylint-6506/5859,
-django-17051, sphinx-11445. Django eval uses `tests/runtests.py`
-label conversion (generic pytest rc=4 even for correct patches).
+11 instances, both agents complete: Autobuild 6/11, Codex 4/11
+(per-instance rows in the table above). Django eval uses
+`tests/runtests.py` label conversion (generic pytest rc=4 even for
+correct patches).
 
 ## Next loop targets
-Remaining 9 fresh instances (both agents); Claude Code/Kimi only if
-installs or accounts become available.
+A second fresh cohort drawn by the same rules (guard against
+subset overfitting); Claude Code/Kimi only if installs or accounts
+become available; paid-model cost run when pricing is non-zero.

@@ -40,8 +40,8 @@ Official SWE-bench Lite subset (no-Docker protocol, same-model Codex
 head-to-head where possible): `benchmarks/run_official.py` →
 `benchmarks/results/official.json`; protocol, probe and analysis in
 [`docs/OFFICIAL.md`](../docs/OFFICIAL.md). Current official score:
-Autobuild 4/12 resolved; Codex 3/9 on the shared nine
-(parity on pass rate, Codex faster overall).
+Autobuild 9/21 resolved (9/20 shared); Codex 7/20 on the shared
+twenty (Autobuild took the fresh cohort 6/11 vs 4/11).
 Limitations: tasks are small/local by design for a fast inner loop;
 SWE-bench-style real-issue suites are the outer validation when a
 task set + Docker environment is-provisioned.
