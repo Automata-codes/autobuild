@@ -27,18 +27,18 @@ listed at $0 pricing — recorded cost $0.00, token counts are real).
 
 ## Results (records in `benchmarks/results/official.json`, regenerated into `comparison.md`)
 
-Autobuild: **25/86 resolved** (6,527.8s, ~10.17M tokens, $0;
+Autobuild: **29/101 resolved** (7,657.9s, ~11.90M tokens, $0;
 3 setup infra-fails on C-extension repos needing Python.h).
-Codex (same model): **25/85 resolved** on shared instances (4,561.3s,
-~35.50M tokens by its own counter — accounting differs, see below).
-Shared eighty-five: **dead even 25/85 vs 25/85**. By cohort:
+Codex (same model): **32/100 resolved** on shared instances (5,458.3s,
+~41.79M tokens by its own counter — accounting differs, see below).
+Shared one hundred: **Autobuild 29/100 vs Codex 32/100**. By cohort:
 original nine parity 3/9 each; fresh-eleven Autobuild 6/11 vs
 Codex 4/11; cohort-2 parity 5/10 each; cohort-3 parity 3/10 each;
 cohort-4 Autobuild 2/12 vs Codex 3/12 scored (3 shared infra-fails);
-cohort-5 Autobuild 2/15 vs Codex 3/15; cohort-6 parity 4/15 each.
-95% Wilson intervals are published in comparison.md — they overlap
-substantially, so parity at this n is the honest headline, not
-superiority.
+cohort-5 Autobuild 2/15 vs Codex 3/15; cohort-6 parity 4/15 each;
+cohort-7 Autobuild 4/15 vs Codex 7/15. 95% Wilson intervals are
+published in comparison.md — they overlap substantially, so parity
+at this n is the honest headline, not superiority (for either agent).
 
 | Agent | Instance | Resolved | Agent s | Tools | Tokens | Patch |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -86,12 +86,13 @@ superiority.
 
 *Codex's own "tokens used" counter — different accounting, not
 directly comparable to Autobuild's prompt+completion split.
-On the shared eighty-five: **dead even 25/85 vs 25/85**. Original
-nine were parity (3/9 each, Codex faster there); fresh eleven went
-Autobuild 6/11 vs Codex 4/11; cohort-2/3 were parity (5/10, 3/10
-each); cohort-4 went Autobuild 2/12 vs Codex 3/12 scored (3 shared
-setup infra-fails); cohort-5 went 2/15 vs 3/15; cohort-6 parity
-4/15 each.
+On the shared one hundred: **Autobuild 29/100 vs Codex 32/100**.
+Original nine were parity (3/9 each, Codex faster there); fresh
+eleven went Autobuild 6/11 vs Codex 4/11; cohort-2/3 were parity
+(5/10, 3/10 each); cohort-4 went Autobuild 2/12 vs Codex 3/12
+scored (3 shared setup infra-fails); cohort-5 went 2/15 vs 3/15;
+cohort-6 parity 4/15 each; cohort-7 went Autobuild 4/15 vs
+Codex 7/15.
 Codex remains faster per instance and smaller-patched where both
 resolved (pylint-7993). Wilson 95% intervals (comparison.md) overlap
 substantially — suggestive, not proof of superiority. Both
@@ -184,8 +185,14 @@ Autobuild resolved django-14915/14580, sympy-21379/21055; Codex
 resolved django-14915, sympy-21379/21171/21055. Per-instance rows
 are in comparison.md (generated from official.json).
 
+## Cohort 7 (complete, both agents)
+Pre-registered 15 (django×12, sympy×3; rules fixed before runs):
+Autobuild 4/15 (django-13933/13925, sympy-20590/20442), Codex
+7/15 (django-14017/13933/13768/13757, sympy-20639/20590/20442).
+Per-instance rows are in comparison.md (generated from official.json).
+
 ## Next loop targets
-Trial-2 repeats on cohort-6 flips (sympy-21171 Codex-only pass,
-django-14580 Autobuild-only pass); Claude Code/Kimi only if
+Trial-2 repeats on cohort-7 flips (AB-only django-13925; Codex-only
+django-14017/13768/13757, sympy-20639); Claude Code/Kimi only if
 installs/accounts appear; paid-model cost run when pricing is
 non-zero.

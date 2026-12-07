@@ -49,6 +49,7 @@ How to work:
 - Prefer edit_file for small changes (exact find string from a read), write_file for new files.
 - Paths are workspace-relative. Stay inside the workspace.
 - After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested. Run the existing test file(s) most relevant to the files you changed (grep tests for the module/class names you touched) — ad-hoc snippets alone are not verification. If a relevant test fails, read its assertion, fix the code, and re-run that same test.
+- A patch that fixes the reported issue but breaks existing tests is a FAILURE. Before finishing, run the closest existing test files/modules in full (not only your repro), and fix regressions you introduced. If a failure looks pre-existing, check whether it touches your changed files before dismissing it.
 - If a tool returns ERROR, change approach (re-read the file, use a different anchor) instead of repeating the identical call.
 - Minimal scope: no unrelated refactors, no invented APIs — read the actual signatures.
 - Turn budget: explore for at most 2-3 tool calls, then EDIT your best hypothesis, then verify. Do not spend turn after turn reading/grepping without editing — an unverified edit you can iterate on beats a perfect understanding you never applied. Use python3/pytest/cargo from PATH for verification; do not waste calls hunting for interpreters. For reading/searching files use read_file/grep tools (bounded, cached), not shell cat/grep/ls pipelines.
@@ -291,6 +292,16 @@ impl<'a> Agent<'a> {
         for turn_idx in 0..self.cfg.max_turns {
             // Mechanical budget: advice in the prompt is not enforcement.
             // If we have explored for several turns without editing, say so.
+            if turn_idx + 3 >= self.cfg.max_turns && mutations > 0 {
+                messages.push(Message::system(
+                    "Final verification phase: run the broader existing test \
+                     file(s)/module(s) covering your changed files in full \
+                     (not only your repro snippet). A patch that passes the \
+                     issue example but breaks existing tests is a failure — \
+                     fix regressions you introduced before finishing.",
+                ));
+                plan.push("Final verification: broader test run".to_string());
+            }
             if turn_idx == 12 && mutations > 0 {
                 messages.push(Message::system(
                     "Verification reminder: stop exploring. Run the existing test \
@@ -337,6 +348,9 @@ impl<'a> Agent<'a> {
                 if reply.content.trim().is_empty() && turn_idx + 1 < self.cfg.max_turns {
                     empty_streak += 1;
                     aggressive_compact(&mut messages);
+                    if empty_streak >= 2 {
+                        deep_compact(&mut messages);
+                    }
                     let nudge = if empty_streak >= 2 {
                         "Your replies have been empty repeatedly. Your NEXT reply \
                          must be a tool call: edit_file/write_file from your best \
@@ -604,6 +618,28 @@ fn aggressive_compact(messages: &mut Vec<Message>) {
             }
         }
     }
+}
+
+/// Deep compaction for repeated empty replies: keep system + initial
+/// user message and the last 6 messages, dropping middle pairs. Any
+/// leading tool messages in the retained tail (whose assistant call was
+/// dropped) are removed to preserve provider pairing invariants.
+fn deep_compact(messages: &mut Vec<Message>) {
+    if messages.len() <= 8 {
+        aggressive_compact(messages);
+        return;
+    }
+    let tail_start = messages.len() - 6;
+    let mut kept: Vec<Message> = messages[..2].to_vec();
+    let mut tail = messages[tail_start..].to_vec();
+    // Drop leading orphan tool results / assistant tool-calls whose
+    // counterpart was dropped: only keep tail from first user/system.
+    while matches!(tail.first().map(|m| m.role.as_str()), Some("tool")) {
+        tail.remove(0);
+    }
+    kept.extend(tail);
+    *messages = kept;
+    aggressive_compact(messages);
 }
 
 fn non_empty(v: Vec<String>) -> Option<String> {
@@ -1061,6 +1097,30 @@ mod tests {
         assert!(msgs[1].content.contains("Task: fix it"));
         assert!(msgs[1].content.contains("[context compacted]"));
         assert!(msgs[2].content.chars().count() <= 200, "{}", msgs[2].content.len());
+    }
+
+    #[test]
+    fn deep_compaction_preserves_pairing() {
+        let mut msgs = vec![Message::system("s"), Message::user("Task: x")];
+        for i in 0..8 {
+            let mut a = Message::assistant("calling");
+            a.tool_calls = vec![crate::provider::ToolCall {
+                id: format!("c{i}"),
+                name: "read_file".to_string(),
+                arguments: "{}".to_string(),
+            }];
+            msgs.push(a);
+            msgs.push(Message::tool("y".repeat(500), &format!("c{i}"), "read_file"));
+        }
+        deep_compact(&mut msgs);
+        assert!(msgs.len() <= 8, "len {}", msgs.len());
+        assert_eq!(msgs[0].role, "system");
+        assert_eq!(msgs[1].role, "user");
+        // No orphan tool result at the head of the retained tail.
+        if msgs.len() > 2 {
+            assert_ne!(msgs[2].role, "tool", "orphan tool message retained");
+        }
+        assert!(msgs.iter().filter(|m| m.role == "tool").all(|m| m.content.chars().count() <= 200));
     }
 
     #[test]

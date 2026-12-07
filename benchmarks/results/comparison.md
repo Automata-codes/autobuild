@@ -30,6 +30,18 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 
 | Agent | Instance | Resolved | Agent s | Tools | Tokens | Cost $ | Patch B |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| autobuild | django__django-13757 | False | 130.7 | 17 | 69424 | 0.0 | 0 |
+| autobuild | django__django-13768 | False | 68.4 | 19 | 94299 | 0.0 | 1065 |
+| autobuild | django__django-13925 | True | 61.9 | 23 | 127581 | 0.0 | 537 |
+| autobuild | django__django-13933 | True | 75.4 | 21 | 172562 | 0.0 | 1212 |
+| autobuild | django__django-13964 | False | 63.2 | 22 | 111319 | 0.0 | 728 |
+| autobuild | django__django-14016 | False | 100.3 | 18 | 84782 | 0.0 | 440 |
+| autobuild | django__django-14017 | False | 126.2 | 19 | 85727 | 0.0 | 645 |
+| autobuild | django__django-14155 | False | 99.7 | 22 | 102186 | 0.0 | 1114 |
+| autobuild | django__django-14238 | False | 60.9 | 20 | 121998 | 0.0 | 651 |
+| autobuild | django__django-14382 | False | 46.3 | 14 | 88879 | 0.0 | 751 |
+| autobuild | django__django-14411 | False | 66.1 | 23 | 123150 | 0.0 | 518 |
+| autobuild | django__django-14534 | False | 50.2 | 21 | 164992 | 0.0 | 420 |
 | autobuild | django__django-14580 | True | 57.7 | 18 | 133323 | 0.0 | 599 |
 | autobuild t2 | django__django-14580 | True | 42.2 | 21 | 147978 | 0.0 | 599 |
 | autobuild | django__django-14608 | False | 56.5 | 25 | 158019 | 0.0 | 893 |
@@ -106,6 +118,9 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | sphinx-doc__sphinx-11445 | True | 80.1 | 22 | 107417 | 0.0 | 451 |
 | autobuild | sphinx-doc__sphinx-8721 | False | 79.8 | 21 | 128570 | 0.0 | 607 |
 | autobuild | sphinx-doc__sphinx-8801 | False | 29.9 | 21 | 163676 | 0.0 | 680 |
+| autobuild | sympy__sympy-20442 | True | 52.3 | 22 | 161384 | 0.0 | 502 |
+| autobuild | sympy__sympy-20590 | True | 45.0 | 21 | 112189 | 0.0 | 476 |
+| autobuild | sympy__sympy-20639 | False | 83.5 | 19 | 103142 | 0.0 | 0 |
 | autobuild | sympy__sympy-21055 | True | 98.3 | 20 | 98575 | 0.0 | 2185 |
 | autobuild | sympy__sympy-21171 | False | 225.1 | 17 | 163828 | 0.0 | 743 |
 | autobuild t2 | sympy__sympy-21171 | False | 215.6 | 23 | 213118 | 0.0 | 743 |
@@ -128,6 +143,18 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild t3 | sympy__sympy-24213 | True | 46.6 | 20 | 142352 | 0.0 | 691 |
 | autobuild | sympy__sympy-24909 | False | 89.6 | 19 | 103060 | 0.0 | 1607 |
 | autobuild t2 | sympy__sympy-24909 | False | 52.8 | 24 | 137225 | 0.0 | 1575 |
+| codex | django__django-13757 | True | 28.8 | 0 | 299032 | 0 | 1457 |
+| codex | django__django-13768 | True | 57.7 | 0 | 509766 | 0 | 3185 |
+| codex | django__django-13925 | False | 93.8 | 0 | 534064 | 0 | 0 |
+| codex | django__django-13933 | True | 37.7 | 0 | 296540 | 0 | 732 |
+| codex | django__django-13964 | False | 41.5 | 0 | 302132 | 0 | 0 |
+| codex | django__django-14016 | False | 51.1 | 0 | 200302 | 0 | 481 |
+| codex | django__django-14017 | True | 150.0 | 0 | 1527988 | 0 | 2406 |
+| codex | django__django-14155 | False | 31.2 | 0 | 215156 | 0 | 0 |
+| codex | django__django-14238 | False | 31.3 | 0 | 168903 | 0 | 651 |
+| codex | django__django-14382 | False | 38.9 | 0 | 219912 | 0 | 849 |
+| codex | django__django-14411 | False | 57.2 | 0 | 353723 | 0 | 456 |
+| codex | django__django-14534 | False | 7.1 | 0 | 38414 | 0 | 0 |
 | codex | django__django-14580 | False | 40.8 | 0 | 339482 | 0 | 0 |
 | codex t2 | django__django-14580 | False | 13.7 | 0 | 99267 | 0 | 0 |
 | codex | django__django-14608 | False | 52.4 | 0 | 617367 | 0 | 2734 |
@@ -203,6 +230,9 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | sphinx-doc__sphinx-11445 | False | 26.9 | 0 | 141962 | 0 | 0 |
 | codex | sphinx-doc__sphinx-8721 | False | 106.7 | 0 | 1122449 | 0 | 607 |
 | codex | sphinx-doc__sphinx-8801 | False | 119.1 | 0 | 866487 | 0 | 0 |
+| codex | sympy__sympy-20442 | True | 94.8 | 0 | 562887 | 0 | 1061 |
+| codex | sympy__sympy-20590 | True | 65.1 | 0 | 405281 | 0 | 1143 |
+| codex | sympy__sympy-20639 | True | 110.8 | 0 | 651378 | 0 | 2489 |
 | codex | sympy__sympy-21055 | True | 33.5 | 0 | 240021 | 0 | 2113 |
 | codex | sympy__sympy-21171 | True | 75.7 | 0 | 613957 | 0 | 1924 |
 | codex t2 | sympy__sympy-21171 | False | 25.7 | 0 | 228152 | 0 | 0 |
@@ -230,6 +260,6 @@ See docs/OFFICIAL.md for protocol, probe results and analysis.
 
 ## Official pass-rate uncertainty (95% Wilson intervals)
 
-- autobuild: 25/86 = 29% (95% CI 21%–39%)
-- codex: 25/85 = 29% (95% CI 21%–40%)
+- autobuild: 29/101 = 29% (95% CI 21%–38%)
+- codex: 32/100 = 32% (95% CI 24%–42%)
 - Trial-1 records only (model temperature 0.2). Repeat trials (t2+) are listed in the table; see OFFICIAL.md variance notes.

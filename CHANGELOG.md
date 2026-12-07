@@ -9,11 +9,11 @@
   0 tool errors; max_turns=1 ablation 0/4 on v2; mock baseline 0%.
 - Two checker bugs found & fixed by the loop (sys.path import, wrong
   expected cart total) — agent code was correct in both cases.
-- Official SWE-bench Lite subset (no-Docker): Autobuild **25/86
-  resolved**; same-model frontier CLI **25/85 on the shared
-  eighty-five — dead even** (cohorts: 3/9 parity, 6/11 vs 4/11,
-  5/10 vs 5/10, 3/10 vs 3/10, 2/12 vs 3/12 scored, 2/15 vs 3/15,
-  cohort-6 4/15 vs 4/15; frontier CLI faster per instance where
+- Official SWE-bench Lite subset (no-Docker): Autobuild **29/101
+  resolved**; same-model frontier CLI **32/100 on the shared
+  hundred** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs 5/10,
+  3/10 vs 3/10, 2/12 vs 3/12 scored, 2/15 vs 3/15, 4/15 vs 4/15,
+  cohort-7 4/15 vs 7/15; frontier CLI faster per instance where
   both resolved).
   Live-found loop fixes: keyword
   pre-retrieval, hard exploration budget incl. exploratory shell,
