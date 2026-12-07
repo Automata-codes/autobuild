@@ -129,25 +129,21 @@ Per-instance rows for both cohorts are in comparison.md (generated
 from official.json). Django eval uses `tests/runtests.py` label
 conversion (generic pytest rc=4 even for correct patches).
 
-## Variance repeats (trial 2, 5-instance subset × both agents)
-| Instance | Autobuild t1/t2 | Codex t1/t2 |
+## Variance repeats (5-instance subset × both agents, up to trial 3)
+| Instance | Autobuild trials | Codex trials |
 | --- | --- | --- |
 | sympy__sympy-24909 | ✗/✗ | ✓/✓ |
 | pytest-dev__pytest-11148 | ✗/✗ | ✗/✗ |
-| pylint-dev__pylint-7993 | ✓/✓ | ✓/✗ |
-| sympy__sympy-24213 | ✓/✓ | ✗/✓ |
-| django__django-17087 | ✓/✓ | ✗/✓ |
+| pylint-dev__pylint-7993 | ✓/✓/✓ | ✓/✗/✗ |
+| sympy__sympy-24213 | ✓/✓/✓ | ✗/✓/✗ |
+| django__django-17087 | ✓/✓/✓ | ✗/✓/✓ |
 
-Subset trial totals after t2: **Autobuild 6/10, Codex 5/10**.
-Autobuild was stable on every subset instance (same outcome t1→t2);
-Codex flipped on 3 of 5. Records carry `trial: 2`; headline rates
-above remain trial-1 per instance. (Merge note: append-only — a
-rebuild-from-sources merge once dropped the 24909 t2 records; repaired.)
-
-Trial 3 on the flipped instances (Codex only): pylint-7993 ✗
-(→1/3), sympy-24213 ✗ (→1/3), django-17087 ✓ (→2/3). Codex subset
-trials now 6/13. Autobuild trial-3 repeats on those instances are
-queued for symmetry.
+Subset trial totals: **Autobuild 9/13, Codex 6/13**. Autobuild was
+stable on every subset instance across all trials run; Codex flipped
+on 3 of 5 instances (7993: 1/3, 24213: 1/3, 17087: 2/3). Records
+carry `trial: N`; headline rates above remain trial-1 per instance.
+(Merge note: append-only — a rebuild-from-sources merge once dropped
+the 24909 t2 records; repaired.)
 
 ## Cohort 3 (complete, both agents)
 10 instances (pytest/pylint pools exhausted, so sympy/django/sphinx
@@ -156,7 +152,7 @@ django-16408; both resolved sympy-21614, sphinx-10325. Per-instance
 rows are in comparison.md (generated from official.json).
 
 ## Next loop targets
-Cohort-4 expansion or trial-3 repeats on flipped instances
-(pylint-7993/sympy-24213/django-17087 for Codex); Claude Code/Kimi
-only if installs/accounts appear; paid-model cost run when
-pricing is non-zero.
+Cohort-4: a larger pre-registered fresh cohort (same selection
+rules, drawn before runs) for both agents to narrow intervals;
+Claude Code/Kimi only if installs/accounts appear; paid-model cost
+run when pricing is non-zero.

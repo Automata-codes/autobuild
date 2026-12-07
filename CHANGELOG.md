@@ -20,8 +20,8 @@
 - Variance repeats begun: sympy-24909 trial-2 confirms consistency
   (Autobuild 0/2, frontier CLI 2/2). Cohort-3 (10) drawn and completed
   (3/10 each). Repeat subset (5 instances × 2 trials): Autobuild
-  stable 6/10 trials, frontier CLI 5/10 with flips on 3/5 instances;
-  trial-3 keeps two of those flips (both still 1/3).
+  stable across trials (subset 9/13), frontier CLI 6/13 with flips
+  on 3/5 instances (7993 and 24213 still 1/3 after trial 3).
 
 
 ## 0.3.0 — real model tool-loop + benchmarks

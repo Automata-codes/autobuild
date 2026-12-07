@@ -41,6 +41,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | django__django-17051 | True | 29.1 | 20 | 143705 | 0.0 | 1496 |
 | autobuild | django__django-17087 | True | 40.0 | 23 | 145237 | 0.0 | 616 |
 | autobuild t2 | django__django-17087 | True | 37.5 | 21 | 138967 | 0.0 | 616 |
+| autobuild t3 | django__django-17087 | True | 51.4 | 21 | 146664 | 0.0 | 616 |
 | autobuild | psf__requests-3362 | False | 80.9 | 20 | 108389 | 0.0 | 0 |
 | autobuild | pylint-dev__pylint-5859 | True | 94.5 | 26 | 84242 | 0.0 | 652 |
 | autobuild | pylint-dev__pylint-6506 | False | 71.5 | 25 | 134361 | 0.0 | 1409 |
@@ -49,6 +50,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | pylint-dev__pylint-7228 | False | 33.6 | 24 | 104137 | 0.0 | 2371 |
 | autobuild | pylint-dev__pylint-7993 | True | 104.6 | 18 | 108866 | 0.0 | 4630 |
 | autobuild t2 | pylint-dev__pylint-7993 | True | 57.5 | 19 | 98559 | 0.0 | 2757 |
+| autobuild t3 | pylint-dev__pylint-7993 | True | 85.3 | 18 | 95214 | 0.0 | 3465 |
 | autobuild | pytest-dev__pytest-11143 | False | 50.8 | 20 | 137943 | 0.0 | 557 |
 | autobuild | pytest-dev__pytest-11148 | False | 138.6 | 11 | 105961 | 0.0 | 0 |
 | autobuild t2 | pytest-dev__pytest-11148 | False | 152.2 | 11 | 90934 | 0.0 | 0 |
@@ -74,6 +76,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | sympy__sympy-24152 | True | 93.9 | 8 | 51669 | 0.0 | 932 |
 | autobuild | sympy__sympy-24213 | True | 39.8 | 20 | 144931 | 0.0 | 691 |
 | autobuild t2 | sympy__sympy-24213 | True | 40.7 | 20 | 154411 | 0.0 | 1210 |
+| autobuild t3 | sympy__sympy-24213 | True | 46.6 | 20 | 142352 | 0.0 | 691 |
 | autobuild | sympy__sympy-24909 | False | 89.6 | 19 | 103060 | 0.0 | 1607 |
 | autobuild t2 | sympy__sympy-24909 | False | 52.8 | 24 | 137225 | 0.0 | 1575 |
 | codex | django__django-16379 | False | 36.7 | 0 | 199667 | 0 | 629 |
