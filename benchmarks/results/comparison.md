@@ -30,6 +30,20 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 
 | Agent | Instance | Resolved | Agent s | Tools | Tokens | Cost $ | Patch B |
 | --- | --- | --- | --- | --- | --- | --- | --- |
+| autobuild | django__django-14999 | False | 63.5 | 23 | 136930 | 0.0 | 1400 |
+| autobuild | django__django-15061 | False | 43.8 | 22 | 170089 | 0.0 | 422 |
+| autobuild | django__django-15202 | False | 46.7 | 23 | 146329 | 0.0 | 767 |
+| autobuild | django__django-15213 | False | 75.9 | 24 | 131610 | 0.0 | 0 |
+| autobuild | django__django-15252 | False | 73.9 | 25 | 144559 | 0.0 | 1634 |
+| autobuild | django__django-15320 | True | 32.9 | 13 | 97332 | 0.0 | 621 |
+| autobuild | django__django-15347 | False | 25.7 | 10 | 62300 | 0.0 | 711 |
+| autobuild | django__django-15388 | True | 99.5 | 23 | 156020 | 0.0 | 771 |
+| autobuild | django__django-15400 | False | 110.9 | 14 | 77542 | 0.0 | 0 |
+| autobuild | django__django-15498 | False | 44.3 | 23 | 159408 | 0.0 | 492 |
+| autobuild | django__django-15695 | False | 50.0 | 21 | 137211 | 0.0 | 871 |
+| autobuild | django__django-15738 | False | 60.7 | 25 | 62110 | 0.0 | 571 |
+| autobuild | django__django-15781 | False | 108.7 | 24 | 80277 | 0.0 | 469 |
+| autobuild | django__django-15789 | False | 54.9 | 24 | 111717 | 0.0 | 1703 |
 | autobuild | django__django-15790 | False | 54.0 | 22 | 129872 | 0.0 | 945 |
 | autobuild | django__django-15814 | False | 58.8 | 20 | 161266 | 0.0 | 705 |
 | autobuild | django__django-15819 | False | 120.9 | 18 | 107490 | 0.0 | 0 |
@@ -56,6 +70,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | matplotlib__matplotlib-25498 | None | None | None | 0 | None | None |
 | autobuild | matplotlib__matplotlib-26011 | None | None | None | 0 | None | None |
 | autobuild | mwaskom__seaborn-3407 | False | 316.2 | 21 | 143544 | 0.0 | 618 |
+| autobuild | pallets__flask-5063 | False | 75.6 | 19 | 87502 | 0.0 | 0 |
 | autobuild | psf__requests-3362 | False | 80.9 | 20 | 108389 | 0.0 | 0 |
 | autobuild | pylint-dev__pylint-5859 | True | 94.5 | 26 | 84242 | 0.0 | 652 |
 | autobuild | pylint-dev__pylint-6506 | False | 71.5 | 25 | 134361 | 0.0 | 1409 |
@@ -94,6 +109,20 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild t3 | sympy__sympy-24213 | True | 46.6 | 20 | 142352 | 0.0 | 691 |
 | autobuild | sympy__sympy-24909 | False | 89.6 | 19 | 103060 | 0.0 | 1607 |
 | autobuild t2 | sympy__sympy-24909 | False | 52.8 | 24 | 137225 | 0.0 | 1575 |
+| codex | django__django-14999 | False | 87.2 | 0 | 804049 | 0 | 0 |
+| codex | django__django-15061 | False | 20.5 | 0 | 141903 | 0 | 422 |
+| codex | django__django-15202 | False | 38.1 | 0 | 264480 | 0 | 0 |
+| codex | django__django-15213 | False | 59.6 | 0 | 595358 | 0 | 0 |
+| codex | django__django-15252 | False | 32.9 | 0 | 289811 | 0 | 830 |
+| codex | django__django-15320 | True | 76.4 | 0 | 611266 | 0 | 621 |
+| codex | django__django-15347 | False | 34.8 | 0 | 245395 | 0 | 711 |
+| codex | django__django-15388 | True | 36.8 | 0 | 328913 | 0 | 1584 |
+| codex | django__django-15400 | True | 31.5 | 0 | 267506 | 0 | 1594 |
+| codex | django__django-15498 | False | 23.9 | 0 | 182664 | 0 | 492 |
+| codex | django__django-15695 | False | 90.4 | 0 | 532189 | 0 | 1668 |
+| codex | django__django-15738 | False | 49.6 | 0 | 625913 | 0 | 0 |
+| codex | django__django-15781 | False | 5.6 | 0 | 29486 | 0 | 0 |
+| codex | django__django-15789 | False | 40.2 | 0 | 429081 | 0 | 3704 |
 | codex | django__django-15790 | False | 36.5 | 0 | 215275 | 0 | 1407 |
 | codex | django__django-15814 | False | 109.4 | 0 | 405957 | 0 | 0 |
 | codex | django__django-15819 | False | 35.7 | 0 | 351827 | 0 | 3022 |
@@ -120,6 +149,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | matplotlib__matplotlib-25498 | None | None | None | 0 | None | None |
 | codex | matplotlib__matplotlib-26011 | None | None | None | 0 | None | None |
 | codex | mwaskom__seaborn-3407 | False | 36.7 | 0 | 146992 | 0 | 0 |
+| codex | pallets__flask-5063 | False | 19.8 | 0 | 153397 | 0 | 0 |
 | codex | pylint-dev__pylint-5859 | True | 41.3 | 0 | 210548 | 0 | 666 |
 | codex | pylint-dev__pylint-6506 | True | 70.3 | 0 | 443524 | 0 | 717 |
 | codex | pylint-dev__pylint-7080 | False | 67.5 | 0 | 696946 | 0 | 0 |
@@ -162,6 +192,6 @@ See docs/OFFICIAL.md for protocol, probe results and analysis.
 
 ## Official pass-rate uncertainty (95% Wilson intervals)
 
-- autobuild: 19/56 = 34% (95% CI 23%–47%)
-- codex: 18/55 = 33% (95% CI 22%–46%)
+- autobuild: 21/71 = 30% (95% CI 20%–41%)
+- codex: 21/70 = 30% (95% CI 21%–42%)
 - Trial-1 records only (model temperature 0.2). Repeat trials (t2+) are listed in the table; see OFFICIAL.md variance notes.
