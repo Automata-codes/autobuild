@@ -12,7 +12,7 @@
 - Official SWE-bench Lite subset (no-Docker): Autobuild **3/10
   resolved** (pylint-7993, sympy-24213, sympy-24152 ✓); same-model
   frontier CLI **3/9 on the shared nine** (pylint-7993, sympy-24909,
-  pylint-7228 ✓) — pass-rate parity, Codex faster overall. Live-found loop fixes: keyword
+  pylint-7228 ✓) — pass-rate parity, frontier CLI faster overall. Live-found loop fixes: keyword
   pre-retrieval, hard exploration budget incl. exploratory shell,
   verification reminders, paged reads, empty-reply retry, tool-output
   compaction, token/cost accounting. See docs/OFFICIAL.md.
