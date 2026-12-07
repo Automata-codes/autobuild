@@ -61,6 +61,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | sympy__sympy-24152 | True | 93.9 | 8 | 51669 | 0.0 | 932 |
 | autobuild | sympy__sympy-24213 | True | 39.8 | 20 | 144931 | 0.0 | 691 |
 | autobuild | sympy__sympy-24909 | False | 89.6 | 19 | 103060 | 0.0 | 1607 |
+| autobuild t2 | sympy__sympy-24909 | False | 52.8 | 24 | 137225 | 0.0 | 1575 |
 | codex | django__django-16873 | True | 110.6 | 0 | 480971 | 0 | 2634 |
 | codex | django__django-16910 | False | 84.3 | 0 | 785454 | 0 | 0 |
 | codex | django__django-17051 | False | 5.2 | 0 | 27908 | 0 | 0 |
@@ -91,6 +92,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | sympy__sympy-24152 | False | 85.9 | 0 | 268294 | 0 | 0 |
 | codex | sympy__sympy-24213 | False | 54.6 | 0 | 483103 | 0 | 0 |
 | codex | sympy__sympy-24909 | True | 62.9 | 0 | 451311 | 0 | 1054 |
+| codex t2 | sympy__sympy-24909 | True | 88.7 | 0 | 635463 | 0 | 1166 |
 
 See docs/OFFICIAL.md for protocol, probe results and analysis.
 
@@ -98,4 +100,4 @@ See docs/OFFICIAL.md for protocol, probe results and analysis.
 
 - autobuild: 14/31 = 45% (95% CI 29%–62%)
 - codex: 12/30 = 40% (95% CI 25%–58%)
-- Single runs per instance (model temperature 0.2): treat intervals as lower bounds on true uncertainty; repeats queued.
+- Trial-1 records only (model temperature 0.2). Repeat trials (t2+) are listed in the table; see OFFICIAL.md variance notes.

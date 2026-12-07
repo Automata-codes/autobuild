@@ -185,7 +185,7 @@ def run_instance(inst, args) -> dict:
     repo, venv = base / "repo", base / "venv"
     base.mkdir(parents=True, exist_ok=True)
     rec = {"instance_id": iid, "repo": inst["repo"], "base_commit": inst["base_commit"],
-           "agent": args.agent, "model": "stealth/tinsel-alpha"}
+           "agent": args.agent, "model": "stealth/tinsel-alpha", "trial": args.trial}
     try:
         if not (repo / ".git").exists():
             rc, out = run(["git", "clone", "--filter=blob:none",
@@ -320,6 +320,8 @@ def main():
     ap.add_argument("--work-root", type=Path, default=ROOT / "benchmarks/official-work")
     ap.add_argument("--out", default=str(ROOT / "benchmarks/results/official.json"))
     ap.add_argument("--max-turns", type=int, default=15)
+    ap.add_argument("--trial", type=int, default=1,
+                    help="repeat-trial index for variance runs (recorded per instance)")
     ap.add_argument("--timeout", type=int, default=1800)
     ap.add_argument("--setup-timeout", type=int, default=900)
     ap.add_argument("--eval-timeout", type=int, default=900)

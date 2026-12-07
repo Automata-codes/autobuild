@@ -90,22 +90,25 @@ def main():
                   "| --- | --- | --- | --- | --- | --- | --- | --- |"]
         for r in official["records"]:
             toks = (r.get("prompt_tokens") or 0) + (r.get("completion_tokens") or 0) + (r.get("total_tokens_reported") or 0)
+            agent_label = r["agent"] + (f" t{r['trial']}" if r.get("trial", 1) > 1 else "")
             lines.append(
-                f"| {r['agent']} | {r['instance_id']} | {r.get('resolved')} | {r.get('agent_seconds')} "
+                f"| {agent_label} | {r['instance_id']} | {r.get('resolved')} | {r.get('agent_seconds')} "
                 f"| {r.get('tool_calls')} | {toks} | {r.get('cost_usd')} | {r.get('patch_bytes')} |"
             )
         lines += ["", "See docs/OFFICIAL.md for protocol, probe results and analysis.", "",
                   "## Official pass-rate uncertainty (95% Wilson intervals)", ""]
         by_agent = {}
         for r in official["records"]:
+            if r.get("trial", 1) > 1:
+                continue  # headline rates are trial-1 per instance
             a = by_agent.setdefault(r["agent"], [0, 0])
             a[1] += 1
             a[0] += 1 if r.get("resolved") else 0
         for agent, (k, n) in sorted(by_agent.items()):
             lo, hi = wilson(k, n)
             lines.append(f"- {agent}: {k}/{n} = {k/n:.0%} (95% CI {lo:.0%}–{hi:.0%})")
-        lines.append("- Single runs per instance (model temperature 0.2): treat "
-                       "intervals as lower bounds on true uncertainty; repeats queued.")
+        lines.append("- Trial-1 records only (model temperature 0.2). Repeat "
+                       "trials (t2+) are listed in the table; see OFFICIAL.md variance notes.")
     text = "\n".join(lines) + "\n"
     (RESULTS / "comparison.md").write_text(text)
     (RESULTS / "comparison.json").write_text(json.dumps({"rows": rows, "detail": detail}, indent=2))

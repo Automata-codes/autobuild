@@ -126,7 +126,19 @@ Per-instance rows for both cohorts are in comparison.md (generated
 from official.json). Django eval uses `tests/runtests.py` label
 conversion (generic pytest rc=4 even for correct patches).
 
+## Variance repeats (trial 2)
+- sympy__sympy-24909: Autobuild **0/2** (both F2P-failing patches
+  ~1.5KB), Codex **2/2** (t2: 88.7s, 635,463 tokens by its counter) —
+  consistent per-agent outcome: a capability gap on this instance,
+  not run-to-run noise. Records carry `trial: 2`; headline rates
+  above remain trial-1 per instance.
+
+## Cohort 3 (drawn, pending)
+10 instances (pytest/pylint pools exhausted, so sympy/django/sphinx
+fill): sympy-21627/21614/21612, django-16816/16595/16527/16408/
+16400/16379, sphinx-10325. Both agents queued.
+
 ## Next loop targets
-Repeat runs on a subset for variance (single-run pass@1 is noisy);
+Cohort-3 runs (both agents); more repeat trials (pytest-11148);
 Claude Code/Kimi only if installs/accounts appear; paid-model cost
 run when pricing is non-zero.

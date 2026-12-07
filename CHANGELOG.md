@@ -16,6 +16,8 @@
   pre-retrieval, hard exploration budget incl. exploratory shell,
   verification reminders, paged reads, empty-reply retry, tool-output
   compaction, token/cost accounting. See docs/OFFICIAL.md.
+- Variance repeats begun: sympy-24909 trial-2 confirms consistency
+  (Autobuild 0/2, frontier CLI 2/2). Cohort-3 (10) drawn, runs queued.
 
 
 ## 0.3.0 — real model tool-loop + benchmarks
