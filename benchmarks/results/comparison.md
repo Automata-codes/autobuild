@@ -35,13 +35,19 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | pylint-dev__pylint-7228 | False | 33.6 | 24 | 104137 | 0.0 | 2371 |
 | autobuild | pylint-dev__pylint-7993 | True | 104.6 | 18 | 108866 | 0.0 | 4630 |
 | autobuild | pytest-dev__pytest-11143 | False | 50.8 | 20 | 137943 | 0.0 | 557 |
-| autobuild | pytest-dev__pytest-11148 | False | 144.3 | 15 | 170383 | 0.0 | 0 |
+| autobuild | pytest-dev__pytest-11148 | False | 183.8 | 9 | 187381 | 0.0 | 0 |
 | autobuild | sympy__sympy-24102 | False | 53.8 | 21 | 135837 | 0.0 | 468 |
 | autobuild | sympy__sympy-24152 | True | 93.9 | 8 | 51669 | 0.0 | 932 |
 | autobuild | sympy__sympy-24213 | True | 39.8 | 20 | 144931 | 0.0 | 691 |
-| autobuild | sympy__sympy-24909 | False | 86.5 | 21 | 123854 | 0.0 | 1602 |
+| autobuild | sympy__sympy-24909 | False | 101.5 | 22 | 136279 | 0.0 | 1462 |
+| codex | pylint-dev__pylint-7114 | False | 97.0 | 0 | 1021772 | 0 | 0 |
+| codex | pylint-dev__pylint-7228 | True | 60.7 | 0 | 668072 | 0 | 1898 |
 | codex | pylint-dev__pylint-7993 | True | 61.7 | 0 | 357138 | 0 | 584 |
+| codex | pytest-dev__pytest-11143 | False | 49.7 | 0 | 248142 | 0 | 0 |
 | codex | pytest-dev__pytest-11148 | False | 42.2 | 0 | 335863 | 0 | 0 |
+| codex | sympy__sympy-24102 | False | 152.3 | 0 | 836647 | 0 | 0 |
+| codex | sympy__sympy-24152 | False | 85.9 | 0 | 268294 | 0 | 0 |
+| codex | sympy__sympy-24213 | False | 54.6 | 0 | 483103 | 0 | 0 |
 | codex | sympy__sympy-24909 | True | 62.9 | 0 | 451311 | 0 | 1054 |
 
 See docs/OFFICIAL.md for protocol, probe results and analysis.
