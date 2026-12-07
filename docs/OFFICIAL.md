@@ -184,8 +184,12 @@ successfully into a real run.
 Cohort-9 flips (trial 2): django-12983 Autobuild ✓/✓ (2/2), Codex
 ✗/✗ (0/2); django-12908 Autobuild ✓/✓ (2/2), Codex ✗→✓ (1/2);
 sympy-19487 Autobuild ✓/✓ (2/2), Codex ✗→✓ (1/2); django-12856
-Autobuild ✗/✗ (0/2), Codex ✓→✗ (1/2). Cohort-9 flip trials:
-Autobuild 6/8, Codex 3/8.
+Autobuild ✗/✗ (0/2), Codex ✓→✗ (1/2). Cohort-9 flip trials after
+t2: Autobuild 6/8, Codex 3/8. Trial 3: Autobuild resolves
+django-12983 (→3/3, patch landed before a 600s agent timeout),
+django-12908 (→3/3), sympy-19487 (→3/3), django-12856 (→1/3) —
+final Autobuild 10/12; Codex resolves django-12908/19487/12856
+(→2/3 each) and django-12983 (→1/3) — final Codex 7/12.
 
 ## Cohort 3 (complete, both agents)
 10 instances (pytest/pylint pools exhausted, so sympy/django/sphinx
@@ -236,7 +240,14 @@ Pre-registered 15 (rules fixed before runs): Autobuild 6/15
 12908, sympy-19487. Codex-only: django-12856. Per-instance rows
 are in comparison.md (generated from official.json).
 
+## Cohort 10 (pre-registered, runs queued)
+Rules fixed before runs: django×9, sympy×3, sphinx×3 = 15;
+F2P 1..10, statement <20000 chars, created ≥2020-01-01, newest
+first per repo, excluding every previously attempted instance.
+Drawn: django-13710/13660/13658/13590/13551/13448/13447/13401/
+13315, sympy-20322/20212/20154, sphinx-8713/8627/8595.
+
 ## Next loop targets
-Trial-3 repeats on cohort-9 flips; cohort-10 drawn by the same
-pre-registered rules; Claude Code/Kimi only if installs/accounts
-appear; paid-model cost run when pricing is non-zero.
+Cohort-10 runs (both agents); Claude Code/Kimi only if
+installs/accounts appear; paid-model cost run when pricing is
+non-zero.
