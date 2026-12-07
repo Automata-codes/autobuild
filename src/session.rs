@@ -1,10 +1,12 @@
-//! Interactive session: splash, prompt loop, slash commands.
-//! `/clear` removes the conversation from memory — the product promise
-//! is local-first: no telemetry, no upload, history stays on this disk.
+//! Interactive session: splash, prompt loop, slash commands, local
+//! session persistence. `/clear` removes the conversation from memory
+//! *and* deletes the on-disk JSONL — local-first, no telemetry.
 
 use crate::agent::Agent;
 use crate::config::Config;
+use crate::session_store::SessionStore;
 use crate::theme;
+use crate::tui;
 use std::io::{BufRead, Write};
 
 pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
@@ -16,6 +18,19 @@ pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
             step
         );
     }
+    if let Some(preview) = &result.preview {
+        println!("  {}", theme::paint(theme::ACCENT, "diff preview:"));
+        for line in preview.lines() {
+            let hex = if line.starts_with('+') {
+                theme::OK
+            } else if line.starts_with('-') {
+                theme::ERR
+            } else {
+                theme::TEXT_DIM
+            };
+            println!("    {}", theme::paint(hex, line));
+        }
+    }
     if let Some(out) = &result.tool_output {
         for line in out.lines() {
             println!("    {}", line);
@@ -25,10 +40,38 @@ pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
 }
 
 pub fn interactive(cfg: &Config) {
+    run_session(cfg, false);
+}
+
+pub fn interactive_tui(cfg: &Config) {
+    run_session(cfg, true);
+}
+
+fn run_session(cfg: &Config, tui_mode: bool) {
     print!("{}", theme::splash());
+    let store = SessionStore::new(&cfg.workspace);
+    if cfg.workspace.join(".autobuild").exists() {
+        println!(
+            "  {}",
+            theme::paint(theme::TEXT_FAINT, &format!("session store: {} entr(ies) on disk", store.count()))
+        );
+    }
     let stdin = std::io::stdin();
     let mut lines = stdin.lock().lines();
     let mut agent = Agent::new(cfg);
+
+    if tui_mode {
+        let width = 72;
+        println!(
+            "{}",
+            tui::frame(
+                "AUTOBUILD — Automata",
+                "splash above · type below\ntools: list · read · grep · edit · write · run",
+                &tui::status_bar(agent.provider_name(), &cfg.model, 0),
+                width,
+            )
+        );
+    }
 
     loop {
         print!("{}", theme::paint(theme::ACCENT_STRONG, "\nautobuild › "));
@@ -46,7 +89,8 @@ pub fn interactive(cfg: &Config) {
             "/help" => println!("{}", help_text()),
             "/clear" => {
                 agent.clear();
-                println!("  Conversation cleared from memory.");
+                let _ = store.clear();
+                println!("  Conversation cleared from memory and disk.");
             }
             "/theme" => {
                 println!("  Automata gray system:");
@@ -54,20 +98,44 @@ pub fn interactive(cfg: &Config) {
                     println!("    {:16} {}", role, hex);
                 }
             }
-            "/model" => println!("  provider={} model={}", cfg.provider, cfg.model),
+            "/model" => println!(
+                "  provider={} ({}) model={} endpoint={}",
+                cfg.provider,
+                agent.provider_name(),
+                cfg.model,
+                cfg.endpoint
+            ),
+            "/tools" => println!(
+                "  list (read) · read <path> · grep <term> ·\n  \
+                 write <path>: <text> --yes · edit <path>: a => b --yes · run <cmd> (shell opt-in)"
+            ),
             "/doctor" => println!("  {}", doctor(cfg)),
-            _ if input.starts_with('/') => {
-                println!("  Unknown command. Try /help");
-            }
+            _ if input.starts_with('/') => println!("  Unknown command. Try /help"),
             _ => {
                 let approved = input.contains("--yes");
                 let clean = input.replace("--yes", "").trim().to_string();
                 let result = agent.run(&clean, approved);
+                let _ = store.append("user", &clean);
+                let _ = store.append("assistant", &result.summary);
                 render_turn(&clean, &result);
+                if tui_mode {
+                    println!(
+                        "{}",
+                        tui::frame(
+                            "AUTOBUILD",
+                            &result.summary,
+                            &tui::status_bar(agent.provider_name(), &cfg.model, agent.history.len()),
+                            72,
+                        )
+                    );
+                }
             }
         }
     }
-    println!("{}", theme::paint(theme::TEXT_DIM, "  Autobuild session ended. Work local, ship proud."));
+    println!(
+        "{}",
+        theme::paint(theme::TEXT_DIM, "  Autobuild session ended. Work local, ship proud.")
+    );
 }
 
 pub fn doctor(cfg: &Config) -> String {
@@ -77,10 +145,11 @@ pub fn doctor(cfg: &Config) -> String {
         "api key: none — local provider active"
     };
     format!(
-        "workspace={} provider={} model={} shell={} {key}",
+        "workspace={} provider={} model={} endpoint={} shell={} {key}",
         cfg.workspace.display(),
         cfg.provider,
         cfg.model,
+        cfg.endpoint,
         if cfg.allow_shell { "allowed" } else { "disabled" }
     )
 }
@@ -88,10 +157,12 @@ pub fn doctor(cfg: &Config) -> String {
 pub fn help_text() -> &'static str {
     "Commands:\n  \
      /help    this text\n  \
-     /model   show provider + model\n  \
+     /model   show provider + model + endpoint\n  \
+     /tools   show agent tool syntax\n  \
      /doctor  workspace + config health\n  \
      /theme   show Automata brand palette\n  \
-     /clear   remove this conversation from memory\n  \
+     /clear   remove this conversation from memory and disk\n  \
      /exit    quit\n\
-     Try:  list files  ·  read README.md  ·  write notes.txt: hello --yes"
+     Try:  list files  ·  read README.md  ·  grep autobuild\n      \
+     write notes.txt: hello --yes  ·  edit notes.txt: hello => hi --yes"
 }

@@ -7,7 +7,7 @@
 Plan → approved tools → summary. Local-first, no telemetry, Rust throughout.</p>
 
 <p align="center">
-  <code>Rust</code> · <code>offline by default</code> · <code>Apache-2.0</code> · <code>v0.1.0</code>
+  <code>Rust</code> · <code>offline by default</code> · <code>Apache-2.0</code> · <code>v0.2.0</code>
 </p>
 
 ---
@@ -23,12 +23,15 @@ every line of code, copy and artwork here is original. See
 
 ```bash
 cargo build --release          # Rust stable, stdlib-only — nothing to fetch
+cargo build --release --features http   # + hosted provider (HTTPS)
 ./target/release/autobuild     # splash + interactive session
+./target/release/autobuild --tui        # framed terminal session
 ./target/release/autobuild "list files"
-./target/release/autobuild "read Cargo.toml"
+./target/release/autobuild "grep TODO"
+./target/release/autobuild "edit src/main.rs: old => new" --yes
 ./target/release/autobuild "write notes.txt: ship it" --yes
 AUTOBUILD_ALLOW_SHELL=1 ./target/release/autobuild "run cargo test"
-cargo test                     # theme, config, path-safety, agent tests
+cargo test                     # 24 unit + 8 integration tests
 ```
 
 Config: `~/.autocodes/config`, then `./.autobuild/config` (run `autobuild init`),
@@ -36,32 +39,31 @@ then environment (`AUTOBUILD_MODEL`, `AUTOBUILD_PROVIDER`,
 `AUTOBUILD_ALLOW_SHELL`, `AUTOBUILD_API_KEY`). Keys are read from the
 environment at call time and never written to disk by Autobuild.
 
-## What it does today (v0.1 vertical slice)
+## What it does today (v0.2 codebase)
 
 | Capability | Behaviour |
 | --- | --- |
-| Interactive session | Automata splash, `autobuild ›` prompt, slash commands |
-| `/clear` | Removes the conversation from memory — nothing uploaded, ever |
-| Read-only tools | List workspace, read a file (bounded, workspace-locked) |
-| Write tool | Refuses without approval; `--yes` records it in the transcript |
+| Interactive + TUI | Automata splash, `autobuild ›` prompt, `--tui` boxed frames & status bar |
+| `/clear` | Removes the conversation from memory **and** disk — nothing uploaded |
+| Read-only tools | List, bounded read, workspace `grep` (binary-safe, workspace-locked) |
+| Write + edit tools | Refuse without approval; show a unified **diff preview**; loud failure on absent patterns |
 | Shell tool | Off by default; opt-in env/config only |
-| Plan-first output | Numbered steps, then a one-line summary — audit-friendly |
-| Offline provider | Deterministic local provider; demo-ready with no key |
+| Session store | Local JSONL in `.autobuild/sessions/` (your workspace, your disk) |
+| Plan-first output | Numbered steps, diff, then a one-line summary — audit-friendly |
+| Providers | Offline deterministic mock by default; `HttpProvider` with `--features http` |
+| MCP discovery | `autobuild mcp-serve` — stdio `initialize` / `ping` / `tools/list` |
 | `doctor` / `init` | Health check and per-project config in one command |
 
 ## Architecture
 
 ```
-prompt ──► agent.rs (plan) ──► tools.rs ──► summary
-                 ▲                 │
-            config.rs        workspace-locked, approval-gated
-                 ▲
-            theme.rs  (Automata gray system · src/theme.rs · branding/tokens.json)
-session.rs = splash + REPL + /clear · main.rs = CLI surface
+main.rs (thin) ─► cli ─► config ─► session/--tui ─► agent ─► provider (mock|http)
+                                                └─► tools ─► sandbox · diff
+mcp-serve (stdio discovery) · session_store (local JSONL) · theme (brand)
 ```
 
-The `Provider` seam in `agent.rs` is where a hosted model plugs in
-(v0.2): the tool, approval and transcript layers above it do not change.
+Lib+bin crate: 12 modules in `autobuild_lib`, thin binary shell.
+Full map, invariants and build matrix: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Brand
 
@@ -72,10 +74,10 @@ marks: [`assets/logo.svg`](assets/logo.svg), [`assets/icon.svg`](assets/icon.svg
 
 ## Roadmap
 
-- **v0.2** Hosted-model provider (HTTPS, streamed tokens), model picker
-- **v0.3** Full-screen TUI (diff view, tool cards, approval prompts)
-- **v0.4** Sandboxed shell + per-command approvals, session resume
-- **v0.5** MCP tools, repo map, sub-agent delegation
+- **v0.2** ✅ This codebase: hosted-provider feature build, diff/grep/edit tools, `--tui` frames, session store, MCP discovery
+- **v0.3** Full-screen ratatui TUI (streaming view, tool cards, approval prompts)
+- **v0.4** Per-command shell approvals, session resume picker, repo map
+- **v0.5** MCP tool *execution*, sub-agent delegation, plugins
 
 ## Rebrand skill
 

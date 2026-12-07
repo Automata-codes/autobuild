@@ -1,76 +1,57 @@
-//! Workspace tools the agent may call. Every path is resolved inside the
-//! workspace and every mutating/shell action requires an explicit opt-in.
-//! That approval seam is the product: pros get power, never surprises.
+//! Workspace tools the agent may call. Every path resolves inside the
+//! workspace (see `sandbox`), every mutation needs explicit approval,
+//! and reads are bounded. That approval seam is the product: pros get
+//! power, never surprises.
 
-use std::path::{Component, Path, PathBuf};
+use crate::sandbox::{looks_binary, resolve_inside, ToolError};
+use std::path::{Path, PathBuf};
 use std::process::Command;
-
-#[derive(Debug)]
-pub enum ToolError {
-    OutsideWorkspace(PathBuf),
-    NotFound(PathBuf),
-    Denied(String),
-    Io(std::io::Error),
-}
-
-impl std::fmt::Display for ToolError {
-    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            ToolError::OutsideWorkspace(p) => write!(f, "refusing path outside workspace: {}", p.display()),
-            ToolError::NotFound(p) => write!(f, "not found: {}", p.display()),
-            ToolError::Denied(m) => write!(f, "denied: {m}"),
-            ToolError::Io(e) => write!(f, "io error: {e}"),
-        }
-    }
-}
-
-/// Resolve `rel` inside `workspace`, rejecting absolute escapes and `..`.
-pub fn resolve_inside(workspace: &Path, rel: &str) -> Result<PathBuf, ToolError> {
-    let candidate = Path::new(rel);
-    if candidate.is_absolute() {
-        return Err(ToolError::OutsideWorkspace(candidate.to_path_buf()));
-    }
-    let mut out = workspace.to_path_buf();
-    for comp in candidate.components() {
-        match comp {
-            Component::Normal(part) => out.push(part),
-            Component::CurDir => {}
-            Component::ParentDir | Component::RootDir | Component::Prefix(_) => {
-                return Err(ToolError::OutsideWorkspace(candidate.to_path_buf()))
-            }
-        }
-    }
-    Ok(out)
-}
 
 pub fn list_files(workspace: &Path, max: usize) -> Result<Vec<String>, ToolError> {
     let mut out = Vec::new();
+    for p in walk_files(workspace, max) {
+        let shown = if p.is_dir() {
+            format!("{}/", p.display())
+        } else {
+            p.display().to_string()
+        };
+        out.push(shown);
+    }
+    out.sort();
+    Ok(out)
+}
+
+/// Sorted walk of workspace entries (files + dirs), skipping build/VCS noise.
+pub fn walk_files(workspace: &Path, max: usize) -> Vec<PathBuf> {
+    let mut out = Vec::new();
     let mut stack = vec![workspace.to_path_buf()];
     while let Some(dir) = stack.pop() {
-        let entries = std::fs::read_dir(&dir).map_err(ToolError::Io)?;
-        let mut names: Vec<PathBuf> = entries
-            .flatten()
-            .map(|e| e.path())
-            .collect::<Vec<_>>();
-        names.sort();
-        for p in names {
-            let name = p.file_name().unwrap_or_default().to_string_lossy().to_string();
-            if name == "target" || name == ".git" {
+        let Ok(entries) = std::fs::read_dir(&dir) else {
+            continue;
+        };
+        let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+        paths.sort();
+        for p in paths {
+            let name = p
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_string();
+            if matches!(name.as_str(), "target" | ".git" | "__pycache__" | ".autobuild") {
                 continue;
             }
-            if p.is_dir() {
-                out.push(format!("{}/", p.display()));
+            let is_dir = p.is_dir();
+            out.push(p.clone());
+            if is_dir {
                 stack.push(p);
-            } else {
-                out.push(p.display().to_string());
             }
             if out.len() >= max {
-                return Ok(out);
+                return out;
             }
         }
     }
     out.sort();
-    Ok(out)
+    out
 }
 
 /// Read at most `max_bytes`, lossy UTF-8, for agent context.
@@ -104,8 +85,69 @@ pub fn write_file(
     Ok(path)
 }
 
-/// Shell stays off unless the user set allow_shell. Even then it runs in
-/// the workspace with inherited stdio captured for the transcript.
+/// Exact-string edit: replace every occurrence of `find` with `repl`.
+/// Fails loudly when the pattern is absent — silent no-ops are how
+/// agents gaslight users about work they didn't do.
+pub fn edit_replace(
+    workspace: &Path,
+    rel: &str,
+    find: &str,
+    repl: &str,
+    approved: bool,
+) -> Result<PathBuf, ToolError> {
+    if !approved {
+        return Err(ToolError::Denied(
+            "edit requires approval (--yes or interactive confirm)".into(),
+        ));
+    }
+    if find.is_empty() {
+        return Err(ToolError::Denied("edit pattern must not be empty".into()));
+    }
+    let path = resolve_inside(workspace, rel)?;
+    if !path.exists() {
+        return Err(ToolError::NotFound(path));
+    }
+    let text = std::fs::read_to_string(&path).map_err(ToolError::Io)?;
+    if !text.contains(find) {
+        return Err(ToolError::PatternNotFound(find.to_string()));
+    }
+    let updated = text.replace(find, repl);
+    std::fs::write(&path, updated).map_err(ToolError::Io)?;
+    Ok(path)
+}
+
+/// Workspace text search: `path:line: content`, bounded.
+pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, ToolError> {
+    if needle.is_empty() {
+        return Err(ToolError::Denied("grep pattern must not be empty".into()));
+    }
+    let mut hits = Vec::new();
+    for p in walk_files(workspace, 4096) {
+        if !p.is_file() {
+            continue;
+        }
+        let Ok(meta) = p.metadata() else { continue };
+        if meta.len() > 1_048_576 {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&p) else { continue };
+        if looks_binary(&bytes) {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&bytes);
+        for (idx, line) in text.lines().enumerate() {
+            if line.contains(needle) {
+                hits.push(format!("{}:{}: {}", p.display(), idx + 1, line.trim()));
+                if hits.len() >= max {
+                    return Ok(hits);
+                }
+            }
+        }
+    }
+    Ok(hits)
+}
+
+/// Shell stays off unless the user set allow_shell.
 pub fn run_shell(
     workspace: &Path,
     command: &str,
@@ -148,5 +190,18 @@ mod tests {
     #[test]
     fn write_needs_approval() {
         assert!(write_file(Path::new("/tmp"), "x.txt", "hi", false).is_err());
+    }
+
+    #[test]
+    fn edit_and_grep_round_trip() {
+        let dir = std::env::temp_dir().join(format!("ab-tools-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "alpha beta\n").unwrap();
+        edit_replace(&dir, "a.txt", "beta", "gamma", true).unwrap();
+        let hits = grep(&dir, "gamma", 10).unwrap();
+        assert_eq!(hits.len(), 1);
+        assert!(hits[0].contains(":1:"));
+        assert!(edit_replace(&dir, "a.txt", "nope", "x", true).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

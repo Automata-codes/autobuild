@@ -5,6 +5,8 @@
 //! antenna accent. This module is the single source of truth in Rust;
 //! `branding/tokens.json` mirrors it for web/docs use.
 
+pub const VERSION: &str = "0.2.0";
+
 pub const BG: &str = "#0c0e10";
 pub const BG_ELEV: &str = "#141619";
 pub const BG_CARD: &str = "#181b1f";
@@ -98,7 +100,10 @@ pub const SPLASH: &str = r"
 pub fn splash() -> String {
     let mut out = String::new();
     out.push_str(&paint(ACCENT_STRONG, "  AUTOBUILD"));
-    out.push_str(&paint(TEXT_DIM, "  by Automata  ·  autocodes 0.1.0"));
+    out.push_str(&paint(
+        TEXT_DIM,
+        &format!("  by Automata  ·  autocodes {VERSION}"),
+    ));
     out.push('\n');
     // Antenna dot in brand red, rest of the mark in steel gray.
     let art = SPLASH.replace("* ~", "* ~").replace(". -", ". -");

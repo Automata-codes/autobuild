@@ -9,6 +9,7 @@ use std::path::PathBuf;
 pub struct Config {
     pub model: String,
     pub provider: String,
+    pub endpoint: String,
     pub workspace: PathBuf,
     pub allow_shell: bool,
     values: BTreeMap<String, String>,
@@ -19,6 +20,7 @@ impl Default for Config {
         Self {
             model: "autobuild-auto".to_string(),
             provider: "mock".to_string(),
+            endpoint: "https://api.autobuild.local/v1/chat/completions".to_string(),
             workspace: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             allow_shell: false,
             values: BTreeMap::new(),
@@ -51,6 +53,7 @@ impl Config {
         for (env, key) in [
             ("AUTOBUILD_MODEL", "model"),
             ("AUTOBUILD_PROVIDER", "provider"),
+            ("AUTOBUILD_ENDPOINT", "endpoint"),
             ("AUTOBUILD_ALLOW_SHELL", "allow_shell"),
         ] {
             if let Ok(v) = std::env::var(env) {
@@ -64,6 +67,7 @@ impl Config {
         match key {
             "model" => self.model = value.to_string(),
             "provider" => self.provider = value.to_string(),
+            "endpoint" => self.endpoint = value.to_string(),
             "allow_shell" => {
                 self.allow_shell = matches!(value, "1" | "true" | "yes" | "on")
             }

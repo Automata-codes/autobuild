@@ -1,6 +1,6 @@
 [package]
 name = "autobuild"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2021"
 description = "Autobuild — Automata's professional terminal coding agent"
 license = "Apache-2.0"
@@ -8,9 +8,21 @@ repository = "https://github.com/automata/autocodes"
 keywords = ["coding-agent", "terminal", "automation", "cli"]
 categories = ["command-line-utilities"]
 
+[lib]
+name = "autobuild_lib"
+path = "src/lib.rs"
+
 [[bin]]
 name = "autobuild"
 path = "src/main.rs"
+
+[features]
+default = []
+http = ["dep:ureq", "dep:serde_json"]
+
+[dependencies]
+ureq = { version = "2", optional = true, features = ["tls"] }
+serde_json = { version = "1", optional = true }
 
 [profile.release]
 lto = true
