@@ -156,7 +156,12 @@ Flipped-instance repeats from cohorts 4/5 (trial 2): django-16046
 Autobuild ✗→✓ (1/2), Codex ✓/✓ (2/2); django-15400 Autobuild ✗/✗
 (0/2), Codex ✓/✓ (2/2). Cohort-6 flips (trial 2): sympy-21171
 Autobuild ✗/✗ (0/2), Codex ✓→✗ (1/2); django-14580 Autobuild ✓/✓
-(2/2), Codex ✗/✗ (0/2).
+(2/2), Codex ✗/✗ (0/2). Cohort-7 flips (trial 2): django-13925
+Autobuild ✓→✗ (1/2), Codex ✗/✗ (0/2); django-14017 Autobuild
+✗→✓ (1/2), Codex ✓/✓ (2/2); django-13768 Autobuild ✗→✓ (1/2),
+Codex ✓/✓ (2/2); django-13757 Autobuild ✗/✗ (0/2), Codex ✓/✓
+(2/2); sympy-20639 Autobuild ✗/✗ (0/2), Codex ✓→✗ (1/2).
+Cohort-7 flip trials: Autobuild 3/10, Codex 7/10.
 
 ## Cohort 3 (complete, both agents)
 10 instances (pytest/pylint pools exhausted, so sympy/django/sphinx
@@ -192,7 +197,6 @@ Autobuild 4/15 (django-13933/13925, sympy-20590/20442), Codex
 Per-instance rows are in comparison.md (generated from official.json).
 
 ## Next loop targets
-Trial-2 repeats on cohort-7 flips (AB-only django-13925; Codex-only
-django-14017/13768/13757, sympy-20639); Claude Code/Kimi only if
-installs/accounts appear; paid-model cost run when pricing is
-non-zero.
+Trial-3 repeats on cohort-7 flips; cohort-8 drawn by the same
+pre-registered rules; Claude Code/Kimi only if installs/accounts
+appear; paid-model cost run when pricing is non-zero.

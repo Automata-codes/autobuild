@@ -31,12 +31,16 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | Agent | Instance | Resolved | Agent s | Tools | Tokens | Cost $ | Patch B |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | autobuild | django__django-13757 | False | 130.7 | 17 | 69424 | 0.0 | 0 |
+| autobuild t2 | django__django-13757 | False | 100.7 | 19 | 97890 | 0.0 | 497 |
 | autobuild | django__django-13768 | False | 68.4 | 19 | 94299 | 0.0 | 1065 |
+| autobuild t2 | django__django-13768 | True | 45.2 | 21 | 122399 | 0.0 | 2946 |
 | autobuild | django__django-13925 | True | 61.9 | 23 | 127581 | 0.0 | 537 |
+| autobuild t2 | django__django-13925 | False | 89.8 | 21 | 128500 | 0.0 | 1819 |
 | autobuild | django__django-13933 | True | 75.4 | 21 | 172562 | 0.0 | 1212 |
 | autobuild | django__django-13964 | False | 63.2 | 22 | 111319 | 0.0 | 728 |
 | autobuild | django__django-14016 | False | 100.3 | 18 | 84782 | 0.0 | 440 |
 | autobuild | django__django-14017 | False | 126.2 | 19 | 85727 | 0.0 | 645 |
+| autobuild t2 | django__django-14017 | True | 64.8 | 22 | 111913 | 0.0 | 1050 |
 | autobuild | django__django-14155 | False | 99.7 | 22 | 102186 | 0.0 | 1114 |
 | autobuild | django__django-14238 | False | 60.9 | 20 | 121998 | 0.0 | 651 |
 | autobuild | django__django-14382 | False | 46.3 | 14 | 88879 | 0.0 | 751 |
@@ -121,6 +125,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | sympy__sympy-20442 | True | 52.3 | 22 | 161384 | 0.0 | 502 |
 | autobuild | sympy__sympy-20590 | True | 45.0 | 21 | 112189 | 0.0 | 476 |
 | autobuild | sympy__sympy-20639 | False | 83.5 | 19 | 103142 | 0.0 | 0 |
+| autobuild t2 | sympy__sympy-20639 | False | 88.5 | 19 | 114311 | 0.0 | 796 |
 | autobuild | sympy__sympy-21055 | True | 98.3 | 20 | 98575 | 0.0 | 2185 |
 | autobuild | sympy__sympy-21171 | False | 225.1 | 17 | 163828 | 0.0 | 743 |
 | autobuild t2 | sympy__sympy-21171 | False | 215.6 | 23 | 213118 | 0.0 | 743 |
@@ -144,12 +149,16 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | autobuild | sympy__sympy-24909 | False | 89.6 | 19 | 103060 | 0.0 | 1607 |
 | autobuild t2 | sympy__sympy-24909 | False | 52.8 | 24 | 137225 | 0.0 | 1575 |
 | codex | django__django-13757 | True | 28.8 | 0 | 299032 | 0 | 1457 |
+| codex t2 | django__django-13757 | True | 67.7 | 0 | 582646 | 0 | 2540 |
 | codex | django__django-13768 | True | 57.7 | 0 | 509766 | 0 | 3185 |
+| codex t2 | django__django-13768 | True | 26.2 | 0 | 202987 | 0 | 3108 |
 | codex | django__django-13925 | False | 93.8 | 0 | 534064 | 0 | 0 |
+| codex t2 | django__django-13925 | False | 37.1 | 0 | 312821 | 0 | 0 |
 | codex | django__django-13933 | True | 37.7 | 0 | 296540 | 0 | 732 |
 | codex | django__django-13964 | False | 41.5 | 0 | 302132 | 0 | 0 |
 | codex | django__django-14016 | False | 51.1 | 0 | 200302 | 0 | 481 |
 | codex | django__django-14017 | True | 150.0 | 0 | 1527988 | 0 | 2406 |
+| codex t2 | django__django-14017 | True | 73.4 | 0 | 700749 | 0 | 610 |
 | codex | django__django-14155 | False | 31.2 | 0 | 215156 | 0 | 0 |
 | codex | django__django-14238 | False | 31.3 | 0 | 168903 | 0 | 651 |
 | codex | django__django-14382 | False | 38.9 | 0 | 219912 | 0 | 849 |
@@ -233,6 +242,7 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | sympy__sympy-20442 | True | 94.8 | 0 | 562887 | 0 | 1061 |
 | codex | sympy__sympy-20590 | True | 65.1 | 0 | 405281 | 0 | 1143 |
 | codex | sympy__sympy-20639 | True | 110.8 | 0 | 651378 | 0 | 2489 |
+| codex t2 | sympy__sympy-20639 | False | 11.0 | 0 | 58323 | 0 | 0 |
 | codex | sympy__sympy-21055 | True | 33.5 | 0 | 240021 | 0 | 2113 |
 | codex | sympy__sympy-21171 | True | 75.7 | 0 | 613957 | 0 | 1924 |
 | codex t2 | sympy__sympy-21171 | False | 25.7 | 0 | 228152 | 0 | 0 |
