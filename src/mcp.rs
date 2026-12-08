@@ -162,7 +162,14 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     let ws = &cfg.workspace;
     match name {
         "autobuild_list" => crate::tools::list_files(ws, 200)
-            .map(|f| f.join("\n"))
+            .map(|f| {
+                let body = f.join("\n");
+                if f.len() >= 200 {
+                    format!("{}\n{body}", crate::tools::cap_marker(f.len(), 200, "entries"))
+                } else {
+                    body
+                }
+            })
             .map_err(|e| e.to_string()),
         "autobuild_read" => {
             let path = arg_string(args, "path").ok_or("missing arg: path")?;
@@ -172,7 +179,14 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_grep" => {
             let pattern = arg_string(args, "pattern").ok_or("missing arg: pattern")?;
             crate::tools::grep(ws, &pattern, 100)
-                .map(|hits| hits.join("\n"))
+                .map(|hits| {
+                    let body = hits.join("\n");
+                    if hits.len() >= 100 {
+                        format!("{}\n{body}", crate::tools::cap_marker(hits.len(), 100, "matches"))
+                    } else {
+                        body
+                    }
+                })
                 .map_err(|e| e.to_string())
         }
         "autobuild_write" => {

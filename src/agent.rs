@@ -608,7 +608,14 @@ impl<'a> Agent<'a> {
         let result: Result<String, String> = (|| {
             match call.name.as_str() {
                 "list_files" => tools::list_files(ws, 200)
-                    .map(|f| f.join("\n"))
+                    .map(|f| {
+                        let body = f.join("\n");
+                        if f.len() >= 200 {
+                            format!("{}\n{body}", tools::cap_marker(f.len(), 200, "entries"))
+                        } else {
+                            body
+                        }
+                    })
                     .map_err(|e| e.to_string()),
                 "read_file" => {
                     let path = arg_string(args, "path").ok_or("missing arg: path")?;
@@ -650,6 +657,8 @@ impl<'a> Agent<'a> {
                         .map(|h| {
                             if h.is_empty() {
                                 "(no matches)".to_string()
+                            } else if h.len() >= 50 {
+                                format!("{}\n{}", tools::cap_marker(h.len(), 50, "matches"), h.join("\n"))
                             } else {
                                 h.join("\n")
                             }
@@ -1930,6 +1939,51 @@ mod tests {
             texts.iter().any(|t| t == "changed\n"),
             "read after ./path edit served stale cache: {texts:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_and_grep_results_mark_truncation() {
+        // Silent caps make truncated tool output indistinguishable
+        // from complete output — the model then reasons from false
+        // ground truth about what exists / what matched.
+        let dir = std::env::temp_dir().join(format!("ab-truncmark-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 0..250 {
+            std::fs::write(dir.join(format!("f{i:03}.txt")), "x\n").unwrap();
+        }
+        let needle_lines: Vec<String> = (0..60).map(|i| format!("needle line {i}")).collect();
+        std::fs::write(dir.join("many.py"), needle_lines.join("\n")).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let list_call = crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: "{}".to_string(),
+        };
+        let out = agent.execute_tool(&list_call, true, &mut cache);
+        assert!(
+            out.contains("[truncated: showing first 200"),
+            "list cap not marked:\n{out}"
+        );
+        let grep_call = crate::provider::ToolCall {
+            id: "c2".to_string(),
+            name: "grep".to_string(),
+            arguments: r#"{"pattern":"needle line"}"#.to_string(),
+        };
+        let out = agent.execute_tool(&grep_call, true, &mut cache);
+        assert!(
+            out.contains("[truncated: showing first 50"),
+            "grep cap not marked:\n{out}"
+        );
+        assert!(!out.contains("needle line 59"), "grep cap not actually applied:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

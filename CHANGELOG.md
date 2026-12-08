@@ -251,6 +251,18 @@
   green. Dogfood cycle 21 recorded: unit converter CLI from
   scratch (tools 4, tok 11091+2349, cached 8772), external
   checker passed. Scorecard: 22/22 projects.
+- Truncation-honest tool results: `list_files` and `grep` now
+  prefix a `[truncated: showing first N of at least N ...]`
+  marker (`tools::cap_marker`, shared with MCP list/grep) when
+  they hit their caps (200 entries / 50 matches agent-side,
+  100 MCP-side), instead of silently returning partial output
+  indistinguishable from complete results. Marker is a prefix
+  so it survives the 6,000-char result compaction. Test
+  `list_and_grep_results_mark_truncation` (250-file workspace,
+  60-match grep); 75 tests green. Dogfood cycle 22 recorded:
+  CSV-to-Markdown converter from scratch (tools 8,
+  tok 23116+5098, cached 19988), external checker passed.
+  Scorecard: 23/23 projects.
 - Sandbox symlink hardening (CWE-22): `resolve_inside` now
   canonicalizes the existing ancestor of the target and requires
   it under the canonical workspace, so symlinks inside the jail

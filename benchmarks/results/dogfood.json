@@ -307,6 +307,20 @@
       "cost_usd": 0,
       "commit": "79a2417",
       "features": "read-cache invalidation on shell mutation + ./path normalization; fresh-project build (unit converter)"
+    },
+    {
+      "cycle": 22,
+      "date": "2026-12-08",
+      "project": "CSV-to-Markdown table converter (csv2md.py, stdlib) from scratch",
+      "checker": "unseen CSV exact output lines: pipe escaping, quoted multiline cell flattened, short-row padding, long-row truncation",
+      "result": "pass",
+      "perf_ms": 17318,
+      "tools": 8,
+      "prompt_tokens": 23116,
+      "completion_tokens": 5098,
+      "cost_usd": 0,
+      "commit": "e72cb31",
+      "features": "truncation-honest list/grep markers (agent + MCP); fresh-project build (CSV-to-Markdown)"
     }
   ]
 }

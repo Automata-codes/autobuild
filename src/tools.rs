@@ -178,6 +178,13 @@ pub fn edit_replace(
     Ok(path)
 }
 
+/// Honest-cap marker for truncated listings/searches: silent caps
+/// make partial results indistinguishable from complete ones.
+/// Prefixed by callers so it survives downstream head-truncation.
+pub fn cap_marker(count: usize, cap: usize, what: &str) -> String {
+    format!("[truncated: showing first {cap} of at least {count} {what}; narrow the search or page through results]")
+}
+
 /// Workspace text search: `path:line: content`, bounded.
 pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, ToolError> {
     if needle.is_empty() {
