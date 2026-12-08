@@ -326,6 +326,17 @@
   CSV-to-Markdown converter from scratch (tools 8,
   tok 23116+5098, cached 19988), external checker passed.
   Scorecard: 23/23 projects.
+- Character-offset read paging: `tools::read_range` now pages
+  by characters (matching the tool description the model
+  reads) instead of raw bytes truncated through `from_utf8_lossy`
+  — byte paging split multibyte characters into replacement
+  glyphs and made page arithmetic unreliable on unicode files
+  (the parameter schema also wrongly said "Byte offset"; both
+  texts now agree). Test `read_range_offset_is_in_characters`
+  (RED showed replacement-char corruption); 82 tests green.
+  Dogfood cycle 28 recorded: line deduplicator CLI from
+  scratch (tools 4, tok 11322+2283, cached 8132), external
+  checker passed. Scorecard: 29/29 projects.
 - Sandbox symlink hardening (CWE-22): `resolve_inside` now
   canonicalizes the existing ancestor of the target and requires
   it under the canonical workspace, so symlinks inside the jail

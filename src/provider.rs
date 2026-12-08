@@ -103,7 +103,7 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         ToolDef {
             name: "read_file",
             description: "Read a workspace text file in bounded pages (~8KB). Always read a file before editing it. For large files pass offset (character offset) to page through instead of using shell sed/cat.",
-            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"offset":{"type":"integer","description":"Byte offset to start reading at (default 0)"}},"required":["path"]}"#,
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"offset":{"type":"integer","description":"Character offset to start reading at (default 0); page by counting characters in returned text"}},"required":["path"]}"#,
         },
         ToolDef {
             name: "write_file",

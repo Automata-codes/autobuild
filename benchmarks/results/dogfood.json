@@ -391,6 +391,20 @@
       "cost_usd": 0,
       "commit": "5ed51fd",
       "features": "single-pass ranked retrieval with definition bonus (40/token pool); fresh-project build (zip inspector)"
+    },
+    {
+      "cycle": 28,
+      "date": "2026-12-08",
+      "project": "Line deduplicator CLI (dedupe.py, stdlib) from scratch",
+      "checker": "exact output bytes on unseen input (CRLF normalization, blank-line dedup, trailing-space significance, no trailing newline), empty-input empty-output",
+      "result": "pass",
+      "perf_ms": 6462,
+      "tools": 4,
+      "prompt_tokens": 11322,
+      "completion_tokens": 2283,
+      "cost_usd": 0,
+      "commit": "e72cb31",
+      "features": "character-offset read paging (byte-slicing removed); fresh-project build (line deduplicator)"
     }
   ]
 }

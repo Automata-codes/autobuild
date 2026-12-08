@@ -76,18 +76,18 @@ pub fn read_range(
     workspace: &Path,
     rel: &str,
     offset: usize,
-    max_bytes: usize,
+    max_chars: usize,
 ) -> Result<String, ToolError> {
     let path = resolve_inside(workspace, rel)?;
     if !path.exists() {
         return Err(ToolError::NotFound(path));
     }
     let bytes = std::fs::read(&path).map_err(ToolError::Io)?;
-    if offset >= bytes.len() {
-        return Ok(String::new());
-    }
-    let end = (offset + max_bytes).min(bytes.len());
-    Ok(String::from_utf8_lossy(&bytes[offset..end]).to_string())
+    let text = String::from_utf8_lossy(&bytes);
+    // Offsets/limits are in CHARACTERS (what the model sees and can
+    // count), not bytes: byte paging split multibyte characters
+    // into replacement chars and made page arithmetic unreliable.
+    Ok(text.chars().skip(offset).take(max_chars).collect())
 }
 
 /// Write is only for callers that recorded explicit user approval.
@@ -451,6 +451,20 @@ mod tests {
         // Unique match still works without the flag and reports count 1.
         let (_p, count) = edit_replace(&dir, "a.txt", "bar", "qux", true, false).unwrap();
         assert_eq!(count, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_range_offset_is_in_characters() {
+        // Paging contract must match what the model can count in
+        // the returned text: offsets are CHARACTERS, not bytes
+        // (multibyte chars must not shift page boundaries).
+        let dir = std::env::temp_dir().join(format!("ab-charoff-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("u.txt"), "éééabcDEF").unwrap();
+        assert_eq!(read_range(&dir, "u.txt", 3, 3).unwrap(), "abc");
+        assert_eq!(read_range(&dir, "u.txt", 0, 3).unwrap(), "ééé");
+        assert_eq!(read_range(&dir, "u.txt", 9, 3).unwrap(), "");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
