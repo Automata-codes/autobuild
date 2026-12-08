@@ -321,6 +321,20 @@
       "cost_usd": 0,
       "commit": "e72cb31",
       "features": "truncation-honest list/grep markers (agent + MCP); fresh-project build (CSV-to-Markdown)"
+    },
+    {
+      "cycle": 23,
+      "date": "2026-12-08",
+      "project": "Directory snapshot/diff tool (snapdiff.py, stdlib) from scratch",
+      "checker": "unseen tree: snapshot schema/hash/size + symlink excluded, exact added/removed/changed diff lines, identical diff empty",
+      "result": "pass",
+      "perf_ms": 9207,
+      "tools": 4,
+      "prompt_tokens": 13514,
+      "completion_tokens": 3716,
+      "cost_usd": 0,
+      "commit": "79a2417",
+      "features": "exclusive temp-file creation for shell capture (CAPEC-149); fresh-project build (snapshot diff)"
     }
   ]
 }

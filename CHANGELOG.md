@@ -251,6 +251,17 @@
   green. Dogfood cycle 21 recorded: unit converter CLI from
   scratch (tools 4, tok 11091+2349, cached 8772), external
   checker passed. Scorecard: 22/22 projects.
+- Exclusive shell-capture temp files: `run_shell_status`
+  creates its output files with `create_new` (trying numbered
+  suffixes) instead of create+truncate in shared `/tmp`, so a
+  pre-planted symlink at a predictable path can no longer
+  redirect shell output into truncating its target (CAPEC-149
+  predictable-temp-name attacks; CWE-377 itself is deprecated
+  and not cited). Test
+  `exclusive_temp_never_follows_precreated_symlink`; 76 tests
+  green. Dogfood cycle 23 recorded: directory snapshot/diff
+  tool from scratch (tools 4, tok 13514+3716, cached 10052),
+  external checker passed. Scorecard: 24/24 projects.
 - Truncation-honest tool results: `list_files` and `grep` now
   prefix a `[truncated: showing first N of at least N ...]`
   marker (`tools::cap_marker`, shared with MCP list/grep) when

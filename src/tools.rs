@@ -221,6 +221,25 @@ pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, T
     Ok(hits)
 }
 
+/// Create a temp file exclusively (`create_new`): never follow a
+/// pre-planted symlink at a predictable shared-tmp path (CAPEC-149
+/// symlink attacks), never truncate someone else's file. Tries
+/// `<stem>.0` .. `<stem>.7` in order.
+fn create_exclusive_temp(dir: &Path, stem: &str) -> Result<(PathBuf, std::fs::File), ToolError> {
+    for i in 0..8 {
+        let candidate = dir.join(format!("{stem}.{i}"));
+        match std::fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
+            Ok(f) => return Ok((candidate, f)),
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(ToolError::Io(e)),
+        }
+    }
+    Err(ToolError::Io(std::io::Error::new(
+        std::io::ErrorKind::AlreadyExists,
+        "could not create a unique temp file after 8 attempts",
+    )))
+}
+
 /// Shell stays off unless the user set allow_shell. Commands are
 /// killed when they exceed `timeout_secs`, so a hung command
 /// returns partial output instead of blocking the agent forever.
@@ -264,20 +283,9 @@ pub fn run_shell_status(
             .map(|d| d.as_nanos())
             .unwrap_or(0)
     );
-    let out_path = std::env::temp_dir().join(format!("{uniq}.out"));
-    let err_path = std::env::temp_dir().join(format!("{uniq}.err"));
-    let out_file = std::fs::OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .open(&out_path)
-        .map_err(ToolError::Io)?;
-    let err_file = std::fs::OpenOptions::new()
-        .create(true)
-        .write(true)
-        .truncate(true)
-        .open(&err_path)
-        .map_err(ToolError::Io)?;
+    let tmp_dir = std::env::temp_dir();
+    let (out_path, out_file) = create_exclusive_temp(&tmp_dir, &format!("{uniq}.out"))?;
+    let (err_path, err_file) = create_exclusive_temp(&tmp_dir, &format!("{uniq}.err"))?;
     let mut child = Command::new("sh")
         .arg("-c")
         .arg(command)
@@ -391,6 +399,24 @@ mod tests {
             "grep followed a symlink outside the workspace: {hits:?}"
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn exclusive_temp_never_follows_precreated_symlink() {
+        // CAPEC-149: shell capture files live in shared /tmp with
+        // predictable names. Exclusive creation must skip a
+        // pre-planted symlink instead of truncating its target.
+        let dir = std::env::temp_dir().join(format!("ab-tempfile-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let victim = dir.join("victim.txt");
+        std::fs::write(&victim, "victim").unwrap();
+        std::os::unix::fs::symlink(&victim, dir.join("stem.out.0")).unwrap();
+        let (path, _file) = create_exclusive_temp(&dir, "stem.out").unwrap();
+        assert_eq!(path, dir.join("stem.out.1"), "followed pre-planted symlink");
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "victim");
+        assert!(path.exists());
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
