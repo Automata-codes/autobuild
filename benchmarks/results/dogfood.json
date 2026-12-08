@@ -111,6 +111,20 @@
       "cost_usd": 0,
       "commit": "11c5ac6",
       "features": "head+tail compaction; fresh-project build (static-site generator)"
+    },
+    {
+      "cycle": 8,
+      "date": "2026-12-08",
+      "project": "README.md generated from existing calc.py code",
+      "checker": "content assertions (examples/error docs/sections, stub gone) + calc.py byte-identical to seed",
+      "result": "pass",
+      "perf_ms": 10562,
+      "tools": 6,
+      "prompt_tokens": 14174,
+      "completion_tokens": 3126,
+      "cost_usd": 0,
+      "commit": "d809053",
+      "features": "ranked relevant-context retrieval; docs-from-code build"
     }
   ]
 }

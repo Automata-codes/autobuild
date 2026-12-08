@@ -725,19 +725,38 @@ pub fn salient_tokens(prompt: &str) -> Vec<String> {
 
 /// Pre-retrieval: grep the workspace for salient task tokens so the
 /// model starts from relevant lines instead of burning turns exploring.
+///
+/// Ranked retrieval: every salient token is queried (the old code
+/// stopped after 4 token sections, dropping precise identifiers
+/// mentioned late in the prompt), lines are scored by the summed
+/// specificity of the tokens they contain (longer / snake_case /
+/// dotted identifiers weigh more), de-duplicated, and the best
+/// lines win the 3,000-char budget.
 fn relevant_context(ws: &Path, prompt: &str) -> String {
-    let mut sections = Vec::new();
+    fn weight(tok: &str) -> usize {
+        tok.chars().count()
+            + if tok.contains('_') { 4 } else { 0 }
+            + if tok.contains('.') { 4 } else { 0 }
+    }
+    let mut scored: Vec<(String, usize)> = Vec::new();
     for tok in salient_tokens(prompt) {
-        if let Ok(hits) = tools::grep(ws, &tok, 4) {
-            if !hits.is_empty() {
-                sections.push(format!("{tok}:\n{}", hits.join("\n")));
+        let w = weight(&tok);
+        if let Ok(hits) = tools::grep(ws, &tok, 12) {
+            for hit in hits {
+                if let Some(entry) = scored.iter_mut().find(|(line, _)| line == &hit) {
+                    entry.1 += w;
+                } else {
+                    scored.push((hit, w));
+                }
             }
         }
-        if sections.len() >= 4 {
-            break;
-        }
     }
-    truncate(&sections.join("\n"), 3_000)
+    if scored.is_empty() {
+        return String::new();
+    }
+    scored.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    let lines: Vec<String> = scored.into_iter().take(12).map(|(line, _)| line).collect();
+    truncate(&lines.join("\n"), 3_000)
 }
 
 /// Shell commands that only read/explore (vs verifying via python/pytest/
@@ -1497,6 +1516,38 @@ mod tests {
             "aggressive compaction lost tail: {}",
             msgs[2].content
         );
+    }
+
+    #[test]
+    fn relevant_context_ranks_all_tokens_not_first_four() {
+        // Retrieval must rank by specificity, not prompt order: the
+        // old code stopped after 4 token sections, so a precise
+        // identifier mentioned last was never even queried.
+        let dir = std::env::temp_dir().join(format!("ab-relrank-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("aaa.py"),
+            "AlphaOne usage in aaa\nBetaTwo usage in aaa\nGammaThree usage in aaa\n\
+             DeltaFour usage in aaa\nEpsilonFive usage in aaa\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("zzz.py"), "def ZetaPrecise():  # the definition\n    pass\n").unwrap();
+        let ctx = relevant_context(
+            &dir,
+            "Fix `AlphaOne` and `BetaTwo` and `GammaThree` and `DeltaFour` \
+             and `EpsilonFive` and `ZetaPrecise` now",
+        );
+        assert!(ctx.contains("zzz.py"), "precise-token line dropped:\n{ctx}");
+        assert!(ctx.contains("ZetaPrecise"), "definition line missing:\n{ctx}");
+        let zeta = ctx.find("ZetaPrecise").unwrap();
+        let beta = ctx.find("BetaTwo").unwrap();
+        assert!(zeta < beta, "precise token should outrank weakest:\n{ctx}");
+        assert!(
+            ctx.chars().count() <= 3020,
+            "relevant context over budget: {}",
+            ctx.chars().count()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

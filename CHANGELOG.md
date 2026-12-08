@@ -102,6 +102,16 @@
   generator from scratch (tools 6, tok 19674+9592), external
   checker (9 assertions incl. code-fence escaping) passed.
   Scorecard: 8/8 projects.
+- Ranked pre-retrieval: `relevant_context` now queries every
+  salient token (old code stopped after 4 token sections,
+  dropping precise identifiers mentioned late), scores lines by
+  summed token specificity (length + snake_case/dotted bonus),
+  de-duplicates, and lets the best 12 lines win the 3,000-char
+  budget. Test `relevant_context_ranks_all_tokens_not_first_four`;
+  60 tests green. Dogfood cycle 8 recorded: README generated
+  from existing code (tools 6, tok 14174+3126), external checker
+  (content assertions + source byte-identical) passed.
+  Scorecard: 9/9 projects.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs
