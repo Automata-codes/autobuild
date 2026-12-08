@@ -503,6 +503,20 @@
       "cost_usd": 0,
       "commit": "7590fe8",
       "features": "direct write/edit spaced paths (<=3 words) with sentence guards; fresh-project build (text redactor)"
+    },
+    {
+      "cycle": 36,
+      "date": "2026-12-08",
+      "project": "Base64 encode/decode CLI (b64.py, stdlib) from scratch",
+      "checker": "unseen 3000-byte pattern exact 76-col wrapped encode, whitespace-tolerant decode round-trip, invalid input exit 1, empty encode",
+      "result": "pass",
+      "perf_ms": 13251,
+      "tools": 4,
+      "prompt_tokens": 12131,
+      "completion_tokens": 3101,
+      "cost_usd": 0,
+      "commit": "cf8b8f8",
+      "features": "bounded diff (prefix/suffix trim + fallback, context elision); fresh-project build (base64 CLI)"
     }
   ]
 }

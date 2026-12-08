@@ -11,50 +11,107 @@ pub enum DiffLine {
 pub fn line_diff(old: &str, new: &str) -> Vec<DiffLine> {
     let a: Vec<&str> = old.lines().collect();
     let b: Vec<&str> = new.lines().collect();
-    // LCS table, (a+1) x (b+1). Files here are agent-scale, not kernels.
-    let mut dp = vec![vec![0usize; b.len() + 1]; a.len() + 1];
-    for i in (0..a.len()).rev() {
-        for j in (0..b.len()).rev() {
-            dp[i][j] = if a[i] == b[j] {
-                dp[i + 1][j + 1] + 1
+    // Trim common prefix/suffix first (most edits are localized):
+    // the LCS table then only spans the changed middle. Without
+    // this, an 8,000-line file pair allocated a 64M-cell table.
+    let mut start = 0usize;
+    while start < a.len() && start < b.len() && a[start] == b[start] {
+        start += 1;
+    }
+    let mut enda = a.len();
+    let mut endb = b.len();
+    while enda > start && endb > start && a[enda - 1] == b[endb - 1] {
+        enda -= 1;
+        endb -= 1;
+    }
+    let mut out: Vec<DiffLine> = a[..start].iter().map(|l| DiffLine::Context(l.to_string())).collect();
+    let ma = &a[start..enda];
+    let mb = &b[start..endb];
+    let cells = ma.len().checked_mul(mb.len()).unwrap_or(usize::MAX);
+    if cells > 4_000_000 {
+        // Bounded fallback for huge wholly-changed middles: coarse
+        // remove-all/add-all (preview-grade, memory O(n+m)).
+        for l in ma {
+            out.push(DiffLine::Remove(l.to_string()));
+        }
+        for l in mb {
+            out.push(DiffLine::Add(l.to_string()));
+        }
+    } else {
+        // LCS table over the middle slices only.
+        let mut dp = vec![vec![0usize; mb.len() + 1]; ma.len() + 1];
+        for i in (0..ma.len()).rev() {
+            for j in (0..mb.len()).rev() {
+                dp[i][j] = if ma[i] == mb[j] {
+                    dp[i + 1][j + 1] + 1
+                } else {
+                    dp[i + 1][j].max(dp[i][j + 1])
+                };
+            }
+        }
+        let (mut i, mut j) = (0usize, 0usize);
+        while i < ma.len() && j < mb.len() {
+            if ma[i] == mb[j] {
+                out.push(DiffLine::Context(ma[i].to_string()));
+                i += 1;
+                j += 1;
+            } else if dp[i + 1][j] >= dp[i][j + 1] {
+                out.push(DiffLine::Remove(ma[i].to_string()));
+                i += 1;
             } else {
-                dp[i + 1][j].max(dp[i][j + 1])
-            };
+                out.push(DiffLine::Add(mb[j].to_string()));
+                j += 1;
+            }
         }
-    }
-    let mut out = Vec::new();
-    let (mut i, mut j) = (0, 0);
-    while i < a.len() && j < b.len() {
-        if a[i] == b[j] {
-            out.push(DiffLine::Context(a[i].to_string()));
+        while i < ma.len() {
+            out.push(DiffLine::Remove(ma[i].to_string()));
             i += 1;
-            j += 1;
-        } else if dp[i + 1][j] >= dp[i][j + 1] {
-            out.push(DiffLine::Remove(a[i].to_string()));
-            i += 1;
-        } else {
-            out.push(DiffLine::Add(b[j].to_string()));
+        }
+        while j < mb.len() {
+            out.push(DiffLine::Add(mb[j].to_string()));
             j += 1;
         }
     }
-    while i < a.len() {
-        out.push(DiffLine::Remove(a[i].to_string()));
-        i += 1;
-    }
-    while j < b.len() {
-        out.push(DiffLine::Add(b[j].to_string()));
-        j += 1;
-    }
+    out.extend(a[enda..].iter().map(|l| DiffLine::Context(l.to_string())));
     out
 }
 
 pub fn render_diff(old: &str, new: &str) -> String {
-    let mut s = String::new();
-    for line in line_diff(old, new) {
+    // Elide long context runs (keep 3 lines around each change):
+    // previews are for auditing changes, not re-printing the file.
+    fn fmt(line: &DiffLine) -> String {
         match line {
-            DiffLine::Context(c) => s.push_str(&format!("  {c}\n")),
-            DiffLine::Remove(r) => s.push_str(&format!("- {r}\n")),
-            DiffLine::Add(a) => s.push_str(&format!("+ {a}\n")),
+            DiffLine::Context(c) => format!("  {c}\n"),
+            DiffLine::Remove(r) => format!("- {r}\n"),
+            DiffLine::Add(a) => format!("+ {a}\n"),
+        }
+    }
+    let diff = line_diff(old, new);
+    let mut s = String::new();
+    let mut i = 0usize;
+    while i < diff.len() {
+        if matches!(diff[i], DiffLine::Context(_)) {
+            let run_start = i;
+            while i < diff.len() && matches!(diff[i], DiffLine::Context(_)) {
+                i += 1;
+            }
+            let run = &diff[run_start..i];
+            if run.len() > 6 {
+                for l in &run[..3] {
+                    s.push_str(&fmt(l));
+                }
+                s.push_str(&format!("  … ({} unchanged lines)\n", run.len() - 6));
+                for l in &run[run.len() - 3..] {
+                    s.push_str(&fmt(l));
+                }
+            } else {
+                for l in run {
+                    s.push_str(&fmt(l));
+                }
+            }
+        } else {
+            s.push_str(&fmt(&diff[i]));
+            i += 1;
         }
     }
     s
@@ -71,6 +128,32 @@ mod tests {
         assert!(d.contains(&DiffLine::Add("x".into())));
         assert!(d.contains(&DiffLine::Add("d".into())));
         assert_eq!(d.iter().filter(|l| matches!(l, DiffLine::Context(_))).count(), 2);
+    }
+
+    #[test]
+    fn large_diff_falls_back_without_quadratic_table() {
+        // 8,000 x 8,000 lines: the old full LCS table is 64M cells.
+        // Prefix/suffix trim + bounded fallback must stay fast and
+        // still report every removed/added line.
+        let old: Vec<String> = (0..8000).map(|i| format!("a{i}")).collect();
+        let new: Vec<String> = (0..8000).map(|i| format!("b{i}")).collect();
+        let start = std::time::Instant::now();
+        let d = line_diff(&old.join("\n"), &new.join("\n"));
+        assert!(start.elapsed().as_secs() < 5, "too slow: {:?}", start.elapsed());
+        assert_eq!(d.iter().filter(|l| matches!(l, DiffLine::Remove(_))).count(), 8000);
+        assert_eq!(d.iter().filter(|l| matches!(l, DiffLine::Add(_))).count(), 8000);
+    }
+
+    #[test]
+    fn render_diff_elides_long_context_runs() {
+        let old: Vec<String> = (0..20).map(|i| format!("l{i}")).collect();
+        let mut new = old.clone();
+        new[10] = "changed".to_string();
+        let rendered = render_diff(&old.join("\n"), &new.join("\n"));
+        assert!(rendered.contains("- l10"), "{rendered}");
+        assert!(rendered.contains("+ changed"), "{rendered}");
+        assert!(rendered.contains("unchanged lines"), "{rendered}");
+        assert!(!rendered.contains("\n  l5\n"), "middle context not elided:\n{rendered}");
     }
 
     #[test]

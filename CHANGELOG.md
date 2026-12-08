@@ -400,6 +400,18 @@
   88 tests green. Dogfood cycle 34 recorded: BMI calculator
   CLI from scratch (tools 3, tok 9704+3706, cached 6352),
   external checker passed. Scorecard: 35/35 projects.
+- Bounded diff previews: `line_diff` now trims common
+  prefix/suffix before the LCS table and falls back to a
+  coarse remove-all/add-all middle beyond 4M cells, so an
+  8,000-line wholly-changed diff drops from 6.1s/~512MB to
+  0.02s; `render_diff` elides context runs longer than 6 lines
+  (3 shown + `… (N unchanged lines)` + 3) instead of printing
+  whole files. Tests
+  `large_diff_falls_back_without_quadratic_table` +
+  `render_diff_elides_long_context_runs`; 91 tests green.
+  Dogfood cycle 36 recorded: base64 encode/decode CLI from
+  scratch (tools 4, tok 12131+3101, cached 9412), external
+  checker passed. Scorecard: 37/37 projects.
 - TTY-gated color: `theme::use_color` now also requires stdout
   to be a terminal (via a pure `color_enabled` predicate:
   non-empty `NO_COLOR` disables per no-color.org, empty
