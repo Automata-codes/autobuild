@@ -1,8 +1,9 @@
 //! Minimal MCP-style JSON-RPC over stdio: `autobuild mcp-serve`.
 //! Hand-rolled JSON string handling (stdlib only, default build) is
-//! enough for initialize / ping / tools/list — the discovery surface
-//! editors use to find Autobuild's tools. Tool *execution* stays in the
-//! agent loop where approvals live.
+//! enough for initialize / ping / tools/list (generated from the
+//! canonical tool definitions, with inputSchema) and tools/call.
+//! Execution goes through the same sandbox tools as the agent loop;
+//! mutations/shell require the operator-configured approval gates.
 
 use std::io::{BufRead, Write};
 
@@ -48,17 +49,192 @@ fn extract_method(line: &str) -> Option<String> {
     Some(tail[..end].to_string())
 }
 
-const TOOLS_JSON: &str = r#"[
-  {"name":"autobuild_list","description":"List workspace files (read-only)"},
-  {"name":"autobuild_read","description":"Read a workspace file, bounded"},
-  {"name":"autobuild_write","description":"Write a workspace file (approval required)"},
-  {"name":"autobuild_edit","description":"Exact-string edit in a workspace file (approval required)"},
-  {"name":"autobuild_grep","description":"Search workspace text (read-only)"},
-  {"name":"autobuild_run","description":"Run a shell command (opt-in only)"}
-]"#;
+/// MCP tool list generated from the canonical tool definitions
+/// (single source of truth in provider::tool_definitions): each
+/// entry carries name, description, and the JSON-Schema
+/// inputSchema MCP clients require. Previously a hardcoded copy
+/// drifted from the agent's real tool surface and had no schema.
+fn tools_list_json() -> String {
+    let mut out = String::from("[");
+    for (i, def) in crate::provider::tool_definitions().iter().enumerate() {
+        let mcp_name = match def.name {
+            "list_files" => "autobuild_list",
+            "read_file" => "autobuild_read",
+            "write_file" => "autobuild_write",
+            "edit_file" => "autobuild_edit",
+            "grep" => "autobuild_grep",
+            "run_shell" => "autobuild_run",
+            other => other,
+        };
+        if i > 0 {
+            out.push(',');
+        }
+        out.push_str(&format!(
+            "{{\"name\":\"{}\",\"description\":\"{}\",\"inputSchema\":{}}}",
+            json_escape(mcp_name),
+            json_escape(def.description),
+            def.parameters
+        ));
+    }
+    out.push(']');
+    out
+}
 
-/// Handle one JSON-RPC line. `None` for non-JSON input (ignored on the wire).
+/// Minimal JSON string extraction for `"key": "value"` (tool names
+/// and simple args in tools/call params).
+fn extract_named_string(line: &str, key: &str) -> Option<String> {
+    let needle = format!("\"{key}\"");
+    let pos = line.find(&needle)? + needle.len();
+    let rest = &line[pos..];
+    let colon = rest.find(':')?;
+    let tail = rest[colon + 1..].trim_start().strip_prefix('"')?;
+    let mut out = String::new();
+    let mut chars = tail.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '"' => return Some(out),
+            '\\' => out.push(chars.next().unwrap_or('\\')),
+            c => out.push(c),
+        }
+    }
+    None
+}
+
+/// Extract the balanced `arguments` object substring (brace counting
+/// respecting strings/escapes), or `"{}"` when absent.
+fn extract_arguments(line: &str) -> String {
+    let Some(pos) = line.find("\"arguments\"") else {
+        return "{}".to_string();
+    };
+    let rest = &line[pos..];
+    let Some(colon) = rest.find(':') else {
+        return "{}".to_string();
+    };
+    let start = rest[colon + 1..].find('{').map(|i| pos + colon + 1 + i);
+    let Some(start) = start else {
+        return "{}".to_string();
+    };
+    let bytes = line.as_bytes();
+    let mut depth = 0i32;
+    let mut in_str = false;
+    let mut esc = false;
+    for (i, &b) in bytes.iter().enumerate().skip(start) {
+        if in_str {
+            if esc {
+                esc = false;
+            } else if b == b'\\' {
+                esc = true;
+            } else if b == b'"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match b {
+            b'"' => in_str = true,
+            b'{' => depth += 1,
+            b'}' => {
+                depth -= 1;
+                if depth == 0 {
+                    return line[start..=i].to_string();
+                }
+            }
+            _ => {}
+        }
+    }
+    "{}".to_string()
+}
+
+const KNOWN_TOOLS: [&str; 6] = [
+    "autobuild_list",
+    "autobuild_read",
+    "autobuild_write",
+    "autobuild_edit",
+    "autobuild_grep",
+    "autobuild_run",
+];
+
+/// Execute a tools/call against the configured workspace.
+/// Read-only tools always run; mutations require the operator's
+/// auto_approve config and shell requires allow_shell (least
+/// privilege per MCP security guidance for local servers).
+fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<String, String> {
+    use crate::agent::{arg_string, arg_u64};
+    let ws = &cfg.workspace;
+    match name {
+        "autobuild_list" => crate::tools::list_files(ws, 200)
+            .map(|f| f.join("\n"))
+            .map_err(|e| e.to_string()),
+        "autobuild_read" => {
+            let path = arg_string(args, "path").ok_or("missing arg: path")?;
+            let offset = arg_u64(args, "offset").unwrap_or(0) as usize;
+            crate::tools::read_range(ws, &path, offset, 8192).map_err(|e| e.to_string())
+        }
+        "autobuild_grep" => {
+            let pattern = arg_string(args, "pattern").ok_or("missing arg: pattern")?;
+            crate::tools::grep(ws, &pattern, 100)
+                .map(|hits| hits.join("\n"))
+                .map_err(|e| e.to_string())
+        }
+        "autobuild_write" => {
+            if !cfg.auto_approve {
+                return Err(
+                    "denied: write requires approval (launch mcp-serve with auto_approve config)"
+                        .to_string(),
+                );
+            }
+            let path = arg_string(args, "path").ok_or("missing arg: path")?;
+            let content = arg_string(args, "content").ok_or("missing arg: content")?;
+            crate::tools::write_file(ws, &path, &content, true)
+                .map(|p| format!("wrote {}", p.display()))
+                .map_err(|e| e.to_string())
+        }
+        "autobuild_edit" => {
+            if !cfg.auto_approve {
+                return Err(
+                    "denied: edit requires approval (launch mcp-serve with auto_approve config)"
+                        .to_string(),
+                );
+            }
+            let path = arg_string(args, "path").ok_or("missing arg: path")?;
+            let find = arg_string(args, "find").ok_or("missing arg: find")?;
+            let replace = arg_string(args, "replace").unwrap_or_default();
+            crate::tools::edit_replace(ws, &path, &find, &replace, true)
+                .map(|p| format!("edited {}", p.display()))
+                .map_err(|e| e.to_string())
+        }
+        "autobuild_run" => {
+            if !cfg.allow_shell {
+                return Err(
+                    "denied: shell is opt-in (launch mcp-serve with allow_shell config)"
+                        .to_string(),
+                );
+            }
+            let command = arg_string(args, "command").ok_or("missing arg: command")?;
+            crate::tools::run_shell(ws, &command, true, cfg.shell_timeout)
+                .map_err(|e| e.to_string())
+        }
+        other => Err(format!("unknown tool: {other}")),
+    }
+}
+
+/// Handle one JSON-RPC line (discovery only: initialize / ping /
+/// tools/list). `None` for non-JSON input (ignored on the wire).
+/// Tool execution needs a configured server — see
+/// `handle_line_with_config` (used by `serve`).
 pub fn handle_line(line: &str) -> Option<String> {
+    handle_line_inner(line, None)
+}
+
+/// Handle one JSON-RPC line against a configured workspace.
+/// `tools/call` executes read-only tools unconditionally and
+/// gates mutations/shell on the operator's config (auto_approve /
+/// allow_shell) — the stdio transport limits callers to the
+/// connected client, and least privilege applies within it.
+pub fn handle_line_with_config(line: &str, cfg: &crate::config::Config) -> Option<String> {
+    handle_line_inner(line, Some(cfg))
+}
+
+fn handle_line_inner(line: &str, cfg: Option<&crate::config::Config>) -> Option<String> {
     let method = extract_method(line)?;
     let id = extract_id(line);
     let result = match method.as_str() {
@@ -67,7 +243,31 @@ pub fn handle_line(line: &str) -> Option<String> {
             crate::theme::VERSION
         ),
         "ping" => "{}".to_string(),
-        "tools/list" => format!("{{\"tools\":{TOOLS_JSON}}}"),
+        "tools/list" => format!("{{\"tools\":{}}}", tools_list_json()),
+        "tools/call" => {
+            let Some(cfg) = cfg else {
+                return Some(format!(
+                    r#"{{"jsonrpc":"2.0","id":{id},"error":{{"code":-32602,"message":"tools/call requires a configured server (mcp-serve)"}}}}"#
+                ));
+            };
+            let tool_name = extract_named_string(line, "name").unwrap_or_default();
+            if !KNOWN_TOOLS.contains(&tool_name.as_str()) {
+                return Some(format!(
+                    r#"{{"jsonrpc":"2.0","id":{id},"error":{{"code":-32602,"message":"unknown tool: {}"}}}}"#,
+                    json_escape(&tool_name)
+                ));
+            }
+            let args = extract_arguments(line);
+            let (text, is_error) = match call_tool(cfg, &tool_name, &args) {
+                Ok(t) => (t, false),
+                Err(e) => (e, true),
+            };
+            format!(
+                "{{\"content\":[{{\"type\":\"text\",\"text\":\"{}\"}}],\"isError\":{}}}",
+                json_escape(&text),
+                is_error
+            )
+        }
         other => {
             return Some(format!(
                 r#"{{"jsonrpc":"2.0","id":{id},"error":{{"code":-32601,"message":"method not found: {}"}}}}"#,
@@ -78,12 +278,12 @@ pub fn handle_line(line: &str) -> Option<String> {
     Some(format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{result}}}"#))
 }
 
-pub fn serve() {
+pub fn serve(cfg: &crate::config::Config) {
     let stdin = std::io::stdin();
     let mut stdout = std::io::stdout();
     for line in stdin.lock().lines() {
         let Ok(line) = line else { break };
-        if let Some(resp) = handle_line(&line) {
+        if let Some(resp) = handle_line_with_config(&line, cfg) {
             println!("{resp}");
             let _ = stdout.flush();
         }
@@ -93,6 +293,60 @@ pub fn serve() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tools_list_includes_input_schema_from_definitions() {
+        let r = handle_line(r#"{"id":9,"method":"tools/list"}"#).unwrap();
+        assert!(r.contains("\"inputSchema\""), "tools/list lacks inputSchema:\n{r}");
+        assert_eq!(r.matches("\"name\":\"autobuild_").count(), 6, "{r}");
+        assert!(r.contains("\"name\":\"autobuild_edit\""), "{r}");
+        // Single source of truth: the edit_file description update
+        // (similar-lines errors) must propagate to MCP clients.
+        assert!(r.contains("similar lines"), "description drift:\n{r}");
+    }
+
+    #[test]
+    fn tools_call_executes_readonly_and_gates_mutations() {
+        let dir = std::env::temp_dir().join(format!("ab-mcp-call-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello world\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let call = |cfg: &crate::config::Config, name: &str, args: &str| {
+            handle_line_with_config(
+                &format!(
+                    r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{name}","arguments":{args}}}}}"#
+                ),
+                cfg,
+            )
+            .unwrap()
+        };
+        // Read-only executes against the configured workspace.
+        let r = call(&cfg, "autobuild_read", r#"{"path":"a.txt"}"#);
+        assert!(r.contains("\"isError\":false") && r.contains("hello world"), "{r}");
+        // Mutations and shell are refused without operator consent.
+        let r = call(&cfg, "autobuild_write", r#"{"path":"b.txt","content":"x"}"#);
+        assert!(r.contains("\"isError\":true"), "write executed ungated: {r}");
+        assert!(!dir.join("b.txt").exists());
+        let r = call(&cfg, "autobuild_run", r#"{"command":"echo hi"}"#);
+        assert!(r.contains("\"isError\":true"), "shell executed ungated: {r}");
+        // Unknown tool is a JSON-RPC invalid-params error.
+        let r = call(&cfg, "autobuild_nope", "{}");
+        assert!(r.contains("-32602"), "{r}");
+        // Plain handle_line (no server config) cannot execute tools.
+        let r = handle_line(
+            r#"{"id":2,"method":"tools/call","params":{"name":"autobuild_read","arguments":{"path":"a.txt"}}}"#,
+        )
+        .unwrap();
+        assert!(r.contains("error"), "config-less tools/call executed: {r}");
+        assert!(!r.contains("hello world"), "{r}");
+        // With operator approval configured, writes execute.
+        cfg.auto_approve = true;
+        let r = call(&cfg, "autobuild_write", r#"{"path":"b.txt","content":"x"}"#);
+        assert!(r.contains("\"isError\":false"), "{r}");
+        assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "x");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn initialize_tools_and_unknown() {

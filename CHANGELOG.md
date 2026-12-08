@@ -209,6 +209,24 @@
   65 tests green. Dogfood cycle 13 recorded: access-log
   analyzer CLI from scratch (tools 5, tok 14229+5383), external
   checker passed. Scorecard: 14/14.
+- Real MCP server surface: `tools/list` is now generated from
+  the canonical `provider::tool_definitions` with spec-required
+  `inputSchema` per tool (previously a hardcoded copy with no
+  schema that drifted from the agent's descriptions), and
+  `tools/call` executes against the configured workspace:
+  read-only tools always run, `autobuild_write`/`autobuild_edit`
+  require operator `auto_approve`, `autobuild_run` requires
+  `allow_shell` (least-privilege local-server posture per MCP
+  security guidance; stdio transport only). Unknown tools get
+  JSON-RPC -32602; config-less `handle_line` cannot execute.
+  `mcp::serve` now takes the loaded `Config`. Tests
+  `tools_list_includes_input_schema_from_definitions` +
+  `tools_call_executes_readonly_and_gates_mutations`; 70 tests
+  green. Live stdio smoke: initialize/tools-list (6 schemas)/
+  read call/gated write denial verified by parsed JSON.
+  Dogfood cycle 17 recorded: password strength checker CLI
+  from scratch (tools 4, tok 10190+2718, cached 8260), external
+  checker passed. Scorecard: 18/18 projects.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs

@@ -101,7 +101,7 @@ fn main() -> ExitCode {
             }
         },
         Action::McpServe => {
-            mcp::serve();
+            mcp::serve(&cfg);
             ExitCode::SUCCESS
         }
         Action::Interactive => {

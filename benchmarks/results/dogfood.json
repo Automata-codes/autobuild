@@ -237,6 +237,20 @@
       "cost_usd": 0,
       "commit": "d8a57eb",
       "features": "cached-token accounting (perf line cached 6352 live); fresh-project build (URL shortener)"
+    },
+    {
+      "cycle": 17,
+      "date": "2026-12-08",
+      "project": "Password strength checker CLI (pwcheck.py, stdlib) from scratch",
+      "checker": "8 unseen passwords via import+CLI exact score/label, no-arg exit 2 stderr",
+      "result": "pass",
+      "perf_ms": 7826,
+      "tools": 4,
+      "prompt_tokens": 10190,
+      "completion_tokens": 2718,
+      "cost_usd": 0,
+      "commit": "d8a57eb",
+      "features": "MCP tools/call with inputSchema + approval gates; fresh-project build (password checker)"
     }
   ]
 }
