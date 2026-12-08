@@ -189,7 +189,12 @@ pub fn doctor(cfg: &Config) -> String {
     let verify = if cfg.verify_command.is_empty() {
         "off".to_string()
     } else {
-        cfg.verify_command.chars().take(60).collect::<String>()
+        let cmd: String = cfg.verify_command.chars().take(60).collect();
+        if cfg.verify_trusted {
+            format!("{cmd} (trusted)")
+        } else {
+            format!("{cmd} (needs shell consent)")
+        }
     };
     let lessons = if cfg.lessons_file.is_empty() {
         "off".to_string()
@@ -261,6 +266,7 @@ mod tests {
         cfg.lessons_file = ".autobuild/lessons.md".to_string();
         let line = doctor(&cfg);
         assert!(line.contains("verify=cargo test"), "{line}");
+        assert!(line.contains("(needs shell consent)"), "{line}");
         assert!(line.contains("lessons=.autobuild/lessons.md"), "{line}");
         cfg.model = "other/model".to_string();
         assert!(doctor(&cfg).contains("effort=default"), "non-muse effort");

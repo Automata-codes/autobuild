@@ -72,6 +72,7 @@ fn main() -> ExitCode {
     }
     if let Some(v) = &parsed.verify_command {
         cfg.set("verify_command", v);
+        cfg.verify_trusted = true;
     }
     if let Some(v) = &parsed.lessons_file {
         cfg.set("lessons_file", v);

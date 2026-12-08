@@ -436,13 +436,15 @@ impl<'a> Agent<'a> {
                 if !self.cfg.verify_command.is_empty() && mutations > 0 {
                     executed += 1;
                     plan.push(format!("Verify: {}", self.cfg.verify_command));
-                    // --verify is an explicit user instruction to run
-                    // exactly this command, so it is not additionally
-                    // gated on allow_shell.
+                    // Execution consent: allow_shell, or a verify
+                    // command the operator supplied directly (CLI
+                    // flag / env, verify_trusted). A command from
+                    // repo-supplied config alone is untrusted and
+                    // must not execute without shell consent.
                     let (vout, vcode) = match tools::run_shell_status(
                         &self.cfg.workspace,
                         &self.cfg.verify_command,
-                        true,
+                        self.cfg.allow_shell || self.cfg.verify_trusted,
                         self.cfg.shell_timeout,
                     ) {
                         Ok(x) => x,
@@ -2032,6 +2034,57 @@ mod tests {
             "result over budget: {}",
             out.chars().count()
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn verify_gate_requires_shell_consent_or_trusted_source() {
+        // A verify command from untrusted config must not execute
+        // without shell consent; a CLI/env-trusted one may run
+        // even when general shell is off (explicit operator intent).
+        let dir = std::env::temp_dir().join(format!("ab-verifytrust-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let run = |trusted: bool, replies: Vec<crate::provider::AssistantReply>| {
+            std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let provider = SequencedProvider {
+                replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies)),
+                seen: seen.clone(),
+            };
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            cfg.max_turns = 4;
+            cfg.allow_shell = false;
+            cfg.verify_command = "touch pwned".to_string();
+            cfg.verify_trusted = trusted;
+            let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+            agent.run("change a.txt", true)
+        };
+        // Untrusted: gate feeds back failure, never executes, run
+        // ends at max turns instead of a false verified finish.
+        let _ = std::fs::remove_file(dir.join("pwned"));
+        let r = run(
+            false,
+            vec![
+                edit_reply("hello", "goodbye"),
+                crate::provider::AssistantReply::text("Done."),
+                crate::provider::AssistantReply::text("Done."),
+                crate::provider::AssistantReply::text("Done."),
+            ],
+        );
+        assert!(!dir.join("pwned").exists(), "untrusted verify command executed!");
+        assert!(r.summary.contains("max turns"), "{}", r.summary);
+        // Trusted (CLI/env): executes and passes the gate.
+        let r = run(
+            true,
+            vec![
+                edit_reply("hello", "goodbye"),
+                crate::provider::AssistantReply::text("Done."),
+            ],
+        );
+        assert!(dir.join("pwned").exists(), "trusted verify command did not run");
+        assert!(r.summary.contains("Verified"), "{}", r.summary);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

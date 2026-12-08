@@ -363,6 +363,20 @@
       "cost_usd": 0,
       "commit": "5ed51fd",
       "features": "unique-by-default edit_file (replace_all opt-in, count reported); targeted-edit dogfood"
+    },
+    {
+      "cycle": 26,
+      "date": "2026-12-08",
+      "project": "HMAC sign/verify CLI (signtool.py, stdlib) from scratch",
+      "checker": "unseen secret/message exact HMAC, uppercase-signature accept, tamper/wrong-secret mismatch, unicode round-trip, usage exit 2",
+      "result": "pass",
+      "perf_ms": 6298,
+      "tools": 3,
+      "prompt_tokens": 8646,
+      "completion_tokens": 1913,
+      "cost_usd": 0,
+      "commit": "79a2417",
+      "features": "config trust provenance (workspace cannot grant shell/approval; verify needs consent or trusted source); fresh-project build (HMAC CLI)"
     }
   ]
 }

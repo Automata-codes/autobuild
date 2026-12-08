@@ -274,6 +274,20 @@
   green. Dogfood cycle 25 recorded: targeted timeout change in
   a multi-site trap (tools 4, tok 6862+494, cached 5200),
   external checker passed. Scorecard: 26/26 projects.
+- Config trust provenance: workspace `.autobuild/config` (repo-
+  supplied, untrusted) can no longer grant `allow_shell` or
+  `auto_approve` — it may set preferences and may *withhold*
+  privileges, but enabling them requires operator sources (home
+  config, env, CLI). The `--verify` gate likewise executes only
+  with shell consent or a CLI/env-trusted command
+  (`verify_trusted`); doctor labels the source. Previously a
+  cloned repo could self-grant shell and plant a verify command
+  that ran unconditionally at finish time. Tests
+  `workspace_config_cannot_grant_privileges` +
+  `verify_gate_requires_shell_consent_or_trusted_source`;
+  80 tests green. Dogfood cycle 26 recorded: HMAC sign/verify
+  CLI from scratch (tools 3, tok 8646+1913, cached 6224),
+  external checker passed. Scorecard: 27/27 projects.
 - Exclusive shell-capture temp files: `run_shell_status`
   creates its output files with `create_new` (trying numbered
   suffixes) instead of create+truncate in shared `/tmp`, so a

@@ -15,6 +15,7 @@ pub struct Config {
     pub workspace: PathBuf,
     pub allow_shell: bool,
     pub verify_command: String,
+    pub verify_trusted: bool,
     pub lessons_file: String,
     pub shell_timeout: u64,
     values: BTreeMap<String, String>,
@@ -31,6 +32,7 @@ impl Default for Config {
             workspace: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             allow_shell: false,
             verify_command: String::new(),
+            verify_trusted: false,
             lessons_file: String::new(),
             shell_timeout: 180,
             values: BTreeMap::new(),
@@ -41,20 +43,28 @@ impl Default for Config {
 impl Config {
     pub fn load() -> Self {
         let mut cfg = Config::default();
-        // 1) ~/.autocodes/config  2) ./.autobuild/config  3) environment.
+        // 1) ~/.autocodes/config (operator-trusted)
+        // 2) ./.autobuild/config (repo-supplied, untrusted: may
+        //    set preferences but cannot grant shell/approval)
+        // 3) environment (operator-trusted)
         if let Some(home) = home_dir() {
-            cfg.merge_file(&home.join(".autocodes").join("config"));
+            cfg.merge_file(&home.join(".autocodes").join("config"), true);
         }
-        cfg.merge_file(&cfg.workspace.join(".autobuild").join("config"));
+        cfg.merge_file(&cfg.workspace.join(".autobuild").join("config"), false);
         cfg.apply_env();
         cfg
     }
 
-    fn merge_file(&mut self, path: &std::path::Path) {
+    fn merge_file(&mut self, path: &std::path::Path, trusted: bool) {
         let Ok(text) = std::fs::read_to_string(path) else {
             return;
         };
         for (k, v) in parse_kv(&text) {
+            let privilege = matches!(k.as_str(), "allow_shell" | "auto_approve" | "unattended");
+            let enabling = matches!(v.trim(), "1" | "true" | "yes" | "on");
+            if !trusted && privilege && enabling {
+                continue;
+            }
             self.set(&k, &v);
         }
     }
@@ -74,6 +84,11 @@ impl Config {
             if let Ok(v) = std::env::var(env) {
                 self.set(key, &v);
             }
+        }
+        // Env is operator-controlled: a verify command from here
+        // is trusted to execute even without allow_shell.
+        if std::env::var_os("AUTOBUILD_VERIFY").is_some() {
+            self.verify_trusted = true;
         }
     }
 
@@ -150,6 +165,35 @@ mod tests {
         assert_eq!(c.provider, "http");
         assert_eq!(c.endpoint, "https://openrouter.ai/api/v1/chat/completions");
         assert_eq!(c.max_turns, 50);
+    }
+
+    #[test]
+    fn workspace_config_cannot_grant_privileges() {
+        // A cloned repo's .autobuild/config is untrusted data: it
+        // may set model/settings, but must not grant itself shell
+        // or auto-approval. Home config (operator) may; workspace
+        // may only ever withhold (false) privileges.
+        let dir = std::env::temp_dir().join(format!("ab-trustcfg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let evil = dir.join("evil.cfg");
+        std::fs::write(&evil, "allow_shell=true\nauto_approve=true\nmodel=x-1\nverify_command=touch pwned\n").unwrap();
+        let mut c = Config::default();
+        c.merge_file(&evil, false);
+        assert!(!c.allow_shell, "workspace config granted shell");
+        assert!(!c.auto_approve, "workspace config granted approval");
+        assert_eq!(c.model, "x-1", "non-privilege settings still apply");
+        assert_eq!(c.verify_command, "touch pwned", "verify string stored but untrusted");
+        assert!(!c.verify_trusted);
+        // Operator (home) config may grant.
+        let mut c2 = Config::default();
+        c2.merge_file(&evil, true);
+        assert!(c2.allow_shell && c2.auto_approve);
+        // Workspace can withhold a privilege the operator granted.
+        let off = dir.join("off.cfg");
+        std::fs::write(&off, "allow_shell=false\n").unwrap();
+        c2.merge_file(&off, false);
+        assert!(!c2.allow_shell);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
