@@ -69,6 +69,20 @@
       "cost_usd": 0,
       "commit": "41e0396",
       "features": "fresh-project build (Python package); scorecard recorder introduced this cycle"
+    },
+    {
+      "cycle": 5,
+      "date": "2026-12-08",
+      "project": "HTTP JSON API server (stdlib server.py) from scratch",
+      "checker": "independent urllib suite: /health, /echo unseen payload+length, invalid json 400, unknown path and wrong-method 404",
+      "result": "pass",
+      "perf_ms": 7467,
+      "tools": 3,
+      "prompt_tokens": 8494,
+      "completion_tokens": 2631,
+      "cost_usd": 0,
+      "commit": "64ff3d9",
+      "features": "doctor capability transparency; fresh-project build (HTTP API)"
     }
   ]
 }

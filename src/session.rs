@@ -159,16 +159,63 @@ pub fn doctor(cfg: &Config) -> String {
     } else {
         "api key: none — local provider active"
     };
+    // Capability transparency: surface the configured runtime state
+    // (effort, verification gate, episodic memory, tool surface,
+    // compiled-in http support) instead of making users guess.
+    let verify = if cfg.verify_command.is_empty() {
+        "off".to_string()
+    } else {
+        cfg.verify_command.chars().take(60).collect::<String>()
+    };
+    let lessons = if cfg.lessons_file.is_empty() {
+        "off".to_string()
+    } else {
+        match crate::agent::load_lessons_excerpt(&cfg.workspace, &cfg.lessons_file) {
+            Some(ex) => format!(
+                "{} ({} chars loaded)",
+                cfg.lessons_file,
+                ex.chars().count()
+            ),
+            None => format!("{} (missing)", cfg.lessons_file),
+        }
+    };
     format!(
-        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key}",
+        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={}",
         cfg.workspace.display(),
         cfg.provider,
         cfg.model,
         cfg.endpoint,
         cfg.max_turns,
         cfg.auto_approve,
-        if cfg.allow_shell { "allowed" } else { "disabled" }
+        if cfg.allow_shell { "allowed" } else { "disabled" },
+        crate::provider::reasoning_effort_for(&cfg.model),
+        verify,
+        lessons,
+        crate::provider::tool_definitions().len(),
+        if cfg!(feature = "http") { "on" } else { "off" }
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn doctor_shows_effort_verify_lessons_and_tools() {
+        let mut cfg = Config::default();
+        let line = doctor(&cfg);
+        assert!(line.contains("effort=max"), "{line}");
+        assert!(line.contains("verify=off"), "{line}");
+        assert!(line.contains("lessons=off"), "{line}");
+        assert!(line.contains("tools=6"), "{line}");
+        cfg.verify_command = "cargo test".to_string();
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        let line = doctor(&cfg);
+        assert!(line.contains("verify=cargo test"), "{line}");
+        assert!(line.contains("lessons=.autobuild/lessons.md"), "{line}");
+        cfg.model = "other/model".to_string();
+        assert!(doctor(&cfg).contains("effort=default"), "non-muse effort");
+    }
 }
 
 pub fn help_text() -> &'static str {

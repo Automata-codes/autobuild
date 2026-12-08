@@ -67,6 +67,17 @@
   package + CLI built from scratch (tools 6, tok 10940+2079),
   external checker (unittest 9/9 + independent assertions +
   CLI tie-breaking sample) passed. Scorecard: 5/5 projects.
+- Doctor capability transparency: `autobuild doctor` now appends
+  `effort=… verify=… lessons=… tools=N http_feature=…` so the
+  configured runtime (reasoning effort via shared
+  `provider::reasoning_effort_for`, verification gate, episodic
+  memory incl. loaded chars, tool surface size, compiled-in http
+  support) is visible at a glance instead of guessed. Tests
+  `doctor_shows_effort_verify_lessons_and_tools` +
+  `reasoning_effort_only_max_for_muse_ember`; 56 tests green.
+  Dogfood cycle 5 recorded: HTTP JSON API server from scratch
+  (tools 3, tok 8494+2631), external urllib checker passed.
+  Scorecard: 6/6 projects.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs

@@ -198,6 +198,17 @@ pub fn sanitize_tool_arguments(args: &str) -> String {
     }
 }
 
+/// Reasoning effort requested for a model on OpenRouter. Muse
+/// Ember accepts (and we ask for) the maximum; every other model
+/// keeps the provider default and the historical payload.
+pub fn reasoning_effort_for(model: &str) -> &'static str {
+    if model.contains("muse-ember") {
+        "max"
+    } else {
+        "default"
+    }
+}
+
 pub struct HttpProvider {
     pub endpoint: String,
     pub model: String,
@@ -315,7 +326,7 @@ fn http_chat(
     // Muse Ember on OpenRouter accepts a reasoning-effort request;
     // ask for the maximum. Other models keep the historical payload
     // above unchanged (benchmark comparability, no surprise 400s).
-    if p.model.contains("muse-ember") {
+    if reasoning_effort_for(&p.model) == "max" {
         body.as_object_mut()
             .unwrap()
             .insert("reasoning".into(), serde_json::json!({"effort": "max"}));
@@ -427,6 +438,12 @@ mod tests {
         assert_eq!(sanitize_tool_arguments("not json"), "{}");
         assert_eq!(sanitize_tool_arguments("[1,2]"), "{}");
         assert_eq!(sanitize_tool_arguments("{unterminated"), "{}");
+    }
+
+    #[test]
+    fn reasoning_effort_only_max_for_muse_ember() {
+        assert_eq!(reasoning_effort_for("meta/muse-ember-1.1:free"), "max");
+        assert_eq!(reasoning_effort_for("stealth/tinsel-alpha"), "default");
     }
 
     #[test]
