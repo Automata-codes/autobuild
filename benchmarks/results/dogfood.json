@@ -265,6 +265,20 @@
       "cost_usd": 0,
       "commit": "f430f20",
       "features": "symlink-escape sandbox hardening (canonical containment, no symlink traversal); fresh-project build (base converter)"
+    },
+    {
+      "cycle": 19,
+      "date": "2026-12-08",
+      "project": "Duplicate-file finder CLI (dedup.py, stdlib) from scratch",
+      "checker": "unseen tree exact JSON groups (hash/size/files, ordering), symlink excluded, empty-file group, same-size-different-content excluded",
+      "result": "pass",
+      "perf_ms": 12148,
+      "tools": 4,
+      "prompt_tokens": 12410,
+      "completion_tokens": 3775,
+      "cost_usd": 0,
+      "commit": "1cf8472",
+      "features": "retryable provider parse/read failures (parse_chat_response extraction); fresh-project build (duplicate finder)"
     }
   ]
 }

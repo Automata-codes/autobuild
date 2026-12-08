@@ -279,6 +279,49 @@ fn cached_tokens_from_usage(usage: &serde_json::Value) -> u64 {
         .unwrap_or(0)
 }
 
+/// Parse one chat-completions response body. Errors (invalid JSON,
+/// provider error payload) are returned for the caller to retry
+/// like transient transport failures — a truncated 200 body must
+/// not kill the turn when a retry would succeed.
+#[cfg(feature = "http")]
+fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
+    let value: serde_json::Value =
+        serde_json::from_str(text).map_err(|e| format!("provider response not JSON: {e}"))?;
+    if let Some(err) = value.get("error") {
+        return Err(format!("provider error: {err}"));
+    }
+    let msg = &value["choices"][0]["message"];
+    let content = msg["content"].as_str().unwrap_or("").to_string();
+    let mut calls = Vec::new();
+    if let Some(arr) = msg["tool_calls"].as_array() {
+        for c in arr {
+            let args = match &c["function"]["arguments"] {
+                serde_json::Value::String(s) => s.clone(),
+                serde_json::Value::Null => "{}".to_string(),
+                other => other.to_string(),
+            };
+            calls.push(ToolCall {
+                id: c["id"].as_str().unwrap_or("").to_string(),
+                name: c["function"]["name"]
+                    .as_str()
+                    .unwrap_or("")
+                    .to_string(),
+                arguments: args,
+            });
+        }
+    }
+    Ok(AssistantReply {
+        content,
+        tool_calls: calls,
+        prompt_tokens: value["usage"]["prompt_tokens"].as_u64().unwrap_or(0),
+        completion_tokens: value["usage"]["completion_tokens"]
+            .as_u64()
+            .unwrap_or(0),
+        cached_tokens: cached_tokens_from_usage(&value["usage"]),
+        cost_usd: value["usage"]["cost"].as_f64().unwrap_or(0.0),
+    })
+}
+
 #[cfg(feature = "http")]
 fn http_chat(
     p: &HttpProvider,
@@ -384,44 +427,26 @@ fn http_chat(
             .send_string(&body);
         match result {
             Ok(resp) => {
-                let text = resp
+                // Read/parse failures on a 200 are transient-class:
+                // retry them with the same budget instead of letting
+                // `?` escape the loop and kill the turn.
+                let parsed = resp
                     .into_string()
-                    .map_err(|e| format!("provider read failed: {e}"))?;
-                let value: serde_json::Value = serde_json::from_str(&text)
-                    .map_err(|e| format!("provider response not JSON: {e}"))?;
-                if let Some(err) = value.get("error") {
-                    return Err(format!("provider error: {err}"));
-                }
-                let msg = &value["choices"][0]["message"];
-                let content = msg["content"].as_str().unwrap_or("").to_string();
-                let mut calls = Vec::new();
-                if let Some(arr) = msg["tool_calls"].as_array() {
-                    for c in arr {
-                        let args = match &c["function"]["arguments"] {
-                            serde_json::Value::String(s) => s.clone(),
-                            serde_json::Value::Null => "{}".to_string(),
-                            other => other.to_string(),
-                        };
-                        calls.push(ToolCall {
-                            id: c["id"].as_str().unwrap_or("").to_string(),
-                            name: c["function"]["name"]
-                                .as_str()
-                                .unwrap_or("")
-                                .to_string(),
-                            arguments: args,
-                        });
+                    .map_err(|e| format!("provider read failed: {e}"))
+                    .and_then(|text| parse_chat_response(&text));
+                match parsed {
+                    Ok(reply) => return Ok(reply),
+                    Err(e) => {
+                        last_err =
+                            format!("provider request failed (attempt {}): {e}", attempt + 1);
+                        match retry_delay_ms(None, attempt, None) {
+                            Some(ms) => {
+                                std::thread::sleep(std::time::Duration::from_millis(ms));
+                            }
+                            None => break,
+                        }
                     }
                 }
-                return Ok(AssistantReply {
-                    content,
-                    tool_calls: calls,
-                    prompt_tokens: value["usage"]["prompt_tokens"].as_u64().unwrap_or(0),
-                    completion_tokens: value["usage"]["completion_tokens"]
-                        .as_u64()
-                        .unwrap_or(0),
-                    cached_tokens: cached_tokens_from_usage(&value["usage"]),
-                    cost_usd: value["usage"]["cost"].as_f64().unwrap_or(0.0),
-                });
             }
             Err(ureq::Error::Status(code, resp)) => {
                 // Surface the provider's error body (previous code lost it,
@@ -506,6 +531,33 @@ mod tests {
             67
         );
         assert_eq!(cached_tokens_from_usage(&serde_json::json!({"prompt_tokens": 10})), 0);
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn parse_chat_response_handles_valid_invalid_and_error_bodies() {
+        assert!(parse_chat_response("not json").is_err());
+        assert!(parse_chat_response(r#"{"error":{"message":"boom"}}"#).is_err());
+        let body = serde_json::json!({
+            "choices": [{
+                "message": {
+                    "content": "hi",
+                    "tool_calls": [{
+                        "id": "c1",
+                        "function": {"name": "read_file", "arguments": "{\"path\":\"a.txt\"}"}
+                    }]
+                }
+            }],
+            "usage": {"prompt_tokens": 10, "completion_tokens": 2, "cached_tokens": 7, "cost": 0.5}
+        })
+        .to_string();
+        let r = parse_chat_response(&body).unwrap();
+        assert_eq!(r.content, "hi");
+        assert_eq!(r.tool_calls.len(), 1);
+        assert_eq!(r.tool_calls[0].name, "read_file");
+        assert_eq!(r.prompt_tokens, 10);
+        assert_eq!(r.cached_tokens, 7);
+        assert_eq!(r.cost_usd, 0.5);
     }
 
     #[test]

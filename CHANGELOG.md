@@ -241,6 +241,17 @@
   Dogfood cycle 18 recorded: number-base converter CLI from
   scratch (tools 7, tok 29877+8628, cached 24096), external
   checker passed. Scorecard: 19/19 projects.
+- Retryable provider body failures: response reading/parsing
+  was extracted to `parse_chat_response` and integrated into
+  the retry loop — invalid JSON, truncated reads, and
+  provider-error payloads on HTTP 200 now consume the same
+  bounded retry budget (1s/4s) instead of escaping via `?`
+  and killing the turn on first transient damage. Deterministic
+  status errors still fail fast (cycle 12 policy). Test
+  `parse_chat_response_handles_valid_invalid_and_error_bodies`;
+  72 tests green. Dogfood cycle 19 recorded: duplicate-file
+  finder CLI from scratch (tools 4, tok 12410+3775, cached
+  9540), external checker passed. Scorecard: 20/20 projects.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs
