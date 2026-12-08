@@ -531,6 +531,20 @@
       "cost_usd": 0,
       "commit": "cf8b8f8",
       "features": "exact trailing-token --yes approval (mentions never approve); fresh-project build (HTTP client)"
+    },
+    {
+      "cycle": 38,
+      "date": "2026-12-08",
+      "project": "JSON schema-lite validator CLI (schemacheck.py, stdlib) from scratch",
+      "checker": "unseen valid/invalid cases per rule + error ordering (bounds before required) after correction iteration",
+      "result": "pass",
+      "perf_ms": 346368,
+      "tools": 49,
+      "prompt_tokens": 315079,
+      "completion_tokens": 123803,
+      "cost_usd": 0,
+      "commit": "5ed51fd",
+      "features": "bounded seeded history (2000 chars/turn head+tail); pass after 1 correction iteration (ordering fix; correction run hit max-turns after fixing, final checker passes); totals summed across both runs"
     }
   ]
 }

@@ -92,7 +92,13 @@ impl<'a> Agent<'a> {
                 "user" => pending = Some(content),
                 "assistant" => {
                     if let Some(u) = pending.take() {
-                        pairs.push((u, content));
+                        // Bound each seeded turn: resumed history is
+                        // re-sent every turn, so one huge pasted
+                        // prompt must not flood the fresh context.
+                        pairs.push((
+                            compact_head_tail(&u, 2000),
+                            compact_head_tail(&content, 2000),
+                        ));
                     }
                 }
                 _ => {}
@@ -2310,6 +2316,38 @@ mod tests {
             "sentence hijacked by direct write grammar: {}",
             r.summary
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn seed_history_bounds_each_turn() {
+        // Resumed turns are re-sent every model turn: cap each
+        // seeded user/assistant entry (head+tail) so one huge pasted
+        // prompt cannot flood a fresh context six times over.
+        let dir = std::env::temp_dir().join(format!("ab-seedbound-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let big_u = format!("{}ENDUSER", "U".repeat(5000));
+        let big_a = format!("{}ENDASST", "A".repeat(5000));
+        assert_eq!(
+            agent.seed_history(vec![
+                ("user".to_string(), big_u),
+                ("assistant".to_string(), big_a),
+            ]),
+            1
+        );
+        let (u, a) = &agent.history[0];
+        assert!(u.chars().count() <= 2050, "seeded user turn unbounded: {}", u.chars().count());
+        assert!(u.contains("ENDUSER"), "seeded user tail lost");
+        assert!(a.chars().count() <= 2050, "seeded assistant turn unbounded: {}", a.chars().count());
+        assert!(a.contains("ENDASST"), "seeded assistant tail lost");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

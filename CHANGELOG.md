@@ -413,6 +413,18 @@
   recorded: HTTP GET client CLI from scratch (tools 3,
   tok 9491+4702, cached 6224), external checker passed.
   Scorecard: 38/38 projects.
+- Bounded seeded history: `seed_history` now compacts each
+  seeded user/assistant turn head+tail to 2,000 chars — turn
+  count was capped at 6 but a single huge pasted prompt resumed
+  verbatim and was re-sent every turn. Test
+  `seed_history_bounds_each_turn` (tail markers preserved, both
+  roles bounded); 93 tests green.
+- Dogfood cycle 38 recorded honestly: schema validator build
+  failed first external check on error ordering (required
+  before bounds, violating spec); correction run fixed ordering
+  but then burned all 50 turns without finishing (42 tools),
+  final checker passes on corrected code. Totals summed across
+  both runs (tools 49, tok 315079+123803). Scorecard: 39/39.
 - Bounded diff previews: `line_diff` now trims common
   prefix/suffix before the LCS table and falls back to a
   coarse remove-all/add-all middle beyond 4M cells, so an
