@@ -134,6 +134,19 @@
   Dogfood cycle 10 recorded: terminal diagnosis of a broken
   test script + code bugs (tools 7, tok 11722+894), external
   checker passed with tests byte-identical. Scorecard: 11/11.
+- Fire-once steering nudges: the budget reminder and
+  final-verification phase system messages (and their plan
+  entries) now inject exactly once per run instead of repeating
+  verbatim every turn — repeated nudges wasted attention budget
+  and spammed the visible plan in benchmark transcripts. The
+  hard exploration budget and turn-12 reminder remain the
+  mechanical backstops. Test
+  `budget_and_final_phase_nudges_fire_once` (last-snapshot
+  provider counting both scenarios); 63 tests green. Routing/
+  multi-agent research (AutoGen, Tree of Thoughts) deliberately
+  not built: no eval evidence of a win yet. Dogfood cycle 11
+  recorded: JSON-to-CSV converter from scratch (tools 4,
+  tok 11946+3182), external checker passed. Scorecard: 12/12.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs

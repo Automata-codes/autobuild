@@ -153,6 +153,20 @@
       "cost_usd": 0,
       "commit": "154ad0a",
       "features": "bounded shell timeout (recovery); terminal-diagnosis build"
+    },
+    {
+      "cycle": 11,
+      "date": "2026-12-08",
+      "project": "JSON-to-CSV converter CLI (json2csv.py, stdlib) from scratch",
+      "checker": "unseen payload parsed rows (header union order, bool/null/missing/nested), empty-array 0-byte, non-array exit non-zero",
+      "result": "pass",
+      "perf_ms": 9562,
+      "tools": 4,
+      "prompt_tokens": 11946,
+      "completion_tokens": 3182,
+      "cost_usd": 0,
+      "commit": "8eab1b4",
+      "features": "fire-once steering nudges; fresh-project build (JSON-to-CSV)"
     }
   ]
 }

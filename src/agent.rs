@@ -329,11 +329,14 @@ impl<'a> Agent<'a> {
         let mut mutations = 0usize;
         let mut explore_readonly = 0usize;
         let mut empty_streak = 0usize;
+        let mut budget_nudged = false;
+        let mut final_nudged = false;
 
         for turn_idx in 0..self.cfg.max_turns {
             // Mechanical budget: advice in the prompt is not enforcement.
             // If we have explored for several turns without editing, say so.
-            if turn_idx + 3 >= self.cfg.max_turns && mutations > 0 {
+            if turn_idx + 3 >= self.cfg.max_turns && mutations > 0 && !final_nudged {
+                final_nudged = true;
                 messages.push(Message::system(
                     "Final verification phase: run the broader existing test \
                      file(s)/module(s) covering your changed files in full \
@@ -352,16 +355,18 @@ impl<'a> Agent<'a> {
                 ));
                 plan.push("Verification reminder: run relevant tests".to_string());
             }
-            if turn_idx >= 4 && mutations == 0 {
+            if turn_idx >= 4 && mutations == 0 && !budget_nudged {
+                // Fire once: repeating the identical nudge every turn
+                // wastes attention budget without adding signal (the
+                // hard exploration budget still enforces mechanically).
+                budget_nudged = true;
                 messages.push(Message::system(
                     "Budget reminder: you have spent several turns exploring without \
                      making any edit. Edit your best hypothesis NOW with edit_file or \
                      write_file, then verify with run_shell. Iterating on a concrete \
                      edit is more productive than more exploration.",
                 ));
-                if turn_idx == 4 {
-                    plan.push("Budget reminder: edit before more exploration".to_string());
-                }
+                plan.push("Budget reminder: edit before more exploration".to_string());
             }
             compact_messages(&mut messages);
             let reply = match self.provider.chat(&messages, &tools) {
@@ -1292,6 +1297,30 @@ mod tests {
         }
     }
 
+    /// Sequenced provider that keeps only the latest call's messages,
+    /// so tests can count system nudges in the final context.
+    struct LastSeenSequencedProvider {
+        replies: std::cell::RefCell<std::collections::VecDeque<crate::provider::AssistantReply>>,
+        seen: std::sync::Arc<std::sync::Mutex<Vec<Message>>>,
+    }
+
+    impl Provider for LastSeenSequencedProvider {
+        fn name(&self) -> &str {
+            "last-seen-sequenced"
+        }
+        fn chat(
+            &self,
+            messages: &[Message],
+            _tools: &[crate::provider::ToolDef],
+        ) -> Result<crate::provider::AssistantReply, String> {
+            *self.seen.lock().unwrap() = messages.to_vec();
+            self.replies
+                .borrow_mut()
+                .pop_front()
+                .ok_or_else(|| "script exhausted".to_string())
+        }
+    }
+
     fn read_reply() -> crate::provider::AssistantReply {
         crate::provider::AssistantReply {
             content: String::new(),
@@ -1547,6 +1576,67 @@ mod tests {
             ctx.chars().count() <= 3020,
             "relevant context over budget: {}",
             ctx.chars().count()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn budget_and_final_phase_nudges_fire_once() {
+        // Repeated identical system nudges waste the attention
+        // budget and spam the visible plan (seen in benchmark
+        // transcripts: "Final verification" x3). Each steering
+        // nudge must fire exactly once per run.
+        let dir = std::env::temp_dir().join(format!("ab-nudgeonce-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let run_scenario = |max_turns: usize,
+                            replies: Vec<crate::provider::AssistantReply>|
+         -> (Vec<Message>, Vec<String>) {
+            std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let provider = LastSeenSequencedProvider {
+                replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies)),
+                seen: seen.clone(),
+            };
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            cfg.max_turns = max_turns;
+            let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+            let r = agent.run("change a.txt", true);
+            let final_msgs = seen.lock().unwrap().clone();
+            (final_msgs, r.plan)
+        };
+        let count = |msgs: &[Message], needle: &str| {
+            msgs.iter()
+                .filter(|m| m.role == "system" && m.content.contains(needle))
+                .count()
+        };
+        // Budget nudge: 5 reads with no edit, then edit, then done.
+        let mut a: Vec<crate::provider::AssistantReply> =
+            (0..5).map(|_| read_reply()).collect();
+        a.push(edit_reply("hello", "goodbye"));
+        a.push(crate::provider::AssistantReply::text("Done."));
+        let (msgs, _plan) = run_scenario(10, a);
+        assert_eq!(count(&msgs, "Budget reminder"), 1, "budget nudge duplicated");
+        // Final-phase nudge: edit first, then tool calls into the
+        // last turns of a 6-turn budget, then done.
+        let b = vec![
+            edit_reply("hello", "goodbye"),
+            read_reply(),
+            read_reply(),
+            read_reply(),
+            read_reply(),
+            crate::provider::AssistantReply::text("Done."),
+        ];
+        let (msgs, plan) = run_scenario(6, b);
+        assert_eq!(
+            count(&msgs, "Final verification phase"),
+            1,
+            "final-phase nudge duplicated"
+        );
+        assert_eq!(
+            plan.iter().filter(|p| *p == "Final verification: broader test run").count(),
+            1,
+            "plan spammed with final-verification entries: {plan:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
