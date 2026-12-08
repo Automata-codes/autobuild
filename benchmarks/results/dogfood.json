@@ -251,6 +251,20 @@
       "cost_usd": 0,
       "commit": "d8a57eb",
       "features": "MCP tools/call with inputSchema + approval gates; fresh-project build (password checker)"
+    },
+    {
+      "cycle": 18,
+      "date": "2026-12-08",
+      "project": "Number-base converter CLI (baseconv.py, stdlib) from scratch",
+      "checker": "unseen conversions incl. negative/uppercase/base36/bigint + invalid-digit/base-range/arg-count errors",
+      "result": "pass",
+      "perf_ms": 26213,
+      "tools": 7,
+      "prompt_tokens": 29877,
+      "completion_tokens": 8628,
+      "cost_usd": 0,
+      "commit": "f430f20",
+      "features": "symlink-escape sandbox hardening (canonical containment, no symlink traversal); fresh-project build (base converter)"
     }
   ]
 }

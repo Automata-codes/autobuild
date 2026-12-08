@@ -40,7 +40,13 @@ pub fn walk_files(workspace: &Path, max: usize) -> Vec<PathBuf> {
             if matches!(name.as_str(), "target" | ".git" | "__pycache__" | ".autobuild") {
                 continue;
             }
-            let is_dir = p.is_dir();
+            // List symlinks as entries, but never descend into a
+            // symlinked dir: it may point outside the workspace.
+            let is_symlink = p
+                .symlink_metadata()
+                .map(|m| m.file_type().is_symlink())
+                .unwrap_or(false);
+            let is_dir = !is_symlink && p.is_dir();
             out.push(p.clone());
             if is_dir {
                 stack.push(p);
@@ -180,6 +186,11 @@ pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, T
     let mut hits = Vec::new();
     for p in walk_files(workspace, 4096) {
         if !p.is_file() {
+            continue;
+        }
+        // Never read through a symlink: it may target a file
+        // outside the workspace jail (see resolve_inside canon guard).
+        if p.symlink_metadata().map(|m| m.file_type().is_symlink()).unwrap_or(false) {
             continue;
         }
         let Ok(meta) = p.metadata() else { continue };
@@ -352,6 +363,27 @@ mod tests {
         assert_eq!(code, Some(0));
         assert!(out.contains("ok"));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn grep_does_not_follow_symlinks_outside_workspace() {
+        let base = std::env::temp_dir().join(format!("ab-greplink-{}", std::process::id()));
+        let ws = base.join("ws");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(ws.join("real.txt"), "needle-real\n").unwrap();
+        std::fs::write(outside.join("secret.txt"), "needle-secret\n").unwrap();
+        std::os::unix::fs::symlink(outside.join("secret.txt"), ws.join("linkfile.txt")).unwrap();
+        std::os::unix::fs::symlink(&outside, ws.join("linkdir")).unwrap();
+        let hits = grep(&ws, "needle", 100).unwrap();
+        assert!(hits.iter().any(|h| h.contains("needle-real")), "{hits:?}");
+        assert!(
+            !hits.iter().any(|h| h.contains("needle-secret")),
+            "grep followed a symlink outside the workspace: {hits:?}"
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

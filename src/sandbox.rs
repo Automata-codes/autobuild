@@ -43,6 +43,29 @@ pub fn resolve_inside(workspace: &Path, rel: &str) -> Result<PathBuf, ToolError>
             }
         }
     }
+    // Symlink-escape guard (CWE-22 canonicalization): lexical
+    // containment is not enough — resolve the existing ancestor of
+    // the target and require it under the canonical workspace, so
+    // a symlink inside the jail cannot read/write outside it.
+    // Nonexistent workspaces fall back to the lexical result.
+    if let Ok(ws_canon) = std::fs::canonicalize(workspace) {
+        let mut anc = out.clone();
+        loop {
+            match std::fs::canonicalize(&anc) {
+                Ok(canon) => {
+                    if !canon.starts_with(&ws_canon) {
+                        return Err(ToolError::OutsideWorkspace(candidate.to_path_buf()));
+                    }
+                    break;
+                }
+                Err(_) => {
+                    if !anc.pop() {
+                        break;
+                    }
+                }
+            }
+        }
+    }
     Ok(out)
 }
 
@@ -64,6 +87,36 @@ mod tests {
             resolve_inside(ws, "src/main.rs").unwrap(),
             PathBuf::from("/tmp/ws/src/main.rs")
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn rejects_symlink_escape() {
+        // CWE-22: lexical containment is not enough — a symlink
+        // inside the workspace pointing outside must not let tools
+        // read or write through it, directly or via a new file in a
+        // symlinked directory.
+        let base = std::env::temp_dir().join(format!("ab-symlink-{}", std::process::id()));
+        let ws = base.join("ws");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("secret.txt"), "SECRET\n").unwrap();
+        std::os::unix::fs::symlink(outside.join("secret.txt"), ws.join("link.txt")).unwrap();
+        std::os::unix::fs::symlink(&outside, ws.join("linkdir")).unwrap();
+        assert!(resolve_inside(&ws, "link.txt").is_err(), "symlink file escape allowed");
+        assert!(
+            resolve_inside(&ws, "linkdir/secret.txt").is_err(),
+            "symlink dir escape allowed"
+        );
+        assert!(
+            resolve_inside(&ws, "linkdir/new.txt").is_err(),
+            "new file through symlink dir allowed"
+        );
+        // Ordinary inside paths (existing or not yet created) stay allowed.
+        assert!(resolve_inside(&ws, "real.txt").is_ok());
+        assert!(resolve_inside(&ws, "src/main.rs").is_ok());
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

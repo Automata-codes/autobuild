@@ -227,6 +227,20 @@
   Dogfood cycle 17 recorded: password strength checker CLI
   from scratch (tools 4, tok 10190+2718, cached 8260), external
   checker passed. Scorecard: 18/18 projects.
+- Sandbox symlink hardening (CWE-22): `resolve_inside` now
+  canonicalizes the existing ancestor of the target and requires
+  it under the canonical workspace, so symlinks inside the jail
+  cannot read/write outside it (lexical checks alone allowed
+  symlink-file and symlink-dir escapes); `walk_files` never
+  descends into symlinked dirs and `grep` never reads through
+  symlinked files. Nonexistent paths keep the lexical result.
+  Tests `rejects_symlink_escape` +
+  `grep_does_not_follow_symlinks_outside_workspace`; 72 tests
+  green. Live REPL proof: `read link.txt` refused, `grep
+  TOPSECRET` found nothing through links, real files unaffected.
+  Dogfood cycle 18 recorded: number-base converter CLI from
+  scratch (tools 7, tok 29877+8628, cached 24096), external
+  checker passed. Scorecard: 19/19 projects.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs
