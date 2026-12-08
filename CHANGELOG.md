@@ -400,6 +400,19 @@
   88 tests green. Dogfood cycle 34 recorded: BMI calculator
   CLI from scratch (tools 3, tok 9704+3706, cached 6352),
   external checker passed. Scorecard: 35/35 projects.
+- Exact trailing-token approval: interactive `--yes` consent
+  now requires a standalone trailing `--yes` token (stripped
+  exactly once) instead of `contains("--yes")` anywhere in the
+  line — merely mentioning the flag in a question no longer
+  approves writes for that turn, and content no longer loses
+  every `--yes` substring to `replace`. Test
+  `yes_approval_requires_trailing_token` (mid-line mention,
+  glued `x--yes`, double-token strip-once cases); 92 tests
+  green. Live REPL proof: mention-line write refused, trailing
+  `--yes` write lands with exact content. Dogfood cycle 37
+  recorded: HTTP GET client CLI from scratch (tools 3,
+  tok 9491+4702, cached 6224), external checker passed.
+  Scorecard: 38/38 projects.
 - Bounded diff previews: `line_diff` now trims common
   prefix/suffix before the LCS table and falls back to a
   coarse remove-all/add-all middle beyond 4M cells, so an

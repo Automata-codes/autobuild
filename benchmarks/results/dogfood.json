@@ -517,6 +517,20 @@
       "cost_usd": 0,
       "commit": "cf8b8f8",
       "features": "bounded diff (prefix/suffix trim + fallback, context elision); fresh-project build (base64 CLI)"
+    },
+    {
+      "cycle": 37,
+      "date": "2026-12-08",
+      "project": "HTTP GET client CLI (httpget.py, stdlib) from scratch",
+      "checker": "local http.server: 200 byte-exact binary body, 404 exit1 no body, closed-port request-failed, unsupported scheme/usage exit 2",
+      "result": "pass",
+      "perf_ms": 11801,
+      "tools": 3,
+      "prompt_tokens": 9491,
+      "completion_tokens": 4702,
+      "cost_usd": 0,
+      "commit": "cf8b8f8",
+      "features": "exact trailing-token --yes approval (mentions never approve); fresh-project build (HTTP client)"
     }
   ]
 }

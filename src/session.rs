@@ -140,8 +140,8 @@ fn run_session(cfg: &Config, tui_mode: bool) {
             "/doctor" => println!("  {}", doctor(cfg)),
             _ if input.starts_with('/') => println!("  Unknown command. Try /help"),
             _ => {
-                let approved = input.contains("--yes") || cfg.auto_approve;
-                let clean = input.replace("--yes", "").trim().to_string();
+                let (clean, yes_token) = strip_yes_token(input);
+                let approved = yes_token || cfg.auto_approve;
                 let result = agent.run(&clean, approved);
                 let _ = store.append("user", &clean);
                 let _ = store.append("assistant", &result.summary);
@@ -175,6 +175,20 @@ pub fn seed_from_store(agent: &mut Agent, store: &SessionStore) -> usize {
         return 0;
     }
     agent.seed_history(store.load())
+}
+
+/// Approval consent is an exact trailing `--yes` token (its own
+/// whitespace-delimited word at end of line), stripped once.
+/// A mere mention of `--yes` inside the text never approves, and
+/// content occurrences are never deleted.
+pub fn strip_yes_token(input: &str) -> (String, bool) {
+    let trimmed = input.trim_end();
+    if let Some(rest) = trimmed.strip_suffix("--yes") {
+        if rest.is_empty() || rest.ends_with(char::is_whitespace) {
+            return (rest.trim().to_string(), true);
+        }
+    }
+    (trimmed.to_string(), false)
 }
 
 pub fn doctor(cfg: &Config) -> String {
@@ -251,6 +265,30 @@ mod tests {
         assert_eq!(agent.history[0].0, "q2");
         assert_eq!(agent.history[5].1, "a7");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn yes_approval_requires_trailing_token() {
+        // Consent must be an exact trailing token, not a substring
+        // mention: "explain --yes" must not approve writes, and a
+        // trailing approval token is stripped exactly once.
+        assert_eq!(
+            strip_yes_token("write a.txt: hi --yes"),
+            ("write a.txt: hi".to_string(), true)
+        );
+        assert_eq!(
+            strip_yes_token("explain --yes flag"),
+            ("explain --yes flag".to_string(), false)
+        );
+        assert_eq!(
+            strip_yes_token("write a.txt: x--yes"),
+            ("write a.txt: x--yes".to_string(), false)
+        );
+        assert_eq!(strip_yes_token("--yes"), (String::new(), true));
+        assert_eq!(
+            strip_yes_token("write a.txt: --yes --yes"),
+            ("write a.txt: --yes".to_string(), true)
+        );
     }
 
     #[test]
