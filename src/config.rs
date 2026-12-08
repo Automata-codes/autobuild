@@ -16,6 +16,7 @@ pub struct Config {
     pub allow_shell: bool,
     pub verify_command: String,
     pub lessons_file: String,
+    pub shell_timeout: u64,
     values: BTreeMap<String, String>,
 }
 
@@ -31,6 +32,7 @@ impl Default for Config {
             allow_shell: false,
             verify_command: String::new(),
             lessons_file: String::new(),
+            shell_timeout: 180,
             values: BTreeMap::new(),
         }
     }
@@ -67,6 +69,7 @@ impl Config {
             ("AUTOBUILD_ALLOW_SHELL", "allow_shell"),
             ("AUTOBUILD_VERIFY", "verify_command"),
             ("AUTOBUILD_LESSONS", "lessons_file"),
+            ("AUTOBUILD_SHELL_TIMEOUT", "shell_timeout"),
         ] {
             if let Ok(v) = std::env::var(env) {
                 self.set(key, &v);
@@ -94,6 +97,9 @@ impl Config {
             }
             "lessons_file" | "lessons" => {
                 self.lessons_file = value.to_string();
+            }
+            "shell_timeout" => {
+                self.shell_timeout = value.trim().parse().unwrap_or(self.shell_timeout).max(1);
             }
             _ => {}
         }

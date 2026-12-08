@@ -251,7 +251,7 @@ impl<'a> Agent<'a> {
         } else if let Some(rest) = run_rest {
             plan.push("Run shell command (opt-in only)".into());
             tool_calls = 1;
-            match tools::run_shell(ws, rest.trim(), self.cfg.allow_shell) {
+            match tools::run_shell(ws, rest.trim(), self.cfg.allow_shell, self.cfg.shell_timeout) {
                 Ok(out) => ("Command finished.".into(), Some(out)),
                 Err(e) => (format!("Shell blocked: {e}"), None),
             }
@@ -432,6 +432,7 @@ impl<'a> Agent<'a> {
                         &self.cfg.workspace,
                         &self.cfg.verify_command,
                         true,
+                        self.cfg.shell_timeout,
                     ) {
                         Ok(x) => x,
                         Err(e) => (format!("ERROR: {e}"), None),
@@ -639,7 +640,7 @@ impl<'a> Agent<'a> {
                 }
                 "run_shell" => {
                     let command = arg_string(args, "command").ok_or("missing arg: command")?;
-                    tools::run_shell(ws, &command, self.cfg.allow_shell)
+                    tools::run_shell(ws, &command, self.cfg.allow_shell, self.cfg.shell_timeout)
                         .map_err(|e| e.to_string())
                 }
                 other => Err(format!("unknown tool: {other}")),

@@ -122,6 +122,18 @@
   Test `seed_from_store_only_when_store_exists`; 61 tests green.
   Dogfood cycle 9 recorded: multi-file bugfix (tools 6,
   tok 8849+1398), external checker passed. Scorecard: 10/10.
+- Bounded shell execution: every `run_shell` call (model tools,
+  direct `run`, and the `--verify` gate) now kills the command
+  at `shell_timeout` (default 180s, env `AUTOBUILD_SHELL_TIMEOUT`,
+  config `shell_timeout`, shown in doctor) and returns partial
+  output with a `[timed out after Ns; process killed]` marker
+  instead of blocking the turn forever. Output goes to temp
+  files so grandchildren holding pipes cannot stall recovery.
+  Test `run_shell_times_out_instead_of_hanging` (1s timeout vs
+  30s sleep, partial output preserved); 62 tests green.
+  Dogfood cycle 10 recorded: terminal diagnosis of a broken
+  test script + code bugs (tools 7, tok 11722+894), external
+  checker passed with tests byte-identical. Scorecard: 11/11.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs

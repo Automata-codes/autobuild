@@ -139,6 +139,20 @@
       "cost_usd": 0,
       "commit": "8e3d43f",
       "features": "one-shot session resume (exist-only seeding); multi-file bugfix build"
+    },
+    {
+      "cycle": 10,
+      "date": "2026-12-08",
+      "project": "Terminal diagnosis: broken run_checks.sh + mathutils bugs",
+      "checker": "./run_checks.sh exit 0 (4 tests OK) + checks.py byte-identical to seed + unseen behavior asserts",
+      "result": "pass",
+      "perf_ms": 6744,
+      "tools": 7,
+      "prompt_tokens": 11722,
+      "completion_tokens": 894,
+      "cost_usd": 0,
+      "commit": "154ad0a",
+      "features": "bounded shell timeout (recovery); terminal-diagnosis build"
     }
   ]
 }

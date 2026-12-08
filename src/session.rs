@@ -203,7 +203,7 @@ pub fn doctor(cfg: &Config) -> String {
         }
     };
     format!(
-        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={}",
+        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s",
         cfg.workspace.display(),
         cfg.provider,
         cfg.model,
@@ -215,7 +215,8 @@ pub fn doctor(cfg: &Config) -> String {
         verify,
         lessons,
         crate::provider::tool_definitions().len(),
-        if cfg!(feature = "http") { "on" } else { "off" }
+        if cfg!(feature = "http") { "on" } else { "off" },
+        cfg.shell_timeout
     )
 }
 
@@ -254,6 +255,7 @@ mod tests {
         assert!(line.contains("verify=off"), "{line}");
         assert!(line.contains("lessons=off"), "{line}");
         assert!(line.contains("tools=6"), "{line}");
+        assert!(line.contains("shell_timeout=180"), "{line}");
         cfg.verify_command = "cargo test".to_string();
         cfg.lessons_file = ".autobuild/lessons.md".to_string();
         let line = doctor(&cfg);

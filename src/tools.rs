@@ -203,40 +203,103 @@ pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, T
     Ok(hits)
 }
 
-/// Shell stays off unless the user set allow_shell.
+/// Shell stays off unless the user set allow_shell. Commands are
+/// killed when they exceed `timeout_secs`, so a hung command
+/// returns partial output instead of blocking the agent forever.
 pub fn run_shell(
     workspace: &Path,
     command: &str,
     allow_shell: bool,
+    timeout_secs: u64,
 ) -> Result<String, ToolError> {
-    run_shell_status(workspace, command, allow_shell).map(|(s, _)| s)
+    run_shell_status(workspace, command, allow_shell, timeout_secs).map(|(s, _)| s)
 }
 
 /// Like `run_shell`, but also returns the process exit code (`None`
-/// if terminated by signal). The verification gate needs the code:
-/// model-facing shell output deliberately hides failure status so
-/// the model reads the output, but a programmatic gate must not.
+/// if terminated by signal or killed on timeout). The verification
+/// gate needs the code: model-facing shell output deliberately
+/// hides failure status so the model reads the output, but a
+/// programmatic gate must not.
 pub fn run_shell_status(
     workspace: &Path,
     command: &str,
     allow_shell: bool,
+    timeout_secs: u64,
 ) -> Result<(String, Option<i32>), ToolError> {
+    use std::time::{Duration, Instant};
     if !allow_shell {
         return Err(ToolError::Denied(
             "shell is disabled — set AUTOBUILD_ALLOW_SHELL=1 or .autobuild/config allow_shell=true".into(),
         ));
     }
-    let output = Command::new("sh")
+    let timeout_secs = timeout_secs.max(1);
+    // Output goes to temp files, not pipes: on timeout we kill sh
+    // and snapshot whatever was written. Pipes would block reader
+    // threads while grandchildren (e.g. servers) hold them open,
+    // defeating the timeout. Tradeoff: grandchildren of a killed
+    // shell may linger, but the agent turn never blocks on them.
+    let uniq = format!(
+        "autobuild-shell-{}-{}",
+        std::process::id(),
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos())
+            .unwrap_or(0)
+    );
+    let out_path = std::env::temp_dir().join(format!("{uniq}.out"));
+    let err_path = std::env::temp_dir().join(format!("{uniq}.err"));
+    let out_file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(&out_path)
+        .map_err(ToolError::Io)?;
+    let err_file = std::fs::OpenOptions::new()
+        .create(true)
+        .write(true)
+        .truncate(true)
+        .open(&err_path)
+        .map_err(ToolError::Io)?;
+    let mut child = Command::new("sh")
         .arg("-c")
         .arg(command)
         .current_dir(workspace)
-        .output()
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::from(out_file))
+        .stderr(std::process::Stdio::from(err_file))
+        .spawn()
         .map_err(ToolError::Io)?;
-    let code = output.status.code();
-    let mut s = String::from_utf8_lossy(&output.stdout).to_string();
-    let err = String::from_utf8_lossy(&output.stderr).to_string();
+    let deadline = Instant::now() + Duration::from_secs(timeout_secs);
+    let mut code: Option<i32> = None;
+    let mut timed_out = false;
+    loop {
+        match child.try_wait().map_err(ToolError::Io)? {
+            Some(status) => {
+                code = status.code();
+                break;
+            }
+            None => {
+                if Instant::now() >= deadline {
+                    timed_out = true;
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break;
+                }
+                std::thread::sleep(Duration::from_millis(25));
+            }
+        }
+    }
+    let stdout = std::fs::read(&out_path).unwrap_or_default();
+    let stderr = std::fs::read(&err_path).unwrap_or_default();
+    let _ = std::fs::remove_file(&out_path);
+    let _ = std::fs::remove_file(&err_path);
+    let mut s = String::from_utf8_lossy(&stdout).to_string();
+    let err = String::from_utf8_lossy(&stderr).to_string();
     if !err.is_empty() {
         s.push_str(&err);
+    }
+    if timed_out {
+        s.push_str(&format!("\n[timed out after {timeout_secs}s; process killed]\n"));
     }
     Ok((s, code))
 }
@@ -268,6 +331,26 @@ mod tests {
         std::fs::write(dir.join("big.txt"), "0123456789".repeat(100)).unwrap();
         assert_eq!(read_range(&dir, "big.txt", 10, 10).unwrap(), "0123456789");
         assert_eq!(read_range(&dir, "big.txt", 9999, 10).unwrap(), "");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn run_shell_times_out_instead_of_hanging() {
+        // Recovery: a hung command must be killed at the timeout and
+        // reported back (with partial output) so the model can
+        // recover next turn, instead of blocking the agent forever.
+        let dir = std::env::temp_dir().join(format!("ab-shelltimeout-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let start = std::time::Instant::now();
+        let (out, code) =
+            run_shell_status(&dir, "echo start; sleep 30; echo end", true, 1).unwrap();
+        assert!(start.elapsed().as_secs() < 10, "timeout did not fire: {:?}", start.elapsed());
+        assert_eq!(code, None);
+        assert!(out.contains("start"), "partial output lost:\n{out}");
+        assert!(out.contains("timed out"), "no timeout marker:\n{out}");
+        let (out, code) = run_shell_status(&dir, "echo ok", true, 10).unwrap();
+        assert_eq!(code, Some(0));
+        assert!(out.contains("ok"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
