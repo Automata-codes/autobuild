@@ -169,6 +169,21 @@
   Dogfood cycle 15 recorded: file organizer by extension with
   dry-run, from scratch (tools 4, tok 12576+2688), external
   checker passed. Scorecard: 16/16 projects.
+- Cached-token accounting: provider usage now parses cached
+  input tokens across known spellings
+  (`prompt_tokens_details.cached_tokens`, top-level
+  `cached_tokens`, `cache_read_input_tokens`) into
+  `AssistantReply.cached_tokens` → loop usage →
+  `TurnResult.cached_tokens` → perf line suffix `cached N`
+  (appended after cost so benchmark perf regexes keep
+  parsing). Prompt-caching guidance (Anthropic prompt-caching
+  docs): monitor cache_read/creation fields and hit rates —
+  previously invisible. Tests
+  `cached_tokens_parsed_from_usage_variants` (http) +
+  `cached_tokens_accumulate_into_turn_result`; 68 tests green.
+  Dogfood cycle 16 recorded: URL shortener CLI from scratch
+  (tools 3, tok 8779+3918, live perf `cached 6352`), external
+  checker passed. Scorecard: 17/17 projects.
 - Direct `run` grammar accepts common shell commands: the
   `looks_like_command` whitelist grew from 18 build-tool tokens
   to include everyday dev commands (sleep, echo, curl, jq, uv,

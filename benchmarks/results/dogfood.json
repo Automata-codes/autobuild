@@ -223,6 +223,20 @@
       "cost_usd": 0,
       "commit": "8eab1b4",
       "features": "head+tail workspace map (400-cap); fresh-project build (file organizer)"
+    },
+    {
+      "cycle": 16,
+      "date": "2026-12-08",
+      "project": "URL shortener CLI (shortener.py, stdlib) from scratch",
+      "checker": "unseen sequence: codes 1000/1001, duplicate dedup, expand hit/miss stderr+exit, list order, store size 2",
+      "result": "pass",
+      "perf_ms": 10686,
+      "tools": 3,
+      "prompt_tokens": 8779,
+      "completion_tokens": 3918,
+      "cost_usd": 0,
+      "commit": "d8a57eb",
+      "features": "cached-token accounting (perf line cached 6352 live); fresh-project build (URL shortener)"
     }
   ]
 }

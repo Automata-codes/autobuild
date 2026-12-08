@@ -26,6 +26,7 @@ pub struct AssistantReply {
     pub tool_calls: Vec<ToolCall>,
     pub prompt_tokens: u64,
     pub completion_tokens: u64,
+    pub cached_tokens: u64,
     pub cost_usd: f64,
 }
 
@@ -36,6 +37,7 @@ impl AssistantReply {
             tool_calls: vec![],
             prompt_tokens: 0,
             completion_tokens: 0,
+            cached_tokens: 0,
             cost_usd: 0.0,
         }
     }
@@ -263,6 +265,20 @@ impl Provider for HttpProvider {
     }
 }
 
+/// Cached input tokens from a usage object. Field placement varies
+/// by upstream provider (OpenAI-style nested details, OpenRouter
+/// top-level, Anthropic-style cache_read_input_tokens): check all
+/// known spellings, default 0. Lets the perf line show whether
+/// prefix stability/compaction is paying off in cache hits.
+#[cfg(feature = "http")]
+fn cached_tokens_from_usage(usage: &serde_json::Value) -> u64 {
+    usage["prompt_tokens_details"]["cached_tokens"]
+        .as_u64()
+        .or_else(|| usage["cached_tokens"].as_u64())
+        .or_else(|| usage["cache_read_input_tokens"].as_u64())
+        .unwrap_or(0)
+}
+
 #[cfg(feature = "http")]
 fn http_chat(
     p: &HttpProvider,
@@ -403,6 +419,7 @@ fn http_chat(
                     completion_tokens: value["usage"]["completion_tokens"]
                         .as_u64()
                         .unwrap_or(0),
+                    cached_tokens: cached_tokens_from_usage(&value["usage"]),
                     cost_usd: value["usage"]["cost"].as_f64().unwrap_or(0.0),
                 });
             }
@@ -472,6 +489,23 @@ mod tests {
         assert_eq!(sanitize_tool_arguments("not json"), "{}");
         assert_eq!(sanitize_tool_arguments("[1,2]"), "{}");
         assert_eq!(sanitize_tool_arguments("{unterminated"), "{}");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn cached_tokens_parsed_from_usage_variants() {
+        assert_eq!(
+            cached_tokens_from_usage(
+                &serde_json::json!({"prompt_tokens_details": {"cached_tokens": 123}})
+            ),
+            123
+        );
+        assert_eq!(cached_tokens_from_usage(&serde_json::json!({"cached_tokens": 45})), 45);
+        assert_eq!(
+            cached_tokens_from_usage(&serde_json::json!({"cache_read_input_tokens": 67})),
+            67
+        );
+        assert_eq!(cached_tokens_from_usage(&serde_json::json!({"prompt_tokens": 10})), 0);
     }
 
     #[test]

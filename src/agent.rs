@@ -32,6 +32,7 @@ pub struct TurnResult {
     pub provider_name: String,
     pub prompt_tokens: u64,
     pub completion_tokens: u64,
+    pub cached_tokens: u64,
     pub cost_usd: f64,
 }
 
@@ -166,7 +167,7 @@ impl<'a> Agent<'a> {
         } else {
             None
         };
-        let mut usage = (0u64, 0u64, 0.0f64);
+        let mut usage = (0u64, 0u64, 0.0f64, 0u64);
         let (summary, tool_output) = if is_list_cmd {
             plan.push("Inspect workspace tree (read-only)".into());
             tool_calls = 1;
@@ -275,6 +276,7 @@ impl<'a> Agent<'a> {
             provider_name,
             prompt_tokens: usage.0,
             completion_tokens: usage.1,
+            cached_tokens: usage.3,
             cost_usd: usage.2,
         }
     }
@@ -286,7 +288,7 @@ impl<'a> Agent<'a> {
         prompt: &str,
         approved: bool,
         plan: &mut Vec<String>,
-    ) -> (String, Option<String>, usize, (u64, u64, f64)) {
+    ) -> (String, Option<String>, usize, (u64, u64, f64, u64)) {
         let ws = self.cfg.workspace.clone();
         let system = SYSTEM_PROMPT_TEMPLATE.replace("{workspace}", &ws.display().to_string());
         let mut messages: Vec<Message> = vec![Message::system(system)];
@@ -325,7 +327,7 @@ impl<'a> Agent<'a> {
         let mut cache: HashMap<String, String> = HashMap::new();
         let mut transcript: Vec<String> = Vec::new();
         let mut executed = 0usize;
-        let mut usage = (0u64, 0u64, 0.0f64);
+        let mut usage = (0u64, 0u64, 0.0f64, 0u64);
         let mut mutations = 0usize;
         let mut explore_readonly = 0usize;
         let mut empty_streak = 0usize;
@@ -390,6 +392,7 @@ impl<'a> Agent<'a> {
             usage.0 += reply.prompt_tokens;
             usage.1 += reply.completion_tokens;
             usage.2 += reply.cost_usd;
+            usage.3 += reply.cached_tokens;
             if !(reply.content.trim().is_empty() && reply.tool_calls.is_empty()) {
                 empty_streak = 0;
             }
@@ -1166,6 +1169,7 @@ mod tests {
                     }],
                     prompt_tokens: 0,
                     completion_tokens: 0,
+                    cached_tokens: 0,
                     cost_usd: 0.0,
                 })
             } else {
@@ -1220,6 +1224,7 @@ mod tests {
                 }],
                 prompt_tokens: 0,
                 completion_tokens: 0,
+                cached_tokens: 0,
                 cost_usd: 0.0,
             })
         }
@@ -1271,6 +1276,7 @@ mod tests {
                 }],
                 prompt_tokens: 0,
                 completion_tokens: 0,
+                cached_tokens: 0,
                 cost_usd: 0.0,
             })
         }
@@ -1360,6 +1366,7 @@ mod tests {
             }],
             prompt_tokens: 0,
             completion_tokens: 0,
+            cached_tokens: 0,
             cost_usd: 0.0,
         }
     }
@@ -1374,6 +1381,7 @@ mod tests {
             }],
             prompt_tokens: 0,
             completion_tokens: 0,
+            cached_tokens: 0,
             cost_usd: 0.0,
         }
     }
@@ -1789,6 +1797,37 @@ mod tests {
             "map over budget: {}",
             ctx.chars().count()
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn cached_tokens_accumulate_into_turn_result() {
+        // Cache observability: provider-reported cached input tokens
+        // must survive into TurnResult (and thus the perf line), or
+        // users cannot see whether prefix stability is paying off.
+        let dir = std::env::temp_dir().join(format!("ab-cachedtok-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                crate::provider::AssistantReply {
+                    content: "Done.".to_string(),
+                    tool_calls: vec![],
+                    prompt_tokens: 10,
+                    completion_tokens: 2,
+                    cached_tokens: 42,
+                    cost_usd: 0.0,
+                },
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("summarise the workspace", true);
+        assert_eq!(r.prompt_tokens, 10);
+        assert_eq!(r.completion_tokens, 2);
+        assert_eq!(r.cached_tokens, 42);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

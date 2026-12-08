@@ -40,6 +40,7 @@ fn tool_reply(id: &str, name: &str, arguments: &str) -> AssistantReply {
         }],
         prompt_tokens: 0,
         completion_tokens: 0,
+        cached_tokens: 0,
         cost_usd: 0.0,
     }
 }
