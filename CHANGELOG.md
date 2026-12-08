@@ -240,6 +240,17 @@
   Dogfood cycle 20 recorded: JSON formatter CLI from scratch
   (tools 4, tok 12402+3478, cached 9156), external checker
   passed. Scorecard: 21/21 projects.
+- Tool-result ingestion keeps the tail: `execute_tool` caps
+  results with head+tail compaction (`compact_head_tail`,
+  6,000 chars) instead of head-only truncation, so long
+  test/build outputs preserve their failure tails from the
+  first turn the model sees them — cycle 7 fixed retention
+  compaction but ingestion itself was still discarding tails.
+  Test `long_tool_results_preserve_tail_at_ingestion`
+  (7,000-char output, marker in tail); 77 tests green.
+  Dogfood cycle 24 recorded: NDJSON summarizer CLI from
+  scratch (tools 6, tok 16614+5750, cached 13996), external
+  checker passed. Scorecard: 25/25 projects.
 - Read-cache freshness: a model `run_shell` execution now
   clears the per-run read cache (any shell command may mutate
   any file, and stale reads fed the model false ground truth),

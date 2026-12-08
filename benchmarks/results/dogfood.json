@@ -335,6 +335,20 @@
       "cost_usd": 0,
       "commit": "79a2417",
       "features": "exclusive temp-file creation for shell capture (CAPEC-149); fresh-project build (snapshot diff)"
+    },
+    {
+      "cycle": 24,
+      "date": "2026-12-08",
+      "project": "NDJSON summarizer CLI (ndjsonsum.py, stdlib) from scratch",
+      "checker": "unseen NDJSON exact JSON (count/invalid/keys/numeric_sums incl bool-disqualify and int-vs-float), blank lines ignored",
+      "result": "pass",
+      "perf_ms": 15102,
+      "tools": 6,
+      "prompt_tokens": 16614,
+      "completion_tokens": 5750,
+      "cost_usd": 0,
+      "commit": "79a2417",
+      "features": "head+tail tool-result ingestion at 6000 chars; fresh-project build (NDJSON summarizer)"
     }
   ]
 }

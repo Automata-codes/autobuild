@@ -684,8 +684,9 @@ impl<'a> Agent<'a> {
             }
         })();
         match result {
-            // Tool results are re-sent every turn: cap them hard (perf).
-            Ok(text) => truncate(&text, 6_000),
+            // Tool results are re-sent every turn: cap them hard (perf),
+            // but keep head+tail — failure lines live at the end.
+            Ok(text) => compact_head_tail(&text, 6_000),
             Err(e) => format!("ERROR: {e}"),
         }
     }
@@ -1984,6 +1985,39 @@ mod tests {
             "grep cap not marked:\n{out}"
         );
         assert!(!out.contains("needle line 59"), "grep cap not actually applied:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn long_tool_results_preserve_tail_at_ingestion() {
+        // execute_tool caps results at 6,000 chars; head-only
+        // truncation discards the tail (where failures live)
+        // before compaction ever runs. Ingestion must keep
+        // head+tail within the same budget.
+        let dir = std::env::temp_dir().join(format!("ab-tailkeep-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.allow_shell = true;
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "run_shell".to_string(),
+            arguments: r#"{"command":"printf '%7000s TAILMARKER' ''"}"#.to_string(),
+        };
+        let out = agent.execute_tool(&call, true, &mut cache);
+        assert!(out.contains("TAILMARKER"), "tail lost at ingestion:\n{out}");
+        assert!(
+            out.chars().count() <= 6050,
+            "result over budget: {}",
+            out.chars().count()
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
