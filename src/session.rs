@@ -199,7 +199,7 @@ pub fn doctor(cfg: &Config) -> String {
     let lessons = if cfg.lessons_file.is_empty() {
         "off".to_string()
     } else {
-        match crate::agent::load_lessons_excerpt(&cfg.workspace, &cfg.lessons_file) {
+        match crate::agent::load_lessons_excerpt(&cfg.workspace, &cfg.lessons_file, cfg.lessons_trusted) {
             Some(ex) => format!(
                 "{} ({} chars loaded)",
                 cfg.lessons_file,

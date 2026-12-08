@@ -277,6 +277,22 @@
   green. Dogfood cycle 21 recorded: unit converter CLI from
   scratch (tools 4, tok 11091+2349, cached 8772), external
   checker passed. Scorecard: 22/22 projects.
+- Lessons trust provenance: a `lessons_file` path from
+  untrusted (workspace) config is now jailed inside the
+  workspace via `resolve_inside` for both excerpt loading and
+  appends — previously absolute/`../` paths read arbitrary
+  files into the model prompt and appended progress entries
+  outside the repo (CWE-73 config-controlled filename,
+  incl. its config-file example). Operator sources (CLI
+  `--lessons`, `AUTOBUILD_LESSONS` env, home config) set
+  `lessons_trusted` and keep absolute-path behavior. Tests
+  `untrusted_lessons_path_cannot_escape_workspace` +
+  provenance asserts in `workspace_config_cannot_grant_privileges`;
+  83 tests green. Live doctor proof: repo-config absolute path
+  loads nothing, relative inside loads, env path trusted.
+  Dogfood cycle 29 recorded: CSV-to-JSON converter from
+  scratch (tools 6, tok 21976+9384, cached 16940), external
+  checker passed. Scorecard: 30/30 projects.
 - Unique-by-default `edit_file`: a find string occurring more
   than once now fails untouched with a multiple-occurrences
   error unless `replace_all=true` is passed (new tool argument,

@@ -405,6 +405,20 @@
       "cost_usd": 0,
       "commit": "e72cb31",
       "features": "character-offset read paging (byte-slicing removed); fresh-project build (line deduplicator)"
+    },
+    {
+      "cycle": 29,
+      "date": "2026-12-08",
+      "project": "CSV-to-JSON converter CLI (csv2json.py, stdlib) from scratch",
+      "checker": "unseen CSV exact parsed values+types (int/float/null/string), header order, short/long row handling",
+      "result": "pass",
+      "perf_ms": 22945,
+      "tools": 6,
+      "prompt_tokens": 21976,
+      "completion_tokens": 9384,
+      "cost_usd": 0,
+      "commit": "272b48d",
+      "features": "lessons trust provenance (untrusted paths jailed, trusted env/CLI honored); fresh-project build (CSV-to-JSON)"
     }
   ]
 }

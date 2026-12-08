@@ -303,8 +303,11 @@ impl<'a> Agent<'a> {
         // Episodic memory (Reflexion-style): page in bounded lessons
         // from earlier runs in this workspace, if configured. Labelled
         // as workspace experience, not user instructions.
-        if let Some(lessons) =
-            load_lessons_excerpt(&self.cfg.workspace, &self.cfg.lessons_file)
+        if let Some(lessons) = load_lessons_excerpt(
+            &self.cfg.workspace,
+            &self.cfg.lessons_file,
+            self.cfg.lessons_trusted,
+        )
         {
             plan.push(format!(
                 "Lessons loaded: {} ({} chars)",
@@ -380,6 +383,7 @@ impl<'a> Agent<'a> {
                     append_lesson(
                         &self.cfg.workspace,
                         &self.cfg.lessons_file,
+                        self.cfg.lessons_trusted,
                         "provider_error",
                         prompt,
                         &format!("tools={executed} mutations={mutations}"),
@@ -510,6 +514,7 @@ impl<'a> Agent<'a> {
                 append_lesson(
                     &self.cfg.workspace,
                     &self.cfg.lessons_file,
+                    self.cfg.lessons_trusted,
                     "completed",
                     prompt,
                     &format!("tools={executed} mutations={mutations} verified={verified}"),
@@ -567,6 +572,7 @@ impl<'a> Agent<'a> {
         append_lesson(
             &self.cfg.workspace,
             &self.cfg.lessons_file,
+            self.cfg.lessons_trusted,
             "incomplete(max_turns)",
             prompt,
             &format!("tools={executed} mutations={mutations}"),
@@ -960,16 +966,28 @@ pub fn truncate(s: &str, max_chars: usize) -> String {
 /// Episodic lessons: resolve the configured lessons path (absolute,
 /// or relative to the workspace). Empty config means memory is off —
 /// the default, so benchmarks and existing users see no change.
-fn resolve_lessons_path(workspace: &Path, lessons_file: &str) -> Option<std::path::PathBuf> {
+fn resolve_lessons_path(
+    workspace: &Path,
+    lessons_file: &str,
+    trusted: bool,
+) -> Option<std::path::PathBuf> {
     if lessons_file.trim().is_empty() {
         return None;
     }
-    let p = std::path::PathBuf::from(lessons_file);
-    Some(if p.is_absolute() {
-        p
+    if trusted {
+        // Operator-supplied (CLI/env/home): absolute or workspace-relative.
+        let p = std::path::PathBuf::from(lessons_file);
+        Some(if p.is_absolute() {
+            p
+        } else {
+            workspace.join(p)
+        })
     } else {
-        workspace.join(p)
-    })
+        // Untrusted (repo config): must stay inside the workspace
+        // jail — never read/append arbitrary absolute or ../ paths
+        // the repo chose (CWE-73 external control of file name).
+        crate::sandbox::resolve_inside(workspace, lessons_file).ok()
+    }
 }
 
 /// Bounded excerpt of the lessons file for injection into context
@@ -977,8 +995,12 @@ fn resolve_lessons_path(workspace: &Path, lessons_file: &str) -> Option<std::pat
 /// Head + tail when oversized: curated lessons live at the head,
 /// the newest progress entries at the tail — losing either loses
 /// half the handoff.
-pub fn load_lessons_excerpt(workspace: &Path, lessons_file: &str) -> Option<String> {
-    let path = resolve_lessons_path(workspace, lessons_file)?;
+pub fn load_lessons_excerpt(
+    workspace: &Path,
+    lessons_file: &str,
+    trusted: bool,
+) -> Option<String> {
+    let path = resolve_lessons_path(workspace, lessons_file, trusted)?;
     let text = std::fs::read_to_string(path).ok()?;
     let t = text.trim();
     if t.is_empty() {
@@ -996,9 +1018,16 @@ pub fn load_lessons_excerpt(workspace: &Path, lessons_file: &str) -> Option<Stri
 /// Append one episodic entry (Reflexion-style buffer) for a
 /// completed, failed, or incomplete run. Best-effort: memory
 /// must never break the loop.
-fn append_lesson(workspace: &Path, lessons_file: &str, kind: &str, task: &str, detail: &str) {
+fn append_lesson(
+    workspace: &Path,
+    lessons_file: &str,
+    trusted: bool,
+    kind: &str,
+    task: &str,
+    detail: &str,
+) {
     use std::io::Write as _;
-    let Some(path) = resolve_lessons_path(workspace, lessons_file) else {
+    let Some(path) = resolve_lessons_path(workspace, lessons_file, trusted) else {
         return;
     };
     if let Some(parent) = path.parent() {
@@ -1585,7 +1614,7 @@ mod tests {
         // Bounded paging: a huge lessons file yields a capped excerpt.
         let big = dir.join("big-lessons.md");
         std::fs::write(&big, format!("START\n{}ENDMARKER", "x".repeat(10_000))).unwrap();
-        let excerpt = load_lessons_excerpt(&dir, "big-lessons.md").expect("excerpt");
+        let excerpt = load_lessons_excerpt(&dir, "big-lessons.md", false).expect("excerpt");
         assert!(excerpt.starts_with("START"), "excerpt lost the head: {}", &excerpt[..40]);
         assert!(excerpt.contains("ENDMARKER"), "excerpt lost the tail:\n{excerpt}");
         assert!(excerpt.chars().count() <= 6050, "excerpt unbounded: {}", excerpt.chars().count());
@@ -2160,6 +2189,39 @@ mod tests {
         let filler_at = ctx.find("filler").expect("filler line");
         assert!(def < filler_at, "definition should outrank filler:\n{ctx}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn untrusted_lessons_path_cannot_escape_workspace() {
+        // CWE-73: a lessons_file path from untrusted (workspace)
+        // config must stay inside the workspace for both read
+        // (prompt injection exfiltration) and append (write).
+        let base = std::env::temp_dir().join(format!("ab-lessontrust-{}", std::process::id()));
+        let ws = base.join("ws");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        let secret = outside.join("secret.md");
+        std::fs::write(&secret, "TOPSECRETLESSON\n").unwrap();
+        let abs = secret.to_string_lossy().to_string();
+        assert!(
+            load_lessons_excerpt(&ws, &abs, false).is_none(),
+            "untrusted absolute lessons path escaped"
+        );
+        assert!(
+            load_lessons_excerpt(&ws, "../outside/secret.md", false).is_none(),
+            "untrusted ../ lessons path escaped"
+        );
+        let trusted = load_lessons_excerpt(&ws, &abs, true).expect("trusted load");
+        assert!(trusted.contains("TOPSECRETLESSON"));
+        append_lesson(&ws, &abs, false, "test-kind", "task", "detail");
+        assert_eq!(std::fs::read_to_string(&secret).unwrap(), "TOPSECRETLESSON\n");
+        append_lesson(&ws, &abs, true, "test-kind", "task", "detail");
+        assert!(
+            std::fs::read_to_string(&secret).unwrap().contains("test-kind"),
+            "trusted append did not land"
+        );
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

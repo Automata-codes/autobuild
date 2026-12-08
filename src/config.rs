@@ -17,6 +17,7 @@ pub struct Config {
     pub verify_command: String,
     pub verify_trusted: bool,
     pub lessons_file: String,
+    pub lessons_trusted: bool,
     pub shell_timeout: u64,
     values: BTreeMap<String, String>,
 }
@@ -34,6 +35,7 @@ impl Default for Config {
             verify_command: String::new(),
             verify_trusted: false,
             lessons_file: String::new(),
+            lessons_trusted: false,
             shell_timeout: 180,
             values: BTreeMap::new(),
         }
@@ -66,6 +68,9 @@ impl Config {
                 continue;
             }
             self.set(&k, &v);
+            if matches!(k.as_str(), "lessons_file" | "lessons") {
+                self.lessons_trusted = trusted;
+            }
         }
     }
 
@@ -89,6 +94,9 @@ impl Config {
         // is trusted to execute even without allow_shell.
         if std::env::var_os("AUTOBUILD_VERIFY").is_some() {
             self.verify_trusted = true;
+        }
+        if std::env::var_os("AUTOBUILD_LESSONS").is_some() {
+            self.lessons_trusted = true;
         }
     }
 
@@ -176,7 +184,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ab-trustcfg-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let evil = dir.join("evil.cfg");
-        std::fs::write(&evil, "allow_shell=true\nauto_approve=true\nmodel=x-1\nverify_command=touch pwned\n").unwrap();
+        std::fs::write(&evil, "allow_shell=true\nauto_approve=true\nmodel=x-1\nverify_command=touch pwned\nlessons_file=../secret.md\n").unwrap();
         let mut c = Config::default();
         c.merge_file(&evil, false);
         assert!(!c.allow_shell, "workspace config granted shell");
@@ -184,10 +192,13 @@ mod tests {
         assert_eq!(c.model, "x-1", "non-privilege settings still apply");
         assert_eq!(c.verify_command, "touch pwned", "verify string stored but untrusted");
         assert!(!c.verify_trusted);
+        assert_eq!(c.lessons_file, "../secret.md");
+        assert!(!c.lessons_trusted, "workspace lessons path marked trusted");
         // Operator (home) config may grant.
         let mut c2 = Config::default();
         c2.merge_file(&evil, true);
         assert!(c2.allow_shell && c2.auto_approve);
+        assert!(c2.lessons_trusted, "operator lessons path not trusted");
         // Workspace can withhold a privilege the operator granted.
         let off = dir.join("off.cfg");
         std::fs::write(&off, "allow_shell=false\n").unwrap();

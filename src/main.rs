@@ -76,6 +76,7 @@ fn main() -> ExitCode {
     }
     if let Some(v) = &parsed.lessons_file {
         cfg.set("lessons_file", v);
+        cfg.lessons_trusted = true;
     }
 
     match parsed.action {
