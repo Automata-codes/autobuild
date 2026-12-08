@@ -148,8 +148,15 @@ impl<'a> Agent<'a> {
         } else {
             None
         };
-        let read_rest = if first_word == "read" && looks_like_path(second_word) {
-            extract_after_ci(prompt, "read ")
+        let read_rest = if first_word == "read" {
+            // Spaced filenames (`read my file.txt`): the full rest
+            // (<=3 words, path-like) is the target; sentences with
+            // more words still fall through to the model loop.
+            extract_after_ci(prompt, "read ").filter(|rest| {
+                let r = rest.trim();
+                looks_like_path(second_word)
+                    || (r.split_whitespace().count() <= 3 && looks_like_path(r))
+            })
         } else {
             None
         };
@@ -227,7 +234,12 @@ impl<'a> Agent<'a> {
                 None => ("Edit syntax: edit <path>: <find> => <repl>".to_string(), None),
             }
         } else if let Some(rest) = read_rest {
-            let target = first_token(rest);
+            let full = rest.trim();
+            let target = if full.split_whitespace().count() <= 3 && looks_like_path(full) {
+                full.to_string()
+            } else {
+                first_token(rest)
+            };
             plan.push(format!("Read {target} (bounded, inside workspace)"));
             tool_calls = 1;
             match tools::read_file(ws, &target, 16_384) {
@@ -2222,6 +2234,33 @@ mod tests {
             "trusted append did not land"
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn direct_read_accepts_spaced_paths_but_not_sentences() {
+        // `read my file.txt` must read the spaced filename whole,
+        // while natural requests ("Read the file and fix it") must
+        // still fall through to the model loop.
+        let dir = std::env::temp_dir().join(format!("ab-readspace-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("my file.txt"), "spaced-content\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("read my file.txt", true);
+        assert_eq!(r.tool_output.as_deref(), Some("spaced-content\n"), "plan: {:?}", r.plan);
+        let r2 = agent.run("Read the file and fix the bug in it", true);
+        assert!(
+            r2.summary.contains("Local provider (mock"),
+            "sentence hijacked by direct grammar: {}",
+            r2.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

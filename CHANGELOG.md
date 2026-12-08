@@ -380,6 +380,16 @@
   Dogfood cycle 28 recorded: line deduplicator CLI from
   scratch (tools 4, tok 11322+2283, cached 8132), external
   checker passed. Scorecard: 29/29 projects.
+- Direct `read` accepts spaced paths: `read my file.txt` now
+  reads the whole filename (gate: full rest path-like within
+  3 words) instead of truncating the target to the first token
+  or falling through to the model loop; natural requests
+  ("Read the file and fix the bug in it") still route to the
+  model via the existing anti-hijack path-like check. Test
+  `direct_read_accepts_spaced_paths_but_not_sentences`;
+  88 tests green. Dogfood cycle 34 recorded: BMI calculator
+  CLI from scratch (tools 3, tok 9704+3706, cached 6352),
+  external checker passed. Scorecard: 35/35 projects.
 - TTY-gated color: `theme::use_color` now also requires stdout
   to be a terminal (via a pure `color_enabled` predicate:
   non-empty `NO_COLOR` disables per no-color.org, empty

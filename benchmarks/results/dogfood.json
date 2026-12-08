@@ -475,6 +475,20 @@
       "cost_usd": 0,
       "commit": "272b48d",
       "features": "TTY-gated color + spec-correct NO_COLOR handling; fresh-project build (paragraph wrapper)"
+    },
+    {
+      "cycle": 34,
+      "date": "2026-12-08",
+      "project": "BMI calculator CLI (bmi.py, stdlib) from scratch",
+      "checker": "8 unseen values exact output incl unrounded boundary cases (18.5/25.0 edges), invalid-input and usage errors, importable bmi_category",
+      "result": "pass",
+      "perf_ms": 7794,
+      "tools": 3,
+      "prompt_tokens": 9704,
+      "completion_tokens": 3706,
+      "cost_usd": 0,
+      "commit": "7590fe8",
+      "features": "direct read accepts spaced paths (<=3 words) with sentence guard intact; fresh-project build (BMI calculator)"
     }
   ]
 }
