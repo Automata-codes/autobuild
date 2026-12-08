@@ -461,6 +461,20 @@
       "cost_usd": 0,
       "commit": "6d767da",
       "features": "display-width TUI framing with ellipsis truncation; fresh-project build (cipher CLI)"
+    },
+    {
+      "cycle": 33,
+      "date": "2026-12-08",
+      "project": "Paragraph wrapper CLI (wrap.py, stdlib) from scratch",
+      "checker": "exact wrapped lines at width 20 on unseen text (greedy, long-word own line, blank-run collapse, tabs) + empty input",
+      "result": "pass",
+      "perf_ms": 14207,
+      "tools": 5,
+      "prompt_tokens": 17728,
+      "completion_tokens": 5319,
+      "cost_usd": 0,
+      "commit": "272b48d",
+      "features": "TTY-gated color + spec-correct NO_COLOR handling; fresh-project build (paragraph wrapper)"
     }
   ]
 }

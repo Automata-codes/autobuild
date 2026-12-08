@@ -69,9 +69,22 @@ pub fn hex_to_rgb(hex: &str) -> Option<(u8, u8, u8)> {
     Some((r, g, b))
 }
 
+/// Pure color-gating predicate (testable without a TTY):
+/// color only when NO_COLOR is absent/empty (no-color.org
+/// standard: present AND non-empty disables), TERM is not
+/// "dumb", and stdout is a terminal (pipes/logs stay plain).
+fn color_enabled(no_color: Option<&std::ffi::OsStr>, term: Option<String>, is_tty: bool) -> bool {
+    let no_color_set = no_color.map(|v| !v.is_empty()).unwrap_or(false);
+    !no_color_set && term.map(|t| t != "dumb").unwrap_or(true) && is_tty
+}
+
 pub fn use_color() -> bool {
-    std::env::var_os("NO_COLOR").is_none()
-        && std::env::var("TERM").map(|t| t != "dumb").unwrap_or(true)
+    use std::io::IsTerminal as _;
+    color_enabled(
+        std::env::var_os("NO_COLOR").as_deref(),
+        std::env::var("TERM").ok(),
+        std::io::stdout().is_terminal(),
+    )
 }
 
 pub fn paint(hex: &str, s: &str) -> String {
@@ -143,6 +156,24 @@ mod tests {
         assert_eq!(hex_to_rgb("#0c0e10"), Some((12, 14, 16)));
         assert_eq!(hex_to_rgb("nope"), None);
         assert_eq!(hex_to_rgb("#abc"), None);
+    }
+
+    #[test]
+    fn color_enabled_matrix() {
+        fn nc(v: Option<&'static str>) -> Option<&'static std::ffi::OsStr> {
+            v.map(std::ffi::OsStr::new)
+        }
+        // TTY + clean env -> color on.
+        assert!(color_enabled(nc(None), Some("xterm".into()), true));
+        // Piped/redirected output -> never paint (logs stay clean).
+        assert!(!color_enabled(nc(None), Some("xterm".into()), false));
+        // NO_COLOR non-empty disables even on a TTY (no-color.org).
+        assert!(!color_enabled(nc(Some("1")), Some("xterm".into()), true));
+        // NO_COLOR empty does NOT disable (standard: present AND non-empty).
+        assert!(color_enabled(nc(Some("")), Some("xterm".into()), true));
+        // TERM=dumb disables; missing TERM on a TTY still colors.
+        assert!(!color_enabled(nc(None), Some("dumb".into()), true));
+        assert!(color_enabled(nc(None), None, true));
     }
 
     #[test]

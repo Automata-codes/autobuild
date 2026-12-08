@@ -380,6 +380,18 @@
   Dogfood cycle 28 recorded: line deduplicator CLI from
   scratch (tools 4, tok 11322+2283, cached 8132), external
   checker passed. Scorecard: 29/29 projects.
+- TTY-gated color: `theme::use_color` now also requires stdout
+  to be a terminal (via a pure `color_enabled` predicate:
+  non-empty `NO_COLOR` disables per no-color.org, empty
+  `NO_COLOR=` does not, `TERM=dumb` disables), so piped/logged
+  output stays plain text instead of carrying ANSI escapes
+  downstream (benchmarks already set NO_COLOR; ad-hoc pipes
+  and log files now stay clean too, while interactive TTYs
+  keep full color). Test `color_enabled_matrix`; 87 tests
+  green. Live proof: piped doctor has no escapes, pty doctor
+  (script) is colored. Dogfood cycle 33 recorded: paragraph
+  wrapper CLI from scratch (tools 5, tok 17728+5319, cached
+  14392), external checker passed. Scorecard: 34/34 projects.
 - Clamped numeric budgets: `max_turns` is capped at 200 and
   `shell_timeout` at 600s in `Config::set` (floors of 1 kept,
   unparseable values keep the current setting), so no config
