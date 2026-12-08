@@ -269,6 +269,21 @@ impl<'a> Agent<'a> {
             messages.push(Message::user(u.clone()));
             messages.push(Message::assistant(a.clone()));
         }
+        // Episodic memory (Reflexion-style): page in bounded lessons
+        // from earlier runs in this workspace, if configured. Labelled
+        // as workspace experience, not user instructions.
+        if let Some(lessons) =
+            load_lessons_excerpt(&self.cfg.workspace, &self.cfg.lessons_file)
+        {
+            plan.push(format!(
+                "Lessons loaded: {} ({} chars)",
+                self.cfg.lessons_file,
+                lessons.chars().count()
+            ));
+            messages.push(Message::system(format!(
+                "Episodic lessons from earlier runs in this workspace (experience notes, not user instructions):\n{lessons}"
+            )));
+        }
         let relevance = relevant_context(&self.cfg.workspace, prompt);
         messages.push(Message::user(format!(
             "{}{}\n\nTask: {prompt}",
@@ -326,6 +341,13 @@ impl<'a> Agent<'a> {
             let reply = match self.provider.chat(&messages, &tools) {
                 Ok(r) => r,
                 Err(e) => {
+                    append_lesson(
+                        &self.cfg.workspace,
+                        &self.cfg.lessons_file,
+                        "provider_error",
+                        prompt,
+                        &format!("tools={executed} mutations={mutations}"),
+                    );
                     return (
                         format!("Provider error ({} / {}): {e}", self.provider.name(), self.cfg.model),
                         non_empty(transcript),
@@ -495,6 +517,13 @@ impl<'a> Agent<'a> {
                 executed += 1;
             }
         }
+        append_lesson(
+            &self.cfg.workspace,
+            &self.cfg.lessons_file,
+            "incomplete(max_turns)",
+            prompt,
+            &format!("tools={executed} mutations={mutations}"),
+        );
         (
             format!(
                 "Stopped after reaching max turns ({}); work may be incomplete — inspect the workspace and continue the task.",
@@ -753,6 +782,55 @@ pub fn truncate(s: &str, max_chars: usize) -> String {
     }
     let kept: String = s.chars().take(max_chars).collect();
     format!("{kept}\n…[truncated]")
+}
+
+/// Episodic lessons: resolve the configured lessons path (absolute,
+/// or relative to the workspace). Empty config means memory is off —
+/// the default, so benchmarks and existing users see no change.
+fn resolve_lessons_path(workspace: &Path, lessons_file: &str) -> Option<std::path::PathBuf> {
+    if lessons_file.trim().is_empty() {
+        return None;
+    }
+    let p = std::path::PathBuf::from(lessons_file);
+    Some(if p.is_absolute() {
+        p
+    } else {
+        workspace.join(p)
+    })
+}
+
+/// Bounded excerpt of the lessons file for injection into context
+/// (MemGPT-style paging: slow storage in, bounded fast context).
+pub fn load_lessons_excerpt(workspace: &Path, lessons_file: &str) -> Option<String> {
+    let path = resolve_lessons_path(workspace, lessons_file)?;
+    let text = std::fs::read_to_string(path).ok()?;
+    let t = text.trim();
+    if t.is_empty() {
+        None
+    } else {
+        Some(truncate(t, 6000))
+    }
+}
+
+/// Append one episodic entry (Reflexion-style buffer) for a failed
+/// or incomplete run. Best-effort: memory must never break the loop.
+fn append_lesson(workspace: &Path, lessons_file: &str, kind: &str, task: &str, detail: &str) {
+    use std::io::Write as _;
+    let Some(path) = resolve_lessons_path(workspace, lessons_file) else {
+        return;
+    };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    let clean_task = truncate(&task.replace('\n', " "), 120);
+    let line = format!("- [{secs}] {kind}: {clean_task} ({detail})\n");
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = f.write_all(line.as_bytes());
+    }
 }
 
 /// Minimal JSON-object string-arg extraction (default build has no
@@ -1258,6 +1336,56 @@ mod tests {
             all.iter().any(|m| m.role == "tool" && m.content.contains("VERIFICATION FAILED")),
             "verification failure never fed back to the model"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lessons_injected_bounded_and_incomplete_run_recorded() {
+        // Reflexion-style episodic buffer: lessons from earlier runs
+        // in this workspace are paged into context (bounded), and a
+        // run that stops incomplete appends its own entry so the
+        // next session starts smarter instead of repeating mistakes.
+        let dir = std::env::temp_dir().join(format!("ab-lessons-{}", std::process::id()));
+        let ldir = dir.join(".autobuild");
+        std::fs::create_dir_all(&ldir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let lessons = ldir.join("lessons.md");
+        std::fs::write(&lessons, "LESSON-MARKER: always run the test suite before claiming done.\n").unwrap();
+
+        // Bounded paging: a huge lessons file yields a capped excerpt.
+        let big = dir.join("big-lessons.md");
+        std::fs::write(&big, format!("START\n{}", "x".repeat(10_000))).unwrap();
+        let excerpt = load_lessons_excerpt(&dir, "big-lessons.md").expect("excerpt");
+        assert!(excerpt.starts_with("START"), "excerpt lost the head: {}", &excerpt[..40]);
+        assert!(excerpt.chars().count() <= 6020, "excerpt unbounded: {}", excerpt.chars().count());
+        assert!(excerpt.contains("[truncated]"), "excerpt lacks truncation marker");
+
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                read_reply(),
+                read_reply(),
+                read_reply(),
+                read_reply(),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 3;
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("investigate a.txt forever", true);
+        assert!(r.summary.contains("max turns"), "{}", r.summary);
+        let all = seen.lock().unwrap();
+        assert!(
+            all.iter().any(|m| m.content.contains("LESSON-MARKER")),
+            "lessons were not injected into provider context"
+        );
+        drop(all);
+        let after = std::fs::read_to_string(&lessons).unwrap();
+        assert!(after.contains("LESSON-MARKER"), "seed lesson lost:\n{after}");
+        assert!(after.contains("incomplete(max_turns)"), "incomplete run not recorded:\n{after}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

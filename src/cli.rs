@@ -24,6 +24,7 @@ pub struct ParsedArgs {
     pub endpoint: Option<String>,
     pub max_turns: Option<usize>,
     pub verify_command: Option<String>,
+    pub lessons_file: Option<String>,
 }
 
 impl Default for ParsedArgs {
@@ -39,6 +40,7 @@ impl Default for ParsedArgs {
             endpoint: None,
             max_turns: None,
             verify_command: None,
+            lessons_file: None,
         }
     }
 }
@@ -83,6 +85,10 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
                 i += 1;
                 out.verify_command = Some(args.get(i).cloned().ok_or("--verify needs a value")?);
             }
+            "--lessons" => {
+                i += 1;
+                out.lessons_file = Some(args.get(i).cloned().ok_or("--lessons needs a value")?);
+            }
             x if x.starts_with("--model=") => out.model = Some(x["--model=".len()..].into()),
             x if x.starts_with("--provider=") => {
                 out.provider = Some(x["--provider=".len()..].into())
@@ -96,6 +102,9 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             }
             x if x.starts_with("--verify=") => {
                 out.verify_command = Some(x["--verify=".len()..].into())
+            }
+            x if x.starts_with("--lessons=") => {
+                out.lessons_file = Some(x["--lessons=".len()..].into())
             }
             x if x.starts_with("--") => return Err(format!("unknown flag: {x}")),
             "help" if prompt_parts.is_empty() => {
@@ -153,5 +162,14 @@ mod tests {
             Some("cargo test")
         );
         assert!(parse_args(&v(&["--verify"])).is_err());
+        assert_eq!(
+            parse_args(&v(&["--lessons", ".autobuild/lessons.md"])).unwrap().lessons_file.as_deref(),
+            Some(".autobuild/lessons.md")
+        );
+        assert_eq!(
+            parse_args(&v(&["--lessons=notes.md"])).unwrap().lessons_file.as_deref(),
+            Some("notes.md")
+        );
+        assert!(parse_args(&v(&["--lessons"])).is_err());
     }
 }

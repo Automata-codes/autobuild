@@ -38,6 +38,17 @@
   `verify_gate_blocks_finish_until_command_passes`; 52 tests green.
   Dogfood-verified live with an external checker (gate in plan,
   `Verified: … passed` in summary).
+- Episodic reflection memory: `--lessons <path>` (env
+  `AUTOBUILD_LESSONS`, config `lessons_file`) pages a bounded
+  6,000-char excerpt of the lessons file into context at run
+  start (labelled workspace experience, visible in the plan as
+  `Lessons loaded: …`), MemGPT-style tiered memory; runs that end
+  incomplete (max-turns) or on provider error append a one-line
+  entry, Reflexion-style (arXiv:2303.11366 / arXiv:2310.08560).
+  Off by default — benchmarks and existing users unaffected.
+  Test `lessons_injected_bounded_and_incomplete_run_recorded`;
+  53 tests green; dogfood-verified live (plan shows lessons
+  loaded, external checker passed, no append on success).
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs

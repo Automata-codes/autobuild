@@ -15,6 +15,7 @@ pub struct Config {
     pub workspace: PathBuf,
     pub allow_shell: bool,
     pub verify_command: String,
+    pub lessons_file: String,
     values: BTreeMap<String, String>,
 }
 
@@ -29,6 +30,7 @@ impl Default for Config {
             workspace: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             allow_shell: false,
             verify_command: String::new(),
+            lessons_file: String::new(),
             values: BTreeMap::new(),
         }
     }
@@ -64,6 +66,7 @@ impl Config {
             ("AUTOBUILD_UNATTENDED", "auto_approve"),
             ("AUTOBUILD_ALLOW_SHELL", "allow_shell"),
             ("AUTOBUILD_VERIFY", "verify_command"),
+            ("AUTOBUILD_LESSONS", "lessons_file"),
         ] {
             if let Ok(v) = std::env::var(env) {
                 self.set(key, &v);
@@ -88,6 +91,9 @@ impl Config {
             }
             "verify_command" | "verify" => {
                 self.verify_command = value.to_string();
+            }
+            "lessons_file" | "lessons" => {
+                self.lessons_file = value.to_string();
             }
             _ => {}
         }
