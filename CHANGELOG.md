@@ -227,6 +227,19 @@
   Dogfood cycle 17 recorded: password strength checker CLI
   from scratch (tools 4, tok 10190+2718, cached 8260), external
   checker passed. Scorecard: 18/18 projects.
+- MCP notification silence: JSON-RPC notifications (no `id`
+  member, e.g. `notifications/initialized` sent by legacy MCP
+  clients right after `initialize`) now receive no response and
+  are not executed — JSON-RPC 2.0 §4.1 MUST NOT reply to
+  notifications; previously Autobuild answered them with a
+  method-not-found error at `id:null`, which strict clients can
+  flag as a broken server. Requests with an `id` are unaffected.
+  Test `notifications_do_not_get_responses`; 73 tests green.
+  Live handshake proof: 4 messages in (initialize, notification,
+  ping, tools/call), exactly 3 responses out (ids 1,2,3).
+  Dogfood cycle 20 recorded: JSON formatter CLI from scratch
+  (tools 4, tok 12402+3478, cached 9156), external checker
+  passed. Scorecard: 21/21 projects.
 - Sandbox symlink hardening (CWE-22): `resolve_inside` now
   canonicalizes the existing ancestor of the target and requires
   it under the canonical workspace, so symlinks inside the jail

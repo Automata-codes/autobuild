@@ -279,6 +279,20 @@
       "cost_usd": 0,
       "commit": "1cf8472",
       "features": "retryable provider parse/read failures (parse_chat_response extraction); fresh-project build (duplicate finder)"
+    },
+    {
+      "cycle": 20,
+      "date": "2026-12-08",
+      "project": "JSON formatter CLI (jsonfmt.py, stdlib) from scratch",
+      "checker": "exact byte equality pretty+compact on unseen nested/unicode data, invalid JSON no-output-file, wrong-args exit 2",
+      "result": "pass",
+      "perf_ms": 9058,
+      "tools": 4,
+      "prompt_tokens": 12402,
+      "completion_tokens": 3478,
+      "cost_usd": 0,
+      "commit": "d8a57eb",
+      "features": "MCP notification silence (JSON-RPC MUST NOT reply); fresh-project build (JSON formatter)"
     }
   ]
 }

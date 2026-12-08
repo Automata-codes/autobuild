@@ -236,6 +236,13 @@ pub fn handle_line_with_config(line: &str, cfg: &crate::config::Config) -> Optio
 
 fn handle_line_inner(line: &str, cfg: Option<&crate::config::Config>) -> Option<String> {
     let method = extract_method(line)?;
+    // JSON-RPC notification (no "id" member): the server MUST NOT
+    // reply — including not executing unacknowledged tools/call
+    // notifications. MCP legacy clients send
+    // notifications/initialized immediately after initialize.
+    if !line.contains("\"id\"") {
+        return None;
+    }
     let id = extract_id(line);
     let result = match method.as_str() {
         "initialize" => format!(
@@ -346,6 +353,25 @@ mod tests {
         assert!(r.contains("\"isError\":false"), "{r}");
         assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "x");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn notifications_do_not_get_responses() {
+        // JSON-RPC 2.0: a notification (no "id" member) MUST NOT be
+        // replied to. MCP legacy clients send
+        // notifications/initialized right after initialize; replying
+        // with a method-not-found error id:null breaks strict clients.
+        assert!(
+            handle_line(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#).is_none()
+        );
+        assert!(
+            handle_line(
+                r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":1}}"#
+            )
+            .is_none()
+        );
+        // Requests (with id) still get responses.
+        assert!(handle_line(r#"{"jsonrpc":"2.0","id":5,"method":"ping"}"#).is_some());
     }
 
     #[test]
