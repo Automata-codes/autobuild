@@ -364,16 +364,87 @@ impl<'a> Agent<'a> {
                     plan.push(format!("Empty reply {empty_streak}: compacted + nudged"));
                     continue;
                 }
+                // Programmatic verification gate: prompt advice is not
+                // enforcement (live failure mode: models declare done
+                // without testing). When a verify command is configured
+                // (--verify / AUTOBUILD_VERIFY / config) and edits exist
+                // that have not yet passed it, the LOOP runs it and only
+                // a passing exit code lets a text-only finish through;
+                // failure is fed back as ground truth and the loop
+                // continues. SWE-bench-style evaluation: executed
+                // tests, not model claims, decide resolution.
+                let mut verified = false;
+                if !self.cfg.verify_command.is_empty() && mutations > 0 {
+                    executed += 1;
+                    plan.push(format!("Verify: {}", self.cfg.verify_command));
+                    // --verify is an explicit user instruction to run
+                    // exactly this command, so it is not additionally
+                    // gated on allow_shell.
+                    let (vout, vcode) = match tools::run_shell_status(
+                        &self.cfg.workspace,
+                        &self.cfg.verify_command,
+                        true,
+                    ) {
+                        Ok(x) => x,
+                        Err(e) => (format!("ERROR: {e}"), None),
+                    };
+                    let passed = vcode == Some(0);
+                    // Pair assistant tool_call + result so re-sent
+                    // history stays well-formed for providers.
+                    let mut vmsg = Message::assistant(String::new());
+                    vmsg.tool_calls = vec![ToolCall {
+                        id: "verify".to_string(),
+                        name: "run_shell".to_string(),
+                        // serde_json is optional (http feature); escape by hand.
+                        arguments: format!(
+                            "{{\"command\":\"{}\"}}",
+                            self.cfg
+                                .verify_command
+                                .replace('\\', "\\\\")
+                                .replace('"', "\\\"")
+                                .replace('\n', "\\n")
+                        ),
+                    }];
+                    messages.push(vmsg);
+                    let vlabel = if passed {
+                        "VERIFICATION PASSED"
+                    } else {
+                        "VERIFICATION FAILED"
+                    };
+                    messages.push(Message::tool(
+                        format!("{vlabel} (exit {:?}):\n{vout}", vcode),
+                        "verify",
+                        "run_shell",
+                    ));
+                    if passed {
+                        verified = true;
+                        transcript.push(format!("verify -> passed (exit 0): {}", first_line(&vout)));
+                    } else {
+                        transcript.push(format!(
+                            "verify -> FAILED (exit {:?}): {}",
+                            vcode,
+                            first_line(&vout)
+                        ));
+                        messages.push(Message::system(
+                            "Verification command failed - this is a programmatic gate, not model judgement. Read the failure output above, fix the cause with edit_file/write_file, and try to finish again; the loop re-runs verification before accepting completion.",
+                        ));
+                        plan.push("Verification failed: gate blocked finish".to_string());
+                        continue;
+                    }
+                }
                 let text = if reply.content.trim().is_empty() {
                     "Provider returned an empty final answer.".to_string()
                 } else {
                     reply.content
                 };
-                let summary = if self.provider.name() == "mock" {
+                let mut summary = if self.provider.name() == "mock" {
                     format!("Local provider (mock / {}): {text}", self.cfg.model)
                 } else {
                     format!("Provider ({} / {}): {text}", self.provider.name(), self.cfg.model)
                 };
+                if verified {
+                    summary.push_str(&format!("\nVerified: `{}` passed.", self.cfg.verify_command));
+                }
                 return (summary, non_empty(transcript), executed, usage);
             }
             let mut assistant_msg = Message::assistant(reply.content.clone());
@@ -1148,6 +1219,44 @@ mod tests {
             after[0].content.contains("hello") && !after[0].content.contains("exploration budget"),
             "re-read after failed edit was blocked: {}",
             after[0].content
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn verify_gate_blocks_finish_until_command_passes() {
+        // Evaluator gate (SWE-bench-style ground truth): a text-only
+        // "done" after edits must not finish while the configured
+        // verification command fails; the failure is fed back as
+        // ground truth and the model gets another turn to fix it.
+        let dir = std::env::temp_dir().join(format!("ab-verifygate-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                edit_reply("hello", "goodbye"),
+                crate::provider::AssistantReply::text("Done."),
+                edit_reply("goodbye", "hello"),
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 20;
+        cfg.allow_shell = true;
+        cfg.verify_command = "grep -q hello a.txt".to_string();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("change a.txt and finish", true);
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        assert!(r.summary.contains("Verified"), "summary lacks verification note: {}", r.summary);
+        // The second edit only happens if the gate blocked the first finish.
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "hello\n");
+        let all = seen.lock().unwrap();
+        assert!(
+            all.iter().any(|m| m.role == "tool" && m.content.contains("VERIFICATION FAILED")),
+            "verification failure never fed back to the model"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

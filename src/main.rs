@@ -28,6 +28,7 @@ FLAGS
   --provider <name>              http (default; offline mock without a key) or mock
   --endpoint <url>               provider endpoint (chat-completions API)
   --max-turns <n>                max model-loop turns per task (default 50, env AUTOBUILD_MAX_TURNS)
+  --verify <cmd>                 gate: run <cmd> after edits; finish only if it passes (env AUTOBUILD_VERIFY)
 
 EXAMPLES
   autobuild \"read Cargo.toml\"
@@ -67,6 +68,9 @@ fn main() -> ExitCode {
     }
     if let Some(v) = parsed.max_turns {
         cfg.set("max_turns", &v.to_string());
+    }
+    if let Some(v) = &parsed.verify_command {
+        cfg.set("verify_command", v);
     }
 
     match parsed.action {

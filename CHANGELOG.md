@@ -26,6 +26,18 @@
   raised 10 → 50 for longer autonomous tasks; env
   `AUTOBUILD_MAX_TURNS` and config still override. Help text now
   states the http default with offline-mock fallback. 51 tests green.
+- Enforced verification gate: `--verify <cmd>` (env
+  `AUTOBUILD_VERIFY`, config `verify_command`) makes the loop run
+  the command itself after edits and refuse a text-only finish
+  until it exits 0 — failure output is fed back as ground truth
+  and the loop continues. Prompt reminders alone let models
+  declare done untested (SWE-bench-style executed-test evaluation
+  decides, per arXiv:2310.06770 and Anthropic long-running-harness
+  failure-mode notes). New `tools::run_shell_status` returns exit
+  codes without changing model-facing shell output; unit test
+  `verify_gate_blocks_finish_until_command_passes`; 52 tests green.
+  Dogfood-verified live with an external checker (gate in plan,
+  `Verified: … passed` in summary).
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs

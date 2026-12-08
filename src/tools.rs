@@ -172,6 +172,18 @@ pub fn run_shell(
     command: &str,
     allow_shell: bool,
 ) -> Result<String, ToolError> {
+    run_shell_status(workspace, command, allow_shell).map(|(s, _)| s)
+}
+
+/// Like `run_shell`, but also returns the process exit code (`None`
+/// if terminated by signal). The verification gate needs the code:
+/// model-facing shell output deliberately hides failure status so
+/// the model reads the output, but a programmatic gate must not.
+pub fn run_shell_status(
+    workspace: &Path,
+    command: &str,
+    allow_shell: bool,
+) -> Result<(String, Option<i32>), ToolError> {
     if !allow_shell {
         return Err(ToolError::Denied(
             "shell is disabled — set AUTOBUILD_ALLOW_SHELL=1 or .autobuild/config allow_shell=true".into(),
@@ -183,12 +195,13 @@ pub fn run_shell(
         .current_dir(workspace)
         .output()
         .map_err(ToolError::Io)?;
+    let code = output.status.code();
     let mut s = String::from_utf8_lossy(&output.stdout).to_string();
     let err = String::from_utf8_lossy(&output.stderr).to_string();
     if !err.is_empty() {
         s.push_str(&err);
     }
-    Ok(s)
+    Ok((s, code))
 }
 
 #[cfg(test)]

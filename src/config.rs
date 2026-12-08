@@ -14,6 +14,7 @@ pub struct Config {
     pub auto_approve: bool,
     pub workspace: PathBuf,
     pub allow_shell: bool,
+    pub verify_command: String,
     values: BTreeMap<String, String>,
 }
 
@@ -27,6 +28,7 @@ impl Default for Config {
             auto_approve: false,
             workspace: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             allow_shell: false,
+            verify_command: String::new(),
             values: BTreeMap::new(),
         }
     }
@@ -61,6 +63,7 @@ impl Config {
             ("AUTOBUILD_MAX_TURNS", "max_turns"),
             ("AUTOBUILD_UNATTENDED", "auto_approve"),
             ("AUTOBUILD_ALLOW_SHELL", "allow_shell"),
+            ("AUTOBUILD_VERIFY", "verify_command"),
         ] {
             if let Ok(v) = std::env::var(env) {
                 self.set(key, &v);
@@ -82,6 +85,9 @@ impl Config {
             }
             "allow_shell" => {
                 self.allow_shell = matches!(value, "1" | "true" | "yes" | "on")
+            }
+            "verify_command" | "verify" => {
+                self.verify_command = value.to_string();
             }
             _ => {}
         }

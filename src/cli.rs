@@ -23,6 +23,7 @@ pub struct ParsedArgs {
     pub provider: Option<String>,
     pub endpoint: Option<String>,
     pub max_turns: Option<usize>,
+    pub verify_command: Option<String>,
 }
 
 impl Default for ParsedArgs {
@@ -37,6 +38,7 @@ impl Default for ParsedArgs {
             provider: None,
             endpoint: None,
             max_turns: None,
+            verify_command: None,
         }
     }
 }
@@ -77,6 +79,10 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
                 i += 1;
                 out.endpoint = Some(args.get(i).cloned().ok_or("--endpoint needs a value")?);
             }
+            "--verify" => {
+                i += 1;
+                out.verify_command = Some(args.get(i).cloned().ok_or("--verify needs a value")?);
+            }
             x if x.starts_with("--model=") => out.model = Some(x["--model=".len()..].into()),
             x if x.starts_with("--provider=") => {
                 out.provider = Some(x["--provider=".len()..].into())
@@ -87,6 +93,9 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             }
             x if x.starts_with("--endpoint=") => {
                 out.endpoint = Some(x["--endpoint=".len()..].into())
+            }
+            x if x.starts_with("--verify=") => {
+                out.verify_command = Some(x["--verify=".len()..].into())
             }
             x if x.starts_with("--") => return Err(format!("unknown flag: {x}")),
             "help" if prompt_parts.is_empty() => {
@@ -135,5 +144,14 @@ mod tests {
         assert!(parse_args(&v(&["--max-turns"])).is_err());
         assert!(parse_args(&v(&["--max-turns=abc"])).is_err());
         assert!(parse_args(&v(&["--max-turns", "abc"])).is_err());
+        assert_eq!(
+            parse_args(&v(&["--verify", "cargo test"])).unwrap().verify_command.as_deref(),
+            Some("cargo test")
+        );
+        assert_eq!(
+            parse_args(&v(&["--verify=cargo test"])).unwrap().verify_command.as_deref(),
+            Some("cargo test")
+        );
+        assert!(parse_args(&v(&["--verify"])).is_err());
     }
 }
