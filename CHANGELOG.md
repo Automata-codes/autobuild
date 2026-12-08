@@ -293,6 +293,18 @@
   Dogfood cycle 29 recorded: CSV-to-JSON converter from
   scratch (tools 6, tok 21976+9384, cached 16940), external
   checker passed. Scorecard: 30/30 projects.
+- Display-width TUI framing: `tui::fit` now pads/truncates by
+  terminal cell width (wide CJK/emoji = 2 cells, combining marks
+  = 0) instead of raw char counts — CJK lines previously
+  overflowed the frame box — and clipped lines end with an
+  ellipsis marker within budget instead of silently vanishing
+  (SWE-agent ACI findings, arXiv:2405.15793: interface
+  presentation measurably affects agent/human performance).
+  Tests `frame_pads_wide_chars_to_display_width` +
+  `frame_marks_truncated_lines_with_ellipsis`; 86 tests green.
+  Dogfood cycle 32 recorded: Caesar cipher CLI from scratch
+  (tools 3, tok 8886+2748, cached 6224), external checker
+  passed. Scorecard: 33/33 projects.
 - Unique-by-default `edit_file`: a find string occurring more
   than once now fails untouched with a multiple-occurrences
   error unless `replace_all=true` is passed (new tool argument,

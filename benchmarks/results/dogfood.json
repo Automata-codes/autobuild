@@ -447,6 +447,20 @@
       "cost_usd": 0,
       "commit": "272b48d",
       "features": "clamped numeric budgets (max_turns<=200, shell_timeout<=600s); fresh-project build (bookmark manager)"
+    },
+    {
+      "cycle": 32,
+      "date": "2026-12-08",
+      "project": "Caesar cipher CLI (cipher.py, stdlib) from scratch",
+      "checker": "unseen shifts/texts exact transform (negative/large/zero, case+non-letter preservation) + invalid-shift/usage errors",
+      "result": "pass",
+      "perf_ms": 7502,
+      "tools": 3,
+      "prompt_tokens": 8886,
+      "completion_tokens": 2748,
+      "cost_usd": 0,
+      "commit": "6d767da",
+      "features": "display-width TUI framing with ellipsis truncation; fresh-project build (cipher CLI)"
     }
   ]
 }

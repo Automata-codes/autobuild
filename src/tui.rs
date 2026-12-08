@@ -3,10 +3,55 @@
 //! title bar, body, status bar. A full ratatui screen is a later slice;
 //! this frame already gives the product its pro silhouette in any shell.
 
+/// Terminal cell width of one char (0 for combining marks, 2 for
+/// East-Asian wide/fullwidth and emoji ranges, else 1). Char-count
+/// padding made CJK lines overflow the frame box.
+fn char_width(c: char) -> usize {
+    let cp = c as u32;
+    if (0x0300..=0x036F).contains(&cp) {
+        0
+    } else if (0x1100..=0x115F).contains(&cp)
+        || (0x2E80..=0x9FFF).contains(&cp)
+        || (0xAC00..=0xD7A3).contains(&cp)
+        || (0xF900..=0xFAFF).contains(&cp)
+        || (0xFE30..=0xFE6F).contains(&cp)
+        || (0xFF00..=0xFF60).contains(&cp)
+        || (0xFFE0..=0xFFE6).contains(&cp)
+        || (0x1F300..=0x1FAFF).contains(&cp)
+        || (0x20000..=0x3FFFD).contains(&cp)
+    {
+        2
+    } else {
+        1
+    }
+}
+
 fn fit(s: &str, width: usize) -> String {
     let inner = width.saturating_sub(4); // "| " + " |"
-    let clipped: String = s.chars().take(inner).collect();
-    let pad = inner.saturating_sub(clipped.chars().count());
+    let mut clipped = String::new();
+    let mut used = 0usize;
+    let mut truncated = false;
+    for c in s.chars() {
+        let cw = char_width(c);
+        if used + cw > inner {
+            truncated = true;
+            break;
+        }
+        clipped.push(c);
+        used += cw;
+    }
+    if truncated {
+        // Mark the clip visibly within the same display budget.
+        while used > inner.saturating_sub(1) {
+            match clipped.pop() {
+                Some(last) => used -= char_width(last),
+                None => break,
+            }
+        }
+        clipped.push('…');
+        used += 1;
+    }
+    let pad = inner.saturating_sub(used);
     format!("| {clipped}{} |", " ".repeat(pad))
 }
 
@@ -39,6 +84,24 @@ mod tests {
         let lines: Vec<&str> = f.lines().collect();
         assert!(lines[0].starts_with('+') && lines[0].ends_with('+'));
         assert!(lines.iter().all(|l| l.chars().count() == 20), "{f}");
+    }
+
+    #[test]
+    fn frame_pads_wide_chars_to_display_width() {
+        // CJK chars occupy 2 terminal cells: padding by char count
+        // makes the box ragged/overflowing. Width must be display
+        // width, not char count.
+        let f = frame("T", "你好世界 hello", "ok", 20);
+        let line = f.lines().nth(3).unwrap();
+        assert_eq!(line, "| 你好世界 hello   |", "{f}");
+    }
+
+    #[test]
+    fn frame_marks_truncated_lines_with_ellipsis() {
+        let f = frame("T", &"x".repeat(40), "ok", 20);
+        let line = f.lines().nth(3).unwrap();
+        assert!(line.contains('…'), "long line clipped silently:\n{f}");
+        assert!(f.lines().all(|l| l.chars().count() == 20), "{f}");
     }
 
     #[test]
