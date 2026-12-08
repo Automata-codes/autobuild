@@ -112,8 +112,8 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "edit_file",
-            description: "Replace an exact string (all occurrences) in a workspace file. The find string must match the file exactly as read (including whitespace); prefer a unique anchor. If it is not found, the error lists the most similar lines — copy the exact text from there.",
-            parameters: r#"{"type":"object","properties":{"path":{"type":"string"},"find":{"type":"string","description":"Exact text to replace"},"replace":{"type":"string"}},"required":["path","find","replace"]}"#,
+            description: "Replace an exact string in a workspace file. The find string must match the file exactly as read (including whitespace) and occur exactly once; prefer a unique anchor. If it occurs multiple times the edit fails untouched unless replace_all=true. If it is not found, the error lists the most similar lines — copy the exact text from there.",
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string"},"find":{"type":"string","description":"Exact text to replace (must occur exactly once unless replace_all)"},"replace":{"type":"string"},"replace_all":{"type":"boolean","description":"Replace every occurrence (default false)"}},"required":["path","find","replace"]}"#,
         },
         ToolDef {
             name: "grep",

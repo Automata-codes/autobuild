@@ -213,8 +213,11 @@ impl<'a> Agent<'a> {
                             ));
                         }
                     }
-                    match tools::edit_replace(ws, &path, &find, &repl, approved_eff) {
-                        Ok(p) => (format!("Edited {}.", p.display()), Some("approval recorded".into())),
+                    match tools::edit_replace(ws, &path, &find, &repl, approved_eff, false) {
+                        Ok((p, count)) => (
+                            format!("Edited {} ({count} replacement(s)).", p.display()),
+                            Some("approval recorded".into()),
+                        ),
                         Err(e) => (
                             format!("Not edited: {e}. Re-run with --yes to approve."),
                             None,
@@ -643,10 +646,12 @@ impl<'a> Agent<'a> {
                     let path = arg_string(args, "path").ok_or("missing arg: path")?;
                     let find = arg_string(args, "find").ok_or("missing arg: find")?;
                     let repl = arg_string(args, "replace").unwrap_or_default();
-                    let p = tools::edit_replace(ws, &path, &find, &repl, approved)
-                        .map_err(|e| e.to_string())?;
+                    let replace_all = arg_bool(args, "replace_all");
+                    let (p, count) =
+                        tools::edit_replace(ws, &path, &find, &repl, approved, replace_all)
+                            .map_err(|e| e.to_string())?;
                     cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&path))));
-                    Ok(format!("edited {}", p.display()))
+                    Ok(format!("edited {} ({count} replacement(s))", p.display()))
                 }
                 "grep" => {
                     let pattern = arg_string(args, "pattern")
@@ -968,6 +973,15 @@ pub fn arg_u64(json: &str, key: &str) -> Option<u64> {
         .take_while(|c| c.is_ascii_digit())
         .collect();
     digits.parse().ok()
+}
+
+/// Boolean argument (JSON true/false; quoted "true" also accepted).
+pub fn arg_bool(json: &str, key: &str) -> bool {
+    let Some(start) = value_start(json, key) else {
+        return false;
+    };
+    let v = json[start..].trim_start();
+    v.starts_with("true") || v.starts_with("\"true\"")
 }
 
 fn value_start(json: &str, key: &str) -> Option<usize> {

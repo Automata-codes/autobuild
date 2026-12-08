@@ -349,6 +349,20 @@
       "cost_usd": 0,
       "commit": "79a2417",
       "features": "head+tail tool-result ingestion at 6000 chars; fresh-project build (NDJSON summarizer)"
+    },
+    {
+      "cycle": 25,
+      "date": "2026-12-08",
+      "project": "Targeted timeout change in multi-site settings trap",
+      "checker": "imports assert Server=60 Client=30 Preset=30 + presets.py byte-identical",
+      "result": "pass",
+      "perf_ms": 3171,
+      "tools": 4,
+      "prompt_tokens": 6862,
+      "completion_tokens": 494,
+      "cost_usd": 0,
+      "commit": "5ed51fd",
+      "features": "unique-by-default edit_file (replace_all opt-in, count reported); targeted-edit dogfood"
     }
   ]
 }

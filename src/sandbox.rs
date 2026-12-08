@@ -9,6 +9,7 @@ pub enum ToolError {
     NotFound(PathBuf),
     Denied(String),
     PatternNotFound(String),
+    MultipleMatches(usize, String),
     Io(std::io::Error),
 }
 
@@ -21,6 +22,10 @@ impl std::fmt::Display for ToolError {
             ToolError::NotFound(p) => write!(f, "not found: {}", p.display()),
             ToolError::Denied(m) => write!(f, "denied: {m}"),
             ToolError::PatternNotFound(p) => write!(f, "pattern not found: {p}"),
+            ToolError::MultipleMatches(n, p) => write!(
+                f,
+                "multiple occurrences ({n}) of pattern: {p}; refine to a unique anchor or pass replace_all=true"
+            ),
             ToolError::Io(e) => write!(f, "io error: {e}"),
         }
     }

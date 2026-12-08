@@ -212,8 +212,9 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             let path = arg_string(args, "path").ok_or("missing arg: path")?;
             let find = arg_string(args, "find").ok_or("missing arg: find")?;
             let replace = arg_string(args, "replace").unwrap_or_default();
-            crate::tools::edit_replace(ws, &path, &find, &replace, true)
-                .map(|p| format!("edited {}", p.display()))
+            let replace_all = crate::agent::arg_bool(args, "replace_all");
+            crate::tools::edit_replace(ws, &path, &find, &replace, true, replace_all)
+                .map(|(p, count)| format!("edited {} ({count} replacement(s))", p.display()))
                 .map_err(|e| e.to_string())
         }
         "autobuild_run" => {

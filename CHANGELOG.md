@@ -262,6 +262,18 @@
   green. Dogfood cycle 21 recorded: unit converter CLI from
   scratch (tools 4, tok 11091+2349, cached 8772), external
   checker passed. Scorecard: 22/22 projects.
+- Unique-by-default `edit_file`: a find string occurring more
+  than once now fails untouched with a multiple-occurrences
+  error unless `replace_all=true` is passed (new tool argument,
+  parsed in agent + MCP paths); successful edits report the
+  replacement count. Previously every occurrence was silently
+  rewritten with a bare "edited" confirmation — a common anchor
+  intended for one site corrupted all of them (ACI poka-yoke:
+  SWE-agent arXiv:2405.15793 interface-design findings).
+  Test `edit_multiple_matches_requires_replace_all`; 78 tests
+  green. Dogfood cycle 25 recorded: targeted timeout change in
+  a multi-site trap (tools 4, tok 6862+494, cached 5200),
+  external checker passed. Scorecard: 26/26 projects.
 - Exclusive shell-capture temp files: `run_shell_status`
   creates its output files with `create_new` (trying numbered
   suffixes) instead of create+truncate in shared `/tmp`, so a

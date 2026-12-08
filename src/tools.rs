@@ -110,9 +110,6 @@ pub fn write_file(
     Ok(path)
 }
 
-/// Exact-string edit: replace every occurrence of `find` with `repl`.
-/// Fails loudly when the pattern is absent — silent no-ops are how
-/// agents gaslight users about work they didn't do.
 /// Actionable pattern-not-found message: the pattern (bounded) plus
 /// the file lines most similar by token overlap, so the model can
 /// correct the find string in the same turn instead of spending a
@@ -148,13 +145,19 @@ fn pattern_not_found_message(text: &str, find: &str) -> String {
     msg
 }
 
+/// Exact-string edit. Unique by default: a find string occurring
+/// more than once fails loudly (file untouched) unless
+/// `replace_all` is set — silent multi-site rewrites are how
+/// agents corrupt files they meant to patch in one place.
+/// Returns the path and the number of replacements made.
 pub fn edit_replace(
     workspace: &Path,
     rel: &str,
     find: &str,
     repl: &str,
     approved: bool,
-) -> Result<PathBuf, ToolError> {
+    replace_all: bool,
+) -> Result<(PathBuf, usize), ToolError> {
     if !approved {
         return Err(ToolError::Denied(
             "edit requires approval (--yes or interactive confirm)".into(),
@@ -168,14 +171,23 @@ pub fn edit_replace(
         return Err(ToolError::NotFound(path));
     }
     let text = std::fs::read_to_string(&path).map_err(ToolError::Io)?;
-    if !text.contains(find) {
+    let count = text.matches(find).count();
+    if count == 0 {
         return Err(ToolError::PatternNotFound(pattern_not_found_message(
             &text, find,
         )));
     }
-    let updated = text.replace(find, repl);
+    if count > 1 && !replace_all {
+        let pat: String = find.chars().take(200).collect();
+        return Err(ToolError::MultipleMatches(count, pat));
+    }
+    let updated = if replace_all {
+        text.replace(find, repl)
+    } else {
+        text.replacen(find, repl, 1)
+    };
     std::fs::write(&path, updated).map_err(ToolError::Io)?;
-    Ok(path)
+    Ok((path, count))
 }
 
 /// Honest-cap marker for truncated listings/searches: silent caps
@@ -420,15 +432,38 @@ mod tests {
     }
 
     #[test]
+    fn edit_multiple_matches_requires_replace_all() {
+        // Poka-yoke: a find string occurring more than once must
+        // not silently rewrite every site; require an explicit
+        // replace_all, and leave the file untouched on refusal.
+        let dir = std::env::temp_dir().join(format!("ab-editmulti-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "foo bar foo\n").unwrap();
+        let err = edit_replace(&dir, "a.txt", "foo", "baz", true, false)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("multiple occurrences (2)"), "{err}");
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "foo bar foo\n");
+        let (p, count) = edit_replace(&dir, "a.txt", "foo", "baz", true, true).unwrap();
+        assert_eq!(count, 2);
+        assert!(p.ends_with("a.txt"));
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "baz bar baz\n");
+        // Unique match still works without the flag and reports count 1.
+        let (_p, count) = edit_replace(&dir, "a.txt", "bar", "qux", true, false).unwrap();
+        assert_eq!(count, 1);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn edit_and_grep_round_trip() {
         let dir = std::env::temp_dir().join(format!("ab-tools-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.txt"), "alpha beta\n").unwrap();
-        edit_replace(&dir, "a.txt", "beta", "gamma", true).unwrap();
+        edit_replace(&dir, "a.txt", "beta", "gamma", true, false).unwrap();
         let hits = grep(&dir, "gamma", 10).unwrap();
         assert_eq!(hits.len(), 1);
         assert!(hits[0].contains(":1:"));
-        assert!(edit_replace(&dir, "a.txt", "nope", "x", true).is_err());
+        assert!(edit_replace(&dir, "a.txt", "nope", "x", true, false).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -444,7 +479,7 @@ mod tests {
             "def average(xs):\n    return sum(xs) / len(xs)\n",
         )
         .unwrap();
-        let err = edit_replace(&dir, "a.txt", "return sum(xs)/len(xs)", "x", true)
+        let err = edit_replace(&dir, "a.txt", "return sum(xs)/len(xs)", "x", true, false)
             .unwrap_err()
             .to_string();
         assert!(err.contains("pattern not found"), "{err}");
@@ -454,7 +489,7 @@ mod tests {
         );
         assert!(err.contains("read_file"), "error lacks correction hint:\n{err}");
         // Success path unchanged.
-        edit_replace(&dir, "a.txt", "return sum(xs) / len(xs)", "return 0", true).unwrap();
+        edit_replace(&dir, "a.txt", "return sum(xs) / len(xs)", "return 0", true, false).unwrap();
         assert!(std::fs::read_to_string(dir.join("a.txt")).unwrap().contains("return 0"));
         let _ = std::fs::remove_dir_all(&dir);
     }
