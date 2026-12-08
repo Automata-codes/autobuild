@@ -58,6 +58,15 @@
   54 tests green. Dogfood: fresh Rust CLI todo app built by
   Autobuild, external checker (cargo test 7/7 + scripted
   add/list/done with exact tasks.txt state) passed.
+- Published dogfood scorecard: `benchmarks/results/dogfood.json`
+  (append-only source of truth, backfilled cycles 0-3) +
+  `benchmarks/record_dogfood.py` (validates/dedups records,
+  regenerates `docs/DOGFOOD.md`). Eval hygiene per OpenAI
+  evaluation best practices — log everything, grow the dataset,
+  no vibe-based claims. Cycle 4 dogfood: Python `textstats`
+  package + CLI built from scratch (tools 6, tok 10940+2079),
+  external checker (unittest 9/9 + independent assertions +
+  CLI tie-breaking sample) passed. Scorecard: 5/5 projects.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs

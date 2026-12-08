@@ -1,0 +1,74 @@
+{
+  "records": [
+    {
+      "cycle": 0,
+      "date": "2026-12-08",
+      "project": "stats.py empty-list fix (default-LLM switch smoke)",
+      "checker": "external python check (avg values + ValueError message)",
+      "result": "pass",
+      "perf_ms": 4592,
+      "tools": 3,
+      "prompt_tokens": 6363,
+      "completion_tokens": 515,
+      "cost_usd": 0,
+      "commit": "6347e10",
+      "features": "default LLM switch to Muse Ember 1.1 free"
+    },
+    {
+      "cycle": 1,
+      "date": "2026-12-08",
+      "project": "stats.py empty-list fix (verify-gate dogfood)",
+      "checker": "external python checker run via --verify gate + independent rerun",
+      "result": "pass",
+      "perf_ms": 3781,
+      "tools": 4,
+      "prompt_tokens": 6363,
+      "completion_tokens": 532,
+      "cost_usd": 0,
+      "commit": "7bd7b0f",
+      "features": "enforced verification gate"
+    },
+    {
+      "cycle": 2,
+      "date": "2026-12-08",
+      "project": "stats.py empty-list fix (lessons dogfood)",
+      "checker": "external python checker via --verify gate + independent rerun",
+      "result": "pass",
+      "perf_ms": 5056,
+      "tools": 4,
+      "prompt_tokens": 6489,
+      "completion_tokens": 516,
+      "cost_usd": 0,
+      "commit": "aac9c75",
+      "features": "episodic lessons injection + verify gate"
+    },
+    {
+      "cycle": 3,
+      "date": "2026-12-08",
+      "project": "Rust CLI todo app built from scratch",
+      "checker": "cargo test (agent-written, 7 tests) + scripted add/done/list exact tasks.txt state",
+      "result": "pass",
+      "perf_ms": 14651,
+      "tools": 7,
+      "prompt_tokens": 19771,
+      "completion_tokens": 4437,
+      "cost_usd": 0,
+      "commit": "41e0396",
+      "features": "fresh-project build (Rust CLI)"
+    },
+    {
+      "cycle": 4,
+      "date": "2026-12-08",
+      "project": "Python textstats package + CLI from scratch",
+      "checker": "unittest discover (9 agent tests) + independent assertions + CLI run on unseen sample with tie-breaking",
+      "result": "pass",
+      "perf_ms": 5851,
+      "tools": 6,
+      "prompt_tokens": 10940,
+      "completion_tokens": 2079,
+      "cost_usd": 0,
+      "commit": "41e0396",
+      "features": "fresh-project build (Python package); scorecard recorder introduced this cycle"
+    }
+  ]
+}
