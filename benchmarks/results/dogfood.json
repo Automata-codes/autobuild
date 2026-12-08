@@ -489,6 +489,20 @@
       "cost_usd": 0,
       "commit": "7590fe8",
       "features": "direct read accepts spaced paths (<=3 words) with sentence guard intact; fresh-project build (BMI calculator)"
+    },
+    {
+      "cycle": 35,
+      "date": "2026-12-08",
+      "project": "Text redactor CLI (redact.py, stdlib) from scratch",
+      "checker": "unseen text/words exact bytes: longest-first overlapping phrases, case-insensitive, substring-in-word, comment/blank words skipped, no trailing newline preserved",
+      "result": "pass",
+      "perf_ms": 19188,
+      "tools": 6,
+      "prompt_tokens": 13909,
+      "completion_tokens": 5082,
+      "cost_usd": 0,
+      "commit": "7590fe8",
+      "features": "direct write/edit spaced paths (<=3 words) with sentence guards; fresh-project build (text redactor)"
     }
   ]
 }

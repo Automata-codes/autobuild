@@ -380,6 +380,16 @@
   Dogfood cycle 28 recorded: line deduplicator CLI from
   scratch (tools 4, tok 11322+2283, cached 8132), external
   checker passed. Scorecard: 29/29 projects.
+- Direct write/edit accept spaced paths: `write my notes.txt:
+  …` and `edit my notes.txt: a => b` now take the direct path
+  (gate/branch: path part <=3 words and path-like; `parse_edit`
+  keeps the full trimmed path instead of first-token), with the
+  same sentence guards as direct read (cycle 34) — "Write a
+  script that sorts numbers" still reaches the model loop.
+  Test `direct_write_and_edit_accept_spaced_paths`; 89 tests
+  green. Dogfood cycle 35 recorded: text redactor CLI from
+  scratch (tools 6, tok 13909+5082, cached 11320), external
+  checker passed. Scorecard: 36/36 projects.
 - Direct `read` accepts spaced paths: `read my file.txt` now
   reads the whole filename (gate: full rest path-like within
   3 words) instead of truncating the target to the first token

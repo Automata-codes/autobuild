@@ -162,9 +162,12 @@ impl<'a> Agent<'a> {
         };
         let write_rest = if first_word == "write" {
             extract_after_ci(prompt, "write ").filter(|rest| {
-                rest.split_once(": ")
-                    .map(|(p, _)| p.trim() == first_token(p) && looks_like_path(p.trim()))
-                    .unwrap_or(false)
+                // Spaced paths (<=3 words, path-like) take the direct
+                // path like read (cycle 34); sentences still fall through.
+                rest.split_once(": ").map(|(p, _)| {
+                    let pt = p.trim();
+                    pt.split_whitespace().count() <= 3 && looks_like_path(pt)
+                }).unwrap_or(false)
             })
         } else {
             None
@@ -248,7 +251,15 @@ impl<'a> Agent<'a> {
             }
         } else if let Some(rest) = write_rest {
             let (path, content) = match rest.split_once(": ") {
-                Some((p, c)) => (first_token(p), c.trim().to_string()),
+                Some((p, c)) => {
+                    let pt = p.trim();
+                    let path = if pt.split_whitespace().count() <= 3 && looks_like_path(pt) {
+                        pt.to_string()
+                    } else {
+                        first_token(p)
+                    };
+                    (path, c.trim().to_string())
+                }
                 None => (first_token(rest), String::new()),
             };
             plan.push(format!("Write {path} ({} bytes)", content.len()));
@@ -1147,7 +1158,7 @@ fn parse_json_string(s: &str) -> Option<String> {
 fn parse_edit(rest: &str) -> Option<(String, String, String)> {
     let (path_part, remainder) = rest.split_once(": ")?;
     let (find, repl) = remainder.split_once(" => ")?;
-    Some((first_token(path_part), find.to_string(), repl.trim().to_string()))
+    Some((path_part.trim().to_string(), find.to_string(), repl.trim().to_string()))
 }
 
 fn extract_after_ci<'b>(haystack: &'b str, needle_lower: &str) -> Option<&'b str> {
@@ -2259,6 +2270,45 @@ mod tests {
             r2.summary.contains("Local provider (mock"),
             "sentence hijacked by direct grammar: {}",
             r2.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_write_and_edit_accept_spaced_paths() {
+        // Same spaced-path parity as direct read (cycle 34) for the
+        // write/edit grammars, with the sentence guard intact.
+        let dir = std::env::temp_dir().join(format!("ab-writespace-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("write my notes.txt: spaced hello", true);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("my notes.txt")).unwrap_or_default(),
+            "spaced hello",
+            "plan: {:?} summary: {}",
+            r.plan,
+            r.summary
+        );
+        let r = agent.run("edit my notes.txt: spaced => changed", true);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("my notes.txt")).unwrap_or_default(),
+            "changed hello",
+            "plan: {:?} summary: {}",
+            r.plan,
+            r.summary
+        );
+        let r = agent.run("Write a script that sorts numbers", true);
+        assert!(
+            r.summary.contains("Local provider (mock"),
+            "sentence hijacked by direct write grammar: {}",
+            r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
