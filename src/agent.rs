@@ -795,12 +795,68 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
             + if tok.contains('_') { 4 } else { 0 }
             + if tok.contains('.') { 4 } else { 0 }
     }
+    // Definition lines (`def tok`, `class tok`, `fn tok`, `tok =`,
+    // `tok:`) outrank mere mentions: for code search the definition
+    // is usually the line the agent actually needs.
+    fn definition_bonus(line: &str, tok: &str) -> usize {
+        let pats = [
+            format!("def {tok}"),
+            format!("class {tok}"),
+            format!("fn {tok}"),
+            format!("{tok} ="),
+            format!("{tok}:"),
+        ];
+        if pats.iter().any(|p| line.contains(p.as_str())) {
+            20
+        } else {
+            0
+        }
+    }
+    let tokens = salient_tokens(prompt);
+    if tokens.is_empty() {
+        return String::new();
+    }
+    // Single pass over the workspace (the old per-token grep
+    // re-walked and re-read every file once per token, and its
+    // 12-hit per-token cap fixed the candidate pool in walk order
+    // before ranking ever ran). Per-token candidate cap is now 40;
+    // ranking then picks the best 12 lines overall.
+    let mut per_token: Vec<usize> = vec![0; tokens.len()];
     let mut scored: Vec<(String, usize)> = Vec::new();
-    for tok in salient_tokens(prompt) {
-        let w = weight(&tok);
-        if let Ok(hits) = tools::grep(ws, &tok, 12) {
-            for hit in hits {
-                if let Some(entry) = scored.iter_mut().find(|(line, _)| line == &hit) {
+    for path in tools::walk_files(ws, 4096) {
+        if !path.is_file() {
+            continue;
+        }
+        if path
+            .symlink_metadata()
+            .map(|m| m.file_type().is_symlink())
+            .unwrap_or(false)
+        {
+            continue;
+        }
+        let Ok(meta) = path.metadata() else { continue };
+        if meta.len() > 1_048_576 {
+            continue;
+        }
+        let Ok(bytes) = std::fs::read(&path) else {
+            continue;
+        };
+        if crate::sandbox::looks_binary(&bytes) {
+            continue;
+        }
+        let text = String::from_utf8_lossy(&bytes);
+        for (idx, line) in text.lines().enumerate() {
+            if !tokens.iter().any(|t| line.contains(t.as_str())) {
+                continue;
+            }
+            for (ti, tok) in tokens.iter().enumerate() {
+                if per_token[ti] >= 40 || !line.contains(tok.as_str()) {
+                    continue;
+                }
+                per_token[ti] += 1;
+                let hit = format!("{}:{}: {}", path.display(), idx + 1, line.trim());
+                let w = weight(tok) + definition_bonus(line, tok);
+                if let Some(entry) = scored.iter_mut().find(|(l, _)| l == &hit) {
                     entry.1 += w;
                 } else {
                     scored.push((hit, w));
@@ -2085,6 +2141,24 @@ mod tests {
         );
         assert!(dir.join("pwned").exists(), "trusted verify command did not run");
         assert!(r.summary.contains("Verified"), "{}", r.summary);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevant_context_finds_definition_beyond_per_token_cap() {
+        // Ranking only helps lines inside the candidate pool: with
+        // 20 filler hits in aaa.py, the definition in zzz.py fell
+        // outside the old per-token cap of 12 and was never ranked.
+        let dir = std::env::temp_dir().join(format!("ab-reldef-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let filler: Vec<String> = (0..20).map(|i| format!("target_token filler {i}")).collect();
+        std::fs::write(dir.join("aaa.py"), filler.join("\n")).unwrap();
+        std::fs::write(dir.join("zzz.py"), "def target_token():\n    pass\n").unwrap();
+        let ctx = relevant_context(&dir, "fix target_token bug");
+        assert!(ctx.contains("zzz.py"), "definition outside candidate pool:\n{ctx}");
+        let def = ctx.find("def target_token").expect("definition line");
+        let filler_at = ctx.find("filler").expect("filler line");
+        assert!(def < filler_at, "definition should outrank filler:\n{ctx}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

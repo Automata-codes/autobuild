@@ -377,6 +377,20 @@
       "cost_usd": 0,
       "commit": "79a2417",
       "features": "config trust provenance (workspace cannot grant shell/approval; verify needs consent or trusted source); fresh-project build (HMAC CLI)"
+    },
+    {
+      "cycle": 27,
+      "date": "2026-12-08",
+      "project": "ZIP archive inspector CLI (zipinspect.py, stdlib) from scratch",
+      "checker": "unseen archive exact JSON vs zipfile metadata (sort/order/sizes/crc/dir flags/totals), invalid-zip exit 1",
+      "result": "pass",
+      "perf_ms": 7533,
+      "tools": 4,
+      "prompt_tokens": 12394,
+      "completion_tokens": 2664,
+      "cost_usd": 0,
+      "commit": "5ed51fd",
+      "features": "single-pass ranked retrieval with definition bonus (40/token pool); fresh-project build (zip inspector)"
     }
   ]
 }

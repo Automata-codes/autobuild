@@ -251,6 +251,21 @@
   Dogfood cycle 24 recorded: NDJSON summarizer CLI from
   scratch (tools 6, tok 16614+5750, cached 13996), external
   checker passed. Scorecard: 25/25 projects.
+- Single-pass ranked retrieval with definition bonus:
+  `relevant_context` now scans the workspace once (was one
+  grep walk per token, re-reading every file per token), pools
+  up to 40 candidate hits per token instead of 12, and ranks
+  definition lines (`def/class/fn <tok>`, `<tok> =`, `<tok>:`)
+  above mere mentions — a definition in a late file is no
+  longer excluded from the candidate pool by filler hits in
+  early files (CodeSearchNet arXiv:1909.09436: retrieval
+  quality bounds everything downstream). Same symlink/binary/
+  size guards as grep; same 3,000-char budget and top-12 output.
+  Test `relevant_context_finds_definition_beyond_per_token_cap`
+  (+ both pre-existing relevance tests green); 81 tests.
+  Dogfood cycle 27 recorded: ZIP archive inspector CLI from
+  scratch (tools 4, tok 12394+2664, cached 9540), external
+  checker passed. Scorecard: 28/28 projects.
 - Read-cache freshness: a model `run_shell` execution now
   clears the per-run read cache (any shell command may mutate
   any file, and stale reads fed the model false ground truth),
