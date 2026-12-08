@@ -27,7 +27,7 @@ FLAGS
   --model <name>                 override model for this run
   --provider <name>              http (default; offline mock without a key) or mock
   --endpoint <url>               provider endpoint (chat-completions API)
-  --max-turns <n>                max model-loop turns per task (default 50, env AUTOBUILD_MAX_TURNS)
+  --max-turns <n>                max model-loop turns per task (default 50, max 200, env AUTOBUILD_MAX_TURNS)
   --verify <cmd>                 gate: run <cmd> after edits; finish only if it passes (env AUTOBUILD_VERIFY)
   --lessons <path>               episodic memory file: injected into context, failed runs appended (env AUTOBUILD_LESSONS)
 

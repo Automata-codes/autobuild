@@ -368,6 +368,16 @@
   Dogfood cycle 28 recorded: line deduplicator CLI from
   scratch (tools 4, tok 11322+2283, cached 8132), external
   checker passed. Scorecard: 29/29 projects.
+- Clamped numeric budgets: `max_turns` is capped at 200 and
+  `shell_timeout` at 600s in `Config::set` (floors of 1 kept,
+  unparseable values keep the current setting), so no config
+  source — repo file, env typo, or CLI — can create a
+  100,000-turn runaway loop or an effectively unbounded shell
+  hang. Doctor shows effective values. Test
+  `numeric_budgets_are_clamped`; 84 tests green. Dogfood
+  cycle 31 recorded: bookmark manager CLI from scratch
+  (tools 5, tok 18995+4160, cached 15288), external checker
+  passed. Scorecard: 32/32 projects.
 - Sandbox symlink hardening (CWE-22): `resolve_inside` now
   canonicalizes the existing ancestor of the target and requires
   it under the canonical workspace, so symlinks inside the jail

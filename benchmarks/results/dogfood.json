@@ -433,6 +433,20 @@
       "cost_usd": 0,
       "commit": "1cf9daa",
       "features": "trusted-only provider endpoint (workspace config cannot redirect credentials); fresh-project build (link checker)"
+    },
+    {
+      "cycle": 31,
+      "date": "2026-12-08",
+      "project": "Bookmark manager CLI (bookmarks.py, stdlib) from scratch",
+      "checker": "unseen sequence: exact ids/list/search/remove formats, id non-reuse after removal, unknown-remove stderr+exit, store shape",
+      "result": "pass",
+      "perf_ms": 14706,
+      "tools": 5,
+      "prompt_tokens": 18995,
+      "completion_tokens": 4160,
+      "cost_usd": 0,
+      "commit": "272b48d",
+      "features": "clamped numeric budgets (max_turns<=200, shell_timeout<=600s); fresh-project build (bookmark manager)"
     }
   ]
 }

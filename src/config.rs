@@ -113,7 +113,7 @@ impl Config {
             "provider" => self.provider = value.to_string(),
             "endpoint" => self.endpoint = value.to_string(),
             "max_turns" => {
-                self.max_turns = value.trim().parse().unwrap_or(self.max_turns).max(1)
+                self.max_turns = value.trim().parse().unwrap_or(self.max_turns).max(1).min(200)
             }
             "auto_approve" | "unattended" => {
                 self.auto_approve = matches!(value, "1" | "true" | "yes" | "on")
@@ -128,7 +128,7 @@ impl Config {
                 self.lessons_file = value.to_string();
             }
             "shell_timeout" => {
-                self.shell_timeout = value.trim().parse().unwrap_or(self.shell_timeout).max(1);
+                self.shell_timeout = value.trim().parse().unwrap_or(self.shell_timeout).max(1).min(600);
             }
             _ => {}
         }
@@ -216,6 +216,23 @@ mod tests {
         c2.merge_file(&off, false);
         assert!(!c2.allow_shell);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn numeric_budgets_are_clamped() {
+        // Runaway budgets from any source (repo config, env typo)
+        // must hit ceilings: turns <= 200, shell timeout <= 600s.
+        let mut c = Config::default();
+        c.set("max_turns", "99999");
+        assert_eq!(c.max_turns, 200);
+        c.set("max_turns", "0");
+        assert_eq!(c.max_turns, 1);
+        c.set("shell_timeout", "99999");
+        assert_eq!(c.shell_timeout, 600);
+        c.set("shell_timeout", "0");
+        assert_eq!(c.shell_timeout, 1);
+        c.set("max_turns", "bogus");
+        assert_eq!(c.max_turns, 1, "unparseable keeps current value");
     }
 
     #[test]
