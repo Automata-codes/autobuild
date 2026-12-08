@@ -240,6 +240,17 @@
   Dogfood cycle 20 recorded: JSON formatter CLI from scratch
   (tools 4, tok 12402+3478, cached 9156), external checker
   passed. Scorecard: 21/21 projects.
+- Read-cache freshness: a model `run_shell` execution now
+  clears the per-run read cache (any shell command may mutate
+  any file, and stale reads fed the model false ground truth),
+  and cache keys normalize leading `./` so `a.txt` and
+  `./a.txt` share one entry/invalidation. `write_file`/
+  `edit_file` already invalidated their path. Test
+  `shell_mutation_and_dotpath_edit_do_not_serve_stale_reads`
+  (RED showed stale `hello` after a shell rewrite); 74 tests
+  green. Dogfood cycle 21 recorded: unit converter CLI from
+  scratch (tools 4, tok 11091+2349, cached 8772), external
+  checker passed. Scorecard: 22/22 projects.
 - Sandbox symlink hardening (CWE-22): `resolve_inside` now
   canonicalizes the existing ancestor of the target and requires
   it under the canonical workspace, so symlinks inside the jail

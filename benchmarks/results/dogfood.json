@@ -293,6 +293,20 @@
       "cost_usd": 0,
       "commit": "d8a57eb",
       "features": "MCP notification silence (JSON-RPC MUST NOT reply); fresh-project build (JSON formatter)"
+    },
+    {
+      "cycle": 21,
+      "date": "2026-12-08",
+      "project": "Unit converter CLI (units.py, stdlib) from scratch",
+      "checker": "unseen conversions exact g-format vs spec factors + unknown/incompatible/invalid/arg-count errors",
+      "result": "pass",
+      "perf_ms": 7424,
+      "tools": 4,
+      "prompt_tokens": 11091,
+      "completion_tokens": 2349,
+      "cost_usd": 0,
+      "commit": "79a2417",
+      "features": "read-cache invalidation on shell mutation + ./path normalization; fresh-project build (unit converter)"
     }
   ]
 }

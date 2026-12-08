@@ -613,7 +613,7 @@ impl<'a> Agent<'a> {
                 "read_file" => {
                     let path = arg_string(args, "path").ok_or("missing arg: path")?;
                     let offset = arg_u64(args, "offset").unwrap_or(0) as usize;
-                    let cache_key = format!("{path}@{offset}");
+                    let cache_key = format!("{}@{offset}", normalize_cache_path(&path));
                     if offset == 0 {
                         if let Some(hit) = cache.get(&cache_key) {
                             return Ok(hit.clone());
@@ -629,7 +629,7 @@ impl<'a> Agent<'a> {
                     let content = arg_string(args, "content").unwrap_or_default();
                     let p = tools::write_file(ws, &path, &content, approved)
                         .map_err(|e| e.to_string())?;
-                    cache.retain(|k, _| !k.starts_with(&format!("{path}@")));
+                    cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&path))));
                     Ok(format!("wrote {} ({} bytes)", p.display(), content.len()))
                 }
                 "edit_file" => {
@@ -638,7 +638,7 @@ impl<'a> Agent<'a> {
                     let repl = arg_string(args, "replace").unwrap_or_default();
                     let p = tools::edit_replace(ws, &path, &find, &repl, approved)
                         .map_err(|e| e.to_string())?;
-                    cache.retain(|k, _| !k.starts_with(&format!("{path}@")));
+                    cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&path))));
                     Ok(format!("edited {}", p.display()))
                 }
                 "grep" => {
@@ -658,8 +658,18 @@ impl<'a> Agent<'a> {
                 }
                 "run_shell" => {
                     let command = arg_string(args, "command").ok_or("missing arg: command")?;
-                    tools::run_shell(ws, &command, self.cfg.allow_shell, self.cfg.shell_timeout)
-                        .map_err(|e| e.to_string())
+                    let out = tools::run_shell(
+                        ws,
+                        &command,
+                        self.cfg.allow_shell,
+                        self.cfg.shell_timeout,
+                    )
+                    .map_err(|e| e.to_string())?;
+                    // Any shell command may have mutated any file:
+                    // serving pre-shell cached reads would feed the
+                    // model stale ground truth. Clear conservatively.
+                    cache.clear();
+                    Ok(out)
                 }
                 other => Err(format!("unknown tool: {other}")),
             }
@@ -675,6 +685,17 @@ impl<'a> Agent<'a> {
 /// Keep the last 6 tool results verbatim; compact older ones so prompt
 /// tokens don't grow linearly with turns (measured live: 179k prompt
 /// tokens over 15 turns before this existed).
+/// Normalize a path for read-cache keys: strip leading `./`
+/// segments so `a.txt` and `./a.txt` share one cache entry (and
+/// one invalidation) regardless of how the model spelled it.
+fn normalize_cache_path(path: &str) -> &str {
+    let mut p = path;
+    while let Some(rest) = p.strip_prefix("./") {
+        p = rest;
+    }
+    p
+}
+
 /// Head+tail compaction within `budget` chars: decisive lines in
 /// tool output (test failures, error tails) live at the end, so
 /// blunt head-truncation discards exactly what the model needs.
@@ -1828,6 +1849,87 @@ mod tests {
         assert_eq!(r.prompt_tokens, 10);
         assert_eq!(r.completion_tokens, 2);
         assert_eq!(r.cached_tokens, 42);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn shell_mutation_and_dotpath_edit_do_not_serve_stale_reads() {
+        // The per-run read cache must not serve pre-mutation content:
+        // shell writes are invisible to edit/write invalidation, and
+        // cache keys must normalize "./path" to "path".
+        let dir = std::env::temp_dir().join(format!("ab-staleread-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let run_script = |replies: Vec<crate::provider::AssistantReply>| {
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let provider = LastSeenSequencedProvider {
+                replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies)),
+                seen: seen.clone(),
+            };
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            cfg.allow_shell = true;
+            let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+            let _ = agent.run("change a.txt", true);
+            let msgs = seen.lock().unwrap().clone();
+            msgs
+        };
+        let tool_texts = |msgs: &[Message]| {
+            msgs.iter()
+                .filter(|m| m.role == "tool")
+                .map(|m| m.content.clone())
+                .collect::<Vec<_>>()
+        };
+        // Scenario 1: shell mutation between reads.
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let shell_reply = crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![crate::provider::ToolCall {
+                id: "c".to_string(),
+                name: "run_shell".to_string(),
+                arguments: r#"{"command":"printf goodbye > a.txt"}"#.to_string(),
+            }],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            cost_usd: 0.0,
+        };
+        let msgs = run_script(vec![
+            read_reply(),
+            shell_reply,
+            read_reply(),
+            crate::provider::AssistantReply::text("Done."),
+        ]);
+        let texts = tool_texts(&msgs);
+        assert!(
+            texts.iter().any(|t| t == "goodbye"),
+            "read after shell mutation served stale cache: {texts:?}"
+        );
+        // Scenario 2: edit via ./a.txt must invalidate the a.txt entry.
+        std::fs::write(dir.join("a.txt"), "hello2\n").unwrap();
+        let dot_edit = crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![crate::provider::ToolCall {
+                id: "c".to_string(),
+                name: "edit_file".to_string(),
+                arguments: r#"{"path":"./a.txt","find":"hello2","replace":"changed"}"#
+                    .to_string(),
+            }],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            cost_usd: 0.0,
+        };
+        let msgs = run_script(vec![
+            read_reply(),
+            dot_edit,
+            read_reply(),
+            crate::provider::AssistantReply::text("Done."),
+        ]);
+        let texts = tool_texts(&msgs);
+        assert!(
+            texts.iter().any(|t| t == "changed\n"),
+            "read after ./path edit served stale cache: {texts:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
