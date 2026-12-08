@@ -9,13 +9,13 @@
   0 tool errors; max_turns=1 ablation 0/4 on v2; mock baseline 0%.
 - Two checker bugs found & fixed by the loop (sys.path import, wrong
   expected cart total) — agent code was correct in both cases.
-- Official SWE-bench Lite subset (no-Docker): Autobuild **52/161
-  resolved**; same-model frontier CLI **51/160 on the shared
-  160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs 5/10,
-  3/10 vs 3/10, 2/12 vs 3/12 scored, 2/15 vs 3/15, 4/15 vs 4/15,
-  4/15 vs 7/15, 5/15 vs 4/15, 6/15 vs 4/15, 7/15 vs 5/15,
-  cohort-11 5/15 vs 6/15; frontier CLI faster per instance where
-  both resolved).
+- Official SWE-bench Lite subset (no-Docker): Autobuild
+  **58/177 resolved**; same-model frontier CLI **58/175 on
+  the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs
+  5/10, 3/10 vs 3/10, 2/12 vs 3/12 scored, 2/15 vs 3/15,
+  4/15 vs 4/15, 4/15 vs 7/15, 5/15 vs 4/15, 6/15 vs 4/15,
+  7/15 vs 5/15, cohort-11 5/15 vs 6/15, cohort-12 6/15 vs
+  7/15; frontier CLI faster per instance where both resolved).
   Live-found loop fixes: keyword
   pre-retrieval, hard exploration budget incl. exploratory shell,
   verification reminders, paged reads, empty-reply retry, tool-output
@@ -34,6 +34,11 @@
   each; t3 makes cohort-10 flips 6/12 vs 7/12 trials (AB/CX).
   Cohort-10 flips dead-even 4/8 trials each (t3: AB 6/12, CX 7/12).
   Flipped-instance repeats recorded in OFFICIAL.md.
+- Cohort-12 (15 pre-registered instances, relaxed django caps)
+  merged append-only: Autobuild 6/15 resolved, frontier CLI 7/15;
+  sphinx-7686's first Autobuild run hit the 600s agent timeout
+  (0 tool calls) and was rerun alone with a 900s timeout (84.8s,
+  still unresolved).
 
 
 ## 0.3.0 — real model tool-loop + benchmarks

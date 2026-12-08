@@ -27,10 +27,10 @@ listed at $0 pricing — recorded cost $0.00, token counts are real).
 
 ## Results (records in `benchmarks/results/official.json`, regenerated into `comparison.md`)
 
-Autobuild: **52/161 resolved** (13,958.3s, ~18.61M tokens, $0;
+Autobuild: **58/177 resolved** (15,934.6s, ~20.33M tokens, $0;
 3 setup infra-fails on C-extension repos needing Python.h).
-Codex (same model): **51/160 resolved** on shared instances (9,488.0s,
-~72.96M tokens by its own counter — accounting differs, see below).
+Codex (same model): **58/175 resolved** on shared instances (10,244.6s,
+~78.84M tokens by its own counter — accounting differs, see below).
 Shared 160: **Autobuild 52/160 vs Codex 51/160**. By cohort:
 original nine parity 3/9 each; fresh-eleven Autobuild 6/11 vs
 Codex 4/11; cohort-2 parity 5/10 each; cohort-3 parity 3/10 each;
@@ -39,7 +39,9 @@ cohort-5 Autobuild 2/15 vs Codex 3/15; cohort-6 parity 4/15 each;
 cohort-7 Autobuild 4/15 vs Codex 7/15; cohort-8 Autobuild 5/15 vs
 Codex 4/15; cohort-9 Autobuild 6/15 vs Codex 4/15; cohort-10
 Autobuild 7/15 vs Codex 5/15; cohort-11 Autobuild 5/15 vs
-Codex 6/15. 95% Wilson intervals are published in comparison.md —
+Codex 6/15; cohort-12 Autobuild 6/15 vs Codex 7/15
+(sphinx-7686's 600s timeout record superseded by a 84.8s
+retry). 95% Wilson intervals are published in comparison.md —
 they overlap substantially, so parity at this n is the honest
 headline, not superiority (for either agent).
 
