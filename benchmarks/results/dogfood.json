@@ -573,6 +573,20 @@
       "cost_usd": 0,
       "commit": "8498935",
       "features": "verify gate clears read cache (stale-read fix); fresh-project build (case converter)"
+    },
+    {
+      "cycle": 41,
+      "date": "2026-12-08",
+      "project": "File-type sniffer CLI (sniff.py, stdlib) from scratch",
+      "checker": "unseen blobs exact labels for png/jpeg/gif87/gif89/pdf/zip/gzip/elf/empty/text/unknown + missing-file and usage exits",
+      "result": "pass",
+      "perf_ms": 9681,
+      "tools": 4,
+      "prompt_tokens": 13250,
+      "completion_tokens": 3798,
+      "cost_usd": 0,
+      "commit": "27974c7",
+      "features": "scorecard integrity (unique cycle ids, date/metric sanity, bool rejection); fresh-project build (type sniffer)"
     }
   ]
 }

@@ -436,6 +436,16 @@
   green. Dogfood cycle 40 recorded: text case converter CLI
   from scratch (tools 4, tok 14480+6455, cached 10692),
   external checker passed. Scorecard: 41/41 projects.
+- Scorecard integrity: `record_dogfood.py` now rejects
+  duplicate cycle numbers (cycles are unique ids, previously
+  only same cycle+project pairs were rejected), malformed
+  dates, negative metrics/costs, and boolean-masquerading-as-int
+  fields — all demonstrated accepting bad records in a temp
+  copy before the fix, all rejected after (valid record still
+  accepted; real scorecard regen byte-stable). Dogfood cycle
+  41 recorded: file-type sniffer CLI from scratch (tools 4,
+  tok 13250+3798, cached 9412), external checker passed.
+  Scorecard: 42/42 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

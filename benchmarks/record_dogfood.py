@@ -11,11 +11,13 @@ Usage:
 Required record keys: cycle (int), date, project, checker,
 result ("pass"|"fail"), perf_ms (int, agent perf-line ms), tools (int),
 prompt_tokens (int), completion_tokens (int), cost_usd (number),
-commit (short hash), features. Duplicates (same cycle+project) are
-rejected so the record stays append-only and honest.
+commit (short hash), features. Cycle numbers are unique ids and
+metrics/dates are sanity-checked, so the record stays
+append-only and honest.
 """
 import json
 import sys
+from datetime import datetime
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -40,9 +42,18 @@ def validate(rec: dict) -> None:
         raise SystemExit(f"record missing keys: {missing}")
     if rec["result"] not in ("pass", "fail"):
         raise SystemExit(f"result must be pass|fail, got {rec['result']!r}")
+    try:
+        datetime.strptime(str(rec["date"]), "%Y-%m-%d")
+    except ValueError:
+        raise SystemExit(f"date must be YYYY-MM-DD, got {rec['date']!r}")
     for k in INT_KEYS:
-        if not isinstance(rec[k], int):
+        if not isinstance(rec[k], int) or isinstance(rec[k], bool):
             raise SystemExit(f"{k} must be int, got {rec[k]!r}")
+        if rec[k] < 0:
+            raise SystemExit(f"{k} must be >= 0, got {rec[k]!r}")
+    cost = rec["cost_usd"]
+    if not isinstance(cost, (int, float)) or isinstance(cost, bool) or cost < 0:
+        raise SystemExit(f"cost_usd must be a non-negative number, got {cost!r}")
 
 
 def esc(s) -> str:
@@ -98,8 +109,8 @@ def main() -> int:
             raise SystemExit("--add needs a JSON object argument")
         rec = json.loads(sys.argv[i + 1])
         validate(rec)
-        if any(r["cycle"] == rec["cycle"] and r["project"] == rec["project"] for r in records):
-            raise SystemExit(f"duplicate record cycle={rec['cycle']} project={rec['project']!r}")
+        if any(r["cycle"] == rec["cycle"] for r in records):
+            raise SystemExit(f"duplicate cycle {rec['cycle']} (cycles are unique ids)")
         records.append(rec)
         JSON_PATH.write_text(json.dumps({"records": records}, indent=2) + "\n")
         print(f"appended cycle {rec['cycle']}: {rec['project']}")
