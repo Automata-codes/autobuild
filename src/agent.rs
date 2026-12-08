@@ -499,6 +499,13 @@ impl<'a> Agent<'a> {
                 if verified {
                     summary.push_str(&format!("\nVerified: `{}` passed.", self.cfg.verify_command));
                 }
+                append_lesson(
+                    &self.cfg.workspace,
+                    &self.cfg.lessons_file,
+                    "completed",
+                    prompt,
+                    &format!("tools={executed} mutations={mutations} verified={verified}"),
+                );
                 return (summary, non_empty(transcript), executed, usage);
             }
             let mut assistant_msg = Message::assistant(reply.content.clone());
@@ -867,19 +874,28 @@ fn resolve_lessons_path(workspace: &Path, lessons_file: &str) -> Option<std::pat
 
 /// Bounded excerpt of the lessons file for injection into context
 /// (MemGPT-style paging: slow storage in, bounded fast context).
+/// Head + tail when oversized: curated lessons live at the head,
+/// the newest progress entries at the tail — losing either loses
+/// half the handoff.
 pub fn load_lessons_excerpt(workspace: &Path, lessons_file: &str) -> Option<String> {
     let path = resolve_lessons_path(workspace, lessons_file)?;
     let text = std::fs::read_to_string(path).ok()?;
     let t = text.trim();
     if t.is_empty() {
         None
+    } else if t.chars().count() <= 6000 {
+        Some(t.to_string())
     } else {
-        Some(truncate(t, 6000))
+        let total = t.chars().count();
+        let head: String = t.chars().take(2000).collect();
+        let tail: String = t.chars().skip(total - 4000).collect();
+        Some(format!("{head}\n…[middle truncated]…\n{tail}"))
     }
 }
 
-/// Append one episodic entry (Reflexion-style buffer) for a failed
-/// or incomplete run. Best-effort: memory must never break the loop.
+/// Append one episodic entry (Reflexion-style buffer) for a
+/// completed, failed, or incomplete run. Best-effort: memory
+/// must never break the loop.
 fn append_lesson(workspace: &Path, lessons_file: &str, kind: &str, task: &str, detail: &str) {
     use std::io::Write as _;
     let Some(path) = resolve_lessons_path(workspace, lessons_file) else {
@@ -1444,11 +1460,12 @@ mod tests {
 
         // Bounded paging: a huge lessons file yields a capped excerpt.
         let big = dir.join("big-lessons.md");
-        std::fs::write(&big, format!("START\n{}", "x".repeat(10_000))).unwrap();
+        std::fs::write(&big, format!("START\n{}ENDMARKER", "x".repeat(10_000))).unwrap();
         let excerpt = load_lessons_excerpt(&dir, "big-lessons.md").expect("excerpt");
         assert!(excerpt.starts_with("START"), "excerpt lost the head: {}", &excerpt[..40]);
-        assert!(excerpt.chars().count() <= 6020, "excerpt unbounded: {}", excerpt.chars().count());
-        assert!(excerpt.contains("[truncated]"), "excerpt lacks truncation marker");
+        assert!(excerpt.contains("ENDMARKER"), "excerpt lost the tail:\n{excerpt}");
+        assert!(excerpt.chars().count() <= 6050, "excerpt unbounded: {}", excerpt.chars().count());
+        assert!(excerpt.contains("middle truncated"), "excerpt lacks middle-truncation marker");
 
         let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
         let provider = SequencedProvider {
@@ -1639,6 +1656,62 @@ mod tests {
             "plan spammed with final-verification entries: {plan:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn successful_run_appends_completed_lesson() {
+        // Progress handoff: a configured lessons file is an
+        // append-only log — successes are recorded too, so the
+        // next session can see what was completed, not only what
+        // failed. With no lessons configured, nothing is written.
+        let dir = std::env::temp_dir().join(format!("ab-progress-{}", std::process::id()));
+        let ldir = dir.join(".autobuild");
+        std::fs::create_dir_all(&ldir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let lessons = ldir.join("lessons.md");
+        std::fs::write(&lessons, "LESSON-MARKER\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                edit_reply("hello", "goodbye"),
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 20;
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("change a.txt", true);
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        let after = std::fs::read_to_string(&lessons).unwrap();
+        assert!(after.contains("LESSON-MARKER"), "seed lost:\n{after}");
+        assert!(after.contains("completed:"), "successful run not recorded:\n{after}");
+        assert!(after.contains("verified=false"), "detail missing:\n{after}");
+
+        // Unconfigured: a successful run must not create any file.
+        let dir2 = std::env::temp_dir().join(format!("ab-progress2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir2).unwrap();
+        std::fs::write(dir2.join("a.txt"), "hello\n").unwrap();
+        let provider2 = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                edit_reply("hello", "goodbye"),
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg2 = Config::default();
+        cfg2.workspace = dir2.clone();
+        cfg2.max_turns = 20;
+        let mut agent2 = Agent::with_provider(Box::new(provider2), &cfg2);
+        let _ = agent2.run("change a.txt", true);
+        assert!(
+            !dir2.join(".autobuild/lessons.md").exists(),
+            "unconfigured run created a lessons file"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
     }
 
     #[test]

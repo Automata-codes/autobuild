@@ -181,6 +181,20 @@
       "cost_usd": 0,
       "commit": "f430f20",
       "features": "status-aware provider retry policy; Rust test-diagnosis build"
+    },
+    {
+      "cycle": 13,
+      "date": "2026-12-08",
+      "project": "Access-log analyzer CLI (logtool.py, stdlib) from scratch",
+      "checker": "unseen log: exact JSON (total/by_status/top_paths tie-break/unique_ips), malformed line skipped",
+      "result": "pass",
+      "perf_ms": 14192,
+      "tools": 5,
+      "prompt_tokens": 14229,
+      "completion_tokens": 5383,
+      "cost_usd": 0,
+      "commit": "e97f6bf",
+      "features": "progress-file lessons (head+tail excerpt, completed appends); fresh-project build (log analyzer)"
     }
   ]
 }

@@ -158,6 +158,18 @@
   with 2 failing tests diagnosed and fixed (tools 6,
   tok 11914+760), external checker (hidden values + test module
   unchanged) passed. Scorecard: 13/13.
+- Progress-file completion of episodic memory: the lessons
+  excerpt is now head+tail (2,000 + 4,000 chars) instead of
+  head-only truncation, so newest entries survive as the
+  append-only file grows; successful runs append a `completed:`
+  entry (`tools=… mutations=… verified=…`) when lessons are
+  configured, while unconfigured runs write nothing (benchmarks
+  unaffected). Tests
+  `lessons_injected_bounded_and_incomplete_run_recorded` (tail
+  preserved) + `successful_run_appends_completed_lesson`;
+  65 tests green. Dogfood cycle 13 recorded: access-log
+  analyzer CLI from scratch (tools 5, tok 14229+5383), external
+  checker passed. Scorecard: 14/14.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs
