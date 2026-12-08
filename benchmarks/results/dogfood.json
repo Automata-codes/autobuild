@@ -419,6 +419,20 @@
       "cost_usd": 0,
       "commit": "272b48d",
       "features": "lessons trust provenance (untrusted paths jailed, trusted env/CLI honored); fresh-project build (CSV-to-JSON)"
+    },
+    {
+      "cycle": 30,
+      "date": "2026-12-08",
+      "project": "Markdown link checker CLI (linkcheck.py, stdlib) from scratch",
+      "checker": "unseen tree exact JSON: checked=7, broken duplicates preserved+sorted, external/anchor skipped, fragment stripped, subdir resolution",
+      "result": "pass",
+      "perf_ms": 14368,
+      "tools": 4,
+      "prompt_tokens": 12342,
+      "completion_tokens": 5116,
+      "cost_usd": 0,
+      "commit": "1cf9daa",
+      "features": "trusted-only provider endpoint (workspace config cannot redirect credentials); fresh-project build (link checker)"
     }
   ]
 }

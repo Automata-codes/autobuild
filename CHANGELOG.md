@@ -319,6 +319,21 @@
   80 tests green. Dogfood cycle 26 recorded: HMAC sign/verify
   CLI from scratch (tools 3, tok 8646+1913, cached 6224),
   external checker passed. Scorecard: 27/27 projects.
+- Trusted-only provider endpoint: workspace
+  `.autobuild/config` can no longer set `endpoint` — the HTTP
+  provider sends `Authorization: Bearer <key>` to the
+  configured endpoint, so a cloned repo redirecting it would
+  exfiltrate credentials (CWE-601 approved-destinations
+  mitigation; CWE-73 config-controlled destination). Home
+  config, env, and `--endpoint` remain honored operator
+  sources. Test extended
+  `workspace_config_cannot_grant_privileges` (untrusted endpoint
+  ignored, trusted endpoint applied); 83 tests green. Live
+  doctor proof: repo-config evil endpoint ignored (OpenRouter
+  default retained), env endpoint honored. Dogfood cycle 30
+  recorded: Markdown link checker CLI from scratch (tools 4,
+  tok 12342+5116, cached 9668), external checker passed.
+  Scorecard: 31/31 projects.
 - Exclusive shell-capture temp files: `run_shell_status`
   creates its output files with `create_new` (trying numbered
   suffixes) instead of create+truncate in shared `/tmp`, so a
