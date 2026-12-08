@@ -559,6 +559,20 @@
       "cost_usd": 0,
       "commit": "6d767da",
       "features": "fire-once finish-check nudge after 8 quiet turns post-edit; fresh-project build (password generator)"
+    },
+    {
+      "cycle": 40,
+      "date": "2026-12-08",
+      "project": "Text case converter CLI (caseconv.py, stdlib) from scratch",
+      "checker": "unseen strings exact transforms for all six modes (snake/camel algorithms recomputed independently) + unknown-mode/usage errors",
+      "result": "pass",
+      "perf_ms": 17313,
+      "tools": 4,
+      "prompt_tokens": 14480,
+      "completion_tokens": 6455,
+      "cost_usd": 0,
+      "commit": "8498935",
+      "features": "verify gate clears read cache (stale-read fix); fresh-project build (case converter)"
     }
   ]
 }

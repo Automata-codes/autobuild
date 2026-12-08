@@ -425,6 +425,17 @@
   Dogfood cycle 39 recorded: password generator CLI from
   scratch (tools 5, tok 17439+3948, cached 13752), external
   checker passed. Scorecard: 40/40 projects.
+- Verify gate clears the read cache: the gate executes shell
+  directly (not via `execute_tool`), so cycle 21's
+  shell-mutation invalidation missed it — a mutating verify
+  command (codegen, formatters) left the model reading stale
+  cached copies on later turns. The gate now clears the cache
+  after every execution, pass or fail. Test
+  `verify_gate_mutation_does_not_serve_stale_reads` (RED showed
+  stale `goodbye` after verify rewrote the file); 95 tests
+  green. Dogfood cycle 40 recorded: text case converter CLI
+  from scratch (tools 4, tok 14480+6455, cached 10692),
+  external checker passed. Scorecard: 41/41 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

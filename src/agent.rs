@@ -504,6 +504,11 @@ impl<'a> Agent<'a> {
                         Ok(x) => x,
                         Err(e) => (format!("ERROR: {e}"), None),
                     };
+                    // The gate runs shell directly (not via
+                    // execute_tool): like any shell command it may
+                    // have mutated files (codegen, formatters), so
+                    // cached reads must not survive it.
+                    cache.clear();
                     let passed = vcode == Some(0);
                     // Pair assistant tool_call + result so re-sent
                     // history stays well-formed for providers.
@@ -2411,6 +2416,47 @@ mod tests {
             1,
             "plan finish-check entries: {:?}",
             r.plan
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn verify_gate_mutation_does_not_serve_stale_reads() {
+        // The verify gate runs shell directly (not via execute_tool),
+        // so it must clear the read cache too: a verify command
+        // that rewrites a file must not leave the model reading
+        // the pre-verify cached copy on later turns.
+        let dir = std::env::temp_dir().join(format!("ab-verifystale-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = LastSeenSequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                read_reply(),
+                edit_reply("hello", "goodbye"),
+                read_reply(),
+                crate::provider::AssistantReply::text("Done."),
+                read_reply(),
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 20;
+        cfg.verify_command = "printf mutated > a.txt; false".to_string();
+        cfg.verify_trusted = true;
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let _ = agent.run("change a.txt", true);
+        let msgs = seen.lock().unwrap().clone();
+        let texts: Vec<String> = msgs
+            .iter()
+            .filter(|m| m.role == "tool")
+            .map(|m| m.content.clone())
+            .collect();
+        assert!(
+            texts.iter().any(|t| t == "mutated"),
+            "read after mutating verify served stale cache: {texts:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
