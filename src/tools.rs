@@ -107,6 +107,41 @@ pub fn write_file(
 /// Exact-string edit: replace every occurrence of `find` with `repl`.
 /// Fails loudly when the pattern is absent — silent no-ops are how
 /// agents gaslight users about work they didn't do.
+/// Actionable pattern-not-found message: the pattern (bounded) plus
+/// the file lines most similar by token overlap, so the model can
+/// correct the find string in the same turn instead of spending a
+/// re-read discovering whitespace/quote differences.
+fn pattern_not_found_message(text: &str, find: &str) -> String {
+    let pat: String = find.chars().take(200).collect();
+    let mut msg = format!(
+        "{pat} (no exact match; copy exact text from the similar lines below or a fresh read_file, including whitespace)"
+    );
+    let mut tokens: Vec<String> = Vec::new();
+    for tok in find.split(|c: char| !(c.is_alphanumeric() || c == '_')) {
+        let t = tok.to_lowercase();
+        if t.chars().count() >= 3 && !tokens.contains(&t) {
+            tokens.push(t);
+        }
+    }
+    let mut scored: Vec<(usize, usize, String)> = Vec::new();
+    for (i, line) in text.lines().enumerate() {
+        let low = line.to_lowercase();
+        let score = tokens.iter().filter(|t| low.contains(t.as_str())).count();
+        if score > 0 {
+            let trimmed: String = line.trim().chars().take(160).collect();
+            scored.push((score, i + 1, trimmed));
+        }
+    }
+    scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
+    if !scored.is_empty() {
+        msg.push_str("\nSimilar lines:");
+        for (_, n, line) in scored.iter().take(3) {
+            msg.push_str(&format!("\n- L{n}: {line}"));
+        }
+    }
+    msg
+}
+
 pub fn edit_replace(
     workspace: &Path,
     rel: &str,
@@ -128,7 +163,9 @@ pub fn edit_replace(
     }
     let text = std::fs::read_to_string(&path).map_err(ToolError::Io)?;
     if !text.contains(find) {
-        return Err(ToolError::PatternNotFound(find.to_string()));
+        return Err(ToolError::PatternNotFound(pattern_not_found_message(
+            &text, find,
+        )));
     }
     let updated = text.replace(find, repl);
     std::fs::write(&path, updated).map_err(ToolError::Io)?;
@@ -244,6 +281,33 @@ mod tests {
         assert_eq!(hits.len(), 1);
         assert!(hits[0].contains(":1:"));
         assert!(edit_replace(&dir, "a.txt", "nope", "x", true).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn edit_pattern_not_found_shows_similar_lines() {
+        // ACI: a bare "pattern not found" forces a re-read turn to
+        // discover the exact text. The error itself should carry the
+        // nearest lines so the model can correct the find string now.
+        let dir = std::env::temp_dir().join(format!("ab-editerr-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.txt"),
+            "def average(xs):\n    return sum(xs) / len(xs)\n",
+        )
+        .unwrap();
+        let err = edit_replace(&dir, "a.txt", "return sum(xs)/len(xs)", "x", true)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("pattern not found"), "{err}");
+        assert!(
+            err.contains("return sum(xs) / len(xs)"),
+            "error lacks the similar line:\n{err}"
+        );
+        assert!(err.contains("read_file"), "error lacks correction hint:\n{err}");
+        // Success path unchanged.
+        edit_replace(&dir, "a.txt", "return sum(xs) / len(xs)", "return 0", true).unwrap();
+        assert!(std::fs::read_to_string(dir.join("a.txt")).unwrap().contains("return 0"));
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

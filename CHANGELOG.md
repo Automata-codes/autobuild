@@ -49,6 +49,15 @@
   Test `lessons_injected_bounded_and_incomplete_run_recorded`;
   53 tests green; dogfood-verified live (plan shows lessons
   loaded, external checker passed, no append on success).
+- ACI hardening: `edit_file` pattern-not-found errors now list
+  the most similar file lines (token-overlap ranked, bounded)
+  plus a copy-exact-text hint, instead of a bare pattern dump
+  that forced a re-read turn (live-found waste in benchmark
+  records). The `edit_file` tool description teaches the new
+  behavior. Test `edit_pattern_not_found_shows_similar_lines`;
+  54 tests green. Dogfood: fresh Rust CLI todo app built by
+  Autobuild, external checker (cargo test 7/7 + scripted
+  add/list/done with exact tasks.txt state) passed.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs
