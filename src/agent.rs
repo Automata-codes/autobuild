@@ -76,6 +76,32 @@ impl<'a> Agent<'a> {
         self.history.clear();
     }
 
+    /// Resume across processes: seed in-memory history from turns
+    /// persisted by an earlier session (SessionStore::load format:
+    /// alternating user/assistant entries). Pairs are kept bounded
+    /// to the last 6 turns — the slice the loop actually sends —
+    /// so a long transcript cannot flood a fresh context (context
+    /// rot). Returns how many turns were seeded. Unpaired trailing
+    /// user turns are dropped rather than sent half-open.
+    pub fn seed_history(&mut self, turns: Vec<(String, String)>) -> usize {
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        let mut pending: Option<String> = None;
+        for (role, content) in turns {
+            match role.as_str() {
+                "user" => pending = Some(content),
+                "assistant" => {
+                    if let Some(u) = pending.take() {
+                        pairs.push((u, content));
+                    }
+                }
+                _ => {}
+            }
+        }
+        let skip = pairs.len().saturating_sub(6);
+        self.history = pairs.into_iter().skip(skip).collect();
+        self.history.len()
+    }
+
     pub fn provider_name(&self) -> &str {
         self.provider.name()
     }
@@ -1386,6 +1412,38 @@ mod tests {
         let after = std::fs::read_to_string(&lessons).unwrap();
         assert!(after.contains("LESSON-MARKER"), "seed lesson lost:\n{after}");
         assert!(after.contains("incomplete(max_turns)"), "incomplete run not recorded:\n{after}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn seed_history_pairs_turns_and_caps_at_six() {
+        // Session resume: turns persisted by an earlier process must
+        // re-enter agent history (paired user/assistant, bounded to
+        // the 6 turns the loop actually sends) instead of amnesia.
+        let dir = std::env::temp_dir().join(format!("ab-seedhist-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut turns: Vec<(String, String)> = Vec::new();
+        for i in 0..8 {
+            turns.push(("user".to_string(), format!("u{i}")));
+            turns.push(("assistant".to_string(), format!("a{i}")));
+        }
+        assert_eq!(agent.seed_history(turns), 6);
+        assert_eq!(agent.history[0], ("u2".to_string(), "a2".to_string()));
+        assert_eq!(agent.history[5], ("u7".to_string(), "a7".to_string()));
+        // Unpaired trailing user turn is dropped, never sent half-open.
+        assert_eq!(
+            agent.seed_history(vec![("user".to_string(), "lonely".to_string())]),
+            0
+        );
+        assert!(agent.history.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

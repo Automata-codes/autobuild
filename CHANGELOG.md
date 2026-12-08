@@ -78,6 +78,19 @@
   Dogfood cycle 5 recorded: HTTP JSON API server from scratch
   (tools 3, tok 8494+2631), external urllib checker passed.
   Scorecard: 6/6 projects.
+- Session resume: interactive sessions now seed agent history
+  from `.autobuild/sessions/session.jsonl` persisted by earlier
+  processes (paired turns, capped at the last 6 the loop sends;
+  startup prints `resumed N previous turn(s) from disk`) instead
+  of starting with amnesia while the transcript sat on disk.
+  `SessionStore::load` also tolerates whitespace after JSON
+  colons (found live: spaced JSON from other writers was
+  silently dropped). Tests
+  `seed_history_pairs_turns_and_caps_at_six` +
+  `load_tolerates_whitespace_after_colon`; 58 tests green.
+  Dogfood cycle 6 recorded: CSV CLI tool from scratch
+  (tools 3, tok 8960+2625), external checker passed.
+  Scorecard: 7/7 projects.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs

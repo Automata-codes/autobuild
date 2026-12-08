@@ -74,6 +74,18 @@ fn run_session(cfg: &Config, tui_mode: bool) {
     let stdin = std::io::stdin();
     let mut lines = stdin.lock().lines();
     let mut agent = Agent::new(cfg);
+    // Resume: turns persisted by earlier processes re-enter history
+    // (bounded to the last 6) instead of starting with amnesia.
+    let resumed = agent.seed_history(store.load());
+    if resumed > 0 {
+        println!(
+            "  {}",
+            theme::paint(
+                theme::TEXT_FAINT,
+                &format!("resumed {resumed} previous turn(s) from disk")
+            )
+        );
+    }
 
     if tui_mode {
         let width = 72;

@@ -64,10 +64,19 @@ impl SessionStore {
     }
 }
 
-/// Extract a JSON string value after `"key":` in our own written format.
+/// Extract a JSON string value after `"key":` in our own written
+/// format, tolerating whitespace after the colon (JSON written by
+/// other tools uses `{"role": "user"}` and must not be dropped).
 fn extract_string(line: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{key}\":\"");
-    let start = line.find(&needle)? + needle.len();
+    let needle = format!("\"{key}\"");
+    let kpos = line.find(&needle)? + needle.len();
+    let rest = &line[kpos..];
+    let colon = rest.find(':')?;
+    let after = rest[colon + 1..].trim_start();
+    if !after.starts_with('"') {
+        return None;
+    }
+    let start = line.len() - after.len() + 1;
     let mut out = String::new();
     let mut chars = line[start..].chars();
     while let Some(c) = chars.next() {
@@ -100,5 +109,30 @@ mod tests {
     fn extract_round_trips_escapes() {
         let line = "{\"role\":\"user\",\"content\":\"a\\n\\\"b\\\"\"}";
         assert_eq!(extract_string(line, "content").unwrap(), "a\n\"b\"");
+    }
+
+    #[test]
+    fn load_tolerates_whitespace_after_colon() {
+        // JSON written by other tools uses spaces ({"role": "user"});
+        // resume must not silently drop those entries.
+        let dir = std::env::temp_dir().join(format!("ab-sessions-{}", std::process::id()));
+        let store = SessionStore::new(&dir);
+        std::fs::create_dir_all(store.path.parent().unwrap()).unwrap();
+        std::fs::write(
+            &store.path,
+            "{\"role\": \"user\", \"content\": \"question 0\"}\n\
+             {\"role\": \"assistant\", \"content\": \"answer 0\"}\n",
+        )
+        .unwrap();
+        let loaded = store.load();
+        assert_eq!(
+            loaded,
+            vec![
+                ("user".to_string(), "question 0".to_string()),
+                ("assistant".to_string(), "answer 0".to_string())
+            ]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = store.clear();
     }
 }

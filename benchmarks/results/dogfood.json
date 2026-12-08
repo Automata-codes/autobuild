@@ -83,6 +83,20 @@
       "cost_usd": 0,
       "commit": "64ff3d9",
       "features": "doctor capability transparency; fresh-project build (HTTP API)"
+    },
+    {
+      "cycle": 6,
+      "date": "2026-12-08",
+      "project": "CSV CLI tool (csvtool.py, stdlib) from scratch",
+      "checker": "unseen CSV: totals 14.00, count 5, head 2 exact lines, missing-column exit 1",
+      "result": "pass",
+      "perf_ms": 7816,
+      "tools": 3,
+      "prompt_tokens": 8960,
+      "completion_tokens": 2625,
+      "cost_usd": 0,
+      "commit": "a733089",
+      "features": "session resume seeding + whitespace-tolerant store load; fresh-project build (CSV CLI)"
     }
   ]
 }
