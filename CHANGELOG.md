@@ -39,6 +39,9 @@
   sphinx-7686's first Autobuild run hit the 600s agent timeout
   (0 tool calls) and was rerun alone with a 900s timeout (84.8s,
   still unresolved).
+- Cohort-12 flip repeats (trial 2): django-11742/11630
+  Autobuild 0/2, frontier CLI 2/2; django-11583 2/2 each;
+  django-11283 dead even (0/2 each).
 
 
 ## 0.3.0 — real model tool-loop + benchmarks

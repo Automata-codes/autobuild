@@ -476,6 +476,16 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex | sympy__sympy-18199 | False | 40.4 | 0 | 240212 | 0 | 537 |
 | codex | sphinx-doc__sphinx-7686 | False | 119.7 | 0 | 860703 | 0 | 0 |
 | codex | django__django-11019 | False | 82.2 | 0 | 717553 | 0 | 19705 |
+| autobuild t2 | django__django-11742 | False | 93.8 | 21 | 97078 | 0.0 | 422 |
+| autobuild t2 | django__django-11630 | False | 83.4 | 23 | 123721 | 0.0 | 1696 |
+| autobuild t2 | django__django-11583 | True | 112.6 | 20 | 169957 | 0.0 | 1721 |
+| autobuild t2 | django__django-11283 | False | 152.3 | 22 | 60057 | 0.0 | 1136 |
+| autobuild t2 | django__django-11179 | True | 67.4 | 21 | 129629 | 0.0 | 614 |
+| codex t2 | django__django-11742 | True | 54.5 | 0 | 454700 | 0 | 4163 |
+| codex t2 | django__django-11630 | True | 54.0 | 0 | 467932 | 0 | 2656 |
+| codex t2 | django__django-11583 | True | 46.8 | 0 | 396324 | 0 | 1173 |
+| codex t2 | django__django-11283 | False | 51.0 | 0 | 392508 | 0 | 0 |
+| codex t2 | django__django-11179 | True | 120.6 | 0 | 587543 | 0 | 657 |
 
 See docs/OFFICIAL.md for protocol, probe results and analysis.
 

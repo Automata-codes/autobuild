@@ -203,6 +203,12 @@ flip trials after t2: dead even 4/8 each. Trial 3 completes the
 flips: Autobuild resolves django-12700/12453 (finals: 12708 1/3,
 12700 2/3, 12453 3/3, 12308 0/3 — 6/12); Codex resolves
 django-12708/12700/12308 (finals: 1/3, 2/3, 1/3, 3/3 — 7/12).
+Cohort-12 flips (trial 2): django-11742 Autobuild 0/2,
+frontier CLI 2/2; django-11630 Autobuild 0/2,
+frontier CLI 2/2; django-11583 Autobuild 2/2, frontier CLI
+2/2; django-11283 dead even (0/2 each); django-11179 Autobuild
+2/2, frontier CLI 2/2.
+
 
 ## Cohort 3 (complete, both agents)
 10 instances (pytest/pylint pools exhausted, so sympy/django/sphinx
