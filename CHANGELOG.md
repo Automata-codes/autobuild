@@ -21,6 +21,11 @@
   still falls back to the offline mock provider; benchmarks pass
   explicit provider/model flags and are unaffected. Verified live:
   default-flag one-shot fix with tool loop, 50 tests green.
+- `--max-turns <n>` CLI flag (both `--max-turns 50` and
+  `--max-turns=50`, non-numbers rejected) and default turn budget
+  raised 10 → 50 for longer autonomous tasks; env
+  `AUTOBUILD_MAX_TURNS` and config still override. Help text now
+  states the http default with offline-mock fallback. 51 tests green.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs

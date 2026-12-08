@@ -22,6 +22,7 @@ pub struct ParsedArgs {
     pub model: Option<String>,
     pub provider: Option<String>,
     pub endpoint: Option<String>,
+    pub max_turns: Option<usize>,
 }
 
 impl Default for ParsedArgs {
@@ -35,6 +36,7 @@ impl Default for ParsedArgs {
             model: None,
             provider: None,
             endpoint: None,
+            max_turns: None,
         }
     }
 }
@@ -66,6 +68,11 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
                 i += 1;
                 out.provider = Some(args.get(i).cloned().ok_or("--provider needs a value")?);
             }
+            "--max-turns" => {
+                i += 1;
+                let v = args.get(i).cloned().ok_or("--max-turns needs a value")?;
+                out.max_turns = Some(v.parse::<usize>().map_err(|_| format!("--max-turns needs a number, got: {v}"))?);
+            }
             "--endpoint" => {
                 i += 1;
                 out.endpoint = Some(args.get(i).cloned().ok_or("--endpoint needs a value")?);
@@ -73,6 +80,10 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             x if x.starts_with("--model=") => out.model = Some(x["--model=".len()..].into()),
             x if x.starts_with("--provider=") => {
                 out.provider = Some(x["--provider=".len()..].into())
+            }
+            x if x.starts_with("--max-turns=") => {
+                let v = &x["--max-turns=".len()..];
+                out.max_turns = Some(v.parse::<usize>().map_err(|_| format!("--max-turns needs a number, got: {v}"))?)
             }
             x if x.starts_with("--endpoint=") => {
                 out.endpoint = Some(x["--endpoint=".len()..].into())
@@ -115,5 +126,14 @@ mod tests {
         assert_eq!(parse_args(&v(&["doctor"])).unwrap().action, Action::Doctor);
         assert_eq!(parse_args(&v(&["--model=x"])).unwrap().model.as_deref(), Some("x"));
         assert!(parse_args(&v(&["--wat"])).is_err());
+    }
+
+    #[test]
+    fn parses_max_turns_forms_and_rejects_non_numbers() {
+        assert_eq!(parse_args(&v(&["--max-turns", "25"])).unwrap().max_turns, Some(25));
+        assert_eq!(parse_args(&v(&["--max-turns=7"])).unwrap().max_turns, Some(7));
+        assert!(parse_args(&v(&["--max-turns"])).is_err());
+        assert!(parse_args(&v(&["--max-turns=abc"])).is_err());
+        assert!(parse_args(&v(&["--max-turns", "abc"])).is_err());
     }
 }

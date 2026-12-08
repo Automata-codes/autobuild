@@ -23,7 +23,7 @@ impl Default for Config {
             model: "meta/muse-ember-1.1:free".to_string(),
             provider: "http".to_string(),
             endpoint: "https://openrouter.ai/api/v1/chat/completions".to_string(),
-            max_turns: 10,
+            max_turns: 50,
             auto_approve: false,
             workspace: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             allow_shell: false,
@@ -131,6 +131,7 @@ mod tests {
         assert_eq!(c.model, "meta/muse-ember-1.1:free");
         assert_eq!(c.provider, "http");
         assert_eq!(c.endpoint, "https://openrouter.ai/api/v1/chat/completions");
+        assert_eq!(c.max_turns, 50);
     }
 
     #[test]

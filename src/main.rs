@@ -25,8 +25,9 @@ FLAGS
   --allow-shell                  allow shell tool for this run (default off)
   --unattended                   pre-approve writes/edits (benchmarks/scripts)
   --model <name>                 override model for this run
-  --provider <name>              mock (default, offline) or http
+  --provider <name>              http (default; offline mock without a key) or mock
   --endpoint <url>               provider endpoint (chat-completions API)
+  --max-turns <n>                max model-loop turns per task (default 50, env AUTOBUILD_MAX_TURNS)
 
 EXAMPLES
   autobuild \"read Cargo.toml\"
@@ -63,6 +64,9 @@ fn main() -> ExitCode {
     }
     if let Some(v) = &parsed.endpoint {
         cfg.set("endpoint", v);
+    }
+    if let Some(v) = parsed.max_turns {
+        cfg.set("max_turns", &v.to_string());
     }
 
     match parsed.action {
