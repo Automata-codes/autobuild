@@ -42,6 +42,10 @@
 - Cohort-12 flip repeats (trial 2): django-11742/11630
   Autobuild 0/2, frontier CLI 2/2; django-11583 2/2 each;
   django-11283 dead even (0/2 each).
+- Cohort-12 flip repeats trial 3: django-11742/11630 Autobuild
+  0/3 (final 0/3), frontier CLI 3/3 (final 3/3); django-11583
+  3/3 each (final 3/3); django-11283 Autobuild 0/3, frontier
+  CLI 1/3; django-11179 Autobuild 3/3, frontier CLI 1/3.
 
 
 ## 0.3.0 — real model tool-loop + benchmarks

@@ -208,6 +208,10 @@ frontier CLI 2/2; django-11630 Autobuild 0/2,
 frontier CLI 2/2; django-11583 Autobuild 2/2, frontier CLI
 2/2; django-11283 dead even (0/2 each); django-11179 Autobuild
 2/2, frontier CLI 2/2.
+Trial 3 finals: django-11742/11630 Autobuild 0/3,
+frontier CLI 3/3; django-11583 3/3 each;
+django-11283 Autobuild 0/3, frontier CLI 1/3;
+django-11179 Autobuild 3/3, frontier CLI 1/3.
 
 
 ## Cohort 3 (complete, both agents)

@@ -486,6 +486,16 @@ scored only where installs/accounts permit — see docs/OFFICIAL.md.
 | codex t2 | django__django-11583 | True | 46.8 | 0 | 396324 | 0 | 1173 |
 | codex t2 | django__django-11283 | False | 51.0 | 0 | 392508 | 0 | 0 |
 | codex t2 | django__django-11179 | True | 120.6 | 0 | 587543 | 0 | 657 |
+| autobuild t3 | django__django-11742 | False | 141.8 | 20 | 74117 | 0.0 | 0 |
+| autobuild t3 | django__django-11630 | False | 173.6 | 21 | 60023 | 0.0 | 467 |
+| autobuild t3 | django__django-11583 | True | 103.5 | 19 | 162917 | 0.0 | 1828 |
+| autobuild t3 | django__django-11283 | False | 101.9 | 24 | 134867 | 0.0 | 3540 |
+| autobuild t3 | django__django-11179 | True | 41.1 | 14 | 76426 | 0.0 | 614 |
+| codex t3 | django__django-11742 | True | 40.3 | 0 | 281478 | 0 | 2598 |
+| codex t3 | django__django-11630 | True | 37.3 | 0 | 289571 | 0 | 6139 |
+| codex t3 | django__django-11583 | True | 66.8 | 0 | 625943 | 0 | 2621 |
+| codex t3 | django__django-11283 | False | 44.3 | 0 | 240529 | 0 | 0 |
+| codex t3 | django__django-11179 | False | 43.4 | 0 | 196970 | 0 | 0 |
 
 See docs/OFFICIAL.md for protocol, probe results and analysis.
 
