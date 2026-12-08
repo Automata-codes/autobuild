@@ -577,10 +577,13 @@ impl<'a> Agent<'a> {
     fn repo_context(&self) -> String {
         let ws = &self.cfg.workspace;
         let mut ctx = String::from("Workspace map:");
-        match tools::list_files(ws, 120) {
+        match tools::list_files(ws, 400) {
             Ok(files) => {
                 ctx.push('\n');
-                ctx.push_str(&truncate(&files.join("\n"), 4000));
+                // Head+tail within the same budget: the old 120-cap +
+                // head truncation hid alphabetically-late files from
+                // the agent's first orientation context entirely.
+                ctx.push_str(&compact_head_tail(&files.join("\n"), 4000));
             }
             Err(_) => ctx.push_str("\n(empty or unreadable)"),
         }
@@ -1754,6 +1757,37 @@ mod tests {
             !r3.plan.iter().any(|p| p == "Run shell command (opt-in only)"),
             "natural-language run prompt hijacked by direct grammar: {:?}",
             r3.plan
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn workspace_map_preserves_head_and_tail_files() {
+        // Fresh agents orient from the workspace map. Capping the
+        // walk at 120 entries + head-truncating at 4,000 chars made
+        // alphabetically-late files invisible in the first context;
+        // the map must preserve both ends within the same budget.
+        let dir = std::env::temp_dir().join(format!("ab-contextmap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 0..200 {
+            std::fs::write(dir.join(format!("f{i:03}.txt")), "x\n").unwrap();
+        }
+        std::fs::write(dir.join("zzz_target.py"), "x = 1\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let ctx = agent.repo_context();
+        assert!(ctx.contains("f000.txt"), "head of map lost:\n{ctx}");
+        assert!(ctx.contains("zzz_target.py"), "tail of map lost:\n{ctx}");
+        assert!(
+            ctx.chars().count() <= 6050,
+            "map over budget: {}",
+            ctx.chars().count()
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -158,6 +158,17 @@
   with 2 failing tests diagnosed and fixed (tools 6,
   tok 11914+760), external checker (hidden values + test module
   unchanged) passed. Scorecard: 13/13.
+- Workspace map head+tail: `repo_context` now walks up to 400
+  entries and compacts the file list head+tail within the same
+  4,000-char budget, so alphabetically-late files (previously
+  cut by the 120-entry walk cap and head truncation) stay
+  visible in the agent's first orientation context
+  (Lost-in-the-Middle arXiv:2307.03172; Anthropic parallel-agent
+  orientation lessons). Test
+  `workspace_map_preserves_head_and_tail_files`; 67 tests green.
+  Dogfood cycle 15 recorded: file organizer by extension with
+  dry-run, from scratch (tools 4, tok 12576+2688), external
+  checker passed. Scorecard: 16/16 projects.
 - Direct `run` grammar accepts common shell commands: the
   `looks_like_command` whitelist grew from 18 build-tool tokens
   to include everyday dev commands (sleep, echo, curl, jq, uv,

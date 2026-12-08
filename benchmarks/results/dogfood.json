@@ -209,6 +209,20 @@
       "cost_usd": 0,
       "commit": "f430f20",
       "features": "expanded direct-run command whitelist; fresh-project build (config validator)"
+    },
+    {
+      "cycle": 15,
+      "date": "2026-12-08",
+      "project": "File organizer by extension with dry-run (organize.py, stdlib) from scratch",
+      "checker": "unseen tree: exact dry-run MOVE plan (no moves/dirs), real-run locations, subdirectory untouched",
+      "result": "pass",
+      "perf_ms": 7148,
+      "tools": 4,
+      "prompt_tokens": 12576,
+      "completion_tokens": 2688,
+      "cost_usd": 0,
+      "commit": "8eab1b4",
+      "features": "head+tail workspace map (400-cap); fresh-project build (file organizer)"
     }
   ]
 }
