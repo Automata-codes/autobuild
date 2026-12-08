@@ -187,7 +187,8 @@ Cohort-9 flips (trial 2): django-12983 Autobuild ✓/✓ (2/2), Codex
 ✗/✗ (0/2); django-12908 Autobuild ✓/✓ (2/2), Codex ✗→✓ (1/2);
 sympy-19487 Autobuild ✓/✓ (2/2), Codex ✗→✓ (1/2); django-12856
 Autobuild ✗/✗ (0/2), Codex ✓→✗ (1/2). Cohort-9 flip trials after
-t2: Autobuild 6/8, Codex 3/8. Trial 3: Autobuild resolves
+t2: Autobuild 6/8, Codex 3/8. Cohort-11 sole flip django-11848 trial-2:
+Autobuild ✗ (0/2), Codex ✓ (2/2). Trial 3: Autobuild resolves
 django-12983 (→3/3, patch landed before a 600s agent timeout),
 django-12908 (→3/3), sympy-19487 (→3/3), django-12856 (→1/3) —
 final Autobuild 10/12; Codex resolves django-12908/19487/12856
@@ -263,6 +264,14 @@ Autobuild 5/15 (django-12184/11964/11815, sympy-18621/18532),
 Codex 6/15 (django-12184/11964/11848/11815, sympy-18621/18532).
 Codex-only flip: django-11848. Per-instance rows are in
 comparison.md (generated from official.json).
+
+## Cohort 12 (pre-registered, runs queued)
+Rules fixed before runs: django×12, sympy×1, sphinx×1 + django
+fill×1 = 15; F2P 1..25, statement <30000 chars, created
+≥2019-01-01, newest first per repo, excluding every previously
+attempted instance. Drawn: django-11742/11630/11620/11583/11564/
+11422/11283/11179/11133/11099/11049/11039/11019, sympy-18199,
+sphinx-7686.
 
 ## Next loop targets
 Trial-2 repeat on the cohort-11 flip (django-11848, both agents);

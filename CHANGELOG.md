@@ -32,6 +32,7 @@
   repeats: Autobuild 6/8 trials, frontier CLI 3/8; trial-3 makes
   them 10/12 vs 7/12. Cohort-10 flip repeats dead-even at 4/8 trials
   each; t3 makes cohort-10 flips 6/12 vs 7/12 trials (AB/CX).
+  Cohort-10 flips dead-even 4/8 trials each (t3: AB 6/12, CX 7/12).
   Flipped-instance repeats recorded in OFFICIAL.md.
 
 
