@@ -114,7 +114,17 @@ fn main() -> ExitCode {
         }
         Action::Once(prompt) => {
             let mut agent = Agent::new(&cfg);
+            // Resume continuity only where a session store already
+            // exists (prior interactive use); fresh one-shot and
+            // benchmark workspaces stay pristine, and only a resumed
+            // workspace gets this turn appended back to its store.
+            let store = autobuild_lib::session_store::SessionStore::new(&cfg.workspace);
+            let seeded = session::seed_from_store(&mut agent, &store);
             let result = agent.run(&prompt, parsed.approved);
+            if seeded > 0 {
+                let _ = store.append("user", &prompt);
+                let _ = store.append("assistant", &result.summary);
+            }
             session::render_turn(&prompt, &result);
             ExitCode::SUCCESS
         }

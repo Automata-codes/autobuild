@@ -165,6 +165,17 @@ fn run_session(cfg: &Config, tui_mode: bool) {
     );
 }
 
+/// Seed agent history from the on-disk session store, but only
+/// when a store already exists. One-shot/benchmark runs in fresh
+/// workspaces must not create state (or pollute patch captures);
+/// workspaces with a prior interactive session resume continuity.
+pub fn seed_from_store(agent: &mut Agent, store: &SessionStore) -> usize {
+    if !store.path.exists() {
+        return 0;
+    }
+    agent.seed_history(store.load())
+}
+
 pub fn doctor(cfg: &Config) -> String {
     let key = if cfg.api_key().is_some() {
         "api key: present (env, never stored)"
@@ -211,6 +222,29 @@ pub fn doctor(cfg: &Config) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn seed_from_store_only_when_store_exists() {
+        // One-shot resume must not create state in fresh workspaces
+        // (benchmarks/scripts run there): seed only when a session
+        // store already exists, capped at the last 6 paired turns.
+        let dir = std::env::temp_dir().join(format!("ab-seedstore-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let store = SessionStore::new(&dir);
+        let mut agent = Agent::new(&cfg);
+        assert_eq!(seed_from_store(&mut agent, &store), 0);
+        assert!(!store.path.exists(), "seeding created a store in a fresh workspace");
+        for i in 0..8 {
+            store.append("user", &format!("q{i}")).unwrap();
+            store.append("assistant", &format!("a{i}")).unwrap();
+        }
+        assert_eq!(seed_from_store(&mut agent, &store), 6);
+        assert_eq!(agent.history[0].0, "q2");
+        assert_eq!(agent.history[5].1, "a7");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn doctor_shows_effort_verify_lessons_and_tools() {

@@ -125,6 +125,20 @@
       "cost_usd": 0,
       "commit": "d809053",
       "features": "ranked relevant-context retrieval; docs-from-code build"
+    },
+    {
+      "cycle": 9,
+      "date": "2026-12-08",
+      "project": "Multi-file bugfix (cart/pricing/receipt) in synthetic repo",
+      "checker": "unseen values: subtotal with quantities, discounted_total(200,.25,.10)=165, receipt total line",
+      "result": "pass",
+      "perf_ms": 4842,
+      "tools": 6,
+      "prompt_tokens": 8849,
+      "completion_tokens": 1398,
+      "cost_usd": 0,
+      "commit": "8e3d43f",
+      "features": "one-shot session resume (exist-only seeding); multi-file bugfix build"
     }
   ]
 }

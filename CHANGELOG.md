@@ -112,6 +112,16 @@
   from existing code (tools 6, tok 14174+3126), external checker
   (content assertions + source byte-identical) passed.
   Scorecard: 9/9 projects.
+- One-shot session resume: `autobuild "<prompt>"` now seeds
+  history from `.autobuild/sessions/session.jsonl` and appends
+  its turn back — but only when a store already exists
+  (`session::seed_from_store`), so fresh one-shot/benchmark
+  workspaces create no state and patch captures stay clean.
+  Routing/multi-agent was researched (AutoGen arXiv:2308.08155)
+  and deliberately not built: no eval evidence of a win yet.
+  Test `seed_from_store_only_when_store_exists`; 61 tests green.
+  Dogfood cycle 9 recorded: multi-file bugfix (tools 6,
+  tok 8849+1398), external checker passed. Scorecard: 10/10.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs
