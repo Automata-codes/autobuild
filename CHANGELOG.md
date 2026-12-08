@@ -158,6 +158,19 @@
   with 2 failing tests diagnosed and fixed (tools 6,
   tok 11914+760), external checker (hidden values + test module
   unchanged) passed. Scorecard: 13/13.
+- Direct `run` grammar accepts common shell commands: the
+  `looks_like_command` whitelist grew from 18 build-tool tokens
+  to include everyday dev commands (sleep, echo, curl, jq, uv,
+  find, cat, sed, awk, cp/mv/rm, checksums, ...), so an explicit
+  `run <cmd>` executes directly instead of falling through to
+  the model loop — while sentence words (`run the tests...`)
+  still route to the model, preserving the anti-hijack anchor.
+  Shell stays opt-in and timeout-bounded. Test
+  `direct_run_accepts_common_commands_but_not_sentences`;
+  66 tests green. Dogfood cycle 14 recorded: config validator
+  CLI from scratch (tools 4, tok 11758+5117), external checker
+  (valid counts + 5 invalid-case line numbers) passed.
+  Scorecard: 15/15 projects.
 - Progress-file completion of episodic memory: the lessons
   excerpt is now head+tail (2,000 + 4,000 chars) instead of
   head-only truncation, so newest entries survive as the

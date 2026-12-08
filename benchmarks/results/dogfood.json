@@ -195,6 +195,20 @@
       "cost_usd": 0,
       "commit": "e97f6bf",
       "features": "progress-file lessons (head+tail excerpt, completed appends); fresh-project build (log analyzer)"
+    },
+    {
+      "cycle": 14,
+      "date": "2026-12-08",
+      "project": "Config validator CLI (configcheck.py, stdlib) from scratch",
+      "checker": "valid counts exact + 5 invalid cases (dup/before-section/malformed/empty value/empty key) line numbers, stdout/stderr separation",
+      "result": "pass",
+      "perf_ms": 12827,
+      "tools": 4,
+      "prompt_tokens": 11758,
+      "completion_tokens": 5117,
+      "cost_usd": 0,
+      "commit": "f430f20",
+      "features": "expanded direct-run command whitelist; fresh-project build (config validator)"
     }
   ]
 }

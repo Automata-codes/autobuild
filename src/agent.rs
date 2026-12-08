@@ -1023,10 +1023,20 @@ fn looks_like_path(token: &str) -> bool {
 }
 
 fn looks_like_command(token: &str) -> bool {
+    // Common dev/shell commands take the direct path after an
+    // explicit `run `; sentence words ("the", "a", ...) do not, so
+    // natural requests still reach the model loop. The shell is
+    // timeout-bounded (tools::run_shell) and opt-in (allow_shell).
     matches!(
         token,
         "cargo" | "python3" | "python" | "pytest" | "npm" | "npx" | "node" | "git" | "make"
             | "go" | "ls" | "bash" | "sh" | "rustc" | "deno" | "bun" | "pnpm" | "yarn"
+            | "sleep" | "echo" | "pwd" | "curl" | "wget" | "jq" | "uv" | "pip" | "pip3"
+            | "tar" | "cat" | "head" | "tail" | "wc" | "find" | "grep" | "rg" | "du" | "df"
+            | "ps" | "date" | "env" | "which" | "touch" | "mkdir" | "cp" | "mv" | "rm"
+            | "chmod" | "gzip" | "gunzip" | "sort" | "uniq" | "cut" | "sed" | "awk"
+            | "xargs" | "tree" | "stat" | "file" | "sha256sum" | "md5sum" | "base64"
+            | "seq" | "tee" | "hostname" | "whoami"
     ) || token.contains('/')
 }
 
@@ -1712,6 +1722,40 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[test]
+    fn direct_run_accepts_common_commands_but_not_sentences() {
+        // `run <cmd>` is explicit user intent for the shell, but a
+        // natural request starting "Run the tests..." must still
+        // reach the model loop, not a shell badly parsing English.
+        let dir = std::env::temp_dir().join(format!("ab-rungrammar-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.allow_shell = true;
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("run sleep 0", true);
+        assert!(
+            r.plan.iter().any(|p| p == "Run shell command (opt-in only)"),
+            "run sleep did not take the direct shell path: {:?}",
+            r.plan
+        );
+        assert_eq!(r.tool_calls, 1);
+        let r2 = agent.run("run echo grammar-ok", true);
+        assert_eq!(r2.tool_output.as_deref(), Some("grammar-ok\n"), "echo via direct run");
+        let r3 = agent.run("run the test suite and fix the failures", true);
+        assert!(
+            !r3.plan.iter().any(|p| p == "Run shell command (opt-in only)"),
+            "natural-language run prompt hijacked by direct grammar: {:?}",
+            r3.plan
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
