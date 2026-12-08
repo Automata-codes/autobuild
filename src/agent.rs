@@ -368,6 +368,8 @@ impl<'a> Agent<'a> {
         let mut empty_streak = 0usize;
         let mut budget_nudged = false;
         let mut final_nudged = false;
+        let mut last_mutation_turn: Option<usize> = None;
+        let mut finish_nudged = false;
 
         for turn_idx in 0..self.cfg.max_turns {
             // Mechanical budget: advice in the prompt is not enforcement.
@@ -404,6 +406,25 @@ impl<'a> Agent<'a> {
                      edit is more productive than more exploration.",
                 ));
                 plan.push("Budget reminder: edit before more exploration".to_string());
+            }
+            // Finish check (turn blindness): after a mutation, 8
+            // consecutive turns without another edit usually means
+            // the work is done but the model keeps re-reading /
+            // re-running instead of finishing (live: correction run
+            // burned 50 turns after the fix already verified).
+            if mutations > 0 && !finish_nudged {
+                if let Some(lmt) = last_mutation_turn {
+                    if turn_idx >= lmt + 8 {
+                        finish_nudged = true;
+                        messages.push(Message::system(
+                            "Finish check: you have not edited anything for 8 turns since your last change. If your last verification passed, finish now with a concise summary instead of re-reading or re-running the same checks. If something is still failing, name the one failing check and fix that next.",
+                        ));
+                        plan.push(
+                            "Finish check: no edits for 8 turns — wrap up or name the blocker"
+                                .to_string(),
+                        );
+                    }
+                }
             }
             compact_messages(&mut messages);
             let reply = match self.provider.chat(&messages, &tools) {
@@ -553,6 +574,7 @@ impl<'a> Agent<'a> {
             let mut assistant_msg = Message::assistant(reply.content.clone());
             assistant_msg.tool_calls = reply.tool_calls.clone();
             messages.push(assistant_msg);
+            let mutations_before = mutations;
             for call in &reply.tool_calls {
                 plan.push(format!("Tool: {} {}", call.name, call_brief(call)));
                 // Hard exploration budget: after 8 read/grep/list calls
@@ -596,6 +618,10 @@ impl<'a> Agent<'a> {
                 transcript.push(format!("{} -> {}", call.name, first_line(&result)));
                 messages.push(Message::tool(result, &call.id, &call.name));
                 executed += 1;
+            }
+            if mutations > mutations_before {
+                last_mutation_turn = Some(turn_idx);
+                finish_nudged = false;
             }
         }
         append_lesson(
@@ -2348,6 +2374,44 @@ mod tests {
         assert!(u.contains("ENDUSER"), "seeded user tail lost");
         assert!(a.chars().count() <= 2050, "seeded assistant turn unbounded: {}", a.chars().count());
         assert!(a.contains("ENDASST"), "seeded assistant tail lost");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn finish_check_nudge_after_eight_quiet_turns() {
+        // Burn-after-done: after the last edit, turns spent only
+        // re-reading/re-running must trigger exactly one finish
+        // check (turn blindness: the model cannot count its own
+        // quiet turns), then stay silent.
+        let dir = std::env::temp_dir().join(format!("ab-finishchk-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut replies = vec![edit_reply("hello", "goodbye")];
+        replies.extend((0..10).map(|_| read_reply()));
+        replies.push(crate::provider::AssistantReply::text("Done."));
+        let provider = LastSeenSequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies)),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 20;
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("change a.txt", true);
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        let msgs = seen.lock().unwrap().clone();
+        let nudges = msgs
+            .iter()
+            .filter(|m| m.role == "system" && m.content.contains("Finish check"))
+            .count();
+        assert_eq!(nudges, 1, "finish-check nudge count");
+        assert_eq!(
+            r.plan.iter().filter(|p| p.contains("Finish check")).count(),
+            1,
+            "plan finish-check entries: {:?}",
+            r.plan
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

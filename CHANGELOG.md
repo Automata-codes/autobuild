@@ -413,6 +413,18 @@
   recorded: HTTP GET client CLI from scratch (tools 3,
   tok 9491+4702, cached 6224), external checker passed.
   Scorecard: 38/38 projects.
+- Finish-check nudge: after 8 consecutive turns with no edit
+  following a mutation, the loop injects one system nudge (and
+  one plan entry) telling the model to finish if verification
+  passed or name the one failing check — models are turn-blind
+  and otherwise burn the whole budget re-reading/re-running
+  after work is already done (live: schema correction run hit
+  max-turns at 50 after the fix had verified). Fires once per
+  mutation epoch; resets on the next edit. Test
+  `finish_check_nudge_after_eight_quiet_turns`; 94 tests green.
+  Dogfood cycle 39 recorded: password generator CLI from
+  scratch (tools 5, tok 17439+3948, cached 13752), external
+  checker passed. Scorecard: 40/40 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

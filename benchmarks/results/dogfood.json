@@ -545,6 +545,20 @@
       "cost_usd": 0,
       "commit": "5ed51fd",
       "features": "bounded seeded history (2000 chars/turn head+tail); pass after 1 correction iteration (ordering fix; correction run hit max-turns after fixing, final checker passes); totals summed across both runs"
+    },
+    {
+      "cycle": 39,
+      "date": "2026-12-08",
+      "project": "Password generator CLI (pwgen.py, stdlib secrets) from scratch",
+      "checker": "property checks over 700 samples (length/charset/class guarantee per flag combo) + CLI lengths, invalid-length and usage exits",
+      "result": "pass",
+      "perf_ms": 13471,
+      "tools": 5,
+      "prompt_tokens": 17439,
+      "completion_tokens": 3948,
+      "cost_usd": 0,
+      "commit": "6d767da",
+      "features": "fire-once finish-check nudge after 8 quiet turns post-edit; fresh-project build (password generator)"
     }
   ]
 }
