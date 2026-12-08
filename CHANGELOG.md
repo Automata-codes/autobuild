@@ -91,6 +91,17 @@
   Dogfood cycle 6 recorded: CSV CLI tool from scratch
   (tools 3, tok 8960+2625), external checker passed.
   Scorecard: 7/7 projects.
+- Head+tail compaction: `compact_messages` (240) and
+  `aggressive_compact` (160) now preserve both ends of older
+  tool results within the same budget instead of blunt
+  head-truncation that discarded failure tails (test/assert
+  lines live at the end of build output). Per Lost-in-the-Middle
+  (arXiv:2307.03172) and context-engineering recall guidance.
+  Test `compaction_preserves_tail_of_tool_outputs`; 59 tests
+  green. Dogfood cycle 7 recorded: Markdown static-site
+  generator from scratch (tools 6, tok 19674+9592), external
+  checker (9 assertions incl. code-fence escaping) passed.
+  Scorecard: 8/8 projects.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs

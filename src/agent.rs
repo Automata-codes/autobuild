@@ -656,6 +656,21 @@ impl<'a> Agent<'a> {
 /// Keep the last 6 tool results verbatim; compact older ones so prompt
 /// tokens don't grow linearly with turns (measured live: 179k prompt
 /// tokens over 15 turns before this existed).
+/// Head+tail compaction within `budget` chars: decisive lines in
+/// tool output (test failures, error tails) live at the end, so
+/// blunt head-truncation discards exactly what the model needs.
+fn compact_head_tail(s: &str, budget: usize) -> String {
+    let count = s.chars().count();
+    if count <= budget {
+        return s.to_string();
+    }
+    let head_n = budget / 2;
+    let tail_n = budget - head_n;
+    let head: String = s.chars().take(head_n).collect();
+    let tail: String = s.chars().skip(count - tail_n).collect();
+    format!("{head}…[compacted]…{tail}")
+}
+
 fn compact_messages(messages: &mut Vec<Message>) {
     let tool_idx: Vec<usize> = messages
         .iter()
@@ -668,7 +683,7 @@ fn compact_messages(messages: &mut Vec<Message>) {
     }
     for &i in &tool_idx[..tool_idx.len() - 6] {
         if messages[i].content.chars().count() > 240 {
-            messages[i].content = format!("{}…[compacted]", truncate(&messages[i].content, 240));
+            messages[i].content = compact_head_tail(&messages[i].content, 240);
         }
     }
 }
@@ -739,7 +754,7 @@ fn is_exploratory_shell(cmd: &str) -> bool {
 fn aggressive_compact(messages: &mut Vec<Message>) {
     for m in messages.iter_mut() {
         if m.role == "tool" && m.content.chars().count() > 160 {
-            m.content = format!("{}…[compacted]", truncate(&m.content, 160));
+            m.content = compact_head_tail(&m.content, 160);
         }
     }
     // The big initial user message carries repo map + task; keep both ends.
@@ -1445,6 +1460,43 @@ mod tests {
         );
         assert!(agent.history.is_empty());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn compaction_preserves_tail_of_tool_outputs() {
+        // Test/build failures live at the END of tool output. Blunt
+        // head-truncation keeps the compile preamble and discards
+        // the assertion tail the model actually needs; compaction
+        // must preserve head + tail within the same budget.
+        let mut msgs = vec![Message::system("s"), Message::user("Task: x")];
+        for i in 0..10 {
+            msgs.push(Message::tool(
+                format!("{} FAILED-TAIL-MARKER", "x".repeat(500)),
+                &format!("c{i}"),
+                "run_shell",
+            ));
+        }
+        compact_messages(&mut msgs);
+        let first_tool = &msgs[2];
+        assert!(
+            first_tool.content.contains("FAILED-TAIL-MARKER"),
+            "tail lost in compaction: {}",
+            first_tool.content
+        );
+        assert!(
+            first_tool.content.chars().count() <= 270,
+            "compacted tool result over budget: {}",
+            first_tool.content.chars().count()
+        );
+        // The last 6 tool results are untouched.
+        assert!(msgs[msgs.len() - 1].content.chars().count() > 500);
+        // Aggressive compaction keeps the tail too.
+        aggressive_compact(&mut msgs);
+        assert!(
+            msgs[2].content.contains("FAILED-TAIL-MARKER"),
+            "aggressive compaction lost tail: {}",
+            msgs[2].content
+        );
     }
 
     #[test]

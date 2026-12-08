@@ -97,6 +97,20 @@
       "cost_usd": 0,
       "commit": "a733089",
       "features": "session resume seeding + whitespace-tolerant store load; fresh-project build (CSV CLI)"
+    },
+    {
+      "cycle": 7,
+      "date": "2026-12-08",
+      "project": "Markdown static-site generator (sitegen.py, stdlib) from scratch",
+      "checker": "unseen markdown input: h1/title escaping, strong/em/link/list assertions, code-fence escaping, no raw tag leakage",
+      "result": "pass",
+      "perf_ms": 24431,
+      "tools": 6,
+      "prompt_tokens": 19674,
+      "completion_tokens": 9592,
+      "cost_usd": 0,
+      "commit": "11c5ac6",
+      "features": "head+tail compaction; fresh-project build (static-site generator)"
     }
   ]
 }
