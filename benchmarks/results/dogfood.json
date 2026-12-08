@@ -167,6 +167,20 @@
       "cost_usd": 0,
       "commit": "8eab1b4",
       "features": "fire-once steering nudges; fresh-project build (JSON-to-CSV)"
+    },
+    {
+      "cycle": 12,
+      "date": "2026-12-08",
+      "project": "Fix failing cargo tests in seeded Rust crate minibug",
+      "checker": "cargo test 3/3 + hidden integration values in a copy + test module byte-identical to seed",
+      "result": "pass",
+      "perf_ms": 5458,
+      "tools": 6,
+      "prompt_tokens": 11914,
+      "completion_tokens": 760,
+      "cost_usd": 0,
+      "commit": "f430f20",
+      "features": "status-aware provider retry policy; Rust test-diagnosis build"
     }
   ]
 }

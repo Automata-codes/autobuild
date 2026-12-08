@@ -147,6 +147,17 @@
   not built: no eval evidence of a win yet. Dogfood cycle 11
   recorded: JSON-to-CSV converter from scratch (tools 4,
   tok 11946+3182), external checker passed. Scorecard: 12/12.
+- Status-aware provider retries (`provider::retry_delay_ms`):
+  deterministic 400/401/403/404/422 fail fast instead of burning
+  two retries, transient 5xx/transport failures back off 1s/4s,
+  and 429 honors `Retry-After` (capped 30s, else 2s/8s) within
+  the same 3-attempt per-request budget (Google SRE
+  handling-overload guidance). Test
+  `retry_policy_fails_fast_on_deterministic_and_backs_off_on_429`;
+  64 tests green. Dogfood cycle 12 recorded: seeded Rust crate
+  with 2 failing tests diagnosed and fixed (tools 6,
+  tok 11914+760), external checker (hidden values + test module
+  unchanged) passed. Scorecard: 13/13.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs

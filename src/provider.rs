@@ -198,6 +198,31 @@ pub fn sanitize_tool_arguments(args: &str) -> String {
     }
 }
 
+/// Retry policy (SRE-style per-request budget: 3 attempts total).
+/// `attempt` is the 0-based index of the attempt that just failed.
+/// Returns the delay before the next attempt, or `None` to fail
+/// fast. Deterministic client errors (400/401/403/404/422) never
+/// succeed on retry; 429 honors Retry-After (capped at 30s) with
+/// 2s/8s exponential fallback; transient 5xx/transport uses
+/// 1s/4s. `status=None` means a transport-level failure.
+pub fn retry_delay_ms(
+    status: Option<u16>,
+    attempt: usize,
+    retry_after_secs: Option<u64>,
+) -> Option<u64> {
+    if attempt >= 2 {
+        return None;
+    }
+    match status {
+        Some(400 | 401 | 403 | 404 | 422) => None,
+        Some(429) => Some(match retry_after_secs {
+            Some(s) => (s * 1000).min(30_000),
+            None => [2_000, 8_000][attempt],
+        }),
+        _ => Some([1_000, 4_000][attempt]),
+    }
+}
+
 /// Reasoning effort requested for a model on OpenRouter. Muse
 /// Ember accepts (and we ask for) the maximum; every other model
 /// keeps the provider default and the historical payload.
@@ -384,6 +409,9 @@ fn http_chat(
             Err(ureq::Error::Status(code, resp)) => {
                 // Surface the provider's error body (previous code lost it,
                 // making HTTP 400s undebuggable). Key never appears in bodies.
+                let retry_after = resp
+                    .header("Retry-After")
+                    .and_then(|v| v.trim().parse::<u64>().ok());
                 let body = resp.into_string().unwrap_or_default();
                 let body: String = body.chars().take(500).collect();
                 last_err = format!(
@@ -391,14 +419,20 @@ fn http_chat(
                     attempt + 1,
                     body.replace(&p.api_key, "***")
                 );
-                if attempt < 2 {
-                    std::thread::sleep(std::time::Duration::from_millis(400 * (attempt + 1)));
+                match retry_delay_ms(Some(code), attempt, retry_after) {
+                    Some(ms) => {
+                        std::thread::sleep(std::time::Duration::from_millis(ms));
+                    }
+                    None => break,
                 }
             }
             Err(e) => {
                 last_err = format!("provider request failed (attempt {}): {e}", attempt + 1);
-                if attempt < 2 {
-                    std::thread::sleep(std::time::Duration::from_millis(400 * (attempt + 1)));
+                match retry_delay_ms(None, attempt, None) {
+                    Some(ms) => {
+                        std::thread::sleep(std::time::Duration::from_millis(ms));
+                    }
+                    None => break,
                 }
             }
         }
@@ -444,6 +478,27 @@ mod tests {
     fn reasoning_effort_only_max_for_muse_ember() {
         assert_eq!(reasoning_effort_for("meta/muse-ember-1.1:free"), "max");
         assert_eq!(reasoning_effort_for("stealth/tinsel-alpha"), "default");
+    }
+
+    #[test]
+    fn retry_policy_fails_fast_on_deterministic_and_backs_off_on_429() {
+        // Deterministic client errors never succeed on retry: fail fast.
+        for code in [400u16, 401, 403, 404, 422] {
+            assert_eq!(retry_delay_ms(Some(code), 0, None), None, "status {code}");
+        }
+        // Rate limiting: exponential backoff, Retry-After honored (capped).
+        assert_eq!(retry_delay_ms(Some(429), 0, None), Some(2_000));
+        assert_eq!(retry_delay_ms(Some(429), 1, None), Some(8_000));
+        assert_eq!(retry_delay_ms(Some(429), 0, Some(7)), Some(7_000));
+        assert_eq!(retry_delay_ms(Some(429), 0, Some(120)), Some(30_000));
+        // Transient server/transport failures: gentler exponential backoff.
+        assert_eq!(retry_delay_ms(Some(500), 0, None), Some(1_000));
+        assert_eq!(retry_delay_ms(Some(503), 1, None), Some(4_000));
+        assert_eq!(retry_delay_ms(None, 0, None), Some(1_000));
+        // Per-request budget: 3 attempts total, never a 4th.
+        assert_eq!(retry_delay_ms(Some(500), 2, None), None);
+        assert_eq!(retry_delay_ms(Some(429), 2, Some(1)), None);
+        assert_eq!(retry_delay_ms(None, 2, None), None);
     }
 
     #[test]
