@@ -20,8 +20,8 @@ pub struct Config {
 impl Default for Config {
     fn default() -> Self {
         Self {
-            model: "autobuild-auto".to_string(),
-            provider: "mock".to_string(),
+            model: "meta/muse-ember-1.1:free".to_string(),
+            provider: "http".to_string(),
             endpoint: "https://openrouter.ai/api/v1/chat/completions".to_string(),
             max_turns: 10,
             auto_approve: false,
@@ -123,6 +123,14 @@ mod tests {
         let v = parse_kv("# hi\nmodel = x-1\n\nprovider=mock\nbad line\n");
         assert_eq!(v.len(), 2);
         assert_eq!(v[0], ("model".to_string(), "x-1".to_string()));
+    }
+
+    #[test]
+    fn defaults_to_muse_ember_free_on_openrouter() {
+        let c = Config::default();
+        assert_eq!(c.model, "meta/muse-ember-1.1:free");
+        assert_eq!(c.provider, "http");
+        assert_eq!(c.endpoint, "https://openrouter.ai/api/v1/chat/completions");
     }
 
     #[test]

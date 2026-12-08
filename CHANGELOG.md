@@ -15,6 +15,12 @@
   later reads were refused and the agent had to edit blind until
   max-turns (live-found on cohort-12 instances). New unit test
   `failed_edit_reopens_limited_exploration`; 49 tests green.
+- Default LLM is now Muse Ember 1.1 (free) on OpenRouter
+  (`meta/muse-ember-1.1:free`, provider `http`, reasoning effort
+  `max` for this model only). Without `AUTOBUILD_API_KEY` the CLI
+  still falls back to the offline mock provider; benchmarks pass
+  explicit provider/model flags and are unaffected. Verified live:
+  default-flag one-shot fix with tool loop, 50 tests green.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs

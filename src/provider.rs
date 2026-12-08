@@ -304,15 +304,23 @@ fn http_chat(
             })
         })
         .collect();
-    let body = serde_json::json!({
+    let mut body = serde_json::json!({
         "model": p.model,
         "messages": msgs,
         "tools": tools_json,
         "tool_choice": "auto",
         "temperature": 0.2,
         "max_tokens": 4096,
-    })
-    .to_string();
+    });
+    // Muse Ember on OpenRouter accepts a reasoning-effort request;
+    // ask for the maximum. Other models keep the historical payload
+    // above unchanged (benchmark comparability, no surprise 400s).
+    if p.model.contains("muse-ember") {
+        body.as_object_mut()
+            .unwrap()
+            .insert("reasoning".into(), serde_json::json!({"effort": "max"}));
+    }
+    let body = body.to_string();
 
     // Retry transient failures with backoff (3 attempts total).
     let mut last_err = String::new();

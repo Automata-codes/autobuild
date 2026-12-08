@@ -117,7 +117,7 @@ fn init_project(cfg: &Config) -> std::io::Result<std::path::PathBuf> {
         std::fs::write(
             &file,
             "# Autobuild project config — key=value, env vars override these.\n\
-             model=autobuild-auto\nprovider=mock\nallow_shell=false\n\
+             model=meta/muse-ember-1.1:free\nprovider=http\nallow_shell=false\n\
              # endpoint=https://api.autobuild.local/v1/chat/completions\n",
         )?;
     }
