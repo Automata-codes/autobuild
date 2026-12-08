@@ -9,6 +9,12 @@
   0 tool errors; max_turns=1 ablation 0/4 on v2; mock baseline 0%.
 - Two checker bugs found & fixed by the loop (sys.path import, wrong
   expected cart total) — agent code was correct in both cases.
+- Loop fix: a failed edit (pattern/path not found) now re-grants a
+  bounded re-read allowance instead of deadlocking exploration —
+  previously, with the read budget spent and no successful edit, all
+  later reads were refused and the agent had to edit blind until
+  max-turns (live-found on cohort-12 instances). New unit test
+  `failed_edit_reopens_limited_exploration`; 49 tests green.
 - Official SWE-bench Lite subset (no-Docker): Autobuild
   **58/177 resolved**; same-model frontier CLI **58/175 on
   the shared 160** (cohorts: 3/9 parity, 6/11 vs 4/11, 5/10 vs

@@ -407,6 +407,17 @@ impl<'a> Agent<'a> {
                     && !result.starts_with("ERROR")
                 {
                     mutations += 1;
+                } else if (call.name == "write_file" || call.name == "edit_file")
+                    && result.starts_with("ERROR")
+                {
+                    // A failed edit (pattern/path not found) must not
+                    // deadlock exploration: mutations is still 0, so the
+                    // budget above would refuse every later read and force
+                    // blind edits. The attempt itself is progress — grant
+                    // a bounded re-read allowance (back to 4 of 8) so the
+                    // model can fetch the exact text and retry. Endless
+                    // reading still requires another edit attempt first.
+                    explore_readonly = explore_readonly.min(4);
                 }
                 transcript.push(format!("{} -> {}", call.name, first_line(&result)));
                 messages.push(Message::tool(result, &call.id, &call.name));
@@ -1083,6 +1094,62 @@ mod tests {
             completion_tokens: 0,
             cost_usd: 0.0,
         }
+    }
+
+    fn edit_reply(find: &str, replace: &str) -> crate::provider::AssistantReply {
+        crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![crate::provider::ToolCall {
+                id: "c".to_string(),
+                name: "edit_file".to_string(),
+                arguments: format!(r#"{{"path":"a.txt","find":"{find}","replace":"{replace}"}}"#),
+            }],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cost_usd: 0.0,
+        }
+    }
+
+    #[test]
+    fn failed_edit_reopens_limited_exploration() {
+        // Live-found deadlock: once the read budget is spent, a failed
+        // edit (pattern not found) left mutations == 0, so every later
+        // read was refused and the agent had to edit blind.
+        let dir = std::env::temp_dir().join(format!("ab-failededit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut replies: Vec<crate::provider::AssistantReply> =
+            (0..8).map(|_| read_reply()).collect();
+        replies.push(edit_reply("nope-not-present", "x"));
+        replies.push(read_reply());
+        replies.push(edit_reply("hello", "goodbye"));
+        replies.push(crate::provider::AssistantReply::text("Done."));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies)),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 20;
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("fix a.txt", true);
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "goodbye\n");
+        let all = seen.lock().unwrap();
+        let pos = all
+            .iter()
+            .rposition(|m| m.role == "tool" && m.content.contains("pattern not found"))
+            .expect("failed edit result never reached the provider");
+        let after: Vec<&Message> =
+            all[pos + 1..].iter().filter(|m| m.role == "tool").collect();
+        assert!(!after.is_empty(), "no tool result after the failed edit");
+        assert!(
+            after[0].content.contains("hello") && !after[0].content.contains("exploration budget"),
+            "re-read after failed edit was blocked: {}",
+            after[0].content
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
