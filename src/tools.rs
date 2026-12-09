@@ -613,8 +613,10 @@ pub fn run_shell_status(
     // Output goes to temp files, not pipes: on timeout we kill sh
     // and snapshot whatever was written. Pipes would block reader
     // threads while grandchildren (e.g. servers) hold them open,
-    // defeating the timeout. Tradeoff: grandchildren of a killed
-    // shell may linger, but the agent turn never blocks on them.
+    // defeating the timeout. The shell leads its own process
+    // group (unix) and timeout kills the whole group, so
+    // grandchildren cannot linger past the turn either (only a
+    // grandchild that itself calls setsid escapes - accepted).
     let uniq = format!(
         "autobuild-shell-{}-{}",
         std::process::id(),
@@ -626,15 +628,20 @@ pub fn run_shell_status(
     let tmp_dir = std::env::temp_dir();
     let (out_path, out_file) = create_exclusive_temp(&tmp_dir, &format!("{uniq}.out"))?;
     let (err_path, err_file) = create_exclusive_temp(&tmp_dir, &format!("{uniq}.err"))?;
-    let mut child = Command::new("sh")
+    let mut shell_cmd = Command::new("sh");
+    shell_cmd
         .arg("-c")
         .arg(command)
         .current_dir(workspace)
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::from(out_file))
-        .stderr(std::process::Stdio::from(err_file))
-        .spawn()
-        .map_err(ToolError::Io)?;
+        .stderr(std::process::Stdio::from(err_file));
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        shell_cmd.process_group(0);
+    }
+    let mut child = shell_cmd.spawn().map_err(ToolError::Io)?;
     let deadline = Instant::now() + Duration::from_secs(timeout_secs);
     let mut code: Option<i32> = None;
     let mut timed_out = false;
@@ -647,6 +654,17 @@ pub fn run_shell_status(
             None => {
                 if Instant::now() >= deadline {
                     timed_out = true;
+                    #[cfg(unix)]
+                    {
+                        // Kill the whole process group (child is
+                        // leader since process_group(0), so its pid
+                        // is the pgid): grandchildren included.
+                        // Direct syscall: external kill binaries
+                        // parse negative-pgid args inconsistently.
+                        unsafe {
+                            libc::kill(-(child.id() as i32), libc::SIGKILL);
+                        }
+                    }
                     let _ = child.kill();
                     let _ = child.wait();
                     break;
@@ -840,6 +858,28 @@ mod tests {
         let (out, code) = run_shell_status(&dir, "echo ok", true, 10).unwrap();
         assert_eq!(code, Some(0));
         assert!(out.contains("ok"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn run_shell_timeout_kills_grandchildren() {
+        // Timeout killed only `sh`; grandchildren (background
+        // jobs, servers) lingered in the workspace after the
+        // turn moved on. The child must lead its own process
+        // group and the whole group gets killed on timeout.
+        let dir = std::env::temp_dir().join(format!("ab-shellgrp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join("grandchild-survived.txt");
+        let cmd = "(sleep 2; touch grandchild-survived.txt) & echo started; sleep 30";
+        let (out, code) = run_shell_status(&dir, cmd, true, 1).unwrap();
+        assert_eq!(code, None);
+        assert!(out.contains("started"), "partial output lost:\n{out}");
+        std::thread::sleep(std::time::Duration::from_millis(2500));
+        assert!(
+            !marker.exists(),
+            "grandchild survived the shell timeout and wrote outside the turn"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

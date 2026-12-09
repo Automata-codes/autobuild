@@ -1657,6 +1657,24 @@
   recorded: square frustum calculator CLI from scratch
   (tools 4, tok 17432+5683, cached 13124), external checker
   passed. Scorecard: 144/144 projects.
+- Shell timeout kills the process group: the shell child
+  now leads its own process group (`process_group(0)`) and
+  timeout kills the whole group via a direct
+  `libc::kill(-pgid, SIGKILL)` syscall (new unix-only direct
+  `libc` dependency, already transitive in the lockfile;
+  builds offline). Previously only `sh` was killed and
+  grandchildren (background servers/jobs) lingered in the
+  workspace past the turn. Note: an external `kill` binary
+  was tried first and, in this environment, mis-signaled
+  groups (it killed the caller's group) — the direct
+  syscall is the reliable path, verified in isolation
+  before adoption. Grandchildren that setsid themselves
+  remain a documented residual. Test
+  `run_shell_timeout_kills_grandchildren`; suites 170
+  default / 178 http green. Dogfood cycle 144 recorded:
+  icosagonal prism calculator CLI from scratch (tools 5,
+  tok 24632+6673, cached 17720), external checker passed.
+  Scorecard: 145/145 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -2015,6 +2015,20 @@
       "cost_usd": 0,
       "commit": "959e438",
       "features": "bounded provider success-response read (read_bounded_response 10MiB cap, clear too-large error, drip-feed safe); fresh-project build (square frustum calculator)"
+    },
+    {
+      "cycle": 144,
+      "date": "2026-12-09",
+      "project": "Regular icosagonal prism calculator CLI (icosprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 21192,
+      "tools": 5,
+      "prompt_tokens": 24632,
+      "completion_tokens": 6673,
+      "cost_usd": 0,
+      "commit": "9b64a0a",
+      "features": "shell timeout kills whole process group (process_group(0) + libc killpg syscall; external kill binary mis-signaled groups here); fresh-project build (icosagonal prism calculator)"
     }
   ]
 }
