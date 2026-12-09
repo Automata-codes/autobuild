@@ -279,12 +279,24 @@ pub fn cap_marker(count: usize, cap: usize, what: &str) -> String {
     format!("[truncated: showing first {cap} of at least {count} {what}; narrow the search or page through results]")
 }
 
-/// Workspace text search: `path:line: content`, bounded.
+/// Real match lines in a grep result, excluding `[skipped …]`
+/// accounting markers (callers use this for counts/cap checks so
+/// a marker line never inflates the reported match count).
+pub fn real_hit_count(lines: &[String]) -> usize {
+    lines.iter().filter(|l| !l.starts_with("[skipped ")).count()
+}
+
+/// Workspace text search: `path:line: content`, bounded. Files
+/// over 1 MiB are skipped for boundedness, but accounted: a
+/// trailing `[skipped N file(s) over 1MiB …]` marker line (never
+/// their content) keeps "no matches" from being false ground
+/// truth when the needle may live in an unsearched large file.
 pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, ToolError> {
     if needle.is_empty() {
         return Err(ToolError::Denied("grep pattern must not be empty".into()));
     }
     let mut hits = Vec::new();
+    let mut skipped_large = 0usize;
     for p in walk_files(workspace, 4096) {
         if !p.is_file() {
             continue;
@@ -296,6 +308,7 @@ pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, T
         }
         let Ok(meta) = p.metadata() else { continue };
         if meta.len() > 1_048_576 {
+            skipped_large += 1;
             continue;
         }
         let Ok(bytes) = std::fs::read(&p) else { continue };
@@ -311,6 +324,11 @@ pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, T
                 }
             }
         }
+    }
+    if skipped_large > 0 {
+        hits.push(format!(
+            "[skipped {skipped_large} file(s) over 1MiB during search; narrow the search or page through results]"
+        ));
     }
     Ok(hits)
 }
@@ -618,6 +636,38 @@ mod tests {
             "grep followed a symlink outside the workspace: {hits:?}"
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn grep_marks_files_skipped_for_size() {
+        // grep skips files over 1MiB for boundedness, but silently:
+        // "(no matches)" for a needle that lives only in a big file
+        // is false ground truth. The result must say files were
+        // skipped (count only, never their content).
+        let dir = std::env::temp_dir().join(format!("ab-grepskip-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("small.txt"), "needle small\n").unwrap();
+        let mut big = String::from("needle big\n");
+        big.push_str(&"x".repeat(1_100_000));
+        std::fs::write(dir.join("big.txt"), big).unwrap();
+        let hits = grep(&dir, "needle", 50).unwrap();
+        assert!(hits.iter().any(|h| h.contains("needle small")), "{hits:?}");
+        assert!(
+            !hits.iter().any(|h| h.contains("needle big")),
+            "oversized file content was searched: {hits:?}"
+        );
+        assert!(
+            hits.iter().any(|h| h.starts_with("[skipped 1 file(s) over 1MiB")),
+            "size skip not marked: {hits:?}"
+        );
+        // No marker when nothing was skipped.
+        let dir2 = std::env::temp_dir().join(format!("ab-grepskip2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir2).unwrap();
+        std::fs::write(dir2.join("only.txt"), "needle here\n").unwrap();
+        let hits2 = grep(&dir2, "needle", 50).unwrap();
+        assert!(!hits2.iter().any(|h| h.starts_with("[skipped")), "{hits2:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
     }
 
     #[cfg(unix)]

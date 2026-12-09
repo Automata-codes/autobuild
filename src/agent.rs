@@ -210,11 +210,11 @@ impl<'a> Agent<'a> {
             tool_calls = 1;
             match tools::grep(ws, &needle, 50) {
                 Ok(hits) => {
-                    let n = hits.len();
+                    let n = tools::real_hit_count(&hits);
                     let body = if hits.is_empty() {
                         "(no matches)".to_string()
-                    } else if hits.len() >= 50 {
-                        format!("{}\n{}", tools::cap_marker(hits.len(), 50, "matches"), hits.join("\n"))
+                    } else if n >= 50 {
+                        format!("{}\n{}", tools::cap_marker(n, 50, "matches"), hits.join("\n"))
                     } else {
                         hits.join("\n")
                     };
@@ -735,10 +735,11 @@ impl<'a> Agent<'a> {
                         .ok_or("missing arg: pattern")?;
                     tools::grep(ws, &pattern, 50)
                         .map(|h| {
+                            let n = tools::real_hit_count(&h);
                             if h.is_empty() {
                                 "(no matches)".to_string()
-                            } else if h.len() >= 50 {
-                                format!("{}\n{}", tools::cap_marker(h.len(), 50, "matches"), h.join("\n"))
+                            } else if n >= 50 {
+                                format!("{}\n{}", tools::cap_marker(n, 50, "matches"), h.join("\n"))
                             } else {
                                 h.join("\n")
                             }

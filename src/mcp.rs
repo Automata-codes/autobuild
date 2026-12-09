@@ -181,8 +181,9 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             crate::tools::grep(ws, &pattern, 100)
                 .map(|hits| {
                     let body = hits.join("\n");
-                    if hits.len() >= 100 {
-                        format!("{}\n{body}", crate::tools::cap_marker(hits.len(), 100, "matches"))
+                    let n = crate::tools::real_hit_count(&hits);
+                    if n >= 100 {
+                        format!("{}\n{body}", crate::tools::cap_marker(n, 100, "matches"))
                     } else {
                         body
                     }

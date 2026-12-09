@@ -685,6 +685,20 @@
       "cost_usd": 0,
       "commit": "3b1f5df",
       "features": "bounded lessons excerpt (streaming head + backward-window tail, lossy UTF-8); fresh-project build (ULEB128 codec)"
+    },
+    {
+      "cycle": 49,
+      "date": "2026-12-08",
+      "project": "Chunked file digest CLI (digest.py, hashlib) from scratch",
+      "checker": "hashlib recomputation on empty/text/all-byte/random data and 1.5MB file across md5/sha1/sha256/sha512 + CLI errors",
+      "result": "pass",
+      "perf_ms": 13951,
+      "tools": 5,
+      "prompt_tokens": 20529,
+      "completion_tokens": 3986,
+      "cost_usd": 0,
+      "commit": "e210803",
+      "features": "grep size-skip accounting marker + real_hit_count at all callers; fresh-project build (file digests)"
     }
   ]
 }

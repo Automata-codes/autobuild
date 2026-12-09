@@ -533,6 +533,19 @@
   ULEB128 varint codec CLI from scratch (tools 7,
   tok 40615+34140, cached 19568), external checker passed.
   Scorecard: 49/49 projects.
+- Grep size-skip accounting: `grep` still bounds itself to
+  files ≤1 MiB, but now appends a trailing
+  `[skipped N file(s) over 1MiB during search; …]` marker line
+  (count only, never content) when oversized files were
+  skipped — "(no matches)" can no longer be false ground truth
+  when the needle may live in an unsearched large file. New
+  `real_hit_count` helper keeps marker lines out of reported
+  counts and cap checks at all three callers (direct, model
+  loop, MCP). Test `grep_marks_files_skipped_for_size`;
+  103 tests green. Dogfood cycle 49 recorded: chunked file
+  digest CLI from scratch (tools 5, tok 20529+3986,
+  cached 11204), external checker passed. Scorecard:
+  50/50 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
