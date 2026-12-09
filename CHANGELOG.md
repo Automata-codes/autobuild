@@ -5887,6 +5887,25 @@
   script rerun green (4 PASS) plus independent
   validation matrix passed. Scorecard:
   366/372 projects.
+- Research-only eval-structure audit (no
+  product change): mapped from OpenAI's
+  Promptfoo guide
+  (developers.openai.com/api/docs/guides/promptfoo-codex,
+  fetched this cycle) — define test cases with
+  assertions, keep assertions fixed across
+  changes so comparisons stay meaningful, use
+  executable correctness checks. The loop
+  already runs exactly this discipline:
+  append-only records, external checkers fixed
+  per spec before the run, before/after
+  comparisons on the same cases (trial-1
+  headlines). No evidenced gap. Dogfood cycle
+  372 recorded: Pomodoro schedule CLI from
+  scratch (tools 5, errors 0, tok 28758+6894,
+  cached 21944) — PASS vs an independent
+  minutes-accumulation oracle (midnight wrap,
+  zero-break, bounds, invalid classes).
+  Scorecard: 367/373 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

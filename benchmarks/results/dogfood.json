@@ -5208,6 +5208,21 @@
       "cost_usd": 0,
       "commit": "22672be",
       "features": "dogfood records gain optional tool_errors (intermediate-action metric per SDK eval guidance; ERROR: count mirroring run_bench): validator accepts only non-negative int, legacy records render n/r never fabricated zero, Errors column in generated scorecard; fresh-project build (schema probe)"
+    },
+    {
+      "cycle": 372,
+      "date": "2026-12-09",
+      "project": "Pomodoro schedule CLI (pomodoro.py, stdlib) from scratch",
+      "checker": "independent minutes-since-midnight accumulation: 7 schedules byte-exact incl midnight wrap, zero-break, max bounds (1440x100 total 2400:00-case via 1440/0/100), 17 invalid tokens with first-offender order, usage exits",
+      "result": "pass",
+      "perf_ms": 19442,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 28758,
+      "completion_tokens": 6894,
+      "cost_usd": 0,
+      "commit": "aa5cc49",
+      "features": "research-only eval-structure audit (no product change): fixed assertions + executable correctness checks + before/after same-case comparison already match loop discipline (append-only records, external checkers never tuned per change); fresh-project build (pomodoro scheduler)"
     }
   ]
 }
