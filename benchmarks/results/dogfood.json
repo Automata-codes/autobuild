@@ -5039,6 +5039,20 @@
       "cost_usd": 0,
       "commit": "4d193ea",
       "features": "resume label and plan line state exact omitted-entry count beyond the last-12 window (16MiB-capped lower bound when scan caps), zero-omitted format unchanged; counting skipped when window not full; fresh-project build (live resume probe)"
+    },
+    {
+      "cycle": 360,
+      "date": "2026-12-09",
+      "project": "Exact dice probability CLI (dice.py, stdlib) from scratch",
+      "checker": "independent brute-force enumeration (itertools.product) for 1d6/2d6/3d4/4d3/2d20 byte-exact distributions, Fraction DP for 10d20/50d200/7d13 with sum-to-1, exact expected values, 15 invalid-spec classes",
+      "result": "pass",
+      "perf_ms": 39079,
+      "tools": 9,
+      "prompt_tokens": 55426,
+      "completion_tokens": 7521,
+      "cost_usd": 0,
+      "commit": "4fee755",
+      "features": "research-only audit (no product change): reasoning-budget/prefix audit per OpenAI reasoning guide - live-probed 16384 reasoning-max budget + length-retry retained, every prefix change now quantified (cycles 358-359); fresh-project build (dice probabilities)"
     }
   ]
 }

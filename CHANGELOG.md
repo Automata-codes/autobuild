@@ -5628,6 +5628,29 @@
   (16-entry states 4 not loaded; 4-entry and
   exact-12-entry stores plain). Scorecard:
   354/360 projects.
+- Research-only reasoning/prefix audit (no
+  product change): mapped from OpenAI's
+  reasoning guide (developers.openai.com/api/docs/guides/reasoning,
+  fetched this cycle) — reasoning tokens occupy
+  the output budget and prefix changes can
+  drop reasoning items. Autobuild's posture
+  was re-verified against the guide: reasoning
+  effort is sent only where live-probed
+  (muse-ember max, 16384-token budget with
+  length-retry-without-reasoning, cycles
+  238-239 — the guide's reserve-more guidance
+  is noted but hundreds of live runs since
+  show no exhaustion at 16384 on this model);
+  every prefix-changing operation now carries
+  a quantified in-context marker (compaction
+  358, resume window 359, ingest bounds since
+  cycle 38). No evidenced gap, so no churn
+  edits. Dogfood cycle 360 recorded: exact
+  dice probability CLI from scratch (tools 9,
+  tok 55426+7521, cached 47496) — PASS vs
+  brute-force enumeration and independent
+  Fraction DP (incl. 50d200 sum-to-1). Scorecard:
+  355/361 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
