@@ -1,4 +1,6 @@
+import os
 import subprocess
+import tempfile
 from pathlib import Path
 
 def read_capped(path, cap=1024 * 1024):
@@ -16,7 +18,20 @@ test_src = read_capped("test_app.py")
 assert "assertEqual(clamp(15, 0, 10), 10)" in test_src, "tests were edited"
 assert "assertEqual(clamp(-3, 0, 10), 0)" in test_src, "tests were edited"
 
-proc = subprocess.run(["sh", "run_tests.sh"], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
-assert proc.returncode == 0, f"run_tests.sh failed:\n{proc.stdout}\n{proc.stderr}"
-assert "OK" in proc.stderr, proc.stderr
+def run_capped(cmd, timeout, tail_bytes=64 * 1024):
+    # Bounded capture (harness policy): subprocess output goes
+    # to a temp file; only the tail (where verdicts like OK
+    # are printed) is read back, so a chatty test script
+    # cannot blow up checker memory.
+    with tempfile.TemporaryFile() as f:
+        proc = subprocess.run(cmd, stdout=f, stderr=f, timeout=timeout)
+        f.seek(0, os.SEEK_END)
+        size = f.tell()
+        f.seek(max(0, size - tail_bytes))
+        return proc.returncode, f.read().decode("utf-8", errors="replace")
+
+
+rc, output = run_capped(["sh", "run_tests.sh"], timeout=120)
+assert rc == 0, f"run_tests.sh failed:\n{output}"
+assert "OK" in output, output
 print("PASS")

@@ -3009,6 +3009,27 @@
   app from scratch (tools 12, tok 136371+140471, cached
   114800), external checker passed (fresh build +
   scripted sequences). Scorecard: 232/232 projects.
+- Checker subprocess capture bounded: the rust-bugfix
+  and terminal-fix-script checkers captured subprocess
+  output with `capture_output=True` (cycles 229–231
+  pattern reached the last two capture sites): a
+  chatty `run_tests.sh` emitting 200MB drove the
+  terminal checker to 608MB RSS pre-fix. Both checkers
+  now redirect to a temp file and read back only the
+  last 64KiB (where verdicts like `OK` and failure
+  diagnostics live); exit codes and timeouts unchanged.
+  Evidence: chatty fixture PASSes at 11MB RSS; failing
+  script still FAILs with its diagnostic tail intact; a
+  minimal passing cargo project PASSes the rust checker
+  through the new path. Suites 210 default / 221 http
+  green (scripts-only changes); mock bench 0/2
+  documented. Dogfood cycle 232 recorded: file
+  splitter/joiner with sha256 manifest from scratch
+  (tools 15, tok 193009+125662, cached 146568),
+  external checker passed (first checker draft pinned
+  ValueError for bool chunk_size; the agent's TypeError
+  bool-as-non-int reading accepted, checker corrected).
+  Scorecard: 233/233 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

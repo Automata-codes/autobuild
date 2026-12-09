@@ -3247,6 +3247,20 @@
       "cost_usd": 0,
       "commit": "8526aff",
       "features": "task checkers read agent files bounded at 1MiB (oversize = clean FAIL): was whole read_text - 200MB README fixture PASSed readme checker at 410MB RSS; fresh-project build (Rust todo CLI)"
+    },
+    {
+      "cycle": 232,
+      "date": "2026-12-09",
+      "project": "File splitter/joiner with sha256 manifest (splitter.py, stdlib) from scratch",
+      "checker": "independent hashlib manifest recomputation over empty/1-byte/exact/+1/multi/1-byte-chunk roundtrips, tamper+missing chunk detection, validation, CLI binary-safe join (first checker draft demanded ValueError for bool chunk_size; agent TypeError accepted as bool-is-non-int reading, checker corrected)",
+      "result": "pass",
+      "perf_ms": 362460,
+      "tools": 15,
+      "prompt_tokens": 193009,
+      "completion_tokens": 125662,
+      "cost_usd": 0,
+      "commit": "96dce74",
+      "features": "rust-bugfix + terminal-fix-script checkers capture subprocess output via temp file with 64KiB tail readback (was capture_output: chatty script 200MB took checker to 608MB RSS); fresh-project build (file splitter)"
     }
   ]
 }
