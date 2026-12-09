@@ -671,6 +671,20 @@
       "cost_usd": 0,
       "commit": "859b526",
       "features": "bounded shell capture readback (16KiB head+tail per stream, omission marker); pass after 1 correction iteration (attempt 1 hit provider 429 and left a 0-byte file; retry passed); totals summed"
+    },
+    {
+      "cycle": 48,
+      "date": "2026-12-08",
+      "project": "ULEB128 varint codec CLI (varint.py, stdlib) from scratch",
+      "checker": "independent canonical encoding over boundaries + random u64s, offset chaining, truncated/overlong/overflow rejections, CLI hex/errors",
+      "result": "pass",
+      "perf_ms": 115236,
+      "tools": 7,
+      "prompt_tokens": 40615,
+      "completion_tokens": 34140,
+      "cost_usd": 0,
+      "commit": "3b1f5df",
+      "features": "bounded lessons excerpt (streaming head + backward-window tail, lossy UTF-8); fresh-project build (ULEB128 codec)"
     }
   ]
 }

@@ -520,6 +520,19 @@
   429 rate-limiting after retries and left a 0-byte file,
   correction retry passed external checker; totals summed
   (tools 18, tok 65420+28385). Scorecard: 48/48 projects.
+- Bounded lessons excerpt: `load_lessons_excerpt` no longer
+  `read_to_string`s the whole append-only lessons file to
+  produce a 6,000-char excerpt. Files ≤64 KiB keep the exact
+  legacy semantics (now lossy UTF-8: one invalid byte used to
+  silently discard every lesson); larger files stream the
+  2,000-char head and read the 4,000-char tail via backward
+  windows from EOF (≤512 KiB), with exact legacy behaviour
+  whenever a window reaches the start of file. Test
+  `lessons_excerpt_tolerates_invalid_utf8_and_large_files`;
+  102 tests green, zero warnings. Dogfood cycle 48 recorded:
+  ULEB128 varint codec CLI from scratch (tools 7,
+  tok 40615+34140, cached 19568), external checker passed.
+  Scorecard: 49/49 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

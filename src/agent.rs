@@ -1062,14 +1062,7 @@ fn resolve_lessons_path(
 /// Head + tail when oversized: curated lessons live at the head,
 /// the newest progress entries at the tail — losing either loses
 /// half the handoff.
-pub fn load_lessons_excerpt(
-    workspace: &Path,
-    lessons_file: &str,
-    trusted: bool,
-) -> Option<String> {
-    let path = resolve_lessons_path(workspace, lessons_file, trusted)?;
-    let text = std::fs::read_to_string(path).ok()?;
-    let t = text.trim();
+fn lessons_excerpt_from_trimmed(t: &str) -> Option<String> {
     if t.is_empty() {
         None
     } else if t.chars().count() <= 6000 {
@@ -1080,6 +1073,80 @@ pub fn load_lessons_excerpt(
         let tail: String = t.chars().skip(total - 4000).collect();
         Some(format!("{head}\n…[middle truncated]…\n{tail}"))
     }
+}
+
+pub fn load_lessons_excerpt(
+    workspace: &Path,
+    lessons_file: &str,
+    trusted: bool,
+) -> Option<String> {
+    use std::io::{Read as _, Seek, SeekFrom};
+    let path = resolve_lessons_path(workspace, lessons_file, trusted)?;
+    let len = std::fs::metadata(&path).ok()?.len();
+    // Fast path (<=64 KiB): exact legacy excerpt semantics, but
+    // lossy UTF-8 — one invalid byte used to discard every lesson.
+    if len <= 64 * 1024 {
+        let bytes = std::fs::read(&path).ok()?;
+        let text = String::from_utf8_lossy(&bytes);
+        return lessons_excerpt_from_trimmed(text.trim());
+    }
+    // Slow path: the append-only lessons file grows without bound,
+    // so excerpt head+tail with bounded reads instead of slurping
+    // it whole. Head: stream until 2,000 non-leading-whitespace
+    // chars. Tail: backward windows from EOF (<=512 KiB) until the
+    // trimmed window holds >=4,000 chars.
+    let mut head = String::new();
+    let mut head_count = 0usize;
+    {
+        let mut f = std::fs::File::open(&path).ok()?;
+        let mut started = false;
+        let mut chunk = [0u8; 8192];
+        'outer: loop {
+            match f.read(&mut chunk) {
+                Ok(0) => {
+                    // EOF before 2,000 chars: head IS the trimmed text.
+                    return lessons_excerpt_from_trimmed(head.trim_end());
+                }
+                Ok(n) => {
+                    let s = String::from_utf8_lossy(&chunk[..n]);
+                    for ch in s.chars() {
+                        if !started && ch.is_whitespace() {
+                            continue;
+                        }
+                        started = true;
+                        head.push(ch);
+                        head_count += 1;
+                        if head_count >= 2000 {
+                            break 'outer;
+                        }
+                    }
+                }
+                Err(_) => return None,
+            }
+        }
+    }
+    let mut window: u64 = 64 * 1024;
+    let tail_text: String = loop {
+        let start = len.saturating_sub(window);
+        let mut bytes = Vec::new();
+        let mut f = std::fs::File::open(&path).ok()?;
+        f.seek(SeekFrom::Start(start)).ok()?;
+        f.take(len - start).read_to_end(&mut bytes).ok()?;
+        let s = String::from_utf8_lossy(&bytes).into_owned();
+        let te = s.trim_end();
+        if te.chars().count() >= 4000 || start == 0 || window >= 512 * 1024 {
+            break te.to_string();
+        }
+        window *= 2;
+    };
+    let reached_start = len.saturating_sub(window) == 0;
+    if reached_start {
+        // Window covers the whole file: exact legacy semantics.
+        return lessons_excerpt_from_trimmed(tail_text.trim());
+    }
+    let total = tail_text.chars().count();
+    let tail: String = tail_text.chars().skip(total.saturating_sub(4000)).collect();
+    Some(format!("{head}\n…[middle truncated]…\n{tail}"))
 }
 
 /// Append one episodic entry (Reflexion-style buffer) for a
@@ -1662,6 +1729,39 @@ mod tests {
             all.iter().any(|m| m.role == "tool" && m.content.contains("VERIFICATION FAILED")),
             "verification failure never fed back to the model"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lessons_excerpt_tolerates_invalid_utf8_and_large_files() {
+        // The lessons file is append-only and ever-growing: the
+        // excerpt must be bounded head+tail without slurping it
+        // whole, and one invalid UTF-8 byte must not silently
+        // discard every lesson (old read_to_string -> None).
+        let dir = std::env::temp_dir().join(format!("ab-lessonsinv-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("small.md"),
+            b"LESSON-ALPHA \xff\xfe beta\n".as_slice(),
+        )
+        .unwrap();
+        let small = load_lessons_excerpt(&dir, "small.md", false).expect("small excerpt");
+        assert!(small.contains("LESSON-ALPHA"), "head lost: {small}");
+        assert!(small.contains("beta"), "tail lost: {small}");
+
+        let mut big: Vec<u8> = Vec::new();
+        big.extend_from_slice(b"HEADMARKER\n");
+        for _ in 0..3000 {
+            big.extend_from_slice(&[b'x'; 100]);
+            big.push(0xFF);
+        }
+        big.extend_from_slice(b"TAILMARKER");
+        std::fs::write(dir.join("big.md"), &big).unwrap();
+        let excerpt = load_lessons_excerpt(&dir, "big.md", false).expect("big excerpt");
+        assert!(excerpt.starts_with("HEADMARKER"), "head lost: {}", &excerpt[..40.min(excerpt.len())]);
+        assert!(excerpt.contains("TAILMARKER"), "tail lost:\n{excerpt}");
+        assert!(excerpt.chars().count() <= 6050, "excerpt unbounded: {}", excerpt.chars().count());
+        assert!(excerpt.contains("middle truncated"), "no truncation marker");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
