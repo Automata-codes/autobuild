@@ -1721,6 +1721,20 @@
       "cost_usd": 0,
       "commit": "1c5de94",
       "features": "doctor distinguishes lessons missing vs unreadable-or-empty vs outside-workspace-jail (shared resolve_lessons_path pub(crate)); fresh-project build (pentagonal prism calculator)"
+    },
+    {
+      "cycle": 123,
+      "date": "2026-12-08",
+      "project": "Regular octagonal prism calculator CLI (octprism.py, stdlib) from scratch",
+      "checker": "independent sqrt(2)-formula recomputation over 300 random s/h cases, polygon-formula identity (n=8), scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 14883,
+      "tools": 4,
+      "prompt_tokens": 17146,
+      "completion_tokens": 6289,
+      "cost_usd": 0,
+      "commit": "cded6f4",
+      "features": "doctor verify label mirrors gate consent (trusted > shell allowed > needs shell consent); fresh-project build (octagonal prism calculator)"
     }
   ]
 }

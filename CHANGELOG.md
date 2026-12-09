@@ -1409,6 +1409,17 @@
   prism calculator CLI from scratch (tools 4,
   tok 16866+5502, cached 12612), external checker passed.
   Scorecard: 123/123 projects.
+- Doctor verify label matches gate consent: doctor checked
+  only `verify_trusted`, so with `allow_shell` enabled (the
+  gate's other consent path, agent.rs) it still printed
+  `(needs shell consent)` next to `shell=allowed`. The label
+  now mirrors the gate predicate in order: `(trusted)`,
+  `(shell allowed)`, `(needs shell consent)`. Test
+  `doctor_verify_label_matches_gate_consent`; suites 163
+  default / 170 http green. Dogfood cycle 123 recorded:
+  octagonal prism calculator CLI from scratch (tools 4,
+  tok 17146+6289, cached 12612), external checker passed.
+  Scorecard: 124/124 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

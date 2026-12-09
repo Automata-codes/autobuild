@@ -351,8 +351,12 @@ pub fn doctor(cfg: &Config) -> String {
         // Marked clip (was a silent 60-char take): transparency
         // values must not flood one line, nor hide truncation.
         let cmd = clip_display_line(&cfg.verify_command, 60);
+        // Mirror the gate's consent predicate (allow_shell ||
+        // verify_trusted): a shell-allowed command is consented.
         if cfg.verify_trusted {
             format!("{cmd} (trusted)")
+        } else if cfg.allow_shell {
+            format!("{cmd} (shell allowed)")
         } else {
             format!("{cmd} (needs shell consent)")
         }
@@ -685,6 +689,32 @@ mod tests {
         assert!(line.contains("lessons=.autobuild/lessons.md"), "{line}");
         cfg.model = "other/model".to_string();
         assert!(doctor(&cfg).contains("effort=default"), "non-muse effort");
+    }
+
+    #[test]
+    fn doctor_verify_label_matches_gate_consent() {
+        // The verify gate executes when allow_shell OR
+        // verify_trusted (agent.rs consent predicate). Doctor
+        // checked only verify_trusted, labelling an
+        // allow_shell-backed command "(needs shell consent)"
+        // when consent was already granted.
+        let mut cfg = Config::default();
+        cfg.verify_command = "cargo test".to_string();
+        cfg.verify_trusted = false;
+        cfg.allow_shell = false;
+        let line = doctor(&cfg);
+        assert!(line.contains("(needs shell consent)"), "unconsented verify unmarked: {line}");
+        cfg.allow_shell = true;
+        let line = doctor(&cfg);
+        assert!(
+            line.contains("(shell allowed)"),
+            "allow_shell verify still labelled needs-consent: {line}"
+        );
+        assert!(!line.contains("(needs shell consent)"), "{line}");
+        cfg.allow_shell = false;
+        cfg.verify_trusted = true;
+        let line = doctor(&cfg);
+        assert!(line.contains("(trusted)"), "trusted verify label lost: {line}");
     }
 
     #[test]
