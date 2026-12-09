@@ -3940,6 +3940,30 @@
   itself wrong against its own key layout; agent
   correctly followed the layout). Scorecard: 285/289
   projects.
+- Direct-grammar failures join episodic memory:
+  mapped from Reflexion (Shinn et al.,
+  arXiv:2303.11366, fetched this cycle) — verbal
+  reflections on *every* trial outcome, failures
+  included, maintained in an episodic buffer.
+  Autobuild already appended lessons for model-loop
+  outcomes (completed/provider_error/empty-abort/
+  max_turns) but direct one-shot commands
+  (edit/read/write/grep/run) recorded nothing, so
+  their failures (pattern absent, file missing,
+  shell blocked) left no trace for the next model
+  run. Failed direct outcomes now append a
+  `direct_failed` lesson in the common run() tail;
+  successes deliberately stay unrecorded (signal
+  over noise, buffer stays bounded by excerpt caps).
+  Test `direct_grammar_failures_append_lessons`
+  pins failure-recorded/success-not. Suites 226
+  default / 251 http green; release http build ok;
+  mock bench 0/2 documented. Dogfood cycle 289
+  recorded: Sudoku validator from scratch (tools 7,
+  tok 47811+16275, cached 29472), external checker
+  passed (first checker draft missed a box conflict
+  in its own fixture; corrected). Scorecard: 286/290
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

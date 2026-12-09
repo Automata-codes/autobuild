@@ -388,6 +388,32 @@ impl<'a> Agent<'a> {
             (final_text, output)
         };
 
+        // Reflexion coverage: direct-grammar failures (edit pattern
+        // absent, read missing, shell blocked, ...) are trials too -
+        // record them in the episodic buffer so the next model run
+        // does not repeat the mistake. Successes stay unrecorded
+        // (signal over noise); model-loop outcomes already append.
+        let direct_failed = [
+            "Not edited:",
+            "Not written:",
+            "Read failed:",
+            "Search failed:",
+            "Shell blocked:",
+            "Edit syntax:",
+        ]
+        .iter()
+        .any(|p| summary.starts_with(p));
+        if direct_failed {
+            append_lesson(
+                &self.cfg.workspace,
+                &self.cfg.lessons_file,
+                self.cfg.lessons_trusted,
+                "direct_failed",
+                prompt,
+                &format!("tools={tool_calls} mutations=0"),
+                self.cfg.api_key().as_deref(),
+            );
+        }
         // Compact live pairs exactly like seeded ones (2,000-char
         // head+tail): retained pairs are re-sent every turn.
         self.history.push((
@@ -1822,6 +1848,34 @@ mod tests {
                 && SYSTEM_PROMPT_TEMPLATE.contains("hypothesis"),
             "system prompt lacks reasoning-trace guidance"
         );
+    }
+
+    #[test]
+    fn direct_grammar_failures_append_lessons() {
+        // Reflexion: every trial outcome should reach the episodic
+        // buffer. Model-loop failures already append; direct-grammar
+        // failures (edit pattern absent, read missing, ...) left no
+        // trace, so the next model run repeats the same mistake.
+        let dir = std::env::temp_dir().join(format!("ab-directlesson-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        cfg.lessons_trusted = true;
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("edit a.txt: xyz => q", true);
+        assert!(r.summary.contains("Not edited"), "{}", r.summary);
+        let excerpt = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true)
+            .expect("direct failure must record a lesson");
+        assert!(excerpt.contains("direct_failed"), "lesson text: {excerpt}");
+        // A successful direct edit appends nothing (signal, not noise).
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("edit a.txt: hello => world", true);
+        assert!(r.summary.contains("Edited"), "{}", r.summary);
+        let excerpt = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true).unwrap();
+        assert_eq!(excerpt.matches("direct_failed").count(), 1, "{excerpt}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

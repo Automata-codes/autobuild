@@ -4045,6 +4045,20 @@
       "cost_usd": 0,
       "commit": "d152d24",
       "features": "system prompt invites a one-sentence hypothesis/plan before each tool batch (ReAct arXiv:2210.03629 interleaved reasoning traces); fresh-project build (multi-tap codec)"
+    },
+    {
+      "cycle": 289,
+      "date": "2026-12-09",
+      "project": "Sudoku validator CLI (sudoku.py, stdlib) from scratch",
+      "checker": "independent reference conflict finder: pattern-constructed solved grid, sparse row/col/box conflicts, 300 random grids vs reference, malformed line numbering, CLI formats (first checker draft missed the box conflict in its col fixture; corrected)",
+      "result": "pass",
+      "perf_ms": 39383,
+      "tools": 7,
+      "prompt_tokens": 47811,
+      "completion_tokens": 16275,
+      "cost_usd": 0,
+      "commit": "550722d",
+      "features": "direct-grammar failures append direct_failed lessons to the episodic buffer (Reflexion coverage for trials outside the model loop; successes unrecorded); fresh-project build (Sudoku validator)"
     }
   ]
 }
