@@ -1306,6 +1306,21 @@
   calculator CLI from scratch (tools 5, tok 16543+6776,
   cached 13112), external checker passed. Scorecard:
   115/115 projects.
+- Session store symlink refusal + durable appends:
+  `SessionStore::append` no longer follows symlinks — a
+  planted symlinked `.autobuild/`, `sessions/`, or session
+  file previously redirected writes outside the workspace
+  or appended JSONL onto an arbitrary target; appends now
+  refuse (callers already ignore the error: session simply
+  not persisted), and `count`/`load_recent` treat a
+  symlinked session file as absent. Appends also
+  `sync_all` per entry so acknowledged turns survive a
+  crash instead of living only in page cache. Test
+  `session_store_refuses_symlinked_paths` (unix); suites
+  159 default / 166 http green. Dogfood cycle 115 recorded:
+  cube calculator CLI from scratch (tools 5,
+  tok 20079+6422, cached 15544), external checker passed.
+  Scorecard: 116/116 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -1609,6 +1609,20 @@
       "cost_usd": 0,
       "commit": "9cdf140",
       "features": "grep at-cap probe keeps accumulated skip markers (labeled break falls through marker appends; truncated flag preserved); fresh-project build (hemisphere calculator)"
+    },
+    {
+      "cycle": 115,
+      "date": "2026-12-08",
+      "project": "Cube calculator CLI (cube.py, stdlib) from scratch",
+      "checker": "independent formula recomputation over 300 random edges, diagonal identities, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 15920,
+      "tools": 5,
+      "prompt_tokens": 20079,
+      "completion_tokens": 6422,
+      "cost_usd": 0,
+      "commit": "fa631cf",
+      "features": "session store refuses symlinked paths (.autobuild/sessions/file) on append/count/load + sync_all durability per append; fresh-project build (cube calculator)"
     }
   ]
 }

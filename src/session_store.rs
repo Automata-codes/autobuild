@@ -11,6 +11,19 @@ pub struct SessionStore {
     pub path: PathBuf,
 }
 
+fn is_symlink_path(path: &std::path::Path) -> bool {
+    path.symlink_metadata()
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
+}
+
+fn symlink_refused() -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::InvalidInput,
+        "refusing to follow symlinked session path",
+    )
+}
+
 impl SessionStore {
     pub fn new(workspace: &std::path::Path) -> Self {
         Self {
@@ -22,8 +35,27 @@ impl SessionStore {
     }
 
     pub fn append(&self, role: &str, content: &str) -> std::io::Result<()> {
+        // Never follow symlinks into the session location: a
+        // planted .autobuild/, sessions/, or session-file
+        // symlink would redirect writes outside the workspace
+        // (or append onto an arbitrary file). Callers ignore
+        // append errors, so refusal degrades to "not persisted".
+        // (Residual TOCTOU between check and open is accepted
+        // for a local single-user store; the check still stops
+        // every pre-planted link.)
         if let Some(parent) = self.path.parent() {
+            if let Some(base) = parent.parent() {
+                if is_symlink_path(base) {
+                    return Err(symlink_refused());
+                }
+            }
+            if is_symlink_path(parent) {
+                return Err(symlink_refused());
+            }
             std::fs::create_dir_all(parent)?;
+        }
+        if is_symlink_path(&self.path) {
+            return Err(symlink_refused());
         }
         let mut f = std::fs::OpenOptions::new()
             .create(true)
@@ -34,10 +66,17 @@ impl SessionStore {
             "{{\"role\":\"{}\",\"content\":\"{}\"}}",
             json_escape(role),
             json_escape(content)
-        )
+        )?;
+        // Durability: session appends are per-turn and cheap;
+        // sync so an acknowledged turn survives a crash/power
+        // loss instead of evaporating with OS page cache.
+        f.sync_all()
     }
 
     pub fn count(&self) -> usize {
+        if is_symlink_path(&self.path) {
+            return 0;
+        }
         // Stream lines instead of reading the whole transcript into
         // one String just to count entries on every startup.
         let Ok(file) = std::fs::File::open(&self.path) else {
@@ -64,7 +103,7 @@ impl SessionStore {
     /// turns; materializing a months-long transcript to keep 12
     /// entries was pure startup waste).
     pub fn load_recent(&self, max_entries: usize) -> Vec<(String, String)> {
-        if max_entries == 0 {
+        if max_entries == 0 || is_symlink_path(&self.path) {
             return Vec::new();
         }
         let Ok(file) = std::fs::File::open(&self.path) else {
@@ -245,6 +284,43 @@ mod tests {
     fn extract_round_trips_escapes() {
         let line = "{\"role\":\"user\",\"content\":\"a\\n\\\"b\\\"\"}";
         assert_eq!(extract_string(line, "content").unwrap(), "a\n\"b\"");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn session_store_refuses_symlinked_paths() {
+        // append() followed symlinks: a planted .autobuild (or
+        // sessions/, or the session file itself) symlink
+        // redirected session writes outside the workspace, or
+        // appended JSONL onto an arbitrary target file. Refuse
+        // (callers already ignore append errors: no persist,
+        // no escape). Reads likewise treat a symlinked session
+        // file as absent instead of resuming foreign content.
+        let base = std::env::temp_dir().join(format!("ab-sesslink-{}", std::process::id()));
+        let ws = base.join("ws");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(ws.join(".autobuild").join("sessions")).unwrap();
+        std::fs::create_dir_all(outside.join("sessions")).unwrap();
+        // 1. Symlinked .autobuild dir -> outside.
+        let ws1 = base.join("ws1");
+        std::fs::create_dir_all(&ws1).unwrap();
+        std::os::unix::fs::symlink(&outside, ws1.join(".autobuild")).unwrap();
+        let store1 = SessionStore::new(&ws1);
+        assert!(store1.append("user", "hi").is_err(), "append followed .autobuild symlink");
+        assert!(
+            !outside.join("sessions").join("session.jsonl").exists(),
+            "session written outside the workspace"
+        );
+        // 2. Symlinked session file -> victim file.
+        let victim = base.join("victim.txt");
+        std::fs::write(&victim, "ORIGINAL\n").unwrap();
+        std::os::unix::fs::symlink(&victim, ws.join(".autobuild").join("sessions").join("session.jsonl")).unwrap();
+        let store = SessionStore::new(&ws);
+        assert!(store.append("user", "hi").is_err(), "append followed session-file symlink");
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "ORIGINAL\n");
+        assert_eq!(store.count(), 0, "count read through symlink");
+        assert!(store.load_recent(12).is_empty(), "load read through symlink");
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
