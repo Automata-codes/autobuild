@@ -3998,6 +3998,27 @@
   24865+6626, cached 7480), external checker passed
   (first checker draft mislabeled a 104.9-bit
   password; corrected). Scorecard: 288/292 projects.
+- Abort lessons carry reflection text: cycles
+  289-291 enriched `direct_failed`, `completed`, and
+  `provider_error` details with the run's summary or
+  error first line; the two remaining kinds —
+  `incomplete(max_turns)` and
+  `incomplete(empty_replies)` — still carried only
+  counts. Both abort tails now build their summary
+  first and prefix the lesson detail with its first
+  line (truncated to 160 chars, key-scrubbed by the
+  append path), so all five lesson kinds carry the
+  verbal reflection beside the counts. Existing
+  tests extended
+  (`lessons_injected_bounded_and_incomplete_run_recorded`,
+  `empty_reply_storm_aborts_early`). Suites 227
+  default / 252 http green; release http build ok;
+  mock bench 0/2 documented. Dogfood cycle 292
+  recorded: test card-number generator from scratch
+  (tools 8, tok 40473+16617, cached 29204), external
+  checker passed (one checker fixture was Luhn-valid
+  by accident; corrected). Scorecard: 289/293
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

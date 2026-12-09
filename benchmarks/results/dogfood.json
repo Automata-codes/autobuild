@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -4087,6 +4087,20 @@
       "cost_usd": 0,
       "commit": "3573d9f",
       "features": "completed and provider_error lessons carry the reflection text (summary/error first line, truncated, key-scrubbed) beside counts, matching direct_failed from cycle 290; fresh-project build (password strength scorer)"
+    },
+    {
+      "cycle": 292,
+      "date": "2026-12-09",
+      "project": "Test card-number generator CLI (cardgen.py, stdlib) from scratch",
+      "checker": "independent reference generation replicating the draw sequence: byte-exact seeded outputs (50 seeds x 3 networks), Luhn + prefix/length shapes, known test numbers, corrupted digits, CLI formats (first checker draft wrongly expected a Luhn-valid amex-shaped fixture to fail; corrected)",
+      "result": "pass",
+      "perf_ms": 49385,
+      "tools": 8,
+      "prompt_tokens": 40473,
+      "completion_tokens": 16617,
+      "cost_usd": 0,
+      "commit": "6d6f3e2",
+      "features": "incomplete(max_turns) and incomplete(empty_replies) lessons now carry their abort summary first line beside counts; all five lesson kinds now carry reflection text; fresh-project build (test card generator)"
     }
   ]
 }

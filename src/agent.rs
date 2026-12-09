@@ -823,38 +823,41 @@ impl<'a> Agent<'a> {
             }
         }
         if aborted_empty {
+            let summary = format!(
+                "Stopped: provider returned empty replies repeatedly (streak {empty_streak}, {empty_total} since last mutation) after {executed} tool calls; work may be incomplete - inspect the workspace and continue the task."
+            );
             append_lesson(
                 &self.cfg.workspace,
                 &self.cfg.lessons_file,
                 self.cfg.lessons_trusted,
                 "incomplete(empty_replies)",
                 prompt,
-                &format!("tools={executed} mutations={mutations}"),
+                &format!(
+                    "{} | tools={executed} mutations={mutations}",
+                    truncate(&first_line(&summary), 160)
+                ),
                 self.cfg.api_key().as_deref(),
             );
-            return (
-                format!(
-                    "Stopped: provider returned empty replies repeatedly (streak {empty_streak}, {empty_total} since last mutation) after {executed} tool calls; work may be incomplete - inspect the workspace and continue the task."
-                ),
-                non_empty(transcript),
-                executed,
-                usage,
-            );
+            return (summary, non_empty(transcript), executed, usage);
         }
+        let summary = format!(
+            "Stopped after reaching max turns ({}); work may be incomplete — inspect the workspace and continue the task.",
+            self.cfg.max_turns
+        );
         append_lesson(
             &self.cfg.workspace,
             &self.cfg.lessons_file,
             self.cfg.lessons_trusted,
             "incomplete(max_turns)",
             prompt,
-            &format!("tools={executed} mutations={mutations}"),
+            &format!(
+                "{} | tools={executed} mutations={mutations}",
+                truncate(&first_line(&summary), 160)
+            ),
             self.cfg.api_key().as_deref(),
         );
         (
-            format!(
-                "Stopped after reaching max turns ({}); work may be incomplete — inspect the workspace and continue the task.",
-                self.cfg.max_turns
-            ),
+            summary,
             non_empty(transcript),
             executed,
             usage,
@@ -2455,6 +2458,10 @@ mod tests {
         let after = std::fs::read_to_string(&lessons).unwrap();
         assert!(after.contains("LESSON-MARKER"), "seed lesson lost:\n{after}");
         assert!(after.contains("incomplete(max_turns)"), "incomplete run not recorded:\n{after}");
+        assert!(
+            after.contains("reaching max turns"),
+            "incomplete lesson lacks reflection text:\n{after}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3982,6 +3989,9 @@ mod tests {
         };
         let mut cfg = Config::default();
         cfg.workspace = dir.clone();
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        cfg.lessons_trusted = true;
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
         let mut agent = Agent::with_provider(Box::new(provider), &cfg);
         let r = agent.run("build something", true);
         let empties = r.plan.iter().filter(|p| p.starts_with("Empty reply")).count();
@@ -3993,6 +4003,12 @@ mod tests {
             r.summary.to_lowercase().contains("empty"),
             "summary should name the empty-reply abort: {}",
             r.summary
+        );
+        let excerpt = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true)
+            .expect("empty-abort must record a lesson");
+        assert!(
+            excerpt.contains("incomplete(empty_replies)") && excerpt.contains("empty replies repeatedly"),
+            "abort lesson lacks reflection text: {excerpt}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
