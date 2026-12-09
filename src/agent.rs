@@ -383,7 +383,12 @@ impl<'a> Agent<'a> {
             (final_text, output)
         };
 
-        self.history.push((prompt.to_string(), summary.clone()));
+        // Compact live pairs exactly like seeded ones (2,000-char
+        // head+tail): retained pairs are re-sent every turn.
+        self.history.push((
+            compact_head_tail(prompt, 2000),
+            compact_head_tail(&summary, 2000),
+        ));
         // Retention matches the send window (last 6 pairs):
         // unbounded growth only cost memory, and seeded pairs
         // aging out must expire the from-disk label with them.
@@ -2279,6 +2284,31 @@ mod tests {
             !agent.history_from_disk,
             "provenance label outlived the seeded turns it describes"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn live_history_pairs_are_compacted_on_push() {
+        // Seeded pairs are head+tail compacted to 2,000 chars at
+        // seed time (cycle 38), but live pairs pushed by run()
+        // kept full prompt+summary text - retained and re-sent
+        // verbatim every following turn within the window.
+        let dir = std::env::temp_dir().join(format!("ab-livecompact-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let big_prompt = format!("{}ENDPROMPT", "P".repeat(5000));
+        agent.run(&big_prompt, false);
+        let (u, a) = agent.history.last().unwrap();
+        assert!(u.chars().count() <= 2050, "live user turn unbounded: {}", u.chars().count());
+        assert!(u.contains("ENDPROMPT"), "live user tail lost");
+        assert!(a.chars().count() <= 2050, "live assistant turn unbounded: {}", a.chars().count());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -2267,6 +2267,20 @@
       "cost_usd": 0,
       "commit": "5e40da9",
       "features": "bounded in-session history retention (last 6 pairs, seeded provenance expires with drained pairs); fresh-project build (nonadecagonal prism calculator)"
+    },
+    {
+      "cycle": 162,
+      "date": "2026-12-09",
+      "project": "Regular nonadecagonal pyramid calculator CLI (nonadecpyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 30274,
+      "tools": 6,
+      "prompt_tokens": 26864,
+      "completion_tokens": 8347,
+      "cost_usd": 0,
+      "commit": "d9ce326",
+      "features": "live history pairs compacted on push (2000-char head+tail, matching seeded pairs); fresh-project build (nonadecagonal pyramid calculator)"
     }
   ]
 }

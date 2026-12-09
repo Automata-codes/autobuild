@@ -1869,6 +1869,16 @@
   recorded: nonadecagonal prism calculator CLI from
   scratch (tools 4, tok 17148+7360, cached 11844), external
   checker passed. Scorecard: 162/162 projects.
+- Live history pairs compacted on push: seeded pairs were
+  head+tail compacted to 2,000 chars (cycle 38) but live
+  pairs pushed by `run()` retained full prompt+summary
+  text, re-sent verbatim each following turn. Both sides
+  now compact identically at push time. Test
+  `live_history_pairs_are_compacted_on_push`; suites 182
+  default / 190 http green. Dogfood cycle 162 recorded:
+  nonadecagonal pyramid calculator CLI from scratch (tools
+  6, tok 26864+8347, cached 19628), external checker passed.
+  Scorecard: 163/163 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
