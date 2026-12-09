@@ -5,7 +5,7 @@
 //! Execution goes through the same sandbox tools as the agent loop;
 //! mutations/shell require the operator-configured approval gates.
 
-use std::io::{BufRead, Write};
+use std::io::Write;
 
 pub fn json_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
@@ -309,14 +309,96 @@ fn handle_line_inner(line: &str, cfg: Option<&crate::config::Config>) -> Option<
     Some(format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{result}}}"#))
 }
 
+/// Maximum MCP request line bytes accepted (excluding the
+/// newline terminator). Legitimate tools/call payloads (file
+/// writes) are far below this; the bound exists so a client
+/// cannot OOM the server with one giant line.
+pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
+
+pub enum LineRead {
+    Line(String),
+    TooLong,
+    Eof,
+}
+
+/// Read one newline-terminated line with at most `cap` content
+/// bytes retained. Over-cap lines are consumed through their
+/// newline without being materialized (reader resyncs for the
+/// next request); a final unterminated line at EOF is returned.
+pub fn read_bounded_line(
+    reader: &mut impl std::io::BufRead,
+    cap: usize,
+) -> std::io::Result<LineRead> {
+    let mut buf: Vec<u8> = Vec::new();
+    let mut overflow = false;
+    loop {
+        let available = reader.fill_buf()?;
+        if available.is_empty() {
+            if overflow {
+                return Ok(LineRead::TooLong);
+            }
+            if buf.is_empty() {
+                return Ok(LineRead::Eof);
+            }
+            return Ok(LineRead::Line(String::from_utf8_lossy(&buf).into_owned()));
+        }
+        match available.iter().position(|b| *b == b'\n') {
+            Some(pos) => {
+                let seg = &available[..pos];
+                if !overflow {
+                    if buf.len() + seg.len() > cap {
+                        overflow = true;
+                    } else {
+                        buf.extend_from_slice(seg);
+                    }
+                }
+                reader.consume(pos + 1);
+                if overflow {
+                    return Ok(LineRead::TooLong);
+                }
+                let mut text = String::from_utf8_lossy(&buf).into_owned();
+                if text.ends_with('\r') {
+                    text.pop();
+                }
+                return Ok(LineRead::Line(text));
+            }
+            None => {
+                let n = available.len();
+                if !overflow {
+                    if buf.len() + n > cap {
+                        overflow = true;
+                        buf.clear();
+                    } else {
+                        buf.extend_from_slice(available);
+                    }
+                }
+                reader.consume(n);
+            }
+        }
+    }
+}
+
 pub fn serve(cfg: &crate::config::Config) {
     let stdin = std::io::stdin();
+    let mut input = stdin.lock();
     let mut stdout = std::io::stdout();
-    for line in stdin.lock().lines() {
-        let Ok(line) = line else { break };
-        if let Some(resp) = handle_line_with_config(&line, cfg) {
-            println!("{resp}");
-            let _ = stdout.flush();
+    loop {
+        match read_bounded_line(&mut input, MAX_LINE_BYTES) {
+            Ok(LineRead::Line(line)) => {
+                if let Some(resp) = handle_line_with_config(&line, cfg) {
+                    println!("{resp}");
+                    let _ = stdout.flush();
+                }
+            }
+            Ok(LineRead::TooLong) => {
+                println!(
+                    "{{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{{\"code\":-32700,\"message\":\"parse error: request line exceeds {} byte limit\"}}}}",
+                    MAX_LINE_BYTES
+                );
+                let _ = stdout.flush();
+            }
+            Ok(LineRead::Eof) => break,
+            Err(_) => break,
         }
     }
 }
@@ -324,6 +406,40 @@ pub fn serve(cfg: &crate::config::Config) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bounded_line_reader_caps_and_resyncs() {
+        // An over-cap line must be rejected WITHOUT allocating it
+        // whole, and the reader must resync at the next newline so
+        // subsequent requests still parse.
+        use std::io::Cursor;
+        let mut cur = Cursor::new(b"abc\ndef\n".to_vec());
+        assert!(matches!(
+            read_bounded_line(&mut cur, 16).unwrap(),
+            LineRead::Line(ref s) if s == "abc"
+        ));
+        assert!(matches!(
+            read_bounded_line(&mut cur, 16).unwrap(),
+            LineRead::Line(ref s) if s == "def"
+        ));
+        assert!(matches!(read_bounded_line(&mut cur, 16).unwrap(), LineRead::Eof));
+
+        let mut cur = Cursor::new(format!("{}\nnext\n", "x".repeat(100)).into_bytes());
+        assert!(matches!(
+            read_bounded_line(&mut cur, 16).unwrap(),
+            LineRead::TooLong
+        ));
+        assert!(matches!(
+            read_bounded_line(&mut cur, 16).unwrap(),
+            LineRead::Line(ref s) if s == "next"
+        ));
+        // Exactly cap-many content bytes is accepted.
+        let mut cur = Cursor::new(b"0123456789abcdef\n".to_vec());
+        assert!(matches!(
+            read_bounded_line(&mut cur, 16).unwrap(),
+            LineRead::Line(ref s) if s == "0123456789abcdef"
+        ));
+    }
 
     #[test]
     fn tools_list_includes_input_schema_from_definitions() {

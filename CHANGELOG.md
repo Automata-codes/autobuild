@@ -688,6 +688,16 @@
   green. Dogfood cycle 62 recorded: tip calculator CLI from
   scratch (tools 7, tok 41906+19942, cached 34312), external
   checker passed. Scorecard: 63/63 projects.
+- Bounded MCP stdin lines: `serve` now reads requests via
+  `read_bounded_line` (16 MiB cap, `MAX_LINE_BYTES`) instead of
+  unbounded `lines()` — over-cap lines are consumed through
+  their newline without being materialized, answered with a
+  JSON-RPC parse error (-32700), and the reader resyncs so the
+  next request still parses. Exactly-at-cap lines accepted.
+  Test `bounded_line_reader_caps_and_resyncs`; 117 tests green.
+  Dogfood cycle 63 recorded: dew-point calculator CLI from
+  scratch (tools 6, tok 38357+29277, cached 32496), external
+  checker passed. Scorecard: 64/64 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

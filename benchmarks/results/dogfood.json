@@ -881,6 +881,20 @@
       "cost_usd": 0,
       "commit": "2dcdbef",
       "features": "doctor config values clipped marked (120 chars) + marked verify clip; /model clipped; fresh-project build (tip calculator)"
+    },
+    {
+      "cycle": 63,
+      "date": "2026-12-08",
+      "project": "Dew point calculator CLI (dewpoint.py, Magnus formula) from scratch",
+      "checker": "independent Magnus recomputation over 300 random T/RH, saturation identity, F/C consistency, boundary rejections, CLI formats",
+      "result": "pass",
+      "perf_ms": 69982,
+      "tools": 6,
+      "prompt_tokens": 38357,
+      "completion_tokens": 29277,
+      "cost_usd": 0,
+      "commit": "a47cf8e",
+      "features": "bounded MCP stdin lines (16MiB cap, resync, parse-error response); fresh-project build (dew point)"
     }
   ]
 }
