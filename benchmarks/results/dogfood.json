@@ -3401,6 +3401,20 @@
       "cost_usd": 0,
       "commit": "41a3a13",
       "features": "run_official fails fast on missing agent binary (autobuild --binary not executable, or codex not on PATH) before any instance runs (was: surfaced deep in instance 1 as infra_fail); fresh-project build (Roman numeral converter)"
+    },
+    {
+      "cycle": 243,
+      "date": "2026-12-09",
+      "project": "Strict SemVer parser/comparator CLI (semver.py, stdlib) from scratch",
+      "checker": "canonical SemVer precedence chain both directions, independent key-based reference over 400 random pairs, parse tuple shapes, strict grammar rejections, CLI tokens (first checker draft carried a wrong expected sign for a10 vs a2; removed, agent matched reference)",
+      "result": "pass",
+      "perf_ms": 31262,
+      "tools": 6,
+      "prompt_tokens": 37070,
+      "completion_tokens": 9321,
+      "cost_usd": 0,
+      "commit": "f69e37f",
+      "features": "run_official fails fast when git is not on PATH (hard dependency of every instance; was discovered via per-instance infra_fail deep in setup); fresh-project build (SemVer comparator)"
     }
   ]
 }

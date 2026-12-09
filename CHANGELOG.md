@@ -3218,6 +3218,26 @@
   numeral converter from scratch (tools 6, tok
   27704+12987, cached 22956), external checker passed.
   Scorecard: 241/243 projects.
+- Official runner fails fast without git: `git` is a
+  hard dependency of every instance (clone/checkout/
+  clean) but was never validated at startup — with git
+  absent from PATH the cohort proceeded and only
+  failed deep in instance setup (cycle-241/242
+  pattern; `uv` deliberately not required since
+  `make_venv` falls back to `python -m venv`).
+  Startup now refuses by name (`git not found on
+  PATH: run_official requires git`) before any
+  instance runs. Evidence (stubbed `run_instance`):
+  PATH-stripped cohort proceeded pre-fix (1 call);
+  post-fix refuses with zero calls, and proceeds
+  normally with git present. Suites 212 default / 226
+  http green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 243 recorded: strict
+  SemVer parser/comparator from scratch (tools 6, tok
+  37070+9321, cached 29612), external checker passed
+  (first checker draft carried one wrong expected
+  sign; removed — agent matched the reference).
+  Scorecard: 242/244 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

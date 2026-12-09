@@ -605,6 +605,12 @@ def main():
             raise SystemExit(f"agent binary not executable: {args.binary}")
     elif shutil.which("codex") is None:
         raise SystemExit("agent binary not found on PATH: codex")
+    # git is a hard dependency of every instance (clone /
+    # checkout / clean); uv is not (make_venv falls back to
+    # python -m venv). Refuse here instead of infra_fail-ing
+    # the first instance deep in setup.
+    if shutil.which("git") is None:
+        raise SystemExit("git not found on PATH: run_official requires git")
 
     records = []
     out = Path(args.out)
