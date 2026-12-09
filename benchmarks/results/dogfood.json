@@ -3863,6 +3863,20 @@
       "cost_usd": 0,
       "commit": "3b44575",
       "features": "doctor treats whitespace-only verify_command/lessons_file as off (trimmed-empty check) instead of blank-plus-annotation; fresh-project build (lap analyzer)"
+    },
+    {
+      "cycle": 276,
+      "date": "2026-12-09",
+      "project": "Mastermind scorer CLI (mastermind.py, stdlib) from scratch",
+      "checker": "independent Counter-intersection reference: exhaustive all-secrets x fixed guesses plus all-guesses for fixed secrets (270k comparisons), hand cases, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 31350,
+      "tools": 5,
+      "prompt_tokens": 20393,
+      "completion_tokens": 5647,
+      "cost_usd": 0,
+      "commit": "aa2f69f",
+      "features": "doctor effort claim mirrors http_chat guards via shared endpoint_sendable plus blank-model check (was: effort could claim sent for configurations the chat seam refuses pre-send); fresh-project build (Mastermind scorer)"
     }
   ]
 }

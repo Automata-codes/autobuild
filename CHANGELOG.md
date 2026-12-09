@@ -3730,6 +3730,25 @@
   lap analyzer from scratch (tools 6, tok
   33122+10630, cached 23980), external checker passed.
   Scorecard: 272/276 projects.
+- Doctor effort claim mirrors the chat guards: the
+  endpoint validation accumulated in `http_chat`
+  (cycles 252–261) was open-coded there, while
+  doctor computed "effort sent" from provider+key
+  alone — so blank-model or unsendable-endpoint
+  configs (which `http_chat` now refuses pre-send)
+  could still claim the effort was sent. The guard
+  logic is extracted into a shared
+  `endpoint_sendable` predicate used by both seams
+  (ordered messages in `http_chat` unchanged), and
+  doctor additionally requires a non-blank model.
+  Test `endpoint_sendable_matches_chat_guards` pins
+  the predicate against every guarded shape plus
+  valid forms; doctor test extended. Suites 219
+  default / 244 http green; release http build ok;
+  mock bench 0/2 documented. Dogfood cycle 276
+  recorded: Mastermind scorer from scratch (tools 5,
+  tok 20393+5647, cached 16056), external checker
+  passed. Scorecard: 273/277 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

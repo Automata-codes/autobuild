@@ -549,6 +549,58 @@ fn read_bounded_response(resp: ureq::Response, max_bytes: usize) -> Result<Strin
     String::from_utf8(buf).map_err(|e| format!("provider response is not valid UTF-8: {e}"))
 }
 
+/// Whether an endpoint string would survive `http_chat`'s
+/// fail-fast guards (cycles 252–261): non-empty, http(s) scheme,
+/// non-empty host sub-part (userinfo stripped, bracketed IPv6
+/// handled), numeric in-range port if present, and no
+/// whitespace/control characters. Doctor's effort claim uses
+/// this same predicate so the two can never disagree.
+pub fn endpoint_sendable(endpoint: &str) -> bool {
+    let trimmed = endpoint.trim();
+    if trimmed.is_empty() {
+        return false;
+    }
+    let endpoint_lc = trimmed.to_ascii_lowercase();
+    if !endpoint_lc.starts_with("http://") && !endpoint_lc.starts_with("https://") {
+        return false;
+    }
+    let after_scheme = endpoint_lc
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or("");
+    let host_part = after_scheme
+        .split(|c| c == '/' || c == '?' || c == '#')
+        .next()
+        .unwrap_or("");
+    // Strip userinfo, then require a non-empty host before any
+    // port: ":8080" (port-only), "@" (userinfo-only), and "[]"
+    // (empty IPv6 brackets) are hostless in everything but name.
+    let hostport = host_part.rsplit('@').next().unwrap_or("");
+    let host_only = if let Some(rest) = hostport.strip_prefix('[') {
+        rest.split(']').next().unwrap_or("")
+    } else {
+        hostport.split(':').next().unwrap_or("")
+    };
+    // A present port must be numeric and in range: "host:abc" /
+    // "host:" / "host:99999" otherwise earn opaque URL errors.
+    let port_part: Option<&str> = if hostport.starts_with('[') {
+        hostport.split(']').nth(1).and_then(|r| r.strip_prefix(':'))
+    } else if hostport.contains(':') {
+        hostport.rsplit(':').next()
+    } else {
+        None
+    };
+    let bad_port = matches!(port_part, Some(p) if p.is_empty()
+        || !p.chars().all(|c| c.is_ascii_digit())
+        || {
+            let digits = p.trim_start_matches('0');
+            digits.len() > 5 || digits.parse::<u32>().map(|v| v > 65535).unwrap_or(true)
+        });
+    !host_only.is_empty()
+        && !bad_port
+        && !trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+}
+
 #[cfg(feature = "http")]
 fn http_chat(
     p: &HttpProvider,
@@ -571,42 +623,9 @@ fn http_chat(
                 .to_string(),
         );
     }
-    // Scheme present but nothing after it, or whitespace inside
-    // the URL: same opaque-retry shape as the guards above.
-    let after_scheme = endpoint_lc
-        .split_once("://")
-        .map(|(_, rest)| rest)
-        .unwrap_or("");
-    let host_part = after_scheme
-        .split(|c| c == '/' || c == '?' || c == '#')
-        .next()
-        .unwrap_or("");
-    // Strip userinfo, then require a non-empty host before any
-    // port: ":8080" (port-only), "@" (userinfo-only), and "[]"
-    // (empty IPv6 brackets) are hostless in everything but name.
-    let hostport = host_part.rsplit('@').next().unwrap_or("");
-    let host_only = if let Some(rest) = hostport.strip_prefix('[') {
-        rest.split(']').next().unwrap_or("")
-    } else {
-        hostport.split(':').next().unwrap_or("")
-    };
-    // A present port must be numeric: "host:abc" / "host:" otherwise
-    // earn opaque ureq URL errors after all retries.
-    let port_part: Option<&str> = if hostport.starts_with('[') {
-        hostport.split(']').nth(1).and_then(|r| r.strip_prefix(':'))
-    } else if hostport.contains(':') {
-        hostport.rsplit(':').next()
-    } else {
-        None
-    };
-    let bad_port = matches!(port_part, Some(p) if p.is_empty()
-        || !p.chars().all(|c| c.is_ascii_digit())
-        || {
-            // Numeric but impossible (>65535), leading zeros aside.
-            let digits = p.trim_start_matches('0');
-            digits.len() > 5 || digits.parse::<u32>().map(|v| v > 65535).unwrap_or(true)
-        });
-    if host_only.is_empty() || bad_port || p.endpoint.trim().chars().any(|c| c.is_whitespace() || c.is_control()) {
+    // Scheme present but host/port/whitespace malformed: same
+    // opaque-retry shape as the guards above (shared predicate).
+    if !endpoint_sendable(&p.endpoint) {
         return Err(
             "malformed endpoint: expected http:// or https:// followed by a host \
              (set AUTOBUILD_ENDPOINT or --endpoint)"
@@ -1555,6 +1574,39 @@ mod tests {
                 "control-char config must fail fast, took {:?}",
                 started.elapsed()
             );
+        }
+    }
+
+    #[test]
+    fn endpoint_sendable_matches_chat_guards() {
+        // Shared predicate (doctor effort claim mirrors http_chat):
+        // valid shapes sendable, every guarded shape not.
+        for good in [
+            "https://openrouter.ai/api/v1/chat/completions",
+            "http://127.0.0.1:9/chat",
+            "http://[::1]:65535/chat",
+            "HTTPS://EXAMPLE.COM/v1",
+        ] {
+            assert!(endpoint_sendable(good), "should send: {good}");
+        }
+        for bad in [
+            "",
+            "   ",
+            "example.com/chat",
+            "ftp://x/chat",
+            "http://",
+            "http:///path",
+            "http://?q=1",
+            "http://:8080/chat",
+            "http://@/chat",
+            "http://[]/chat",
+            "https://exam ple.com/chat",
+            "http://host:abc/chat",
+            "http://host:/chat",
+            "http://host:99999/chat",
+            "https://exa\u{1}mple.com/chat",
+        ] {
+            assert!(!endpoint_sendable(bad), "should refuse: {bad:?}");
         }
     }
 

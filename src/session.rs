@@ -650,7 +650,13 @@ pub fn doctor(cfg: &Config) -> String {
     // fallback, unknown provider, and feature-less builds
     // never send it; don't claim it.
     let effort = crate::provider::reasoning_effort_for(&cfg.model);
-    let effort_sent = effective_http && has_key;
+    // Mirror http_chat's pre-send guards: a blank model or an
+    // unsendable endpoint refuses before any request, so the
+    // effort cannot claim to be sent in those configurations.
+    let effort_sent = effective_http
+        && has_key
+        && !cfg.model.trim().is_empty()
+        && crate::provider::endpoint_sendable(&cfg.endpoint);
     let effort_display = if effort_sent {
         effort.to_string()
     } else {
@@ -1183,6 +1189,12 @@ mod tests {
         cfg.model = String::new();
         let text = doctor(&cfg);
         assert!(text.contains("model=(empty)"), "doctor model blank: {text}");
+        // http_chat refuses blank models before sending, so the
+        // effort claim must read not-sent regardless of any key.
+        assert!(
+            text.contains("effort=default (not sent)"),
+            "blank-model effort claimed sent: {text}"
+        );
     }
 
     #[test]
