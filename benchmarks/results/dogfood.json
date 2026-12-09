@@ -1469,6 +1469,20 @@
       "cost_usd": 0,
       "commit": "8cc27a8",
       "features": "Retry-After parsing accepts fractional seconds and HTTP-date forms (IMF-fixdate/RFC850) converted against now, capped by existing 30s policy; fresh-project build (regular polygon calculator)"
+    },
+    {
+      "cycle": 105,
+      "date": "2026-12-08",
+      "project": "Ellipsoid calculator CLI (ellipsoid.py, stdlib) from scratch",
+      "checker": "independent volume/Knud-Thomsen recomputation over 300 random axis triples, exact sphere cases, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 19572,
+      "tools": 5,
+      "prompt_tokens": 21933,
+      "completion_tokens": 6729,
+      "cost_usd": 0,
+      "commit": "95ea3eb",
+      "features": "api_key() trims incidental whitespace (clean_api_key; CRLF/padded env values, whitespace-only counts as no key); fresh-project build (ellipsoid calculator)"
     }
   ]
 }

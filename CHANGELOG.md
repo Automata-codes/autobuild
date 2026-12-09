@@ -1176,6 +1176,19 @@
   regular polygon calculator CLI from scratch (tools 4,
   tok 15482+6311, cached 11716), external checker passed.
   Scorecard: 105/105 projects.
+- Trimmed API key: `api_key()` now routes the env value
+  through `clean_api_key`, trimming incidental surrounding
+  whitespace (CRLF-sourced env files, padded exports) instead
+  of sending it verbatim in the Authorization header and
+  failing as an opaque 401; interior characters are preserved
+  and a whitespace-only value counts as no key (documented
+  mock fallback). Test
+  `api_key_is_trimmed_of_incidental_whitespace`; suites 148
+  default / 155 http green, plus a live padded-key smoke
+  against the real provider. Dogfood cycle 105 recorded:
+  ellipsoid calculator CLI from scratch (tools 5,
+  tok 21933+6729, cached 16952), external checker passed.
+  Scorecard: 106/106 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

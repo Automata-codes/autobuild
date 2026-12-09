@@ -190,9 +190,20 @@ impl Config {
     /// Environment variable holding the provider key, if any. The key
     /// itself is read at call time and never persisted by Autobuild.
     pub fn api_key(&self) -> Option<String> {
-        std::env::var("AUTOBUILD_API_KEY")
-            .ok()
-            .filter(|s| !s.is_empty())
+        std::env::var("AUTOBUILD_API_KEY").ok().and_then(clean_api_key)
+    }
+}
+
+/// Trim incidental surrounding whitespace from a raw env key
+/// value (CRLF-sourced files, padded exports): the trimmed ends
+/// never carry meaning in a credential, the interior is kept
+/// verbatim, and a whitespace-only value counts as no key.
+pub fn clean_api_key(raw: String) -> Option<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        None
+    } else {
+        Some(trimmed.to_string())
     }
 }
 
@@ -405,6 +416,21 @@ mod tests {
         operator.merge_file(&evil, true);
         assert!(operator.allow_shell && operator.auto_approve);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn api_key_is_trimmed_of_incidental_whitespace() {
+        // Keys sourced from CRLF files or padded exports carried
+        // \r/spaces into the Authorization header verbatim and
+        // failed as opaque 401s. Trim ends (interior preserved);
+        // whitespace-only counts as no key (mock fallback).
+        assert_eq!(
+            clean_api_key("  test-key\r\n".to_string()),
+            Some("test-key".to_string())
+        );
+        assert_eq!(clean_api_key("a b".to_string()), Some("a b".to_string()));
+        assert_eq!(clean_api_key("   ".to_string()), None);
+        assert_eq!(clean_api_key(String::new()), None);
     }
 
     #[test]
