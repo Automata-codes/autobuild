@@ -11,6 +11,7 @@ import os
 import pathlib
 import stat
 import sys
+import unicodedata
 
 # Locale-independent console IO (see benchmarks/run_bench.py):
 # the verdict lines contain em-dashes, which a C/ASCII locale
@@ -30,6 +31,14 @@ MAX_SCAN_BYTES = 32 * 1024 * 1024
 
 hits = []
 unreadable = []
+
+
+def _disp(s):
+    # Filenames are attacker-controlled bytes (a tree can contain
+    # ESC/newline in a name): strip control chars before printing
+    # so a verdict line can never inject terminal escapes or
+    # forge extra log lines (CWE-150). Detection is unaffected.
+    return "".join(c for c in s if unicodedata.category(c) != "Cc")
 
 
 def on_walk_error(err):
@@ -102,13 +111,13 @@ for dirpath, dirnames, filenames in os.walk(ROOT, onerror=on_walk_error):
 
 if hits:
     print("SWEEP FAILED — upstream traces in product files:")
-    print("\n".join(hits))
+    print("\n".join(_disp(h) for h in hits))
     sys.exit(1)
 if unreadable:
     shown = unreadable[:20]
     more = f"\n(+{len(unreadable) - len(shown)} more)" if len(unreadable) > len(shown) else ""
     print("SWEEP INCOMPLETE — could not read product file(s):")
-    print("\n".join(shown) + more)
+    print("\n".join(_disp(s) for s in shown) + more)
     sys.exit(1)
 print("SWEEP CLEAN — no upstream names in product code, copy or assets.")
 print("Note: docs/RECON.md and NOTICE keep honest attribution by design.")

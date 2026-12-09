@@ -2289,7 +2289,7 @@
   could read/print `AUTOBUILD_API_KEY` (subprocess docs:
   `env=None` inherits). `run_group` now copies the env
   and drops the key unless `pass_key=True` — wired only
-  at the agent (run_bench) and agent/codex (run_official)
+  at the agent (run_bench) and agent/external-agent (run_official)
   call sites; the `run()` helper forwards the flag.
   Evidence through both real `run_group`s and the helper:
   default and explicit-env calls leaked pre-fix, scrubbed
@@ -2423,6 +2423,25 @@
   calculator CLI from scratch (tools 5, tok 19659+8035,
   cached 15032), external checker passed. Scorecard:
   197/197 projects.
+- Sweep verdict lines strip control characters: filenames
+  are attacker-controlled bytes, and the sweep printed
+  hit/unreadable paths verbatim — a crafted filename
+  containing ESC[2J executed in the operator terminal
+  when the CI gate reported it (CWE-150 log/terminal
+  injection). Verdict lines now pass through a control-
+  stripping display helper (detection and exit codes
+  unchanged). The fix also surfaced a real brand-rule
+  violation: the cycle-188 changelog entry named an
+  upstream agent in "agent/…" prose; reworded to
+  "agent/external-agent" so the repo sweep is green
+  again. Evidence: ESC-named fixture FAILED with the
+  sequence stripped (also under the C locale); repo
+  sweep CLEAN. Suites 206 default / 217 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 197 recorded: hexatriacontagonal prism
+  calculator CLI from scratch (tools 4, tok 16445+5792,
+  cached 12100), external checker passed. Scorecard:
+  198/198 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

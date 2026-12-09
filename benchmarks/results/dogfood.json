@@ -2757,6 +2757,20 @@
       "cost_usd": 0,
       "commit": "b1a86d8",
       "features": "benchmark harness sanitizes terminal-bound checker output (run_bench strips controls at print) and rejects control characters in dogfood record strings at intake; fresh-project build (hexatriacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 197,
+      "date": "2026-12-09",
+      "project": "Regular hexatriacontagonal prism calculator CLI (hexatriaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 17644,
+      "tools": 4,
+      "prompt_tokens": 16445,
+      "completion_tokens": 5792,
+      "cost_usd": 0,
+      "commit": "501be4c",
+      "features": "brand sweep strips control characters from printed verdict lines (crafted filenames cannot inject terminal escapes); also reworded one changelog mention so the repo sweep is green again; fresh-project build (hexatriacontagonal prism calculator)"
     }
   ]
 }
