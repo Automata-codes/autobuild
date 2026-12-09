@@ -2677,6 +2677,21 @@
   calculator CLI from scratch (tools 5, tok 22750+5910,
   cached 16312), external checker passed. Scorecard:
   213/213 projects.
+- Comparison fallback summary fields type-checked: when a
+  results file has no `results` list, compare falls back to
+  stored summary fields — whose types were never checked.
+  A string `pass_rate` crashed the table format with
+  `ValueError` (reproduced pre-fix); other mistyped fields
+  printed garbage counts. Load now requires `passed`/
+  `total` ints >= 0, `pass_rate` in [0, 1], and finite
+  non-negative means/error totals when present. Evidence:
+  mistyped fixtures refused by name; real regeneration
+  byte-identical. Suites 206 default / 217 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 213 recorded: octacontagonal prism
+  calculator CLI from scratch (tools 4, tok 16437+7611,
+  cached 7876), external checker passed. Scorecard:
+  214/214 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -2981,6 +2981,20 @@
       "cost_usd": 0,
       "commit": "ede0154",
       "features": "merge destination records validated at load (corrupt existing official.json records refuse by name instead of crashing summary recompute; all 466 legacy records verified passing); fresh-project build (octacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 213,
+      "date": "2026-12-09",
+      "project": "Regular octacontagonal prism calculator CLI (octaconprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 20907,
+      "tools": 4,
+      "prompt_tokens": 16437,
+      "completion_tokens": 7611,
+      "cost_usd": 0,
+      "commit": "bc23146",
+      "features": "comparison fallback summary fields type-checked at load (passed/total ints, pass_rate in [0,1], finite non-negative means; wrong types refuse by name instead of ValueError crash); fresh-project build (octacontagonal prism calculator)"
     }
   ]
 }

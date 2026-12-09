@@ -118,6 +118,23 @@ def load(name):
                     v = r[k]
                     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
                         raise SystemExit(f"{path}: record {k} must be a finite number >= 0, got {v!r}")
+    # Fallback summary fields (used when results is absent):
+    # main() formats pass_rate with :.0% and prints the rest;
+    # wrong types crashed with ValueError or printed garbage.
+    for k in ("passed", "total"):
+        if k in data:
+            v = data[k]
+            if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                raise SystemExit(f"{path}: summary {k} must be an int >= 0, got {v!r}")
+    if "pass_rate" in data:
+        v = data["pass_rate"]
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not (0.0 <= v <= 1.0):
+            raise SystemExit(f"{path}: summary pass_rate must be a number in [0, 1], got {v!r}")
+    for k in ("mean_seconds", "mean_tool_calls", "total_tool_errors"):
+        if k in data and data[k] is not None:
+            v = data[k]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
+                raise SystemExit(f"{path}: summary {k} must be a finite number >= 0, got {v!r}")
     return data
 
 
