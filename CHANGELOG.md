@@ -1490,6 +1490,17 @@
   recorded: hexagonal pyramid calculator CLI from scratch
   (tools 5, tok 23341+6224, cached 18232), external checker
   passed. Scorecard: 130/130 projects.
+- REPL command suggestions: unknown slash commands within
+  edit distance 2 of a known command now print
+  "Unknown command. Did you mean /model? Try /help"
+  (bounded DP over the 9 known commands; first token only,
+  tokens over 32 chars never suggest). Far-off strings keep
+  the plain message. Test extended
+  `slash_commands_are_case_insensitive_and_help_lists_aliases`;
+  suites 168 default / 175 http green. Dogfood cycle 130
+  recorded: spherical wedge calculator CLI from scratch
+  (tools 7, tok 38251+17237, cached 31752), external checker
+  passed. Scorecard: 131/131 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

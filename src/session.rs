@@ -130,6 +130,41 @@ fn run_session(cfg: &Config, tui_mode: bool) {
     run_session_io(&mut input, &mut out, cfg, tui_mode);
 }
 
+/// Closest known slash command within edit distance 2 of the
+/// (already lowercased) first token, for "Did you mean …?"
+/// recovery on typos. Bounded: tokens over 32 chars never
+/// suggest (a pasted blob starting with '/' must stay cheap).
+fn suggest_command(command_key: &str) -> Option<&'static str> {
+    const COMMANDS: [&str; 9] = [
+        "/help", "/model", "/tools", "/doctor", "/theme", "/clear", "/exit", "/quit", "/q",
+    ];
+    let token = command_key.split_whitespace().next()?;
+    if token.len() > 32 {
+        return None;
+    }
+    fn edit_distance(a: &str, b: &str) -> usize {
+        let a: Vec<char> = a.chars().collect();
+        let b: Vec<char> = b.chars().collect();
+        let mut prev: Vec<usize> = (0..=b.len()).collect();
+        let mut cur = vec![0usize; b.len() + 1];
+        for i in 1..=a.len() {
+            cur[0] = i;
+            for j in 1..=b.len() {
+                let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 };
+                cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
+            }
+            std::mem::swap(&mut prev, &mut cur);
+        }
+        prev[b.len()]
+    }
+    COMMANDS
+        .iter()
+        .map(|c| (edit_distance(token, c), *c))
+        .filter(|(d, _)| *d <= 2)
+        .min_by_key(|(d, _)| *d)
+        .map(|(_, c)| c)
+}
+
 /// Session loop over generic IO: every write is checked, so a
 /// closed stdout (EPIPE) ends the session gracefully instead of
 /// panicking via println!/print! (cycle 75 fixed render_turn;
@@ -299,7 +334,11 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                 }
             }
             _ if input.starts_with('/') => {
-                if writeln!(out, "  Unknown command. Try /help").is_err() {
+                let msg = match suggest_command(&command_key) {
+                    Some(cmd) => format!("  Unknown command. Did you mean {cmd}? Try /help"),
+                    None => "  Unknown command. Try /help".to_string(),
+                };
+                if writeln!(out, "{msg}").is_err() {
                     return;
                 }
             }
@@ -608,6 +647,18 @@ mod tests {
         assert!(!text.contains("Unknown command"), "uppercase command unknown: {text}");
         assert!(help_text().contains("/quit"), "help omits /quit alias: {}", help_text());
         assert!(help_text().contains("/q"), "help omits /q alias");
+        // Near-miss typos get a suggestion; far-off strings don't.
+        let mut input = std::io::Cursor::new(b"/MODLE\n/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out);
+        assert!(text.contains("Did you mean /model?"), "no suggestion for typo: {text}");
+        let mut input = std::io::Cursor::new(b"/zzzzzz\n/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out);
+        assert!(text.contains("Unknown command. Try /help"), "plain unknown lost: {text}");
+        assert!(!text.contains("Did you mean"), "far-off command got a suggestion: {text}");
         let _ = std::fs::remove_dir_all(&cfg.workspace);
     }
 
