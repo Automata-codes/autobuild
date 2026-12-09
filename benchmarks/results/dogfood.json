@@ -3695,6 +3695,20 @@
       "cost_usd": 0,
       "commit": "1b5e5fa",
       "features": "run_bench validates --provider at startup (unknown provider refuses by name; case-insensitive like the agent factory) instead of failing every task inside the agent at exit 0; fresh-project build (FizzBuzz engine)"
+    },
+    {
+      "cycle": 264,
+      "date": "2026-12-09",
+      "project": "Seeded shuffle/sample CLI (shuffle.py, stdlib) from scratch",
+      "checker": "independent randrange-sequence replication across seeds/sizes, recording-stub call-sequence assertions (k=0 makes no calls), k=len equals shuffle, input immutability, CLI formats",
+      "result": "pass",
+      "perf_ms": 34522,
+      "tools": 5,
+      "prompt_tokens": 26114,
+      "completion_tokens": 11736,
+      "cost_usd": 0,
+      "commit": "8a4a8ae",
+      "features": "run_bench refuses empty --endpoint/--model for http providers at startup (was: cohort ran and failed inside task 1 at exit 0); mock provider unaffected; fresh-project build (shuffle/sample tool)"
     }
   ]
 }

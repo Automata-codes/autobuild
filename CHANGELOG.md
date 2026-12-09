@@ -3549,6 +3549,22 @@
   recorded: configurable FizzBuzz engine from scratch
   (tools 7, tok 45177+13707, cached 29984), external
   checker passed. Scorecard: 261/264 projects.
+- Bench refuses empty endpoint/model for http:
+  `--endpoint ""` / `--model " "` launched the cohort
+  and failed inside task 1's agent run at exit 0
+  (measured), even though the binary now names those
+  errors itself (cycles 252–258). Startup mirrors
+  the provider normalization and refuses both by
+  name for http (and empty-as-http) providers; the
+  mock provider is unaffected since it ignores both
+  fields. Evidence: empty endpoint and blank model
+  refuse instantly post-fix; mock run with empty
+  endpoint/model still executes. Suites 213 default /
+  237 http green (scripts-only change); mock bench
+  0/2 documented. Dogfood cycle 264 recorded: seeded
+  shuffle/sample tool from scratch (tools 5, tok
+  26114+11736, cached 19512), external checker passed.
+  Scorecard: 262/265 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

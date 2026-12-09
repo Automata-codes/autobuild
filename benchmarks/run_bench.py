@@ -301,6 +301,15 @@ def main() -> int:
         raise SystemExit(
             f"unknown provider: {args.provider} (expected 'http' or 'mock')"
         )
+    # Empty endpoint/model would only fail inside task 1's agent
+    # run (binary-side guards name them there); refuse up front.
+    if args.provider.strip().lower() in ("", "http"):
+        if not args.endpoint.strip():
+            raise SystemExit(
+                "empty endpoint: pass --endpoint <chat-completions URL> (or use --provider mock)"
+            )
+        if not args.model.strip():
+            raise SystemExit("empty model: pass --model <provider model id>")
     results = []
     out = Path(args.out)
     if out.is_dir():
