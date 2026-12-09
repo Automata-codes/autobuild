@@ -656,8 +656,9 @@ impl<'a> Agent<'a> {
                         "provider_error",
                         prompt,
                         &format!(
-                            "{} | tools={executed} mutations={mutations}",
-                            truncate(&first_line(&e), 160)
+                            "{} | tools={executed} mutations={mutations}{}",
+                            truncate(&first_line(&e), 160),
+                            shell_part(shell_mutations)
                         ),
                         self.cfg.api_key().as_deref(),
                     );
@@ -895,8 +896,9 @@ impl<'a> Agent<'a> {
                     "completed",
                     prompt,
                     &format!(
-                        "{} | tools={executed} mutations={mutations} verified={verified}",
-                        truncate(&first_line(&summary), 160)
+                        "{} | tools={executed} mutations={mutations}{} verified={verified}",
+                        truncate(&first_line(&summary), 160),
+                        shell_part(shell_mutations)
                     ),
                     self.cfg.api_key().as_deref(),
                 );
@@ -999,8 +1001,9 @@ impl<'a> Agent<'a> {
                 "incomplete(empty_replies)",
                 prompt,
                 &format!(
-                    "{} | tools={executed} mutations={mutations}",
-                    truncate(&first_line(&summary), 160)
+                    "{} | tools={executed} mutations={mutations}{}",
+                    truncate(&first_line(&summary), 160),
+                    shell_part(shell_mutations)
                 ),
                 self.cfg.api_key().as_deref(),
             );
@@ -1017,8 +1020,9 @@ impl<'a> Agent<'a> {
             "incomplete(max_turns)",
             prompt,
             &format!(
-                "{} | tools={executed} mutations={mutations}",
-                truncate(&first_line(&summary), 160)
+                "{} | tools={executed} mutations={mutations}{}",
+                truncate(&first_line(&summary), 160),
+                shell_part(shell_mutations)
             ),
             self.cfg.api_key().as_deref(),
         );
@@ -1786,6 +1790,18 @@ pub fn load_lessons_excerpt(
     Some(format!("{head}\n…[middle truncated]…\n{tail}"))
 }
 
+/// Lesson-detail suffix for shell progress (cycle 327):
+/// " shell=N" when substantive shell runs happened, empty
+/// otherwise - edit-only runs keep the historical byte shape,
+/// shell-only fixes no longer read as zero-change runs.
+fn shell_part(shell_mutations: usize) -> String {
+    if shell_mutations > 0 {
+        format!(" shell={shell_mutations}")
+    } else {
+        String::new()
+    }
+}
+
 /// Append one episodic entry (Reflexion-style buffer) for a
 /// completed, failed, or incomplete run. Best-effort: memory
 /// must never break the loop.
@@ -2314,6 +2330,63 @@ mod tests {
         let excerpt = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true).unwrap();
         assert!(excerpt.contains("provider_error"), "{excerpt}");
         assert!(excerpt.contains("boom XYZ"), "error lesson lacks error text: {excerpt}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn completed_lesson_reports_shell_progress() {
+        // Feedback fidelity (Self-Refine): a shell-only fix
+        // recorded mutations=0 with no shell segment, teaching
+        // the next session the run changed nothing. Lesson
+        // details append " shell=N" iff shell progress happened;
+        // edit-only runs keep the historical byte shape.
+        fn shell_reply(id: &str, command: &str) -> crate::provider::AssistantReply {
+            crate::provider::AssistantReply {
+                content: String::new(),
+                tool_calls: vec![crate::provider::ToolCall {
+                    id: id.to_string(),
+                    name: "run_shell".to_string(),
+                    arguments: format!(r#"{{"command":"{command}"}}"#),
+                }],
+                prompt_tokens: 0,
+                completion_tokens: 0,
+                cached_tokens: 0,
+                cost_usd: 0.0,
+                finish_reason: None,
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("ab-shelllesson-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let run_once = |replies: Vec<crate::provider::AssistantReply>| {
+            std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+            let _ = std::fs::remove_file(dir.join(".autobuild/lessons.md"));
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let provider = SequencedProvider {
+                replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies)),
+                seen: seen.clone(),
+            };
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            cfg.allow_shell = true;
+            cfg.lessons_file = ".autobuild/lessons.md".to_string();
+            cfg.lessons_trusted = true;
+            let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+            agent.run("change a.txt", true);
+            load_lessons_excerpt(&dir, ".autobuild/lessons.md", true).unwrap_or_default()
+        };
+        // Shell-only fix: lesson must carry shell progress.
+        let excerpt = run_once(vec![
+            shell_reply("s1", "printf fixed > a.txt"),
+            crate::provider::AssistantReply::text("Fixed via shell call."),
+        ]);
+        assert!(excerpt.contains("shell=1"), "shell progress missing: {excerpt}");
+        assert!(excerpt.contains("mutations=0"), "{excerpt}");
+        // Edit-only fix: historical shape, no shell segment.
+        let excerpt = run_once(vec![
+            edit_reply("hello", "goodbye"),
+            crate::provider::AssistantReply::text("Fixed via edit call."),
+        ]);
+        assert!(!excerpt.contains(" shell="), "edit-only lesson gained shell segment: {excerpt}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

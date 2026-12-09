@@ -4859,6 +4859,28 @@
   rotation (tools 2, tok 5824+779, cached 4444),
   external checker passed. Scorecard: 322/327
   projects.
+- Lessons report shell progress: mapped from
+  Self-Refine (Madaan et al., arXiv:2303.17651,
+  fetched this cycle) — feedback quality drives
+  refinement, and the episodic lesson is the
+  feedback the next session reads. After a
+  shell-only fix, completed/provider_error/
+  abort lesson details recorded mutations=0
+  with no shell segment, teaching the next
+  session the run changed nothing. All four
+  model-loop detail formats now append
+  " shell=N" iff substantive shell runs happened
+  (shell_part helper); edit-only runs keep the
+  historical byte shape. Test
+  `completed_lesson_reports_shell_progress`
+  pins shell=1 on shell-only runs and absence
+  on edit-only runs. Suites 255 default / 280
+  http green; release http build ok; mock bench
+  0/2 documented. Dogfood cycle 327 recorded:
+  shell-only fix under --lessons (tools 2, tok
+  5499+362, cached 4444) — live lesson line
+  reads "mutations=0 shell=1"; external checker
+  passed. Scorecard: 323/328 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

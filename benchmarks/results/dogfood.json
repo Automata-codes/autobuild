@@ -4577,6 +4577,20 @@
       "cost_usd": 0,
       "commit": "66ba23c",
       "features": "shell progress counts for budgets: successful non-exploratory run_shell resets exploration budget, last-change tracking, finish/budget nudges and notes deferral (completing cycle 296 gate symmetry); fresh-project build (shell-driven log rotation)"
+    },
+    {
+      "cycle": 327,
+      "date": "2026-12-09",
+      "project": "Shell-only fix under --lessons (printf rewrite of data.txt)",
+      "checker": "data.txt byte-exact status=fixed; lessons.md completed entry contains mutations=0 shell=1 (live SDL evidence of the fix)",
+      "result": "pass",
+      "perf_ms": 6268,
+      "tools": 2,
+      "prompt_tokens": 5499,
+      "completion_tokens": 362,
+      "cost_usd": 0,
+      "commit": "e78e9b1",
+      "features": "lesson details append shell=N when substantive shell runs happened (all four model-loop kinds), so shell-only fixes no longer read as zero-change runs to the next session; fresh-project build (shell-only fix with lessons)"
     }
   ]
 }
