@@ -1278,6 +1278,19 @@
   calculator CLI from scratch (tools 5, tok 18896+5286,
   cached 15288), external checker passed. Scorecard:
   113/113 projects.
+- Pre-retrieval skip accounting parity: `relevant_context`
+  now counts binary, symlinked, and unreadable files it
+  skips, adding them to the head-of-context skip marker
+  alongside the existing over-1MiB count (mirroring grep's
+  cycle 109–111 accounting). Previously a token living only
+  in such a file looked absent rather than unsearched.
+  Tests `relevant_context_marks_binary_and_symlink_skips` +
+  `relevant_context_marks_unreadable_skips` (unix, root
+  self-skip on the latter); suites 157 default / 164 http
+  green. Dogfood cycle 113 recorded: regular icosahedron
+  calculator CLI from scratch (tools 4, tok 15138+4939,
+  cached 11460), external checker passed. Scorecard:
+  114/114 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

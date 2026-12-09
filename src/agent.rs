@@ -1007,6 +1007,9 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     let mut per_token: Vec<usize> = vec![0; tokens.len()];
     let mut scored: Vec<(String, usize)> = Vec::new();
     let mut skipped_large = 0usize;
+    let mut skipped_binary = 0usize;
+    let mut skipped_symlinked = 0usize;
+    let mut skipped_unreadable = 0usize;
     let (entries, walk_truncated, unreadable_dirs) = tools::walk_files_capped(ws, 4096);
     let mut saturated = false;
     'outer: for path in entries {
@@ -1018,17 +1021,23 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
             .map(|m| m.file_type().is_symlink())
             .unwrap_or(false)
         {
+            skipped_symlinked += 1;
             continue;
         }
-        let Ok(meta) = path.metadata() else { continue };
+        let Ok(meta) = path.metadata() else {
+            skipped_unreadable += 1;
+            continue;
+        };
         if meta.len() > 1_048_576 {
             skipped_large += 1;
             continue;
         }
         let Ok(bytes) = std::fs::read(&path) else {
+            skipped_unreadable += 1;
             continue;
         };
         if crate::sandbox::looks_binary(&bytes) {
+            skipped_binary += 1;
             continue;
         }
         let text = String::from_utf8_lossy(&bytes);
@@ -1070,6 +1079,21 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     let mut skip_parts: Vec<String> = Vec::new();
     if skipped_large > 0 {
         skip_parts.push(format!("skipped {skipped_large} file(s) over 1MiB during pre-retrieval"));
+    }
+    if skipped_binary > 0 {
+        skip_parts.push(format!(
+            "skipped {skipped_binary} binary file(s) during pre-retrieval"
+        ));
+    }
+    if skipped_symlinked > 0 {
+        skip_parts.push(format!(
+            "skipped {skipped_symlinked} symlinked file(s) during pre-retrieval"
+        ));
+    }
+    if skipped_unreadable > 0 {
+        skip_parts.push(format!(
+            "skipped {skipped_unreadable} unreadable file(s) during pre-retrieval"
+        ));
     }
     if walk_truncated {
         skip_parts.push("search stopped at the 4096-entry walk cap".to_string());
@@ -3367,6 +3391,60 @@ mod tests {
         );
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relevant_context_marks_binary_and_symlink_skips() {
+        // Pre-retrieval skipped binary and symlinked files
+        // silently (only >1MiB was accounted): a token living
+        // only there looked absent rather than unsearched.
+        let dir = std::env::temp_dir().join(format!("ab-relskipbs-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("small.py"), "# call zeta_token here\n").unwrap();
+        std::fs::write(dir.join("blob.bin"), b"zeta_token\x00more\n").unwrap();
+        std::fs::write(dir.join("target.py"), "# zeta_token target\n").unwrap();
+        std::os::unix::fs::symlink("target.py", dir.join("link.py")).unwrap();
+        let ctx = relevant_context(&dir, "fix zeta_token bug");
+        assert!(
+            ctx.contains("skipped 1 binary file(s) during pre-retrieval"),
+            "binary skip not marked:\n{ctx}"
+        );
+        assert!(
+            ctx.contains("skipped 1 symlinked file(s) during pre-retrieval"),
+            "symlink skip not marked:\n{ctx}"
+        );
+        assert!(ctx.contains("small.py"), "small hit lost:\n{ctx}");
+        assert!(!ctx.contains("blob.bin"), "binary content searched:\n{ctx}");
+        assert!(!ctx.contains("link.py"), "symlink read through:\n{ctx}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relevant_context_marks_unreadable_skips() {
+        // Files failing metadata/read were skipped silently in
+        // pre-retrieval (semantics parity with grep cycle 111).
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = std::env::temp_dir().join(format!("ab-relskipun-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("small.py"), "# call zeta_token here\n").unwrap();
+        let secret = dir.join("secret.py");
+        std::fs::write(&secret, "# zeta_token secret\n").unwrap();
+        std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(&secret).is_ok() {
+            let _ = std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o644));
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let ctx = relevant_context(&dir, "fix zeta_token bug");
+        let _ = std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o644));
+        assert!(
+            ctx.contains("skipped 1 unreadable file(s) during pre-retrieval"),
+            "unreadable skip not marked:\n{ctx}"
+        );
+        assert!(!ctx.contains("secret.py"), "unreadable content searched:\n{ctx}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

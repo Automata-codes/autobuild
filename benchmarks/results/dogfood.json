@@ -1581,6 +1581,20 @@
       "cost_usd": 0,
       "commit": "dc64016",
       "features": "walk unreadable-dir accounting (walk_files_capped/list_files_capped report count; grep, listings (agent+MCP), workspace map, and pre-retrieval all disclose); fresh-project build (regular dodecahedron calculator)"
+    },
+    {
+      "cycle": 113,
+      "date": "2026-12-08",
+      "project": "Regular icosahedron calculator CLI (icosa.py, stdlib) from scratch",
+      "checker": "independent sqrt(5)-formula recomputation over 300 random edges, unit-edge exacts, 20-face decomposition, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 12464,
+      "tools": 4,
+      "prompt_tokens": 15138,
+      "completion_tokens": 4939,
+      "cost_usd": 0,
+      "commit": "a6f69c1",
+      "features": "pre-retrieval skip accounting parity (binary/symlinked/unreadable file counts in skip marker, mirroring grep cycles 109-111); fresh-project build (regular icosahedron calculator)"
     }
   ]
 }
