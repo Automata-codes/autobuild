@@ -4713,6 +4713,30 @@
   4, tok 15649+4285, cached 12356); agent script
   rerun green (13 PASS) plus an independent
   probe passed. Scorecard: 317/321 projects.
+- Correct stale MCP "discovery" descriptions:
+  mapped from the MCP intro (https://modelcontextprotocol.io/docs/2026-07-28/getting-started/intro,
+  fetched this cycle) — servers expose callable
+  tools, and docs should say so. The server
+  executes gated tools/call (cycles 305-312),
+  yet four surfaces still called it discovery-
+  only: --help ("MCP-style discovery server"),
+  lib.rs module doc, README architecture
+  diagram, and docs/ARCHITECTURE.md (diagram +
+  module row). All corrected to name gated
+  tools/call; ARCHITECTURE also updated
+  (v0.2->v0.3 heading, approval invariant now
+  --yes/auto_approve, volatile test counts and
+  binary sizes removed). help_text test
+  extended to forbid "discovery server" and
+  require "gated tools/call"; other surfaces
+  verified by grep. Suites 252 default / 277 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 321 recorded:
+  architecture-doc consistency checker built
+  and driven live (tools 5, tok 25522+5732,
+  cached 19512); agent script green on the real
+  repo plus mutation checks passed. Scorecard:
+  318/322 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

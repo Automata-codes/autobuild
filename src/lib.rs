@@ -14,7 +14,7 @@
 //! - `session`  interactive REPL + slash commands
 //! - `session_store` local JSONL persistence (`.autobuild/sessions/`)
 //! - `tui`      boxed terminal frames + status bar
-//! - `mcp`      stdio JSON-RPC discovery server (`autobuild mcp-serve`)
+//! - `mcp`      stdio JSON-RPC server (`autobuild mcp-serve`): initialize/ping/tools/list + gated tools/call
 pub mod agent;
 pub mod cli;
 pub mod config;

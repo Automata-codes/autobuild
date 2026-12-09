@@ -4493,6 +4493,20 @@
       "cost_usd": 0,
       "commit": "8ac1fbf",
       "features": "/tools syntax line generated from canonical tool_definitions (per-tool fragments, definition order) replacing hand-enumerated literal that had drifted in order from splash; fresh-project build (live REPL probe)"
+    },
+    {
+      "cycle": 321,
+      "date": "2026-12-09",
+      "project": "Architecture-doc consistency checker (archcheck.py, stdlib) against the live repo",
+      "checker": "real repo green (12 modules match); mutated scratch trees detected: deleted table row named, injected stale string caught, missing module file named, graceful FAIL on missing root (no traceback)",
+      "result": "pass",
+      "perf_ms": 17972,
+      "tools": 5,
+      "prompt_tokens": 25522,
+      "completion_tokens": 5732,
+      "cost_usd": 0,
+      "commit": "757f966",
+      "features": "stale discovery-only MCP descriptions corrected across --help, lib.rs docs, README diagram, ARCHITECTURE.md (gated tools/call), outdated test counts/sizes removed; fresh-project build (architecture-doc checker)"
     }
   ]
 }

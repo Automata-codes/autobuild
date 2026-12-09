@@ -61,7 +61,7 @@ environment at call time and never written to disk by Autobuild.
 ```
 main.rs (thin) ─► cli ─► config ─► session/--tui ─► agent ─► provider (mock|http)
                                                 └─► tools ─► sandbox · diff
-mcp-serve (stdio discovery) · session_store (local JSONL) · theme (brand)
+mcp-serve (stdio JSON-RPC) · session_store (local JSONL) · theme (brand)
 ```
 
 Lib+bin crate: 12 modules in `autobuild_lib`, thin binary shell.

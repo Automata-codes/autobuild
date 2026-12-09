@@ -17,7 +17,7 @@ USAGE
   autobuild \"<prompt>\"           one-shot task, e.g. autobuild \"list files\"
   autobuild doctor               config + workspace health
   autobuild init                 create ./.autobuild/config + NOTES.md scaffold here
-  autobuild mcp-serve            MCP-style discovery server on stdio
+  autobuild mcp-serve            MCP-style server on stdio (tools/list + gated tools/call)
   autobuild --help | --version
 
 FLAGS
@@ -249,6 +249,10 @@ mod tests {
         assert!(!HELP.contains("failed runs appended"), "stale lessons claim:\n{HELP}");
         assert!(HELP.contains("run outcomes appended"), "lessons help inaccurate:\n{HELP}");
         assert!(!HELP.contains("after edits;"), "verify help stale:\n{HELP}");
+        // mcp-serve executes gated tools/call (cycles 305-312);
+        // "discovery server" understates it in --help too.
+        assert!(!HELP.contains("discovery server"), "mcp-serve help stale:\n{HELP}");
+        assert!(HELP.contains("gated tools/call"), "mcp-serve help omits execution:\n{HELP}");
     }
 
     #[cfg(unix)]

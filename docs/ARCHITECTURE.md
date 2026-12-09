@@ -1,4 +1,4 @@
-# Autobuild architecture (v0.2 codebase)
+# Autobuild architecture (v0.3 codebase)
 
 Lib + bin crate. `src/main.rs` is a thin shell; all behaviour lives in
 `autobuild_lib` so unit tests (beside each module) and integration tests
@@ -12,7 +12,7 @@ main.rs ──► cli::parse_args (pure) ──► Config::load (files → env)
    │             └─► tools ──► sandbox (workspace-locked paths)
    │                    ├─► diff (edit/write previews)
    │                    └─► session_store (local JSONL, /clear deletes)
-   ├─► mcp::serve (stdio JSON-RPC discovery: initialize / ping / tools/list)
+   ├─► mcp::serve (stdio JSON-RPC: initialize / ping / tools/list + gated tools/call)
    └─► doctor / init / --help / --version
 ```
 
@@ -31,12 +31,12 @@ main.rs ──► cli::parse_args (pure) ──► Config::load (files → env)
 | `session` | REPL, `/clear`, `/tools`, `--tui` | `interactive`, `interactive_tui`, `doctor` |
 | `session_store` | `.autobuild/sessions/session.jsonl` | `append/load/count/clear` |
 | `tui` | boxed frames + status bar (pure) | `frame`, `status_bar` |
-| `mcp` | stdio discovery server | `handle_line`, `serve`, `json_escape` |
+| `mcp` | stdio JSON-RPC server (gated tools/call) | `handle_line_with_config`, `serve`, `json_escape` |
 
 ## Invariants (tested)
 
 - No tool writes outside the workspace; `..`/absolute paths rejected.
-- Writes/edits require recorded approval (`--yes`); shell off by default.
+- Writes/edits require recorded approval (`--yes` / `auto_approve`); shell off by default.
 - Edit with an absent pattern fails loudly (`PatternNotFound`).
 - Provider key comes from `AUTOBUILD_API_KEY` at call time, never stored.
 - `/clear` empties memory **and** deletes the session file.
@@ -45,7 +45,7 @@ main.rs ──► cli::parse_args (pure) ──► Config::load (files → env)
 ## Build matrix
 
 ```bash
-cargo test                          # 24 unit + 8 integration
-cargo build --release               # offline stdlib binary (~430K)
-cargo build --release --features http   # + hosted provider (~2.3M)
+cargo test                          # full suites, default + --features http (counts in CHANGELOG.md)
+cargo build --release               # offline stdlib binary
+cargo build --release --features http   # + hosted provider
 ```
