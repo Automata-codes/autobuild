@@ -5358,6 +5358,21 @@
       "cost_usd": 0,
       "commit": "368f645",
       "features": "research-only transport audit (no product change): Responses-API-first guidance noted, but Chat Completions via OpenRouter remains the live-probed transport behind the provider seam (transport swap contained to http_chat if ever evidenced); fresh-project build (countdown solver)"
+    },
+    {
+      "cycle": 382,
+      "date": "2026-12-09",
+      "project": "Zigzag varint codec CLI (varint.py, stdlib) from scratch",
+      "checker": "independent bit-loop oracle: anchors (300->d804, int64 min/max), 200 random 64-bit sequences encode byte-exact + decode round-trip incl uppercase/whitespace, overlong/truncated/>u64 rejections, encode line errors with exact numbers",
+      "result": "pass",
+      "perf_ms": 42002,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 28883,
+      "completion_tokens": 15778,
+      "cost_usd": 0,
+      "commit": "9712849",
+      "features": "research-only strict-arg audit extension (no product change): config/CLI numeric parsers already fail-closed like arg_u64/arg_bool after cycles 378/380; fresh-project build (zigzag varint codec)"
     }
   ]
 }

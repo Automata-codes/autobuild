@@ -6095,6 +6095,23 @@
   validator plus brute-force completeness
   cross-check (60 random small cases agree on
   solvable/none). Scorecard: 376/382 projects.
+- Research-only strict-arg audit extension (no
+  product change): closing the cycles 378/380
+  class — config numeric parsing already
+  fails closed (unparseable keeps current,
+  audited cycle 335), CLI --max-turns parses
+  strictly, config booleans accept only the
+  shared vocabulary with garbage reading as
+  disabled, and quoted-number tool args stay
+  rejected by arg_u64. No silent coercions
+  remain in the audited surfaces. Dogfood
+  cycle 382 recorded: zigzag varint codec CLI
+  from scratch (tools 5, errors 0, tok
+  28883+15778, cached 21816) — PASS vs an
+  independent bit-loop oracle (anchors,
+  200 random 64-bit sequences, overlong and
+  truncated rejections). Scorecard: 377/383
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
