@@ -1273,6 +1273,20 @@
       "cost_usd": 0,
       "commit": "da0c4b7",
       "features": "parse_chat_response dedupes tool-call ids within a reply (first wins); fresh-project build (interval merge)"
+    },
+    {
+      "cycle": 91,
+      "date": "2026-12-08",
+      "project": "Combinatorics CLI (combos.py, stdlib) from scratch",
+      "checker": "math.comb/perm recomputation over 300 random cases, known large values, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18426,
+      "tools": 6,
+      "prompt_tokens": 23764,
+      "completion_tokens": 5691,
+      "cost_usd": 0,
+      "commit": "6a0fb3e",
+      "features": "top-level MCP id/method extraction (nested/quoted keys ignored); fresh-project build (combinatorics)"
     }
   ]
 }

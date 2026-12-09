@@ -23,30 +23,95 @@ pub fn json_escape(s: &str) -> String {
     out
 }
 
-fn extract_id(line: &str) -> String {
-    if let Some(pos) = line.find("\"id\"") {
-        let rest = &line[pos + 4..];
-        if let Some(colon) = rest.find(':') {
-            let tail = rest[colon + 1..].trim_start();
-            let token: String = tail
-                .chars()
-                .take_while(|c| *c != ',' && *c != '}' && !c.is_whitespace())
-                .collect();
-            if !token.is_empty() {
-                return token;
+/// Raw value token for a TOP-LEVEL key: scan tracking string
+/// state (escapes) and bracket depth so nested keys and
+/// `"key"` text inside string values are never mistaken for the
+/// request's own keys. String values return the quoted token;
+/// scalars run to the next top-level comma/brace/whitespace.
+fn top_level_raw(line: &str, key: &str) -> Option<String> {
+    let mut depth: i32 = 0;
+    let mut in_str = false;
+    let mut esc = false;
+    let mut str_start = 0usize;
+    let mut i = 0usize;
+    while i < line.len() {
+        let c = line[i..].chars().next()?;
+        let clen = c.len_utf8();
+        if in_str {
+            if esc {
+                esc = false;
+            } else if c == '\\' {
+                esc = true;
+            } else if c == '"' {
+                in_str = false;
+                if depth == 1 && &line[str_start + 1..i] == key {
+                    // Key string closed at depth 1: expect ':' next.
+                    let mut j = i + 1;
+                    while j < line.len() && line[j..].chars().next().map(|c| c.is_whitespace()).unwrap_or(false) {
+                        j += 1;
+                    }
+                    if line[j..].starts_with(':') {
+                        let mut v = j + 1;
+                        while v < line.len() && line[v..].chars().next().map(|c| c.is_whitespace()).unwrap_or(false) {
+                            v += 1;
+                        }
+                        if v >= line.len() {
+                            return None;
+                        }
+                        if line[v..].starts_with('"') {
+                            // Quoted token: consume with escapes.
+                            let mut k = v + 1;
+                            let mut e2 = false;
+                            while k < line.len() {
+                                let ch = line[k..].chars().next()?;
+                                if e2 {
+                                    e2 = false;
+                                } else if ch == '\\' {
+                                    e2 = true;
+                                } else if ch == '"' {
+                                    return Some(line[v..=k].to_string());
+                                }
+                                k += ch.len_utf8();
+                            }
+                            return None;
+                        }
+                        let end = line[v..]
+                            .find(|ch: char| ch == ',' || ch == '}' || ch.is_whitespace())
+                            .map(|p| v + p)
+                            .unwrap_or(line.len());
+                        let tok = line[v..end].to_string();
+                        if tok.is_empty() {
+                            return None;
+                        }
+                        return Some(tok);
+                    }
+                }
             }
+            i += clen;
+            continue;
         }
+        match c {
+            '"' => {
+                in_str = true;
+                str_start = i;
+            }
+            '{' | '[' => depth += 1,
+            '}' | ']' => depth -= 1,
+            _ => {}
+        }
+        i += clen;
     }
-    "null".to_string()
+    None
+}
+
+fn extract_id(line: &str) -> String {
+    top_level_raw(line, "id").unwrap_or_else(|| "null".to_string())
 }
 
 fn extract_method(line: &str) -> Option<String> {
-    let pos = line.find("\"method\"")?;
-    let rest = &line[pos + 8..];
-    let colon = rest.find(':')?;
-    let tail = rest[colon + 1..].trim_start().strip_prefix('"')?;
-    let end = tail.find('"')?;
-    Some(tail[..end].to_string())
+    let tok = top_level_raw(line, "method")?;
+    let inner = tok.strip_prefix('"')?.strip_suffix('"')?;
+    Some(inner.to_string())
 }
 
 /// MCP tool list generated from the canonical tool definitions
@@ -423,6 +488,27 @@ pub fn serve(cfg: &crate::config::Config) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn extract_id_and_method_ignore_nested_and_quoted_keys() {
+        // extract_id/extract_method substring-searched the whole
+        // line: a nested params.id (or "id" inside a string value)
+        // appearing before the top-level key was mistaken for it,
+        // misattributing the JSON-RPC response id/method.
+        let line = r#"{"jsonrpc":"2.0","params":{"id":99,"note":"x"},"id":7,"method":"ping"}"#;
+        let r = handle_line(line).unwrap();
+        assert!(r.contains("\"id\":7"), "nested id won: {r}");
+        assert!(!r.contains("99"), "nested id leaked: {r}");
+
+        let line = r#"{"jsonrpc":"2.0","params":{"note":"see \"id\": 42 here"},"id":"abc","method":"ping"}"#;
+        let r = handle_line(line).unwrap();
+        assert!(r.contains("\"id\":\"abc\""), "quoted fake id won: {r}");
+
+        let line = r#"{"jsonrpc":"2.0","params":{"method":"bogus"},"method":"ping","id":3}"#;
+        let r = handle_line(line).unwrap();
+        assert!(r.contains("\"id\":3"), "id lost: {r}");
+        assert!(!r.contains("method not found"), "nested method won: {r}");
+    }
 
     #[test]
     fn serve_io_survives_broken_pipe() {

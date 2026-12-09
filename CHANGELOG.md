@@ -1009,6 +1009,17 @@
   recorded: interval-merge CLI from scratch (tools 4,
   tok 15060+6097, cached 11332), external checker passed.
   Scorecard: 91/91 projects.
+- Top-level MCP key extraction: `extract_id`/`extract_method`
+  now scan with string/escape and bracket-depth tracking and
+  only accept keys at depth 1, instead of substring-searching
+  the whole line. Nested `params.id`, `params.method`, and
+  `"id"` text inside string values previously won over the
+  request's own keys (misattributed response ids). Scalar and
+  quoted token handling preserved. Test
+  `extract_id_and_method_ignore_nested_and_quoted_keys`;
+  136 tests green. Dogfood cycle 91 recorded: combinatorics
+  CLI from scratch (tools 6, tok 23764+5691, cached 19500),
+  external checker passed. Scorecard: 92/92 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
