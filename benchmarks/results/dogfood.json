@@ -3485,6 +3485,20 @@
       "cost_usd": 0,
       "commit": "45768f0",
       "features": "merge_official refuses missing candidate files by name (was: load_doc missing-file default silently merged 0 at exit 0 on typo paths); fresh-project build (Caesar cipher)"
+    },
+    {
+      "cycle": 249,
+      "date": "2026-12-09",
+      "project": "File fingerprint/manifest CLI (fingerprint.py, stdlib) from scratch",
+      "checker": "independent hashlib expectations over empty/1-byte/random/64KiB-boundary files, symlink skip vs follow semantics, tamper/missing/unexpected detection, malformed manifest lines, CLI formats",
+      "result": "pass",
+      "perf_ms": 46446,
+      "tools": 6,
+      "prompt_tokens": 36492,
+      "completion_tokens": 15125,
+      "cost_usd": 0,
+      "commit": "48236d4",
+      "features": "merge_official destination-parent creation refuses by name (was raw OSError traceback on uncreatable --out parent); fresh-project build (fingerprint tool)"
     }
   ]
 }

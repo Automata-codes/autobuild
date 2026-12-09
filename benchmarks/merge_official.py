@@ -222,7 +222,12 @@ def main(argv=None) -> int:
 
     doc["records"] = records
     doc["summary_by_agent"] = recompute_summary(records)
-    out_path.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        print(f"refusing to merge: cannot create output directory {out_path.parent}: {e}",
+              file=sys.stderr)
+        return 1
     write_atomic(out_path, json.dumps(doc, indent=2))
     print(f"merged {appended} record(s), skipped {skipped} exact duplicate(s); "
           f"{len(records)} total in {out_path}")

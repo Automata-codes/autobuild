@@ -3316,6 +3316,21 @@
   248 recorded: Caesar cipher CLI from scratch (tools
   5, tok 24153+6805, cached 18232), external checker
   passed. Scorecard: 247/249 projects.
+- Merge destination creation refuses by name: the
+  destination parent `mkdir` in `merge_official` was
+  the last uncaught directory creation in the harness
+  — an uncreatable `--out` parent tracebacked with a
+  raw `OSError` after candidates were processed
+  (measured with `/proc/nope`). It now refuses in
+  the merge refusal style (`refusing to merge:
+  cannot create output directory ...`, exit 1).
+  Evidence: bad parent refuses cleanly post-fix;
+  valid merge unaffected. Suites 212 default / 226
+  http green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 249 recorded: file
+  fingerprint/manifest CLI from scratch (tools 6, tok
+  36492+15125, cached 28972), external checker passed.
+  Scorecard: 248/250 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
