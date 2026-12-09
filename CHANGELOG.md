@@ -975,6 +975,18 @@
   green. Dogfood cycle 87 recorded: resistor color-code CLI
   from scratch (tools 8, tok 50111+22387, cached 39804),
   external checker passed. Scorecard: 88/88 projects.
+- Array content flattening: `parse_chat_response` now joins
+  text parts when a provider returns message content as an
+  array of parts (`[{"type":"text","text":…}]`, bare strings
+  included; non-text parts skipped) instead of `as_str()`
+  yielding "" and the reply being treated as an empty glitch
+  (compaction/nudge churn on perfectly good replies). String
+  content unchanged. Test
+  `parse_chat_response_flattens_content_parts` (http-gated);
+  suites 135 default / 138 http green. Dogfood cycle 88
+  recorded: compass direction CLI from scratch (tools 7,
+  tok 38826+9530, cached 31136), external checker passed.
+  Scorecard: 89/89 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

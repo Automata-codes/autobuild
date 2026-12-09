@@ -291,7 +291,20 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
         return Err(format!("provider error: {err}"));
     }
     let msg = &value["choices"][0]["message"];
-    let content = msg["content"].as_str().unwrap_or("").to_string();
+    // Content may be a plain string or an array of parts
+    // ([{"type":"text","text":...}, ...]); flatten text parts.
+    let content = match &msg["content"] {
+        serde_json::Value::String(s) => s.clone(),
+        serde_json::Value::Array(parts) => parts
+            .iter()
+            .filter_map(|p| match p {
+                serde_json::Value::String(s) => Some(s.clone()),
+                _ => p.get("text").and_then(|t| t.as_str()).map(|s| s.to_string()),
+            })
+            .collect::<Vec<_>>()
+            .join(""),
+        _ => String::new(),
+    };
     let mut calls = Vec::new();
     if let Some(arr) = msg["tool_calls"].as_array() {
         for c in arr {
@@ -622,6 +635,31 @@ mod tests {
         assert_eq!(r.prompt_tokens, 10);
         assert_eq!(r.cached_tokens, 7);
         assert_eq!(r.cost_usd, 0.5);
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn parse_chat_response_flattens_content_parts() {
+        // Some providers return message content as an array of
+        // parts ([{"type":"text","text":...}]); as_str() yielded
+        // "" and the reply was treated as an empty glitch.
+        let body = serde_json::json!({
+            "choices": [{
+                "message": {
+                    "content": [
+                        {"type": "text", "text": "Hello "},
+                        {"type": "text", "text": "world"},
+                        {"type": "image_url", "image_url": {"url": "x"}},
+                        "standalone"
+                    ],
+                    "tool_calls": []
+                }
+            }],
+            "usage": {"prompt_tokens": 1, "completion_tokens": 2}
+        })
+        .to_string();
+        let r = parse_chat_response(&body).unwrap();
+        assert_eq!(r.content, "Hello worldstandalone");
     }
 
     #[test]

@@ -1231,6 +1231,20 @@
       "cost_usd": 0,
       "commit": "b8c9e2c",
       "features": "relevant_context saturation early-exit (token caps filled -> stop scan, marker noted); fresh-project build (resistor decoder)"
+    },
+    {
+      "cycle": 88,
+      "date": "2026-12-08",
+      "project": "Compass direction CLI (compass.py, stdlib) from scratch",
+      "checker": "independent centered-sector recomputation over 500 random angles, all 16 centers/boundaries, negative wrap, CLI formats",
+      "result": "pass",
+      "perf_ms": 27107,
+      "tools": 7,
+      "prompt_tokens": 38826,
+      "completion_tokens": 9530,
+      "cost_usd": 0,
+      "commit": "7eb4ef8",
+      "features": "parse_chat_response flattens array content parts; fresh-project build (compass directions)"
     }
   ]
 }
