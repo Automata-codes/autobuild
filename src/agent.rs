@@ -1666,6 +1666,16 @@ fn deep_compact(messages: &mut Vec<Message>) {
     while matches!(tail.first().map(|m| m.role.as_str()), Some("tool")) {
         tail.remove(0);
     }
+    // Quantified junction marker (house cap-marker policy): the
+    // dropped middle must be visible in-context, or the model
+    // cannot tell turns are missing - every other elision in
+    // this codebase states its size where it lands.
+    let dropped = messages.len() - kept.len() - tail.len();
+    if dropped > 0 {
+        kept.push(Message::system(format!(
+            "…[{dropped} earlier message(s) elided by compaction]…"
+        )));
+    }
     kept.extend(tail);
     *messages = kept;
     aggressive_compact(messages);
@@ -5143,7 +5153,8 @@ mod tests {
             msgs.push(Message::tool("y".repeat(500), &format!("c{i}"), "read_file"));
         }
         deep_compact(&mut msgs);
-        assert!(msgs.len() <= 8, "len {}", msgs.len());
+        // Prefix 2 + quantified junction marker 1 + tail 6.
+        assert!(msgs.len() <= 9, "len {}", msgs.len());
         assert_eq!(msgs[0].role, "system");
         assert_eq!(msgs[1].role, "user");
         // No orphan tool result at the head of the retained tail.
@@ -5151,6 +5162,40 @@ mod tests {
             assert_ne!(msgs[2].role, "tool", "orphan tool message retained");
         }
         assert!(msgs.iter().filter(|m| m.role == "tool").all(|m| m.content.chars().count() <= 200));
+    }
+
+    #[test]
+    fn deep_compaction_marks_dropped_messages() {
+        // House cap-marker policy: every other elision states
+        // its size in-context (compaction markers, cycle 293),
+        // but deep_compact dropped whole middle messages with
+        // no trace - the model cannot tell turns are missing.
+        // Insert a quantified system marker at the junction.
+        let mut msgs = vec![Message::system("s"), Message::user("Task: x")];
+        for i in 0..8 {
+            let mut a = Message::assistant("calling");
+            a.tool_calls = vec![crate::provider::ToolCall {
+                id: format!("c{i}"),
+                name: "read_file".to_string(),
+                arguments: "{}".to_string(),
+            }];
+            msgs.push(a);
+            msgs.push(Message::tool("y".repeat(500), &format!("c{i}"), "read_file"));
+        }
+        assert_eq!(msgs.len(), 18);
+        deep_compact(&mut msgs);
+        // Kept: prefix 2 (system+task) + marker + tail 6 = 9;
+        // dropped middle = 10 messages, stated exactly.
+        assert_eq!(msgs.len(), 9, "roles: {:?}", msgs.iter().map(|m| m.role.clone()).collect::<Vec<_>>());
+        assert!(
+            msgs.iter().any(|m| m.content.contains("10 earlier message(s) elided")),
+            "dropped count unmarked: {:?}",
+            msgs.iter().map(|m| m.content.chars().take(40).collect::<String>()).collect::<Vec<_>>()
+        );
+        // Marker sits at the junction: right after the task
+        // message, before the retained tail.
+        assert_eq!(msgs[2].role, "system");
+        assert!(msgs[2].content.contains("elided"), "{}", msgs[2].content);
     }
 
     #[test]

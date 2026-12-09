@@ -5576,6 +5576,31 @@
   all-byte-value file, canonical-form
   rejections, mode alphabets). Scorecard:
   352/358 projects.
+- Deep compaction marks dropped messages:
+  mapped from OpenAI's compaction guide
+  (developers.openai.com/api/docs/guides/compaction,
+  fetched this cycle) — compaction carries
+  state forward explicitly; silently dropping
+  context breaks that contract. Autobuild's
+  deep_compact dropped whole middle messages
+  with no in-context trace, the last elision
+  violating the house quantified-marker policy
+  (every other cap states its size where it
+  lands). It now inserts a system junction
+  marker "…[N earlier message(s) elided by
+  compaction]…" with the exact dropped count
+  (middle slice plus any orphan-stripped tool
+  results). Test
+  `deep_compaction_marks_dropped_messages`
+  pins count 10 at the junction; the pairing
+  test bound moves 8 -> 9 for the marker.
+  Suites 273 default / 299 http green; release
+  http build ok; mock bench 0/2 documented.
+  Dogfood cycle 358 recorded: deep-compaction
+  probe (tools 4, tok 15967+4602, cached
+  9028); agent script rerun green (repo tests
+  + nested six-file run) plus direct cargo
+  test passed. Scorecard: 353/359 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

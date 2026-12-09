@@ -5011,6 +5011,20 @@
       "cost_usd": 0,
       "commit": "00ce894",
       "features": "research-only audits (no product change): remedy-honesty sweep extension (shell/MCP denial remedies all real), MCP tools-spec audit (capability declared, listChanged honestly omitted for static list, unknown tool is -32602 protocol error); fresh-project build (strict base64 codec)"
+    },
+    {
+      "cycle": 358,
+      "date": "2026-12-09",
+      "project": "Deep-compaction probe (deepprobe.py, stdlib): repo unit tests + nested long run",
+      "checker": "agent script rerun green (2 PASS) plus direct cargo test --lib deep_compaction (3 passed incl marks_dropped_messages with exact count 10 at junction); nested six-file run completed with correct contents",
+      "result": "pass",
+      "perf_ms": 44133,
+      "tools": 4,
+      "prompt_tokens": 15967,
+      "completion_tokens": 4602,
+      "cost_usd": 0,
+      "commit": "ef120d8",
+      "features": "deep_compact inserts quantified junction marker (N earlier message(s) elided by compaction) at the drop point - the last whole-message elision with no in-context trace, now counted like every other cap marker; fresh-project build (deep-compaction probe)"
     }
   ]
 }
