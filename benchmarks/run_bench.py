@@ -18,6 +18,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import tempfile
@@ -37,6 +38,33 @@ def write_atomic(path: Path, text: str) -> None:
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, path)
+
+
+def run_group(cmd, timeout, cwd=None, env=None):
+    """Run cmd in its own session; on timeout SIGKILL the whole
+    process group (agent grandchildren included — subprocess.run
+    timeout kills only the leader), then re-raise TimeoutExpired
+    carrying the captured output."""
+    proc = subprocess.Popen(
+        cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, start_new_session=(os.name == "posix"),
+    )
+    try:
+        out, err = proc.communicate(timeout=timeout)
+        return proc.returncode, out + err
+    except subprocess.TimeoutExpired:
+        try:
+            if os.name == "posix":
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                proc.kill()
+        except OSError:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        out, err = proc.communicate()
+        raise subprocess.TimeoutExpired(cmd, timeout, output=out + err)
 
 
 def redact(text: str) -> str:
@@ -87,9 +115,7 @@ def run_task(task_id: str, args) -> dict:
     ]
     started = time.time()
     try:
-        proc = subprocess.run(cmd, cwd=work, env=env, capture_output=True,
-                              text=True, timeout=args.timeout)
-        agent_out, agent_rc = proc.stdout + proc.stderr, proc.returncode
+        agent_rc, agent_out = run_group(cmd, timeout=args.timeout, cwd=work, env=env)
     except subprocess.TimeoutExpired as e:
         agent_out, agent_rc = (e.stdout or b"").decode(errors="ignore") if isinstance(e.stdout, bytes) else (e.stdout or ""), "timeout"
     elapsed = round(time.time() - started, 1)

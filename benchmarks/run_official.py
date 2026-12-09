@@ -27,6 +27,7 @@ import json
 import os
 import re
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -44,6 +45,33 @@ def write_atomic(path: Path, text: str) -> None:
         f.flush()
         os.fsync(f.fileno())
     os.replace(tmp, path)
+
+
+def run_group(cmd, timeout, cwd=None, env=None):
+    """Run cmd in its own session; on timeout SIGKILL the whole
+    process group (agent grandchildren included — subprocess.run
+    timeout kills only the leader), then re-raise TimeoutExpired
+    carrying the captured output."""
+    proc = subprocess.Popen(
+        cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        text=True, start_new_session=(os.name == "posix"),
+    )
+    try:
+        out, err = proc.communicate(timeout=timeout)
+        return proc.returncode, out + err
+    except subprocess.TimeoutExpired:
+        try:
+            if os.name == "posix":
+                os.killpg(proc.pid, signal.SIGKILL)
+            else:
+                proc.kill()
+        except OSError:
+            try:
+                proc.kill()
+            except OSError:
+                pass
+        out, err = proc.communicate()
+        raise subprocess.TimeoutExpired(cmd, timeout, output=out + err)
 
 
 def redact(text: str) -> str:
@@ -151,8 +179,7 @@ def run_autobuild(binary, repo, prompt, env, timeout):
     cmd = [str(binary), "--provider", "http", "--model", os.environ.get("AUTOBUILD_MODEL", "stealth/tinsel-alpha"),
            "--endpoint", "https://openrouter.ai/api/v1/chat/completions",
            "--unattended", "--allow-shell", prompt]
-    proc = subprocess.run(cmd, cwd=repo, env=env, capture_output=True, text=True, timeout=timeout)
-    return proc.returncode, proc.stdout + proc.stderr
+    return run_group(cmd, timeout=timeout, cwd=repo, env=env)
 
 
 def run_codex(repo, prompt, env, timeout, codex_home: Path):
@@ -172,8 +199,7 @@ def run_codex(repo, prompt, env, timeout, codex_home: Path):
            "--dangerously-bypass-approvals-and-sandbox", prompt]
     cenv = dict(env)
     cenv["CODEX_HOME"] = str(codex_home)
-    proc = subprocess.run(cmd, cwd=repo, env=cenv, capture_output=True, text=True, timeout=timeout)
-    return proc.returncode, proc.stdout + proc.stderr
+    return run_group(cmd, timeout=timeout, cwd=repo, env=cenv)
 
 
 def resolve_bare_ids(repo: Path, ids):

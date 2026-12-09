@@ -2071,6 +2071,20 @@
       "cost_usd": 0,
       "commit": "339698d",
       "features": "depth-aware scanners skip multibyte whitespace by char width (agent arg lookup, MCP extraction, session-store extraction; NBSP/em-space no longer panic); fresh-project build (spherical zone calculator)"
+    },
+    {
+      "cycle": 148,
+      "date": "2026-12-09",
+      "project": "Rectangular frustum calculator CLI (rectfrustum.py, stdlib) from scratch",
+      "checker": "independent formula recomputation over 300 random A/B/a/b/h cases, prism/pyramid limits, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 24732,
+      "tools": 5,
+      "prompt_tokens": 24050,
+      "completion_tokens": 10368,
+      "cost_usd": 0,
+      "commit": "f471743",
+      "features": "benchmark runners kill agent process groups on timeout (run_group in run_bench/run_official, killpg SIGKILL); fresh-project build (rectangular frustum calculator)"
     }
   ]
 }

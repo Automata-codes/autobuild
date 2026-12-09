@@ -1706,6 +1706,19 @@
   spherical zone calculator CLI from scratch (tools 4,
   tok 16193+5706, cached 12228), external checker passed.
   Scorecard: 148/148 projects.
+- Runner process-group timeouts: `run_bench` and
+  `run_official` now launch agents in their own session
+  (`run_group`) and SIGKILL the whole group on timeout via
+  `os.killpg`, re-raising `TimeoutExpired` with captured
+  output. Previously `subprocess.run(timeout=...)` killed
+  only the agent leader; its shell grandchildren could
+  linger in the worktree (mirrors the agent-side cycle-144
+  fix). Probe harness: fake agent's grandchild marker
+  never written after a 1s timeout; mock bench exercised
+  the new path (0/2 documented). Dogfood cycle 148
+  recorded: rectangular frustum calculator CLI from
+  scratch (tools 5, tok 24050+10368, cached 18104),
+  external checker passed. Scorecard: 149/149 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
