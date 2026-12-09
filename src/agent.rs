@@ -973,7 +973,12 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
                     continue;
                 }
                 per_token[ti] += 1;
-                let hit = format!("{}:{}: {}", path.display(), idx + 1, line.trim());
+                let hit = format!(
+                    "{}:{}: {}",
+                    path.display(),
+                    idx + 1,
+                    tools::bounded_line_content(line.trim())
+                );
                 let w = weight(tok) + definition_bonus(line, tok);
                 if let Some(entry) = scored.iter_mut().find(|(l, _)| l == &hit) {
                     entry.1 += w;

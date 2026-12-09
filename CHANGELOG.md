@@ -708,6 +708,16 @@
   Dogfood cycle 64 recorded: prime factorization CLI from
   scratch (tools 5, tok 18399+4953, cached 14648), external
   checker passed. Scorecard: 65/65 projects.
+- Hit-line length caps: `grep` hits and pre-retrieval lines
+  now cap line content at 500 chars (ellipsis-marked) via
+  shared `bounded_line_content` — hit counts were capped but
+  a single giant line (minified bundle, log blob) returned
+  whole and flooded REPL display (which bounds line count,
+  not chars) and MCP responses. Short lines unchanged. Test
+  `grep_hit_lines_are_length_capped`; 119 tests green.
+  Dogfood cycle 65 recorded: degrees trigonometry CLI from
+  scratch (tools 10, tok 45948+30086, cached 40280), external
+  checker passed. Scorecard: 66/66 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

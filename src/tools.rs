@@ -332,6 +332,18 @@ pub fn edit_replace(
 /// Honest-cap marker for truncated listings/searches: silent caps
 /// make partial results indistinguishable from complete ones.
 /// Prefixed by callers so it survives downstream head-truncation.
+/// Cap one hit line's content at 500 chars (ellipsis-marked):
+/// counts were capped but a single giant line (minified bundle,
+/// log blob) returned whole and flooded every consumer.
+pub fn bounded_line_content(content: &str) -> String {
+    if content.chars().count() <= 500 {
+        content.to_string()
+    } else {
+        let kept: String = content.chars().take(500).collect();
+        format!("{kept}…")
+    }
+}
+
 pub fn cap_marker(count: usize, cap: usize, what: &str) -> String {
     format!("[truncated: showing first {cap} of at least {count} {what}; narrow the search or page through results]")
 }
@@ -394,7 +406,12 @@ pub fn grep_capped(
                     // One more match past the cap: truncated.
                     return Ok((hits, true));
                 }
-                hits.push(format!("{}:{}: {}", p.display(), idx + 1, line.trim()));
+                hits.push(format!(
+                    "{}:{}: {}",
+                    p.display(),
+                    idx + 1,
+                    bounded_line_content(line.trim())
+                ));
             }
         }
     }
@@ -712,6 +729,32 @@ mod tests {
             "grep followed a symlink outside the workspace: {hits:?}"
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn grep_hit_lines_are_length_capped() {
+        // Hit counts were capped but hit LINES were not: one
+        // 100k-char line returns whole (and floods REPL display,
+        // which bounds line count, not chars). Cap content at
+        // 500 chars, marked.
+        let dir = std::env::temp_dir().join(format!("ab-grepline-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("long.txt"),
+            format!("needle {}\nshort needle\n", "x".repeat(100_000)),
+        )
+        .unwrap();
+        let hits = grep(&dir, "needle", 50).unwrap();
+        assert_eq!(hits.len(), 2, "{hits:?}");
+        let long_hit = &hits[0];
+        assert!(
+            long_hit.chars().count() <= 620,
+            "hit line unbounded: {} chars",
+            long_hit.chars().count()
+        );
+        assert!(long_hit.contains("needle") && long_hit.ends_with('…'), "{long_hit}");
+        assert_eq!(hits[1].trim_end(), format!("{}:2: short needle", dir.join("long.txt").display()));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

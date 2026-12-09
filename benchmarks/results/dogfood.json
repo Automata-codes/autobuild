@@ -909,6 +909,20 @@
       "cost_usd": 0,
       "commit": "e89442c",
       "features": "bounded REPL stdin lines via shared bounded reader (16MiB, resync, discard notice); fresh-project build (factorization)"
+    },
+    {
+      "cycle": 65,
+      "date": "2026-12-08",
+      "project": "Degrees trigonometry CLI (trig.py, stdlib) from scratch",
+      "checker": "math recomputation over 300 random angles, large-angle wrap, tan-undefined at odd 90s, CLI 6-decimal formats/errors",
+      "result": "pass",
+      "perf_ms": 75614,
+      "tools": 10,
+      "prompt_tokens": 45948,
+      "completion_tokens": 30086,
+      "cost_usd": 0,
+      "commit": "0d3c746",
+      "features": "hit-line content cap 500 chars (grep + pre-retrieval); fresh-project build (trig tool)"
     }
   ]
 }
