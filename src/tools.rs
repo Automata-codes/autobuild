@@ -655,6 +655,34 @@ fn read_bounded_capture(path: &Path) -> String {
     )
 }
 
+/// Build the shell Command for `run_shell_status`. Children
+/// inherit the parent environment by default (std Command
+/// docs), so the provider credential is explicitly removed:
+/// model-controlled shell must never be able to read
+/// AUTOBUILD_API_KEY (env_clear would break PATH/toolchains;
+/// env_remove strips just the secret).
+fn build_shell_command(
+    command: &str,
+    workspace: &Path,
+    stdout: std::process::Stdio,
+    stderr: std::process::Stdio,
+) -> Command {
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c")
+        .arg(command)
+        .current_dir(workspace)
+        .stdin(std::process::Stdio::null())
+        .stdout(stdout)
+        .stderr(stderr)
+        .env_remove("AUTOBUILD_API_KEY");
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt as _;
+        cmd.process_group(0);
+    }
+    cmd
+}
+
 /// Shell stays off unless the user set allow_shell. Commands are
 /// killed when they exceed `timeout_secs`, so a hung command
 /// returns partial output instead of blocking the agent forever.
@@ -703,19 +731,12 @@ pub fn run_shell_status(
     let tmp_dir = std::env::temp_dir();
     let (out_path, out_file) = create_exclusive_temp(&tmp_dir, &format!("{uniq}.out"))?;
     let (err_path, err_file) = create_exclusive_temp(&tmp_dir, &format!("{uniq}.err"))?;
-    let mut shell_cmd = Command::new("sh");
-    shell_cmd
-        .arg("-c")
-        .arg(command)
-        .current_dir(workspace)
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::from(out_file))
-        .stderr(std::process::Stdio::from(err_file));
-    #[cfg(unix)]
-    {
-        use std::os::unix::process::CommandExt as _;
-        shell_cmd.process_group(0);
-    }
+    let mut shell_cmd = build_shell_command(
+        command,
+        workspace,
+        std::process::Stdio::from(out_file),
+        std::process::Stdio::from(err_file),
+    );
     let mut child = shell_cmd.spawn().map_err(ToolError::Io)?;
     let deadline = Instant::now() + Duration::from_secs(timeout_secs);
     let mut code: Option<i32> = None;
@@ -952,6 +973,27 @@ mod tests {
         assert_eq!(read_range(&dir, "big.txt", 10, 10).unwrap(), "0123456789");
         assert_eq!(read_range(&dir, "big.txt", 9999, 10).unwrap(), "");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn shell_children_do_not_inherit_api_key() {
+        // run_shell children inherit the parent environment by
+        // default (std Command docs), which includes
+        // AUTOBUILD_API_KEY: model-controlled shell could read
+        // and exfiltrate the provider credential. The builder
+        // must explicitly env_remove it (asserted via
+        // get_envs, no process-env mutation needed).
+        let cmd = build_shell_command(
+            "true",
+            Path::new("."),
+            std::process::Stdio::null(),
+            std::process::Stdio::null(),
+        );
+        assert!(
+            cmd.get_envs()
+                .any(|(k, v)| k == "AUTOBUILD_API_KEY" && v.is_none()),
+            "AUTOBUILD_API_KEY not removed from shell child env"
+        );
     }
 
     #[test]

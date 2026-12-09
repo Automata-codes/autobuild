@@ -2265,6 +2265,23 @@
   pyramid calculator CLI from scratch (tools 4, tok
   17497+6424, cached 3024), external checker passed.
   Scorecard: 187/187 projects.
+- Shell children no longer inherit the provider key:
+  `run_shell` spawned `sh` with the full parent
+  environment (std `Command` default), so a
+  model-controlled shell command could read and print
+  `AUTOBUILD_API_KEY` straight into the transcript —
+  verified live (`printenv` returned the marker value).
+  The shell command is now built by a shared
+  `build_shell_command` that `env_remove`s
+  `AUTOBUILD_API_KEY` (PATH/toolchains unaffected,
+  unlike `env_clear`); the verify gate shares the same
+  builder. Test `shell_children_do_not_inherit_api_key`
+  (asserts the removal via `get_envs`, no env mutation);
+  suites 201 default / 211 http green, plus live re-smoke
+  (child now reports the key absent). Dogfood cycle 187
+  recorded: hentriacontagonal prism calculator CLI from
+  scratch (tools 5, tok 21550+5848, cached 10808), external
+  checker passed. Scorecard: 188/188 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

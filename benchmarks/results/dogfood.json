@@ -2617,6 +2617,20 @@
       "cost_usd": 0,
       "commit": "9111156",
       "features": "provider errors scrub the configured API key at the single return point (200-error-payload echo and transport errors covered, status bodies already redacted); fresh-project build (hentriacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 187,
+      "date": "2026-12-09",
+      "project": "Regular hentriacontagonal prism calculator CLI (hentriaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 47397,
+      "tools": 5,
+      "prompt_tokens": 21550,
+      "completion_tokens": 5848,
+      "cost_usd": 0,
+      "commit": "592c245",
+      "features": "shell children no longer inherit AUTOBUILD_API_KEY (run_shell env_remove via shared build_shell_command; verify gate inherits the same protection); fresh-project build (hentriacontagonal prism calculator)"
     }
   ]
 }
