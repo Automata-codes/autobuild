@@ -46,7 +46,12 @@ impl SessionStore {
         std::io::BufReader::new(file)
             .lines()
             .filter_map(|l| l.ok())
-            .filter(|l| !l.trim().is_empty())
+            // Count parseable entries only (same validity as
+            // load_recent): a torn final append from an
+            // interrupted write is not an entry on disk.
+            .filter(|l| {
+                extract_string(l, "role").is_some() && extract_string(l, "content").is_some()
+            })
             .count()
     }
 
@@ -130,6 +135,26 @@ fn extract_string(line: &str, key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn count_skips_torn_or_malformed_lines() {
+        // A crash/interruption mid-append leaves a torn final
+        // line. count() (shown at startup as entries on disk)
+        // must count parseable entries only — the same validity
+        // load_recent applies — not every non-empty line.
+        use std::io::Write as _;
+        let dir = std::env::temp_dir().join(format!("ab-counttorn-{}", std::process::id()));
+        let store = SessionStore::new(&dir);
+        store.append("user", "q1").unwrap();
+        store.append("assistant", "a1").unwrap();
+        {
+            let mut f = std::fs::OpenOptions::new().append(true).open(&store.path).unwrap();
+            f.write_all(b"{\"role\":\"user\",\"content\":\"unterminated").unwrap();
+        }
+        assert_eq!(store.count(), 2, "torn line counted as an entry");
+        assert_eq!(store.load_recent(12).len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn load_recent_keeps_only_tail() {

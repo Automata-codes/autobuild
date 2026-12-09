@@ -808,6 +808,16 @@
   (914°F at 90/70); correction run fixed c6=-5.481717e-2,
   c7=1.22874e-3 and verified (105.89), totals summed
   (tools 36, tok 268952+93512). Scorecard: 73/73 projects.
+- Session-store count validity: `SessionStore::count()` now
+  counts only parseable entries (role+content extractable,
+  the same validity `load_recent` applies) instead of every
+  non-empty line — a torn final append from an interrupted
+  write no longer inflates the startup "entries on disk"
+  count. Streaming retained. Test
+  `count_skips_torn_or_malformed_lines`; 121 tests green.
+  Dogfood cycle 73 recorded: wind-chill calculator CLI from
+  scratch (tools 11, tok 74650+29199, cached 63576), external
+  checker passed. Scorecard: 74/74 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

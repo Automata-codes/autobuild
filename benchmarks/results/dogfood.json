@@ -1021,6 +1021,20 @@
       "cost_usd": 0,
       "commit": "dc0825f",
       "features": "run_official perf_metrics last-match (fake perf lines + codex tokens-used); pass after correction (attempt 1 hit max-turns researching coefficients online, prompt coefs c6/c7 were wrong; retry corrected to -5.481717e-2/1.22874e-3); totals summed"
+    },
+    {
+      "cycle": 73,
+      "date": "2026-12-08",
+      "project": "Wind chill calculator CLI (windchill.py, stdlib) from scratch",
+      "checker": "independent Environment Canada formula recomputation over 300 random T/v both units, known values, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 73736,
+      "tools": 11,
+      "prompt_tokens": 74650,
+      "completion_tokens": 29199,
+      "cost_usd": 0,
+      "commit": "f59824b",
+      "features": "session store count() counts parseable entries only (torn lines excluded); fresh-project build (wind chill)"
     }
   ]
 }
