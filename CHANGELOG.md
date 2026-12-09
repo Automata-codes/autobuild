@@ -1818,6 +1818,19 @@
   heptadecagonal prism calculator CLI from scratch (tools
   5, tok 21501+5585, cached 16952), external checker passed.
   Scorecard: 158/158 projects.
+- Config flags require run or doctor actions:
+  `--model`/`--provider`/`--endpoint`/`--max-turns` with
+  `init`/`mcp-serve`/help/version were silently ignored
+  (init writes a hardcoded template; MCP never builds an
+  agent). They now error naming the first offending flag,
+  consistent with cycles 155–157; doctor (which displays
+  them) and run actions remain allowed. Test
+  `config_flags_require_run_or_doctor_actions`; suites 179
+  default / 187 http green, plus live `init --model`
+  smoke. Dogfood cycle 158 recorded: heptadecagonal
+  pyramid calculator CLI from scratch (tools 5,
+  tok 21931+6024, cached 15672), external checker passed.
+  Scorecard: 159/159 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

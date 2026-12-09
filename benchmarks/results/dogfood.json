@@ -2211,6 +2211,20 @@
       "cost_usd": 0,
       "commit": "141e1d8",
       "features": "--verify/--lessons rejected for mcp-serve/init/help/version (doctor and run actions unaffected); fresh-project build (heptadecagonal prism calculator)"
+    },
+    {
+      "cycle": 158,
+      "date": "2026-12-09",
+      "project": "Regular heptadecagonal pyramid calculator CLI (heptadecpyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 20556,
+      "tools": 5,
+      "prompt_tokens": 21931,
+      "completion_tokens": 6024,
+      "cost_usd": 0,
+      "commit": "3ebbf31",
+      "features": "config flags (--model/--provider/--endpoint/--max-turns) rejected for init/mcp-serve/help/version; fresh-project build (heptadecagonal pyramid calculator)"
     }
   ]
 }

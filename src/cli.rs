@@ -237,6 +237,31 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             ));
         }
     }
+    // Agent-loop config flags (--model/--provider/--endpoint/
+    // --max-turns): legitimately displayed by doctor, but init
+    // writes a hardcoded template and mcp-serve never builds
+    // an agent - silently ignored there. Reject likewise.
+    let config_flag = if out.model.is_some() {
+        Some("--model")
+    } else if out.provider.is_some() {
+        Some("--provider")
+    } else if out.endpoint.is_some() {
+        Some("--endpoint")
+    } else if out.max_turns.is_some() {
+        Some("--max-turns")
+    } else {
+        None
+    };
+    if let Some(flag) = config_flag {
+        if matches!(
+            out.action,
+            Action::Init | Action::McpServe | Action::Help | Action::Version
+        ) {
+            return Err(format!(
+                "{flag} only applies to interactive, one-shot, and doctor runs (drop it here)"
+            ));
+        }
+    }
     Ok(out)
 }
 
@@ -407,6 +432,32 @@ mod tests {
         assert_eq!(
             parse_args(&v(&["--verify", "cargo test", "fix", "bug"])).unwrap().action,
             Action::Once("fix bug".into())
+        );
+    }
+
+    #[test]
+    fn config_flags_require_run_or_doctor_actions() {
+        // --model/--provider/--endpoint/--max-turns change cfg
+        // for the agent loop and doctor's display. Init writes
+        // a hardcoded template and mcp-serve never builds an
+        // agent: both silently ignored the flags. Reject.
+        assert!(parse_args(&v(&["init", "--model", "x"])).is_err());
+        assert!(parse_args(&v(&["mcp-serve", "--provider", "mock"])).is_err());
+        assert!(parse_args(&v(&["--endpoint", "http://x", "serve"])).is_err());
+        assert!(parse_args(&v(&["--max-turns", "5", "help"])).is_err());
+        assert!(parse_args(&v(&["--provider", "mock", "version"])).is_err());
+        // Doctor displays them: still allowed there and on runs.
+        assert_eq!(
+            parse_args(&v(&["doctor", "--model", "x"])).unwrap().action,
+            Action::Doctor
+        );
+        assert_eq!(
+            parse_args(&v(&["--model", "x", "fix", "bug"])).unwrap().action,
+            Action::Once("fix bug".into())
+        );
+        assert_eq!(
+            parse_args(&v(&["--max-turns", "5"])).unwrap().action,
+            Action::Interactive
         );
     }
 
