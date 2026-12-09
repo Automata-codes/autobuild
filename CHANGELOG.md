@@ -6036,6 +6036,23 @@
   agent correctly adapted its offset check to
   char semantics) plus independent probes
   passed. Scorecard: 373/379 projects.
+- Research-only streaming audit (no product
+  change): mapped from the function-calling
+  guide's streaming section (fetched previous
+  cycle) — streaming surfaces progress
+  incrementally. Autobuild deliberately uses
+  buffered bounded reads instead: every byte
+  cap in the product (8KiB error bodies, 10MiB
+  success bodies, 16KiB shell readbacks) is a
+  safety invariant whose exact truncation
+  accounting streaming would weaken. No
+  evidenced gap. Dogfood cycle 379 recorded:
+  event-ledger replay CLI from scratch (tools
+  8, errors 0, tok 48860+11287, cached 33428)
+  — PASS vs an independent integer-simulation
+  oracle (150 random sequences, seq/overdraft
+  rejections, interest flooring). Scorecard:
+  374/380 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

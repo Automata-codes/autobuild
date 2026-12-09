@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -5313,6 +5313,21 @@
       "cost_usd": 0,
       "commit": "4d0133e",
       "features": "arg_u64 strict token boundary: floats/exponents/trailing garbage no longer silently truncate to valid ints (2.5->None -> surface default) mirroring strict-mode client-side; digit run must end at JSON delimiter; fresh-project build (live strict-numeric probe)"
+    },
+    {
+      "cycle": 379,
+      "date": "2026-12-09",
+      "project": "Event-ledger replay CLI (ledger.py, stdlib) from scratch",
+      "checker": "independent integer simulation: 19 hand cases byte-exact (interest flooring, overdraft/missing-account rejection, seq gap/dup/start, byte-order sorting), 150 random sequences vs oracle, invalid UTF-8, usage exits",
+      "result": "pass",
+      "perf_ms": 49219,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 48860,
+      "completion_tokens": 11287,
+      "cost_usd": 0,
+      "commit": "9d97ceb",
+      "features": "research-only streaming audit (no product change): buffered bounded reads retained over streaming (byte caps are safety invariants; streaming would weaken exactly-once truncation accounting); fresh-project build (event ledger)"
     }
   ]
 }
