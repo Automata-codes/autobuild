@@ -566,10 +566,15 @@ impl<'a> Agent<'a> {
                     )
                 }
             };
-            usage.0 += reply.prompt_tokens;
-            usage.1 += reply.completion_tokens;
-            usage.2 += reply.cost_usd;
-            usage.3 += reply.cached_tokens;
+            // Saturating accumulation: a buggy/hostile endpoint
+            // reporting near-u64::MAX counts per reply must not
+            // overflow (debug panic / wrapped release totals);
+            // cost saturates at f64::MAX instead of infinity.
+            usage.0 = usage.0.saturating_add(reply.prompt_tokens);
+            usage.1 = usage.1.saturating_add(reply.completion_tokens);
+            let cost = usage.2 + reply.cost_usd;
+            usage.2 = if cost.is_finite() { cost } else { f64::MAX };
+            usage.3 = usage.3.saturating_add(reply.cached_tokens);
             if !(reply.content.trim().is_empty() && reply.tool_calls.is_empty()) {
                 empty_streak = 0;
             }
@@ -3466,6 +3471,39 @@ mod tests {
         assert!(u.contains("ENDUSER"), "seeded user tail lost");
         assert!(a.chars().count() <= 2050, "seeded assistant turn unbounded: {}", a.chars().count());
         assert!(a.contains("ENDASST"), "seeded assistant tail lost");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn usage_accumulation_saturates_instead_of_overflowing() {
+        // A buggy/hostile endpoint reporting near-u64::MAX token
+        // counts on consecutive replies overflowed the running
+        // totals (panic in debug builds, wrapped accounting in
+        // release). Totals must saturate; cost must stay finite.
+        let dir = std::env::temp_dir().join(format!("ab-usagesat-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let huge = || crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![],
+            prompt_tokens: u64::MAX,
+            completion_tokens: u64::MAX,
+            cached_tokens: u64::MAX,
+            cost_usd: 1e308,
+        };
+        let mut second = huge();
+        second.content = "Done.".to_string();
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from([huge(), second])),
+            seen: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
+        };
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("task", false);
+        assert_eq!(r.prompt_tokens, u64::MAX, "prompt tokens wrapped");
+        assert_eq!(r.completion_tokens, u64::MAX, "completion tokens wrapped");
+        assert_eq!(r.cached_tokens, u64::MAX, "cached tokens wrapped");
+        assert!(r.cost_usd.is_finite(), "cost overflowed to infinity: {}", r.cost_usd);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

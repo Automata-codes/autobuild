@@ -2673,6 +2673,20 @@
       "cost_usd": 0,
       "commit": "82b4f38",
       "features": "provider cost accounting rejects non-finite/negative costs (NaN/inf strings and negative values count as zero instead of poisoning perf totals); fresh-project build (tritriacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 191,
+      "date": "2026-12-09",
+      "project": "Regular tritriacontagonal prism calculator CLI (tritriaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18256,
+      "tools": 5,
+      "prompt_tokens": 20853,
+      "completion_tokens": 5527,
+      "cost_usd": 0,
+      "commit": "0a568e7",
+      "features": "agent usage accumulation saturates (token counters saturating_add, cost clamps at f64::MAX instead of overflowing to panic/wrap/infinity); fresh-project build (tritriacontagonal prism calculator)"
     }
   ]
 }

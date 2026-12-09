@@ -2328,6 +2328,20 @@
   recorded: tritriacontagonal pyramid calculator CLI from
   scratch (tools 4, tok 16915+6362, cached 12740), external
   checker passed. Scorecard: 191/191 projects.
+- Usage accumulation saturates instead of overflowing:
+  the loop's token counters used `+=` on u64 fields, so a
+  buggy/hostile endpoint reporting near-`u64::MAX` counts
+  on consecutive replies panicked debug builds
+  ("attempt to add with overflow") and wrapped accounting
+  in release; cost could overflow to infinity. Counters
+  now use `saturating_add` and cost clamps at `f64::MAX`
+  when a sum would become non-finite. Test
+  `usage_accumulation_saturates_instead_of_overflowing`
+  (two max-value replies saturate all totals); suites 203
+  default / 214 http green. Dogfood cycle 191 recorded:
+  tritriacontagonal prism calculator CLI from scratch
+  (tools 5, tok 20853+5527, cached 16696), external
+  checker passed. Scorecard: 192/192 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
