@@ -3331,6 +3331,20 @@
       "cost_usd": 0,
       "commit": "7666943",
       "features": "empty-reply abort caps: run stops after 6 consecutive empty replies or 12 empties without mutation (was: compact+nudge until max_turns - 49 empty turns in RED test); live-verified on this dogfood: aborted at turn 10 in 74s with named reason vs cycle 236s 51 turns/489s, but provider empty replies persisted so build still failed honestly (236/238)"
+    },
+    {
+      "cycle": 238,
+      "date": "2026-12-09",
+      "project": "INI config parser CLI retry 3 (ini.py, stdlib hand-rolled) from scratch",
+      "checker": "independent spec checker: defaults merge/override, pre-section keys, duplicate keys/sections, interpolation chains + %% + cycle/missing/depth errors, malformed-line positions, CLI tokens",
+      "result": "pass",
+      "perf_ms": 56218,
+      "tools": 9,
+      "prompt_tokens": 56847,
+      "completion_tokens": 20420,
+      "cost_usd": 0,
+      "commit": "d52ddf5",
+      "features": "reasoning-max models get max_tokens 16384 (was fixed 4096: live probe showed finish=length with reasoning=4094/4096 and empty content at 4096 vs tool_calls at 16384 - root cause of cycles 236/237 empty-reply failures); other models unchanged 4096; fresh-project build (INI parser) now passes (237/239)"
     }
   ]
 }

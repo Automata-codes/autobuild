@@ -618,18 +618,23 @@ fn http_chat(
             })
         })
         .collect();
+    // Muse Ember on OpenRouter accepts a reasoning-effort request;
+    // ask for the maximum. Other models keep the historical payload
+    // below unchanged (benchmark comparability, no surprise 400s).
+    // Reasoning at max can consume the entire completion budget
+    // before any visible content (live probe, cycle 238:
+    // finish=length, reasoning=4094/4096, empty reply), so
+    // reasoning-max models get a larger max_tokens headroom.
+    let effort_max = reasoning_effort_for(&p.model) == "max";
     let mut body = serde_json::json!({
         "model": p.model,
         "messages": msgs,
         "tools": tools_json,
         "tool_choice": "auto",
         "temperature": 0.2,
-        "max_tokens": 4096,
+        "max_tokens": if effort_max { 16384 } else { 4096 },
     });
-    // Muse Ember on OpenRouter accepts a reasoning-effort request;
-    // ask for the maximum. Other models keep the historical payload
-    // above unchanged (benchmark comparability, no surprise 400s).
-    if reasoning_effort_for(&p.model) == "max" {
+    if effort_max {
         body.as_object_mut()
             .unwrap()
             .insert("reasoning".into(), serde_json::json!({"effort": "max"}));
@@ -863,6 +868,84 @@ mod tests {
             67
         );
         assert_eq!(cached_tokens_from_usage(&serde_json::json!({"prompt_tokens": 10})), 0);
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn reasoning_max_models_get_larger_completion_budget() {
+        // Live evidence (cycle 238 probe): with reasoning effort
+        // max + max_tokens 4096, an agent-shaped request returns
+        // finish=length with reasoning consuming all 4096 tokens
+        // and empty content (the cycle 236/237 empty-reply loops).
+        // Reasoning-max models need a larger completion budget;
+        // other models keep the historical 4096 (comparability).
+        use std::io::{Read as _, Write as _};
+        fn capture_body(model: &str) -> serde_json::Value {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let Ok((mut sock, _)) = listener.accept() else { return };
+                let _ = sock.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+                let mut raw = Vec::new();
+                let mut buf = [0u8; 8192];
+                let header_end = loop {
+                    match sock.read(&mut buf) {
+                        Ok(0) | Err(_) => break None,
+                        Ok(n) => {
+                            raw.extend_from_slice(&buf[..n]);
+                            if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                                break Some(pos + 4);
+                            }
+                        }
+                    }
+                };
+                let Some(hend) = header_end else { return };
+                let head = String::from_utf8_lossy(&raw[..hend]).to_lowercase();
+                let clen: usize = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("content-length:"))
+                    .and_then(|v| v.trim().parse().ok())
+                    .unwrap_or(0);
+                while raw.len() < hend + clen {
+                    match sock.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => raw.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let _ = tx.send(raw[hend..hend + clen].to_vec());
+                let body = r#"{"choices":[{"message":{"content":"ok","tool_calls":[]}}]}"#;
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes());
+                let _ = sock.flush();
+            });
+            let provider = HttpProvider {
+                endpoint: format!("http://127.0.0.1:{port}/chat"),
+                model: model.to_string(),
+                api_key: "test-key".to_string(),
+            };
+            provider
+                .chat(&[Message::user("hi")], &[])
+                .expect("mock 200 must parse");
+            let sent = rx
+                .recv_timeout(std::time::Duration::from_secs(10))
+                .expect("request body must be captured");
+            serde_json::from_slice(&sent).expect("request body must be JSON")
+        }
+        let muse = capture_body("meta/muse-ember-1.1:free");
+        assert_eq!(muse["reasoning"]["effort"], "max");
+        assert!(
+            muse["max_tokens"].as_u64().unwrap_or(0) >= 8192,
+            "reasoning-max model completion budget too small: {}",
+            muse["max_tokens"]
+        );
+        let other = capture_body("stealth/tinsel-alpha");
+        assert_eq!(other["max_tokens"], 4096, "non-reasoning model payload changed");
+        assert!(other.get("reasoning").is_none());
     }
 
     #[cfg(feature = "http")]

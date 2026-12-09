@@ -3131,6 +3131,25 @@
   cycle 236) — failure is now fast and honest, though
   the underlying provider behavior remains. Mock bench
   0/2 documented.
+- Reasoning-max models get a 16384 completion budget:
+  root cause of the cycle 236/237 empty-reply failures
+  found by live probe — an agent-shaped request (system
+  prompt + tools + task) at the fixed `max_tokens=4096`
+  with reasoning effort max returned `finish=length`
+  with reasoning consuming 4094/4096 tokens and empty
+  content; the same request at 16384 returned a normal
+  tool call. A plain-text request was unaffected
+  (reasoning ~200 tokens), which is why this only bit
+  on dense agent prompts. `max_tokens` is now 16384
+  exactly when `reasoning_effort_for(model) == "max"`,
+  4096 otherwise (other models' payloads unchanged).
+  Test `reasoning_max_models_get_larger_completion_budget`
+  captures the wire body for both model classes. Suites
+  212 default / 224 http green. Dogfood cycle 238
+  recorded: INI parser retry 3 PASSES with the fixed
+  binary (tools 9, tok 56847+20420, cached 49416) —
+  the same prompt that failed twice now builds clean.
+  Scorecard: 237/239 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
