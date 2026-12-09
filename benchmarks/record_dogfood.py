@@ -11,7 +11,9 @@ Usage:
 Required record keys: cycle (int), date, project, checker,
 result ("pass"|"fail"), perf_ms (int, agent perf-line ms), tools (int),
 prompt_tokens (int), completion_tokens (int), cost_usd (number),
-commit (short hash), features. Cycle numbers are unique ids and
+commit (short hash), features. Optional: tool_errors (int >= 0,
+ERROR: count on the outer agent run; absent on legacy records,
+rendered "n/r"). Cycle numbers are unique ids and
 metrics/dates are sanity-checked, so the record stays
 append-only and honest.
 """
@@ -41,6 +43,11 @@ REQUIRED = [
     "commit", "features",
 ]
 INT_KEYS = ["cycle", "perf_ms", "tools", "prompt_tokens", "completion_tokens"]
+# Optional per-record metric (cycle 371): tool-call errors
+# observed on the outer run (same ERROR: count run_bench
+# records). Absent on legacy records - rendered "n/r", never
+# backfilled with a fabricated zero.
+OPTIONAL = {"tool_errors"}
 
 
 def write_atomic(path: Path, text: str) -> None:
@@ -104,9 +111,13 @@ def validate(rec: dict) -> None:
     missing = [k for k in REQUIRED if k not in rec]
     if missing:
         raise SystemExit(f"record missing keys: {missing}")
-    unknown = sorted(set(rec) - set(REQUIRED))
+    unknown = sorted(set(rec) - set(REQUIRED) - OPTIONAL)
     if unknown:
         raise SystemExit(f"record has unknown keys: {unknown}")
+    if "tool_errors" in rec:
+        te = rec["tool_errors"]
+        if not isinstance(te, int) or isinstance(te, bool) or te < 0:
+            raise SystemExit(f"tool_errors must be a non-negative int, got {te!r}")
     if rec["result"] not in ("pass", "fail"):
         raise SystemExit(f"result must be pass|fail, got {rec['result']!r}")
     # Exact zero-padded YYYY-MM-DD (strptime alone accepts 2026-1-5).
@@ -180,14 +191,14 @@ def render(records: list) -> str:
         f"- Mean tool calls: {avg_tools} · total tokens: {total_toks:,} · total cost: ${total_cost:.2f}",
         "- perf_ms is the agent perf-line milliseconds reported for the run.",
         "",
-        "| Cycle | Date | Project | External checker | Result | Perf ms | Tools | Tokens | $ | Code commit | Features exercised |",
-        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
+        "| Cycle | Date | Project | External checker | Result | Perf ms | Tools | Errors | Tokens | $ | Code commit | Features exercised |",
+        "| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |",
     ]
     for r in records:
         toks = r["prompt_tokens"] + r["completion_tokens"]
         lines.append(
             f"| {r['cycle']} | {esc(r['date'])} | {esc(r['project'])} | {esc(r['checker'])} "
-            f"| **{esc(r['result'])}** | {r['perf_ms']} | {r['tools']} | {toks:,} | {float(r['cost_usd']):.2f} "
+            f"| **{esc(r['result'])}** | {r['perf_ms']} | {r['tools']} | {r.get('tool_errors', 'n/r')} | {toks:,} | {float(r['cost_usd']):.2f} "
             f"| {esc(r['commit'])} | {esc(r['features'])} |"
         )
     lines += [

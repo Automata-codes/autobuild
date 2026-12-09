@@ -5193,6 +5193,21 @@
       "cost_usd": 0,
       "commit": "d5d7237",
       "features": "mcp-serve gains opt-in stderr trace (AUTOBUILD_MCP_TRACE shared boolean vocabulary): method+id per request and rejection reasons, control-stripped, stdout protocol untouched, default silent; fresh-project build (live MCP trace probe)"
+    },
+    {
+      "cycle": 371,
+      "date": "2026-12-09",
+      "project": "Dogfood schema probe (errprobe.py, stdlib): optional tool_errors field",
+      "checker": "agent script rerun green (4 PASS) plus independent validation matrix before dispatch: legacy/new render (n/r vs value), bad tool_errors types refused, published scorecard regenerated with Errors column and legacy n/r rows",
+      "result": "pass",
+      "perf_ms": 19107,
+      "tools": 7,
+      "tool_errors": 2,
+      "prompt_tokens": 32782,
+      "completion_tokens": 4634,
+      "cost_usd": 0,
+      "commit": "22672be",
+      "features": "dogfood records gain optional tool_errors (intermediate-action metric per SDK eval guidance; ERROR: count mirroring run_bench): validator accepts only non-negative int, legacy records render n/r never fabricated zero, Errors column in generated scorecard; fresh-project build (schema probe)"
     }
   ]
 }

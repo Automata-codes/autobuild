@@ -5862,6 +5862,31 @@
   independent probes passed (trace on/off/0,
   rejection traced with -32700 intact).
   Scorecard: 365/371 projects.
+- Dogfood records gain tool_errors: mapped
+  from the Agents SDK agent-evals guide
+  (developers.openai.com/api/docs/guides/agent-evals,
+  fetched this cycle) — define checks for the
+  final response AND important intermediate
+  actions such as tool calls, and run the same
+  cases before/after a change. Official
+  records already carried tool_errors
+  (run_bench); dogfood records now accept an
+  optional tool_errors (ERROR: count on the
+  outer run, validated non-negative int,
+  unknown keys otherwise still refused).
+  Legacy records render "n/r" in the new
+  Errors column — never a fabricated zero —
+  and all 371 legacy records re-validate
+  unchanged. First recorded value: cycle 371
+  itself, 2 (two sandbox refusals the agent
+  recovered from). Suites unchanged 279
+  default / 305 http (Python-only change);
+  mock bench 0/2 documented. Dogfood cycle
+  371 recorded: schema probe (tools 7, errors
+  2, tok 32782+4634, cached 25644); agent
+  script rerun green (4 PASS) plus independent
+  validation matrix passed. Scorecard:
+  366/372 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
