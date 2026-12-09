@@ -83,8 +83,9 @@ impl SessionStore {
             return 0;
         };
         std::io::BufReader::new(file)
-            .lines()
+            .split(b'\n')
             .filter_map(|l| l.ok())
+            .map(|b| String::from_utf8_lossy(&b).into_owned())
             // Count parseable entries only (same validity as
             // load_recent): a torn final append from an
             // interrupted write is not an entry on disk.
@@ -110,8 +111,12 @@ impl SessionStore {
             return Vec::new();
         };
         let mut out: VecDeque<(String, String)> = VecDeque::new();
-        for line in std::io::BufReader::new(file).lines() {
-            let Ok(line) = line else { continue };
+        // Byte-split + lossy decode (not .lines()): one invalid
+        // UTF-8 byte (foreign transcripts) must not drop the
+        // whole entry; it loads with replacement chars instead.
+        for raw in std::io::BufReader::new(file).split(b'\n') {
+            let Ok(raw) = raw else { continue };
+            let line = String::from_utf8_lossy(&raw).into_owned();
             let (Some(role), Some(content)) =
                 (extract_string(&line, "role"), extract_string(&line, "content"))
             else {
@@ -321,6 +326,31 @@ mod tests {
         assert_eq!(store.count(), 0, "count read through symlink");
         assert!(store.load_recent(12).is_empty(), "load read through symlink");
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn load_tolerates_invalid_utf8_lossily() {
+        // .lines() errors on any invalid UTF-8 byte, silently
+        // dropping the whole entry (count and load alike),
+        // while lessons/read tools decode lossily. A foreign
+        // transcript with one latin-1 byte must load with a
+        // replacement char, not vanish.
+        use std::io::Write as _;
+        let dir = std::env::temp_dir().join(format!("ab-sessutf8-{}", std::process::id()));
+        let store = SessionStore::new(&dir);
+        store.append("user", "clean before").unwrap();
+        {
+            let mut f = std::fs::OpenOptions::new().append(true).open(&store.path).unwrap();
+            f.write_all(b"{\"role\":\"user\",\"content\":\"caf\xe9 prompt\"}\n").unwrap();
+        }
+        store.append("assistant", "clean after").unwrap();
+        assert_eq!(store.count(), 3, "invalid-utf8 entry not counted");
+        let loaded = store.load_recent(12);
+        assert_eq!(loaded.len(), 3, "invalid-utf8 entry dropped: {loaded:?}");
+        assert_eq!(loaded[1].0, "user");
+        assert!(loaded[1].1.contains('\u{FFFD}'), "lossy replacement missing: {:?}", loaded[1].1);
+        assert!(loaded[1].1.contains("prompt"), "content mangled: {:?}", loaded[1].1);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

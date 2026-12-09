@@ -1356,6 +1356,19 @@
   118 recorded: half-cylinder calculator CLI from scratch
   (tools 4, tok 16688+4853, cached 12484), external checker
   passed. Scorecard: 119/119 projects.
+- Lossy session-store reads: `count()` and `load_recent()`
+  now split the transcript on raw bytes and decode each
+  line with `from_utf8_lossy` instead of `BufRead::lines()`,
+  which errored on any invalid UTF-8 byte and silently
+  dropped the whole entry (matching the lossy tolerance
+  lessons excerpt and tool reads already had). Foreign
+  transcripts with isolated non-UTF-8 bytes now load with
+  replacement chars and count consistently. Test
+  `load_tolerates_invalid_utf8_lossily`; suites 160 default
+  / 167 http green. Dogfood cycle 119 recorded: spherical
+  sector calculator CLI from scratch (tools 11,
+  tok 63402+30814, cached 54360), external checker passed.
+  Scorecard: 120/120 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
