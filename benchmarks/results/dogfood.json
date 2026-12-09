@@ -1035,6 +1035,20 @@
       "cost_usd": 0,
       "commit": "f59824b",
       "features": "session store count() counts parseable entries only (torn lines excluded); fresh-project build (wind chill)"
+    },
+    {
+      "cycle": 74,
+      "date": "2026-12-08",
+      "project": "Quadratic solver CLI (quad.py, stdlib) from scratch",
+      "checker": "independent quadratic-formula recomputation over ~400 random coefficients (residual substitution incl 1e8 cancellation case), double/no-real roots, CLI formats",
+      "result": "pass",
+      "perf_ms": 132035,
+      "tools": 9,
+      "prompt_tokens": 55309,
+      "completion_tokens": 36249,
+      "cost_usd": 0,
+      "commit": "bc5c491",
+      "features": "MCP serve_io graceful broken-pipe exit (no println panic); fresh-project build (quadratic solver)"
     }
   ]
 }

@@ -818,6 +818,16 @@
   Dogfood cycle 73 recorded: wind-chill calculator CLI from
   scratch (tools 11, tok 74650+29199, cached 63576), external
   checker passed. Scorecard: 74/74 projects.
+- MCP broken-pipe resilience: the serve loop moved to generic
+  `serve_io(input, writer, cfg)` using `writeln!` with error
+  checks — a client disconnecting mid-response (normal MCP
+  shutdown) now exits the loop cleanly instead of panicking
+  via `println!` on EPIPE. Live smoke: `mcp-serve` tools/list
+  over a pipe still answers and exits 0 at EOF. Test
+  `serve_io_survives_broken_pipe`; suites 122 default /
+  124 http green. Dogfood cycle 74 recorded: quadratic solver
+  CLI from scratch (tools 9, tok 55309+36249, cached 36696),
+  external checker passed. Scorecard: 75/75 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -5,7 +5,7 @@
 //! Execution goes through the same sandbox tools as the agent loop;
 //! mutations/shell require the operator-configured approval gates.
 
-use std::io::Write;
+
 
 pub fn json_escape(s: &str) -> String {
     let mut out = String::with_capacity(s.len() + 2);
@@ -378,34 +378,78 @@ pub fn read_bounded_line(
     }
 }
 
+/// Serve loop over generic IO (testable without a TTY/pipe).
+/// Write failures (client disconnect → EPIPE) exit the loop
+/// gracefully instead of panicking via println!.
+pub fn serve_io<R: std::io::BufRead, W: std::io::Write>(
+    input: &mut R,
+    writer: &mut W,
+    cfg: &crate::config::Config,
+) {
+    loop {
+        match read_bounded_line(input, MAX_LINE_BYTES) {
+            Ok(LineRead::Line(line)) => {
+                if let Some(resp) = handle_line_with_config(&line, cfg) {
+                    if writeln!(writer, "{resp}").is_err() || writer.flush().is_err() {
+                        return;
+                    }
+                }
+            }
+            Ok(LineRead::TooLong) => {
+                if writeln!(
+                    writer,
+                    "{{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{{\"code\":-32700,\"message\":\"parse error: request line exceeds {} byte limit\"}}}}",
+                    MAX_LINE_BYTES
+                )
+                .is_err()
+                    || writer.flush().is_err()
+                {
+                    return;
+                }
+            }
+            Ok(LineRead::Eof) => return,
+            Err(_) => return,
+        }
+    }
+}
+
 pub fn serve(cfg: &crate::config::Config) {
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
     let mut stdout = std::io::stdout();
-    loop {
-        match read_bounded_line(&mut input, MAX_LINE_BYTES) {
-            Ok(LineRead::Line(line)) => {
-                if let Some(resp) = handle_line_with_config(&line, cfg) {
-                    println!("{resp}");
-                    let _ = stdout.flush();
-                }
-            }
-            Ok(LineRead::TooLong) => {
-                println!(
-                    "{{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{{\"code\":-32700,\"message\":\"parse error: request line exceeds {} byte limit\"}}}}",
-                    MAX_LINE_BYTES
-                );
-                let _ = stdout.flush();
-            }
-            Ok(LineRead::Eof) => break,
-            Err(_) => break,
-        }
-    }
+    serve_io(&mut input, &mut stdout, cfg);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn serve_io_survives_broken_pipe() {
+        // serve() used println! (panics on EPIPE): a client that
+        // disconnects mid-response (normal MCP shutdown) crashed
+        // the server with a panic instead of exiting cleanly.
+        use std::io::Cursor;
+        struct BrokenWriter;
+        impl std::io::Write for BrokenWriter {
+            fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "closed"))
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut input = Cursor::new(b"{\"id\":1,\"method\":\"tools/list\"}\n".to_vec());
+        let mut sink = BrokenWriter;
+        let cfg = crate::config::Config::default();
+        serve_io(&mut input, &mut sink, &cfg); // must return, not panic
+        // Healthy writer receives the response normally.
+        let mut input = Cursor::new(b"{\"id\":1,\"method\":\"tools/list\"}\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        serve_io(&mut input, &mut out, &cfg);
+        let text = String::from_utf8_lossy(&out);
+        assert!(text.contains("autobuild_list"), "response lost: {text}");
+    }
 
     #[test]
     fn bounded_line_reader_caps_and_resyncs() {
