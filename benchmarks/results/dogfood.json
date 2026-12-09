@@ -937,6 +937,20 @@
       "cost_usd": 0,
       "commit": "4b06ccf",
       "features": "bounded provider error-body readback (8KiB prefix, drip-feed server test); fresh-project build (savings growth)"
+    },
+    {
+      "cycle": 67,
+      "date": "2026-12-08",
+      "project": "Length converter CLI (lenconv.py, stdlib) from scratch",
+      "checker": "independent factor recomputation over 300 random conversions all unit pairs, exact known conversions, round-trips, CLI errors",
+      "result": "pass",
+      "perf_ms": 132127,
+      "tools": 12,
+      "prompt_tokens": 92286,
+      "completion_tokens": 33242,
+      "cost_usd": 0,
+      "commit": "462771c",
+      "features": "compare.py headline dedupe by (agent,instance,trial) last-wins (real headline 58/177 -> 58/176); fresh-project build (length converter)"
     }
   ]
 }

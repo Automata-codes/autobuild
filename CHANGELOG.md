@@ -732,6 +732,19 @@
   recorded: savings growth CLI from scratch (tools 9,
   tok 46741+31030, cached 39024), external checker passed.
   Scorecard: 67/67 projects.
+- Official headline deduplication: `compare.py` now builds
+  headline (Wilson) rates from trial-1 records deduplicated
+  by (agent, instance) with last record winning, instead of
+  counting every trial-1 row. The append-only official.json
+  contained one superseded duplicate (sphinx-7686's 600s
+  timeout record + its 84.8s retry, both trial 1), so the
+  published denominator double-counted one instance:
+  Autobuild headline corrected 58/177 → 58/176 (CI unchanged
+  at 26%–40%); docs/OFFICIAL.md + benchmarks/README.md updated
+  and comparison.md regenerated. Full record table unchanged.
+  Dogfood cycle 67 recorded: length converter CLI from
+  scratch (tools 12, tok 92286+33242, cached 71872), external
+  checker passed. Scorecard: 68/68 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
