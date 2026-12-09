@@ -4689,6 +4689,20 @@
       "cost_usd": 0,
       "commit": "1d2331a",
       "features": "research-only truncation sweep: remaining .take()/skip/split sites classified (probe caps, quantified markers, structural skips, binary sniff) with no silent caps left except documented deliberate exceptions (TUI fit width clip, windowed lessons marker); fresh-project build (JSON-lines log analyzer)"
+    },
+    {
+      "cycle": 335,
+      "date": "2026-12-09",
+      "project": "SemVer compare/sort/bump CLI (semvertool.py, stdlib) from scratch",
+      "checker": "independent reference comparator: canonical precedence chain pairwise, build-metadata equality, numeric/alphanumeric prerelease rules, bump per part, leading-zero rejections, sort with comments/blanks, error exits",
+      "result": "pass",
+      "perf_ms": 38104,
+      "tools": 5,
+      "prompt_tokens": 35327,
+      "completion_tokens": 8641,
+      "cost_usd": 0,
+      "commit": "3c71745",
+      "features": "research-only audit: config clamp edges (max_turns/shell_timeout already 1..200/1..600 with unparseable-keeps-current, tested) verified sound; no product change; fresh-project build (SemVer tool)"
     }
   ]
 }

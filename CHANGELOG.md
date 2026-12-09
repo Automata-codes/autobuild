@@ -5033,6 +5033,23 @@
   tok 45221+8803, cached 39176), external checker
   passed vs an independent reference counter.
   Scorecard: 330/335 projects.
+- Research-only config-clamp audit (no product
+  change): mapped from Anthropic's "Building
+  effective agents" (fetched this cycle) —
+  stopping conditions/budgets must be explicit
+  and bounded. Auditing Config::set numeric
+  edges found them already sound and tested:
+  max_turns and shell_timeout parse with
+  unparseable-keeps-current semantics, clamped
+  to 1..=200 and 1..=600 respectively (0 clamps
+  to 1, verified by existing tests at config.rs)
+  — no zero-turn or unbounded-timeout config is
+  reachable. No evidenced gap, so no churn
+  edits. Dogfood cycle 335 recorded: SemVer
+  compare/sort/bump CLI from scratch (tools 5,
+  tok 35327+8641, cached 26168), external checker
+  passed vs an independent reference comparator.
+  Scorecard: 331/336 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
