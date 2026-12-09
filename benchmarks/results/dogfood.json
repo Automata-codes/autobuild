@@ -5388,6 +5388,21 @@
       "cost_usd": 0,
       "commit": "c6c3713",
       "features": "read_file gains optional limit (page size in chars) on agent+MCP surfaces via shared read_effective_limit (missing->8192, 0->65536 hard max, clamped 1..65536), cache key includes limit, schema documented; pagination parity complete across grep/list/read; fresh-project build (live MCP read probe)"
+    },
+    {
+      "cycle": 384,
+      "date": "2026-12-09",
+      "project": "Direct-read continuation probe (readcontprobe.py, stdlib) against live direct read grammar",
+      "checker": "agent script rerun green (3 PASS) plus independent probes: 20000-byte read shows cap + use read_file with offset to continue, small read unmarked, exact-16384 read unmarked",
+      "result": "pass",
+      "perf_ms": 11563,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 19718,
+      "completion_tokens": 3815,
+      "cost_usd": 0,
+      "commit": "cc5cafe",
+      "features": "direct-read truncation marker names the continuation path (read_file tool with offset) instead of only stating the cap; no byte-to-char offset fabricated for multibyte safety; fresh-project build (live direct-read probe)"
     }
   ]
 }

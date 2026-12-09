@@ -6134,6 +6134,29 @@
   cached 14520); agent script rerun green
   (4 PASS) plus independent probes passed.
   Scorecard: 378/384 projects.
+- Direct-read marker guides continuation:
+  mapped from the Agents API observability
+  guide (developers.openai.com/api/docs/guides/agents-api/observability,
+  fetched this cycle) — recorded usage/truncation
+  state should be inspectable and actionable.
+  The direct read probe's truncation marker
+  stated only the 16384-byte cap with no path
+  forward; it now also names the continuation
+  ("use read_file with offset to continue").
+  No numeric offset is fabricated: the direct
+  probe counts bytes while the tool pages by
+  chars, and the two differ on multibyte text.
+  Exact-cap files stay unmarked (probe-exact,
+  existing tests preserved). Test
+  `direct_read_truncation_guides_continuation`.
+  Suites 288 default / 314 http green (zero
+  warnings); release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 384
+  recorded: live direct-read probe (tools 5,
+  errors 0, tok 19718+3815, cached 16568);
+  agent script rerun green (3 PASS) plus
+  independent probes passed. Scorecard:
+  379/385 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

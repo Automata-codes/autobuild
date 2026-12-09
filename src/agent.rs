@@ -380,7 +380,7 @@ impl<'a> Agent<'a> {
             match tools::read_file_probe(ws, &target, 16_384) {
                 Ok((text, shown, truncated)) => {
                     let text = if truncated {
-                        format!("{text}\n[… truncated: showing first 16384 bytes …]")
+                        format!("{text}\n[… truncated: showing first 16384 bytes; use read_file with offset to continue …]")
                     } else {
                         text
                     };
@@ -4688,6 +4688,33 @@ mod tests {
         let out = agent.execute_tool(&call, true, &mut cache);
         assert!(out.starts_with("01234"), "limit page wrong: {out}");
         assert!(out.contains("offset=5"), "next-offset marker missing: {out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_read_truncation_guides_continuation() {
+        // The direct-read probe caps at 16384 bytes and stated
+        // only the cap: no path forward short of guessing.
+        // The marker must name the continuation (read_file
+        // tool with offset) while keeping the exact cap
+        // accounting. No byte->char offset is fabricated:
+        // byte and char offsets differ on multibyte text.
+        let dir = std::env::temp_dir().join(format!("ab-directreadcont-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("big.txt"), "x".repeat(20_000)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("read big.txt", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("showing first 16384 bytes"), "cap accounting lost:\n{out}");
+        assert!(out.contains("read_file"), "continuation tool unnamed:\n{out}");
+        assert!(out.contains("offset"), "continuation mechanism unnamed:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
