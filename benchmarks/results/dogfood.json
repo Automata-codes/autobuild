@@ -4353,6 +4353,20 @@
       "cost_usd": 0,
       "commit": "81dd35c",
       "features": "invalid UTF-8 MCP lines rejected with -32700 parse error instead of lossy mangling (strict from_utf8 in read_bounded_line, InvalidUtf8 variant, resync preserved); fresh-project build (raw-bytes MCP probe)"
+    },
+    {
+      "cycle": 311,
+      "date": "2026-12-09",
+      "project": "MCP initialize-result checker (mcpinit.py, stdlib) against live mcp-serve",
+      "checker": "agent script rerun green (5 PASS) plus independent probe: serverInfo title/version, capabilities.tools, instructions gating text, missing-arg SEP-1303 shape (isError, no top-level error), read still works",
+      "result": "pass",
+      "perf_ms": 18626,
+      "tools": 4,
+      "prompt_tokens": 19558,
+      "completion_tokens": 6402,
+      "cost_usd": 0,
+      "commit": "8952e33",
+      "features": "initialize result completed per lifecycle spec (serverInfo.title + instructions with gating guidance); SEP-1303 audit confirmed missing-arg isError shape already compliant (no change); fresh-project build (live MCP initialize checker)"
     }
   ]
 }

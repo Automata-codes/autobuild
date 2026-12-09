@@ -4459,6 +4459,32 @@
   28598+7290, cached 24108); agent script rerun
   green plus an independent byte-level probe
   passed. Scorecard: 307/311 projects.
+- Complete the MCP initialize result: mapped
+  from the MCP lifecycle spec example
+  (https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle,
+  fetched cycle 307) — serverInfo carries a
+  display title, and the result may carry
+  instructions for the client. Autobuild
+  emitted neither. serverInfo now includes
+  title "Autobuild", and the result includes a
+  short instructions string (workspace-relative
+  paths; write/edit need auto_approve, shell
+  needs allow_shell) so clients/models get
+  server-level guidance at negotiation time.
+  Also audited this cycle: SEP-1303 (Final,
+  fetched) moves input-validation failures to
+  tool execution errors so models can self-
+  correct — Autobuild's missing-arg isError
+  shape already complies, so no change there
+  (pinned live by the dogfood checker). Test
+  `initialize_includes_server_title_and_instructions`.
+  Suites 243 default / 268 http green; release
+  http build ok; mock bench 0/2 documented.
+  Dogfood cycle 311 recorded: initialize-result
+  checker built and driven live (tools 4, tok
+  19558+6402, cached 15044); agent script rerun
+  green plus an independent probe passed.
+  Scorecard: 308/312 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

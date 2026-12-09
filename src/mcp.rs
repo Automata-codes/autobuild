@@ -402,7 +402,7 @@ fn handle_line_inner(line: &str, cfg: Option<&crate::config::Config>) -> Option<
                 None => "2024-11-05".to_string(),
             };
             format!(
-                r#"{{"protocolVersion":"{}","capabilities":{{"tools":{{}}}},"serverInfo":{{"name":"Autobuild","version":"{}"}}}}"#,
+                r#"{{"protocolVersion":"{}","capabilities":{{"tools":{{}}}},"serverInfo":{{"name":"Autobuild","title":"Autobuild","version":"{}"}},"instructions":"Workspace-scoped coding tools; paths are workspace-relative. Write/edit require the server auto_approve config; shell requires allow_shell config."}}"#,
                 json_escape(&version),
                 crate::theme::VERSION
             )
@@ -749,6 +749,25 @@ mod tests {
         // Unknown requested version: latest supported instead.
         let r = init(r#"{"protocolVersion":"1999-01-01"}"#);
         assert!(r.contains("\"protocolVersion\":\"2025-06-18\""), "{r}");
+    }
+
+    #[test]
+    fn initialize_includes_server_title_and_instructions() {
+        // Lifecycle spec example: serverInfo carries a display
+        // title alongside name/version, and the result may carry
+        // instructions for the client. Autobuild emitted neither,
+        // so clients show the raw machine name and models get no
+        // server-level guidance (gating lives only in tool
+        // descriptions, cycle 305).
+        let r = handle_line(r#"{"id":1,"method":"initialize","params":{}}"#).unwrap();
+        assert!(
+            r.contains("\"serverInfo\":{\"name\":\"Autobuild\",\"title\":\"Autobuild\""),
+            "serverInfo title missing: {r}"
+        );
+        assert!(
+            r.contains("\"instructions\":\"") && r.contains("auto_approve"),
+            "instructions missing or gating-free: {r}"
+        );
     }
 
     #[test]
