@@ -11,7 +11,15 @@ no-model baseline on identical tasks, plus the official subset.
 """
 import json
 import os
+import sys
 from pathlib import Path
+
+# Locale-independent console IO (see run_bench.py).
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
 
 RESULTS = Path(__file__).resolve().parent / "results"
 CONFIGS = [

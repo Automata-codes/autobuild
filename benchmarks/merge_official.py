@@ -35,6 +35,13 @@ import os
 import sys
 from pathlib import Path
 
+# Locale-independent console IO (see run_bench.py).
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 DEFAULT_OUT = Path(__file__).resolve().parent / "results" / "official.json"
 
 

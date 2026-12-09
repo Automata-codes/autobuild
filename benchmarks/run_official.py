@@ -33,6 +33,14 @@ import sys
 import time
 from pathlib import Path
 
+# Locale-independent console IO (see run_bench.py): summary
+# prints must not crash under a C/ASCII locale.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 ROOT = Path(__file__).resolve().parent.parent
 
 

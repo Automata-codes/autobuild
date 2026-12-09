@@ -2125,6 +2125,23 @@
   hexacosagonal prism calculator CLI from scratch (tools
   5, tok 23053+5556, cached 18104), external checker
   passed. Scorecard: 178/178 projects.
+- Benchmark CLIs survive C-locale stdout: the runners'
+  own summary prints contain non-ASCII (`·` separators),
+  and under a C/ASCII locale with UTF-8 mode off the
+  default stream encoding crashed `print()` at the final
+  summary line — after results were written, with exit 1
+  and the summary lost. All five benchmark CLIs now
+  reconfigure stdout/stderr to UTF-8 with `errors=
+  "replace"` at startup (guarded for non-reconfigurable
+  streams). Evidence under `LC_ALL=C PYTHONUTF8=0`:
+  mock bench crashed at the pass@1 print pre-fix, exits
+  0 with the full summary post-fix; fresh-process print
+  checks pass for all five modules. Suites 194 default /
+  202 http green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 178 recorded: heptacosagonal
+  pyramid calculator CLI from scratch (tools 5, tok
+  24816+5552, cached 19384), external checker passed.
+  Scorecard: 179/179 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

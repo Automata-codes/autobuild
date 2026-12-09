@@ -2491,6 +2491,20 @@
       "cost_usd": 0,
       "commit": "21cd698",
       "features": "benchmark subprocess pipes pin encoding=utf-8 (C-locale cohorts keep perf metrics instead of zeroing them; checker file reads pinned too); fresh-project build (hexacosagonal prism calculator)"
+    },
+    {
+      "cycle": 178,
+      "date": "2026-12-09",
+      "project": "Regular heptacosagonal pyramid calculator CLI (heptapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18712,
+      "tools": 5,
+      "prompt_tokens": 24816,
+      "completion_tokens": 5552,
+      "cost_usd": 0,
+      "commit": "3b1b37a",
+      "features": "benchmark CLIs reconfigure stdout/stderr to UTF-8/replace at startup (C-locale runs print summaries instead of crashing after results are written); fresh-project build (heptacosagonal pyramid calculator)"
     }
   ]
 }

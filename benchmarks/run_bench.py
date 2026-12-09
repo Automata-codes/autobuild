@@ -25,6 +25,16 @@ import tempfile
 import time
 from pathlib import Path
 
+# Locale-independent console IO: under a C/ASCII locale the
+# default stream encoding cannot encode the non-ASCII this
+# harness prints (perf separators) and print() would crash
+# after results are already written.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 ROOT = Path(__file__).resolve().parent.parent
 TASKS_DIR = Path(__file__).resolve().parent / "tasks"
 

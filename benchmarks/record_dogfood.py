@@ -23,6 +23,13 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+# Locale-independent console IO (see run_bench.py).
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 ROOT = Path(__file__).resolve().parent.parent
 JSON_PATH = ROOT / "benchmarks" / "results" / "dogfood.json"
 MD_PATH = ROOT / "docs" / "DOGFOOD.md"
