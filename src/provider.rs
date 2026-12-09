@@ -555,6 +555,15 @@ fn http_chat(
     messages: &[Message],
     tools: &[ToolDef],
 ) -> Result<AssistantReply, String> {
+    // Fail fast on an empty endpoint (misconfigured env/CLI):
+    // ureq would otherwise burn all retry attempts + backoff
+    // before an opaque transport error.
+    if p.endpoint.trim().is_empty() {
+        return Err(
+            "empty endpoint: set AUTOBUILD_ENDPOINT or --endpoint to a chat-completions URL"
+                .to_string(),
+        );
+    }
     // Sanitise history before re-sending: a malformed tool call from the
     // model (empty id, non-JSON arguments) otherwise poisons every later
     // request with HTTP 400 (live-found on pylint-7114).
@@ -1148,6 +1157,29 @@ mod tests {
             .recv_timeout(std::time::Duration::from_secs(15))
             .expect("server must report captured bodies");
         assert_eq!(bodies.len(), 1, "non-reasoning model must not retry");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn empty_endpoint_fails_fast_with_named_error() {
+        // An empty/whitespace endpoint (misconfigured env/CLI)
+        // used to burn 3 ureq attempts with backoff before an
+        // opaque transport error. Refuse immediately by name.
+        for endpoint in ["", "   "] {
+            let p = HttpProvider {
+                endpoint: endpoint.to_string(),
+                model: "m".into(),
+                api_key: "test-key".into(),
+            };
+            let started = std::time::Instant::now();
+            let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+            assert!(err.contains("empty endpoint"), "{err}");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(2),
+                "empty endpoint must fail fast, took {:?}",
+                started.elapsed()
+            );
+        }
     }
 
     #[cfg(feature = "http")]

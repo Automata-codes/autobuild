@@ -3527,6 +3527,20 @@
       "cost_usd": 0,
       "commit": "4279c42",
       "features": "record_dogfood writes refuse by name on OSError (cannot write <path>) for both scorecard and DOGFOOD.md writes (was raw traceback); fresh-project build (Hamming codec)"
+    },
+    {
+      "cycle": 252,
+      "date": "2026-12-09",
+      "project": "ISBN-10/13 validator/converter CLI (isbn.py, stdlib) from scratch",
+      "checker": "independent weighted-sum reference: known pairs (incl. X check), 300 random check-digit/conversion cases, all single-digit corruptions invalid, 979-prefix refusal, CLI formats",
+      "result": "pass",
+      "perf_ms": 44036,
+      "tools": 5,
+      "prompt_tokens": 32104,
+      "completion_tokens": 16679,
+      "cost_usd": 0,
+      "commit": "f77e7ec",
+      "features": "empty/whitespace provider endpoint fails fast with named error instead of burning 3 ureq attempts + backoff (measured 5.0s opaque failure pre-fix); fresh-project build (ISBN tool)"
     }
   ]
 }

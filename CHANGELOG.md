@@ -3362,6 +3362,20 @@
   codec from scratch (tools 11, tok 68575+50313,
   cached 58352), external checker passed. Scorecard:
   250/252 projects.
+- Empty provider endpoint fails fast by name: a
+  misconfigured empty/whitespace endpoint made
+  `http_chat` burn all retry attempts plus backoff
+  (measured 5.0s) before an opaque transport error.
+  It now returns immediately with `empty endpoint:
+  set AUTOBUILD_ENDPOINT or --endpoint ...`. Test
+  `empty_endpoint_fails_fast_with_named_error` pins
+  both the message and the <2s bound. Suites 212
+  default / 227 http green; release http build ok;
+  mock bench 0/2 documented. Dogfood cycle 252
+  recorded: ISBN-10/13 validator/converter from
+  scratch (tools 5, tok 32104+16679, cached 23864),
+  external checker passed. Scorecard: 251/253
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
