@@ -5818,6 +5818,26 @@
   independent base36 (boundaries, monotonic
   counter, corrupt-store byte-identity).
   Scorecard: 363/369 projects.
+- Research-only models/providers audit (no
+  product change): mapped from the Agents SDK
+  models guide
+  (developers.openai.com/api/docs/guides/agents/models,
+  fetched this cycle) — prefer explicit model
+  selection over runtime defaults, and reach
+  for provider/transport overrides only when
+  the workflow needs them. Autobuild already
+  matches: the default model is explicit in
+  code and config templates, doctor//model
+  display the effective resolution (cycles
+  121-128/270-283), and the single http
+  transport exists because the workflow needs
+  a non-OpenAI endpoint. No evidenced gap.
+  Dogfood cycle 369 recorded: Morse translator
+  CLI from scratch (tools 6, tok 31523+11641,
+  cached 25004) — PASS vs an independent ITU
+  table oracle (round-trips, every code
+  decoded, invalid classes). Scorecard:
+  364/370 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

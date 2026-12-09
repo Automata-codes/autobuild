@@ -5165,6 +5165,20 @@
       "cost_usd": 0,
       "commit": "27e7298",
       "features": "research-only agent-definition audit (no product change): static instructions + runtime-only secrets boundary already matches guidance (API key never enters model context, workspace substitution only); fresh-project build (URL shortener)"
+    },
+    {
+      "cycle": 369,
+      "date": "2026-12-09",
+      "project": "Morse translator CLI (morse.py, stdlib) from scratch",
+      "checker": "independent ITU table oracle: encode/decode round-trips byte-exact (full alphabet/digits/punctuation, multi-word irregular spacing), every code decoded individually, invalid tokens/chars named, empty args, usage exits",
+      "result": "pass",
+      "perf_ms": 34905,
+      "tools": 6,
+      "prompt_tokens": 31523,
+      "completion_tokens": 11641,
+      "cost_usd": 0,
+      "commit": "532c4e5",
+      "features": "research-only models/providers audit (no product change): explicit model selection everywhere (config default + doctor effective display) and transport override only where needed already match guidance; fresh-project build (Morse translator)"
     }
   ]
 }
