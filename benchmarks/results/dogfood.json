@@ -2127,6 +2127,20 @@
       "cost_usd": 0,
       "commit": "010f891",
       "features": "run_official git cat-file probe routed through run_group (60s bound; no direct subprocess.run remains in runners); fresh-project build (tetradecagonal prism calculator)"
+    },
+    {
+      "cycle": 152,
+      "date": "2026-12-09",
+      "project": "Regular pentadecagonal prism calculator CLI (pentadecprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 28962,
+      "tools": 5,
+      "prompt_tokens": 20637,
+      "completion_tokens": 11171,
+      "cost_usd": 0,
+      "commit": "217d933",
+      "features": "sweep caps per-file scan size (32MiB; oversized files fail closed as INCOMPLETE with size noted); fresh-project build (pentadecagonal prism calculator)"
     }
   ]
 }

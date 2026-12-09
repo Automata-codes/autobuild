@@ -15,6 +15,7 @@ ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 AVOID = ["codex", "openai", "chatgpt.com/codex"]
 SKIP_DIRS = {".git", "target", "docs", "node_modules", "benchmarks", "official-work"}
 SKIP_FILES = {"NOTICE", "sweep.py"}
+MAX_SCAN_BYTES = 32 * 1024 * 1024
 
 hits = []
 unreadable = []
@@ -44,6 +45,20 @@ for dirpath, dirnames, filenames in os.walk(ROOT, onerror=on_walk_error):
             continue
         path = pathlib.Path(dirpath) / name
         if not path.is_file():
+            continue
+        # Bound the read: whole-file reads of oversized files
+        # (generated blobs, vendored dumps) cost unbounded
+        # memory/time. Oversized files fail closed as
+        # INCOMPLETE rather than being scanned unbounded.
+        try:
+            size = path.stat().st_size
+        except OSError:
+            unreadable.append(f"{path.relative_to(ROOT)}")
+            continue
+        if size > MAX_SCAN_BYTES:
+            unreadable.append(
+                f"{path.relative_to(ROOT)} (too large to scan: {size} bytes)"
+            )
             continue
         try:
             text = path.read_text(errors="ignore")

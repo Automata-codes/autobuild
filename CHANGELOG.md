@@ -1750,6 +1750,16 @@
   tetradecagonal prism calculator CLI from scratch
   (tools 5, tok 24741+6357, cached 18872), external checker
   passed. Scorecard: 152/152 projects.
+- Bounded sweep reads: files over 32MiB are no longer read
+  whole into memory; they fail closed as `SWEEP
+  INCOMPLETE` with the size noted (same report as
+  unreadable files). Stat failures also count as
+  unreadable. RED harness: a 40MiB file previously passed
+  clean after a full read; now INCOMPLETE. Repo sweep
+  remains CLEAN in ~0.06s. Dogfood cycle 152 recorded:
+  pentadecagonal prism calculator CLI from scratch (tools
+  5, tok 20637+11171, cached 15672), external checker
+  passed. Scorecard: 153/153 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
