@@ -2141,6 +2141,20 @@
       "cost_usd": 0,
       "commit": "217d933",
       "features": "sweep caps per-file scan size (32MiB; oversized files fail closed as INCOMPLETE with size noted); fresh-project build (pentadecagonal prism calculator)"
+    },
+    {
+      "cycle": 153,
+      "date": "2026-12-09",
+      "project": "Regular hexadecagonal prism calculator CLI (hexadecprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 19110,
+      "tools": 4,
+      "prompt_tokens": 16281,
+      "completion_tokens": 6415,
+      "cost_usd": 0,
+      "commit": "5e10471",
+      "features": "render_diff global 240-line budget (alternating changes elided with marker); fresh-project build (hexadecagonal prism calculator)"
     }
   ]
 }

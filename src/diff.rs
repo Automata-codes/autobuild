@@ -105,8 +105,18 @@ pub fn render_diff(old: &str, new: &str) -> String {
     }
     let diff = line_diff(old, new);
     let mut s = String::new();
+    // Global rendered-line budget: per-run elision alone does
+    // not bound alternating single-line changes (every run is
+    // length 1), which rendered ~1.5 lines per source line.
+    const MAX_RENDER_LINES: usize = 240;
+    let mut emitted = 0usize;
+    let mut elided = false;
     let mut i = 0usize;
-    while i < diff.len() {
+    'outer: while i < diff.len() {
+        if emitted >= MAX_RENDER_LINES {
+            elided = true;
+            break;
+        }
         let k = kind(&diff[i]);
         let run_start = i;
         while i < diff.len() && kind(&diff[i]) == k {
@@ -116,6 +126,11 @@ pub fn render_diff(old: &str, new: &str) -> String {
         if run.len() > 6 {
             for l in &run[..3] {
                 s.push_str(&fmt(l));
+                emitted += 1;
+                if emitted >= MAX_RENDER_LINES {
+                    elided = true;
+                    break 'outer;
+                }
             }
             let what = match k {
                 0 => "unchanged lines",
@@ -123,14 +138,28 @@ pub fn render_diff(old: &str, new: &str) -> String {
                 _ => "added lines",
             };
             s.push_str(&format!("  … ({} {what})\n", run.len() - 6));
+            emitted += 1;
             for l in &run[run.len() - 3..] {
+                if emitted >= MAX_RENDER_LINES {
+                    elided = true;
+                    break 'outer;
+                }
                 s.push_str(&fmt(l));
+                emitted += 1;
             }
         } else {
             for l in run {
+                if emitted >= MAX_RENDER_LINES {
+                    elided = true;
+                    break 'outer;
+                }
                 s.push_str(&fmt(l));
+                emitted += 1;
             }
         }
+    }
+    if elided {
+        s.push_str("  … (further changes elided in display)\n");
     }
     s
 }
@@ -138,6 +167,25 @@ pub fn render_diff(old: &str, new: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn render_diff_bounds_alternating_changes() {
+        // Per-run elision only caps LONG same-kind runs: edits
+        // alternating every line produce runs of length 1, so a
+        // 600-line file rendered ~1800 lines. Total rendered
+        // lines must be bounded regardless of run structure.
+        let old: Vec<String> = (0..600)
+            .map(|i| if i % 2 == 0 { format!("same{i}") } else { format!("old{i}") })
+            .collect();
+        let new: Vec<String> = (0..600)
+            .map(|i| if i % 2 == 0 { format!("same{i}") } else { format!("new{i}") })
+            .collect();
+        let s = render_diff(&old.join("\n"), &new.join("\n"));
+        let n = s.lines().count();
+        assert!(n <= 260, "alternating diff unbounded: {n} lines");
+        assert!(s.contains("further changes elided"), "no global elision marker:\n{}", &s[..400.min(s.len())]);
+        assert!(s.contains("- old1"), "first change lost:\n{s}");
+    }
 
     #[test]
     fn marks_changes() {

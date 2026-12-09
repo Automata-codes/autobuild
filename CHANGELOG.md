@@ -1760,6 +1760,16 @@
   pentadecagonal prism calculator CLI from scratch (tools
   5, tok 20637+11171, cached 15672), external checker
   passed. Scorecard: 153/153 projects.
+- Global diff-render budget: `render_diff` now caps total
+  rendered lines at 240 with a "further changes elided"
+  marker. Per-run elision alone missed alternating
+  single-line changes (every run length 1), which rendered
+  ~1.5 lines per source line (900 for a 600-line file).
+  Test `render_diff_bounds_alternating_changes`; suites
+  174 default / 182 http green. Dogfood cycle 153
+  recorded: hexadecagonal prism calculator CLI from
+  scratch (tools 4, tok 16281+6415, cached 12228), external
+  checker passed. Scorecard: 154/154 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
