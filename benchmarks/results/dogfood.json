@@ -1357,6 +1357,20 @@
       "cost_usd": 0,
       "commit": "bc90929",
       "features": "loose usage-number parsing (string/float token and cost encodings account correctly); fresh-project build (vector calculator)"
+    },
+    {
+      "cycle": 97,
+      "date": "2026-12-08",
+      "project": "Sphere calculator CLI (sphere.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random radii, round-trips, scaling laws, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 10566,
+      "tools": 4,
+      "prompt_tokens": 12898,
+      "completion_tokens": 4138,
+      "cost_usd": 0,
+      "commit": "ad2f5c5",
+      "features": "unknown provider names error explicitly (ErrorProvider) instead of silent http/mock guessing; fresh-project build (sphere calculator)"
     }
   ]
 }

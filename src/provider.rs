@@ -574,15 +574,42 @@ fn http_chat(
 }
 
 /// Mock unless a hosted provider is configured *and* a key exists.
+/// Provider for unrecognized provider names: every chat fails
+/// with the configuration error instead of silently guessing
+/// (previously any unknown name with a key went HTTP, and
+/// "mockk" with a key also went HTTP — typo'd --provider flags
+/// silently changed where requests went).
+pub struct ErrorProvider {
+    pub message: String,
+}
+
+impl Provider for ErrorProvider {
+    fn name(&self) -> &str {
+        "error"
+    }
+    fn chat(
+        &self,
+        _messages: &[Message],
+        _tools: &[ToolDef],
+    ) -> Result<AssistantReply, String> {
+        Err(self.message.clone())
+    }
+}
+
 pub fn provider_from_config(cfg: &Config) -> Box<dyn Provider> {
     match (cfg.provider.as_str(), cfg.api_key()) {
-        ("mock", _) | (_, None) => Box::new(MockProvider {
+        ("mock", _) | ("http" | "", None) => Box::new(MockProvider {
             model: cfg.model.clone(),
         }),
-        (_, Some(key)) => Box::new(HttpProvider {
+        ("http" | "", Some(key)) => Box::new(HttpProvider {
             endpoint: cfg.endpoint.clone(),
             model: cfg.model.clone(),
             api_key: key,
+        }),
+        (other, _) => Box::new(ErrorProvider {
+            message: format!(
+                "unknown provider: {other} (expected 'http' or 'mock'; check AUTOBUILD_PROVIDER / --provider)"
+            ),
         }),
     }
 }
@@ -596,6 +623,24 @@ mod tests {
         let p = MockProvider { model: "m".into() };
         let out = p.complete("ship it", &[("a".into(), "b".into())]).unwrap();
         assert!(out.contains("ship it") && out.contains("1 turn"), "out: {out}");
+    }
+
+    #[test]
+    fn factory_unknown_provider_errors_on_use() {
+        // Any non-"http"/non-"mock" provider string with a key
+        // silently became HttpProvider (typo'd --provider htpt
+        // "worked" against the default endpoint), and "mockk"
+        // with a key also went HTTP. Unknown providers must
+        // surface a clear error instead of guessing.
+        let mut cfg = Config::default();
+        cfg.provider = "htpt".to_string();
+        let p = provider_from_config(&cfg);
+        assert_eq!(p.name(), "error");
+        let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+        assert!(err.contains("unknown provider") && err.contains("htpt"), "{err}");
+        // Known mock selection unaffected.
+        cfg.provider = "mock".to_string();
+        assert_eq!(provider_from_config(&cfg).name(), "mock");
     }
 
     #[test]

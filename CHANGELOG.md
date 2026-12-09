@@ -1085,6 +1085,17 @@
   cycle 96 recorded: vector calculator CLI from scratch
   (tools 6, tok 48401+50641, cached 40256), external checker
   passed. Scorecard: 97/97 projects.
+- Unknown provider names error explicitly: `provider_from_config`
+  now returns an `ErrorProvider` (chat fails with "unknown
+  provider: X (expected 'http' or 'mock'…)") for any provider
+  string other than http/empty/mock, instead of silently
+  treating typos as HTTP (with a key) or mock (without). The
+  documented http-without-key mock fallback is preserved.
+  Test `factory_unknown_provider_errors_on_use`; suites 140
+  default / 147 http green. Dogfood cycle 97 recorded: sphere
+  calculator CLI from scratch (tools 4, tok 12898+4138,
+  cached 9924), external checker passed. Scorecard:
+  98/98 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
