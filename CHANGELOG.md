@@ -2800,6 +2800,23 @@
   (first checker draft wrongly flagged correct padding;
   corrected — the agent was right). Scorecard: 221/221
   projects.
+- Instances content validated at load: presence/type
+  checks (cycles 200/210) still accepted an empty or
+  whitespace-only `problem_statement` (a wasted full run
+  on an empty issue), blank test ids in
+  `FAIL_TO_PASS`/`PASS_TO_PASS` (select nothing or
+  everything downstream), and an empty `FAIL_TO_PASS`
+  list (vacuously "resolved"). Load now requires a
+  non-blank problem statement, a non-empty FAIL_TO_PASS
+  list, and non-blank entries in both test lists,
+  refusing by file/index/field. Evidence: all five
+  fixtures refused post-fix; a valid instance still
+  loads. Suites 210 default / 221 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 221 recorded: chilogonal pyramid
+  calculator CLI from scratch (tools 9, tok 56430+13281,
+  cached 45704), external checker passed. Scorecard:
+  222/222 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

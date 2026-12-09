@@ -144,6 +144,17 @@ def load_instances(path) -> list:
             v = inst.get(k)
             if v is not None and (not isinstance(v, list) or any(not isinstance(x, str) for x in v)):
                 raise SystemExit(f"{path}: instance {i} {k!r} must be a list of strings")
+        # Content checks: an empty problem statement wastes a
+        # full run, blank test ids select nothing (or everything),
+        # and an empty FAIL_TO_PASS would resolve vacuously.
+        if not inst["problem_statement"].strip():
+            raise SystemExit(f"{path}: instance {i} 'problem_statement' must be a non-empty string")
+        if not inst["FAIL_TO_PASS"]:
+            raise SystemExit(f"{path}: instance {i} 'FAIL_TO_PASS' must be a non-empty list of strings")
+        for k in ("FAIL_TO_PASS", "PASS_TO_PASS"):
+            v = inst.get(k)
+            if v is not None and any(not x.strip() for x in v):
+                raise SystemExit(f"{path}: instance {i} {k!r} must contain only non-empty strings")
         # instance_id becomes a directory name under the work
         # root (work_root / iid): require a single path component
         # so crafted data cannot escape the work root.

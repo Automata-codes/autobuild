@@ -3093,6 +3093,20 @@
       "cost_usd": 0,
       "commit": "bd56626",
       "features": "instances repo must be owner/name slug and base_commit a hex id (git clone/checkout arguments cannot traverse or inject flags); fresh-project build (base64url codec CLI)"
+    },
+    {
+      "cycle": 221,
+      "date": "2026-12-09",
+      "project": "Regular chilogonal pyramid calculator CLI (chilopyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 46964,
+      "tools": 9,
+      "prompt_tokens": 56430,
+      "completion_tokens": 13281,
+      "cost_usd": 0,
+      "commit": "0e88f10",
+      "features": "instances content validated at load (non-empty problem statement, non-empty FAIL_TO_PASS, no blank test ids); fresh-project build (chilogonal pyramid calculator)"
     }
   ]
 }
