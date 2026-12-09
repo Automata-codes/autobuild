@@ -1567,6 +1567,20 @@
       "cost_usd": 0,
       "commit": "791c9b5",
       "features": "grep unreadable-skip accounting marker ([skipped N unreadable file(s)] for metadata/read failures, root-safe test); fresh-project build (hollow cylinder calculator)"
+    },
+    {
+      "cycle": 112,
+      "date": "2026-12-08",
+      "project": "Regular dodecahedron calculator CLI (dodeca.py, stdlib) from scratch",
+      "checker": "independent sqrt(5)-formula recomputation over 300 random edges, unit-edge exacts, pentagon-face decomposition, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 14791,
+      "tools": 5,
+      "prompt_tokens": 18896,
+      "completion_tokens": 5286,
+      "cost_usd": 0,
+      "commit": "dc64016",
+      "features": "walk unreadable-dir accounting (walk_files_capped/list_files_capped report count; grep, listings (agent+MCP), workspace map, and pre-retrieval all disclose); fresh-project build (regular dodecahedron calculator)"
     }
   ]
 }

@@ -201,8 +201,8 @@ impl<'a> Agent<'a> {
         let (summary, tool_output) = if is_list_cmd {
             plan.push("Inspect workspace tree (read-only)".into());
             tool_calls = 1;
-            let (files, truncated) = tools::list_files_capped(ws, 200);
-            let body = if files.is_empty() {
+            let (files, truncated, unreadable_dirs) = tools::list_files_capped(ws, 200);
+            let mut body = if files.is_empty() {
                 "(empty workspace)".to_string()
             } else if truncated {
                 // Exact-cap marker (cycle 24/43 parity): a capped
@@ -212,6 +212,11 @@ impl<'a> Agent<'a> {
             } else {
                 files.join("\n")
             };
+            if unreadable_dirs > 0 {
+                body.push_str(&format!(
+                    "\n[skipped {unreadable_dirs} unreadable director(ies); narrow the listing]"
+                ));
+            }
             plan.push(format!("Report {} paths", files.len()));
             (format!("Workspace contains {} entries.", files.len()), Some(body))
         } else if let Some(rest) = grep_rest {
@@ -730,7 +735,7 @@ impl<'a> Agent<'a> {
         // Same formatting as list_files, via the capped walk so an
         // entry-cap stop is disclosed (char compaction alone also
         // fires for long names under the cap — ambiguous signal).
-        let (paths, truncated) = tools::walk_files_capped(ws, 400);
+        let (paths, truncated, unreadable_dirs) = tools::walk_files_capped(ws, 400);
         let mut files: Vec<String> = paths
             .iter()
             .map(|p| {
@@ -750,6 +755,11 @@ impl<'a> Agent<'a> {
         if truncated {
             ctx.push_str("\n[workspace map stopped at the 400-entry cap]");
         }
+        if unreadable_dirs > 0 {
+            ctx.push_str(&format!(
+                "\n[workspace map skipped {unreadable_dirs} unreadable director(ies)]"
+            ));
+        }
         if let Ok(readme) = tools::read_file(ws, "README.md", 2_000) {
             ctx.push_str("\n\nREADME excerpt:\n");
             ctx.push_str(&truncate(&readme, 2_000));
@@ -768,13 +778,17 @@ impl<'a> Agent<'a> {
         let result: Result<String, String> = (|| {
             match call.name.as_str() {
                 "list_files" => {
-                    let (f, truncated) = tools::list_files_capped(ws, 200);
-                    let body = f.join("\n");
-                    Ok(if truncated {
-                        format!("{}\n{body}", tools::cap_marker(f.len(), 200, "entries"))
-                    } else {
-                        body
-                    })
+                    let (f, truncated, unreadable_dirs) = tools::list_files_capped(ws, 200);
+                    let mut body = f.join("\n");
+                    if truncated {
+                        body = format!("{}\n{body}", tools::cap_marker(f.len(), 200, "entries"));
+                    }
+                    if unreadable_dirs > 0 {
+                        body.push_str(&format!(
+                            "\n[skipped {unreadable_dirs} unreadable director(ies); narrow the listing]"
+                        ));
+                    }
+                    Ok(body)
                 }
                 "read_file" => {
                     let path = arg_string(args, "path").ok_or("missing arg: path")?;
@@ -993,7 +1007,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     let mut per_token: Vec<usize> = vec![0; tokens.len()];
     let mut scored: Vec<(String, usize)> = Vec::new();
     let mut skipped_large = 0usize;
-    let (entries, walk_truncated) = tools::walk_files_capped(ws, 4096);
+    let (entries, walk_truncated, unreadable_dirs) = tools::walk_files_capped(ws, 4096);
     let mut saturated = false;
     'outer: for path in entries {
         if !path.is_file() {
@@ -1059,6 +1073,11 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     }
     if walk_truncated {
         skip_parts.push("search stopped at the 4096-entry walk cap".to_string());
+    }
+    if unreadable_dirs > 0 {
+        skip_parts.push(format!(
+            "skipped {unreadable_dirs} unreadable director(ies) during pre-retrieval"
+        ));
     }
     if saturated {
         skip_parts.push("search stopped once token candidate caps saturated".to_string());

@@ -1262,6 +1262,22 @@
   Dogfood cycle 111 recorded: hollow cylinder calculator
   CLI from scratch (tools 7, tok 42970+24108, cached 36220),
   external checker passed. Scorecard: 112/112 projects.
+- Walk unreadable-dir accounting: `walk_files_capped` (and
+  `list_files_capped` passing through) now return a count of
+  directories that could not be read (read_dir failures and
+  entry errors, previously dropped silently). Every surface
+  discloses it: grep gains a `[skipped N unreadable
+  director(ies) during search; …]` marker, listings (direct
+  tool, agent tool, MCP) append a skipped-directories line,
+  the workspace map notes skipped directors, and
+  pre-retrieval includes them in its skip marker. A tree
+  with a permission-denied subdir no longer looks complete
+  anywhere. Test `walk_and_grep_account_unreadable_dirs`
+  (unix, root self-skip); suites 155 default / 162 http
+  green. Dogfood cycle 112 recorded: regular dodecahedron
+  calculator CLI from scratch (tools 5, tok 18896+5286,
+  cached 15288), external checker passed. Scorecard:
+  113/113 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

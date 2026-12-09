@@ -249,13 +249,17 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     let ws = &cfg.workspace;
     match name {
         "autobuild_list" => {
-            let (f, truncated) = crate::tools::list_files_capped(ws, 200);
-            let body = f.join("\n");
-            Ok(if truncated {
-                format!("{}\n{body}", crate::tools::cap_marker(f.len(), 200, "entries"))
-            } else {
-                body
-            })
+            let (f, truncated, unreadable_dirs) = crate::tools::list_files_capped(ws, 200);
+            let mut body = f.join("\n");
+            if truncated {
+                body = format!("{}\n{body}", crate::tools::cap_marker(f.len(), 200, "entries"));
+            }
+            if unreadable_dirs > 0 {
+                body.push_str(&format!(
+                    "\n[skipped {unreadable_dirs} unreadable director(ies); narrow the listing]"
+                ));
+            }
+            Ok(body)
         }
         "autobuild_read" => {
             let path = arg_string(args, "path").ok_or("missing arg: path")?;

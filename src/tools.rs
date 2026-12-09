@@ -16,8 +16,8 @@ pub fn list_files(workspace: &Path, max: usize) -> Result<Vec<String>, ToolError
 /// truncation from this flag (exact), not from `len >= cap`
 /// (which falsely marks a complete listing of exactly cap-many
 /// entries).
-pub fn list_files_capped(workspace: &Path, max: usize) -> (Vec<String>, bool) {
-    let (paths, truncated) = walk_files_capped(workspace, max);
+pub fn list_files_capped(workspace: &Path, max: usize) -> (Vec<String>, bool, usize) {
+    let (paths, truncated, unreadable_dirs) = walk_files_capped(workspace, max);
     let mut out = Vec::new();
     for p in paths {
         let shown = if p.is_dir() {
@@ -28,7 +28,7 @@ pub fn list_files_capped(workspace: &Path, max: usize) -> (Vec<String>, bool) {
         out.push(shown);
     }
     out.sort();
-    (out, truncated)
+    (out, truncated, unreadable_dirs)
 }
 
 /// Sorted walk of workspace entries (files + dirs), skipping build/VCS noise.
@@ -38,17 +38,27 @@ pub fn walk_files(workspace: &Path, max: usize) -> Vec<PathBuf> {
 
 /// Like `walk_files`, but also reports whether the walk stopped
 /// at the entry cap with entries undiscovered (remaining paths in
-/// the current directory or unvisited directories on the stack).
-/// Search/retrieval callers surface this so a capped scan never
-/// looks like a complete one.
-pub fn walk_files_capped(workspace: &Path, max: usize) -> (Vec<PathBuf>, bool) {
+/// the current directory or unvisited directories on the stack),
+/// and how many directories could not be read at all (read_dir
+/// failures and entry errors, previously dropped silently).
+/// Search/retrieval callers surface both so a capped or
+/// partially-unreadable scan never looks complete.
+pub fn walk_files_capped(workspace: &Path, max: usize) -> (Vec<PathBuf>, bool, usize) {
     let mut out = Vec::new();
+    let mut unreadable_dirs = 0usize;
     let mut stack = vec![workspace.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
+            unreadable_dirs += 1;
             continue;
         };
-        let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
+        let mut paths: Vec<PathBuf> = Vec::new();
+        for entry in entries {
+            match entry {
+                Ok(e) => paths.push(e.path()),
+                Err(_) => unreadable_dirs += 1,
+            }
+        }
         paths.sort();
         let paths_len = paths.len();
         for (idx, p) in paths.into_iter().enumerate() {
@@ -74,12 +84,12 @@ pub fn walk_files_capped(workspace: &Path, max: usize) -> (Vec<PathBuf>, bool) {
             if out.len() >= max {
                 let truncated = idx + 1 < paths_len || !stack.is_empty();
                 out.sort();
-                return (out, truncated);
+                return (out, truncated, unreadable_dirs);
             }
         }
     }
     out.sort();
-    (out, false)
+    (out, false, unreadable_dirs)
 }
 
 /// Read at most `max_bytes`, lossy UTF-8, for agent context.
@@ -436,7 +446,7 @@ pub fn grep_capped(
     let mut skipped_binary = 0usize;
     let mut skipped_symlinked = 0usize;
     let mut skipped_unreadable = 0usize;
-    let (entries, walk_truncated) = walk_files_capped(workspace, 4096);
+    let (entries, walk_truncated, unreadable_dirs) = walk_files_capped(workspace, 4096);
     for p in entries {
         if !p.is_file() {
             continue;
@@ -501,6 +511,11 @@ pub fn grep_capped(
     }
     if walk_truncated {
         hits.push("[skipped search stopped at the 4096-entry walk cap; narrow the search]".to_string());
+    }
+    if unreadable_dirs > 0 {
+        hits.push(format!(
+            "[skipped {unreadable_dirs} unreadable director(ies) during search; narrow the search or page through results]"
+        ));
     }
     Ok((hits, false))
 }
@@ -1013,6 +1028,48 @@ mod tests {
             "unreadable skip not marked: {hits:?}"
         );
         assert_eq!(real_hit_count(&hits), 1, "marker inflated the hit count");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn walk_and_grep_account_unreadable_dirs() {
+        // Unreadable directories were skipped silently by the
+        // walk (read_dir errors dropped), so grep/list/map/
+        // retrieval over a tree with a permission-denied subdir
+        // all looked complete. The walk must report the count
+        // and grep must surface it as a [skipped ...] marker.
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = std::env::temp_dir().join(format!("ab-walkunread-{}", std::process::id()));
+        let sub = dir.join("sub");
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(dir.join("visible.txt"), "needle top\n").unwrap();
+        std::fs::write(sub.join("secret.txt"), "needle hidden\n").unwrap();
+        std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read_dir(&sub).is_ok() {
+            // Privileged (root): mode bits don't block reads.
+            let _ = std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o755));
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let (paths, truncated, unreadable) = walk_files_capped(&dir, 100);
+        assert_eq!(unreadable, 1, "unreadable dir not counted in walk");
+        assert!(!truncated, "complete-but-unreadable walk marked truncated");
+        assert!(
+            paths.iter().any(|p| p.ends_with("visible.txt")),
+            "visible file missing from walk: {paths:?}"
+        );
+        let hits = grep(&dir, "needle", 50).unwrap();
+        let _ = std::fs::set_permissions(&sub, std::fs::Permissions::from_mode(0o755));
+        assert!(hits.iter().any(|h| h.contains("needle top")), "{hits:?}");
+        assert!(
+            !hits.iter().any(|h| h.contains("needle hidden")),
+            "hidden content was searched: {hits:?}"
+        );
+        assert!(
+            hits.iter().any(|h| h.starts_with("[skipped 1 unreadable director(ies)")),
+            "unreadable-dir skip not marked in grep: {hits:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
