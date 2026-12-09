@@ -4233,6 +4233,31 @@
   from surfaced notes; tools 13 summed, tok
   53066+8102), external checker passed.
   Scorecard: 298/302 projects.
+- Doctor shows NOTES.md resume state: mapped
+  from Anthropic's long-running harness guidance
+  (https://www.anthropic.com/engineering/effective-harnesses-for-long-running-agents,
+  fetched this cycle) — progress files are the
+  cross-session memory every later session reads
+  first, so their state must be visible, not
+  implicit. Cycle 301 made NOTES.md load into
+  every run's context, but doctor said nothing:
+  an operator could not see ~6k chars of hidden
+  context. A presence-only `notes:` segment now
+  mirrors `config_files:`: "NOTES.md (N chars
+  loaded)" via the same shared
+  `load_notes_excerpt` the loop uses (so the
+  number is exactly what will be injected),
+  "(present, nothing loaded)" for empty/unreadable,
+  "(not a regular file)" for non-regular entries;
+  absent stays unmentioned. Test
+  `doctor_shows_notes_state` pins all four
+  states. Suites 235 default / 260 http green;
+  release http build ok; mock bench 0/2
+  documented. Dogfood cycle 302 recorded:
+  unified-diff CLI from scratch (tools 5, tok
+  20100+9628, cached 7608), external checker
+  passed vs independent difflib expectations.
+  Scorecard: 299/303 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

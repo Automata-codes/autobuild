@@ -553,6 +553,24 @@ fn redact_url_credentials(url: &str) -> String {
 /// marked `(missing)` and an existing non-directory
 /// `(not a directory)` (lessons-line parity), instead of
 /// printing bare; stat-only, nothing is created.
+/// Doctor suffix for the NOTES.md resume injection (cycle 301):
+/// empty when absent (the norm), otherwise the loaded excerpt
+/// size exactly as the loop will inject it, or why nothing
+/// loads. Stat-first so a FIFO at NOTES.md is reported, not read.
+fn notes_suffix_for(workspace: &std::path::Path) -> String {
+    let path = workspace.join("NOTES.md");
+    let Ok(meta) = std::fs::metadata(&path) else {
+        return String::new();
+    };
+    if !meta.is_file() {
+        return " notes: NOTES.md (not a regular file)".to_string();
+    }
+    match crate::agent::load_notes_excerpt(workspace) {
+        Some(ex) => format!(" notes: NOTES.md ({} chars loaded)", ex.chars().count()),
+        None => " notes: NOTES.md (present, nothing loaded)".to_string(),
+    }
+}
+
 fn workspace_display_for(path: &std::path::Path) -> String {
     let shown = clip_display_line(&path.display().to_string(), 120);
     if path.is_dir() {
@@ -724,8 +742,13 @@ pub fn doctor(cfg: &Config) -> String {
     } else {
         format!(" config_files: {}", config_notes.join("; "))
     };
+    // NOTES.md resume injection (cycle 301) must be visible here:
+    // an operator should see that ~6k chars of workspace notes
+    // will enter every run's context. Presence-only segment
+    // (absent is the norm, like config_files).
+    let notes_suffix = notes_suffix_for(&cfg.workspace);
     format!(
-        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}",
+        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}",
         workspace_display_for(&cfg.workspace),
         provider,
         model_display_for(&cfg.model),
@@ -1075,6 +1098,38 @@ mod tests {
             "jailed-out lessons mislabelled missing: {line}"
         );
         assert!(!line.contains("(missing)"), "jailed-out lessons called missing: {line}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn doctor_shows_notes_state() {
+        // Cycle 301 pages NOTES.md into every run's context;
+        // doctor must surface that injection (presence-only,
+        // like config_files) instead of leaving ~6k chars of
+        // hidden context. Absent stays unmentioned; oversized
+        // shows the excerpted count, not the raw file size.
+        let dir = std::env::temp_dir().join(format!("ab-doctornotes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let line = doctor(&cfg);
+        assert!(!line.contains("notes:"), "phantom notes segment: {line}");
+        std::fs::write(dir.join("NOTES.md"), "progress\n").unwrap();
+        let line = doctor(&cfg);
+        assert!(
+            line.contains("notes: NOTES.md (9 chars loaded)"),
+            "notes state unmarked: {line}"
+        );
+        std::fs::write(dir.join("NOTES.md"), "a".repeat(7000)).unwrap();
+        let line = doctor(&cfg);
+        assert!(line.contains("notes: NOTES.md ("), "oversized notes unmarked: {line}");
+        assert!(!line.contains("7000"), "raw notes size claimed loaded: {line}");
+        std::fs::write(dir.join("NOTES.md"), "").unwrap();
+        let line = doctor(&cfg);
+        assert!(
+            line.contains("notes: NOTES.md (present, nothing loaded)"),
+            "empty notes mislabelled: {line}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
