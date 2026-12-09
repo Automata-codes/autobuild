@@ -6014,6 +6014,28 @@
   independent greedy wrapper (11 hand cases +
   200 random texts byte-exact, invariants
   checked). Scorecard: 372/378 projects.
+- Strict numeric tool arguments: mapped from
+  OpenAI's function-calling guide (fetched this
+  cycle) — strict mode enforces schemas
+  provider-side; on this transport the client
+  parser is the enforcement point. arg_u64
+  silently truncated malformed numbers
+  (2.5 -> 2, 12abc -> 12) into paging/limit
+  decisions on corrupted values; it now
+  requires the digit run to end at a JSON
+  delimiter (whitespace, comma, brace) with
+  floats/exponents/trailing garbage rejected
+  to the surface default. Test
+  `arg_u64_rejects_non_integer_tokens`.
+  Suites 284 default / 310 http green (zero
+  warnings); release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 378
+  recorded: live strict-numeric MCP probe
+  (tools 9, errors 0, tok 61585+21038, cached
+  21512); agent script rerun green (4 PASS,
+  agent correctly adapted its offset check to
+  char semantics) plus independent probes
+  passed. Scorecard: 373/379 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

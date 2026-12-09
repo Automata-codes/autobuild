@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -5298,6 +5298,21 @@
       "cost_usd": 0,
       "commit": "4df1c8e",
       "features": "research-only strict-mode audit (no product change): provider-side strict schemas unavailable on this transport; client-side arg validation at dispatch (named missing-arg errors, clamped limits) retained; fresh-project build (word wrap)"
+    },
+    {
+      "cycle": 378,
+      "date": "2026-12-09",
+      "project": "Strict-numeric MCP probe (argprobe.py, stdlib) against live mcp-serve",
+      "checker": "agent script rerun green (4 PASS; agent correctly adapted offset check to char semantics) plus independent probes: offset 12.5 rejected to default row00, offset 12 honored to row02, limit 2.5 rejected to default, limit 2 honored with marker",
+      "result": "pass",
+      "perf_ms": 70888,
+      "tools": 9,
+      "tool_errors": 0,
+      "prompt_tokens": 61585,
+      "completion_tokens": 21038,
+      "cost_usd": 0,
+      "commit": "4d0133e",
+      "features": "arg_u64 strict token boundary: floats/exponents/trailing garbage no longer silently truncate to valid ints (2.5->None -> surface default) mirroring strict-mode client-side; digit run must end at JSON delimiter; fresh-project build (live strict-numeric probe)"
     }
   ]
 }

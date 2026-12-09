@@ -2082,11 +2082,21 @@ pub fn arg_string(json: &str, key: &str) -> Option<String> {
 
 pub fn arg_u64(json: &str, key: &str) -> Option<u64> {
     let start = value_start(json, key)?;
-    let digits: String = json[start..]
-        .chars()
-        .skip_while(|c| c.is_whitespace())
-        .take_while(|c| c.is_ascii_digit())
-        .collect();
+    let rest = &json[start..];
+    let rest = rest.trim_start();
+    let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+    if digits.is_empty() {
+        return None;
+    }
+    // Strict token boundary (client-side strict-mode analog):
+    // a float (2.5), exponent (12e3), or trailing garbage
+    // (12abc) must not silently truncate to a valid int -
+    // the digit run must end at a JSON delimiter or input end.
+    match rest[digits.len()..].chars().next() {
+        None => {}
+        Some(c) if c.is_whitespace() || matches!(c, ',' | '}' | ']' | ':') => {}
+        Some(_) => return None,
+    }
     digits.parse().ok()
 }
 
@@ -5945,6 +5955,21 @@ mod tests {
         assert_eq!(arg_string(j, "missing"), None);
         assert_eq!(arg_u64(r#"{"offset": 4096}"#, "offset"), Some(4096));
         assert_eq!(arg_u64(j, "offset"), None);
+    }
+
+    #[test]
+    fn arg_u64_rejects_non_integer_tokens() {
+        // Strict-mode analog client-side: a float or trailing
+        // garbage must not silently truncate to a valid int
+        // (2.5 -> 2 paging/limit decisions on corrupted
+        // values). Digit run must end at a JSON delimiter.
+        assert_eq!(arg_u64(r#"{"offset":2.5}"#, "offset"), None);
+        assert_eq!(arg_u64(r#"{"offset":12abc}"#, "offset"), None);
+        assert_eq!(arg_u64(r#"{"offset":12e3}"#, "offset"), None);
+        assert_eq!(arg_u64(r#"{"offset":-3}"#, "offset"), None);
+        assert_eq!(arg_u64(r#"{"offset":25}"#, "offset"), Some(25));
+        assert_eq!(arg_u64(r#"{"offset":25,"x":1}"#, "offset"), Some(25));
+        assert_eq!(arg_u64(r#"{"offset": 25 }"#, "offset"), Some(25));
     }
 
     #[test]
