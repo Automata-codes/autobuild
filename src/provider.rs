@@ -238,6 +238,105 @@ pub fn retry_delay_ms(
     }
 }
 
+/// Parse a `Retry-After` header value into delay seconds.
+/// RFC 9110 allows delay-seconds or an HTTP-date; some
+/// providers also send fractional seconds (rounded up).
+/// HTTP-dates are returned relative to `now_epoch_secs`
+/// (saturating at 0 for dates in the past). Unparseable
+/// values return None (caller falls back to exponential).
+#[cfg(any(feature = "http", test))]
+pub fn parse_retry_after(value: &str, now_epoch_secs: u64) -> Option<u64> {
+    fn month_num(s: &str) -> Option<u64> {
+        const MONTHS: [&str; 12] = [
+            "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+        ];
+        let lower = s.to_ascii_lowercase();
+        MONTHS.iter().position(|m| *m == lower).map(|i| i as u64 + 1)
+    }
+    fn days_in_month(year: i64, month: u64) -> u64 {
+        match month {
+            1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+            4 | 6 | 9 | 11 => 30,
+            2 => {
+                if (year % 4 == 0 && year % 100 != 0) || year % 400 == 0 {
+                    29
+                } else {
+                    28
+                }
+            }
+            _ => 0,
+        }
+    }
+    // Howard Hinnant's days_from_civil: days since 1970-01-01.
+    fn days_from_civil(mut y: i64, m: u64, d: u64) -> i64 {
+        if m <= 2 {
+            y -= 1;
+        }
+        let era = if y >= 0 { y } else { y - 399 } / 400;
+        let yoe = y - era * 400;
+        let mp = (m + 9) % 12;
+        let doy = (153 * mp + 2) / 5 + d - 1;
+        let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy as i64;
+        era * 146_097 + doe - 719_468
+    }
+    fn hms_secs(s: &str) -> Option<u64> {
+        let mut it = s.split(':');
+        let (h, m, sec) = (
+            it.next()?.parse::<u64>().ok()?,
+            it.next()?.parse::<u64>().ok()?,
+            it.next()?.parse::<u64>().ok()?,
+        );
+        if it.next().is_some() || h >= 24 || m >= 60 || sec > 60 {
+            return None;
+        }
+        Some(h * 3600 + m * 60 + sec)
+    }
+    fn http_date_epoch(s: &str) -> Option<u64> {
+        // IMF-fixdate: "Sun, 06 Nov 1994 08:49:37 GMT" (29 bytes)
+        // RFC 850:     "Sunday, 06-Nov-94 08:49:37 GMT" (weekday
+        // with a comma, then DD-Mon-YY HH:MM:SS GMT)
+        let (day, month, year, hms) = if s.len() == 29 && s.ends_with(" GMT") {
+            (
+                s.get(5..7)?.parse::<u64>().ok()?,
+                month_num(s.get(8..11)?)?,
+                s.get(12..16)?.parse::<i64>().ok()?,
+                s.get(17..25)?,
+            )
+        } else if let Some(rest) = s.split_once(", ").map(|p| p.1).filter(|r| r.ends_with(" GMT")) {
+            let yy = rest.get(7..9)?.parse::<i64>().ok()?;
+            (
+                rest.get(0..2)?.parse::<u64>().ok()?,
+                month_num(rest.get(3..6)?)?,
+                if yy >= 50 { 1900 + yy } else { 2000 + yy },
+                rest.get(10..18)?,
+            )
+        } else {
+            return None;
+        };
+        if day == 0 || day > days_in_month(year, month) {
+            return None;
+        }
+        let epoch = days_from_civil(year, month, day) * 86_400 + hms_secs(hms)? as i64;
+        Some(epoch.max(0) as u64)
+    }
+
+    let v = value.trim();
+    if v.is_empty() {
+        return None;
+    }
+    if let Ok(secs) = v.parse::<u64>() {
+        return Some(secs);
+    }
+    if let Ok(f) = v.parse::<f64>() {
+        return if f.is_finite() && f >= 0.0 {
+            Some(f.ceil() as u64)
+        } else {
+            None
+        };
+    }
+    http_date_epoch(v).map(|t| t.saturating_sub(now_epoch_secs))
+}
+
 /// Reasoning effort requested for a model on OpenRouter. Muse
 /// Ember accepts (and we ask for) the maximum; every other model
 /// keeps the provider default and the historical payload.
@@ -532,9 +631,13 @@ fn http_chat(
             Err(ureq::Error::Status(code, resp)) => {
                 // Surface the provider's error body (previous code lost it,
                 // making HTTP 400s undebuggable). Key never appears in bodies.
+                let now_epoch = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
                 let retry_after = resp
                     .header("Retry-After")
-                    .and_then(|v| v.trim().parse::<u64>().ok());
+                    .and_then(|v| parse_retry_after(v, now_epoch));
                 // Bounded prefix read: only 500 chars are ever
                 // displayed, so never read the whole error body
                 // (into_string allows 10MiB and blocks until the
@@ -930,6 +1033,32 @@ mod tests {
         assert_eq!(retry_delay_ms(Some(500), 2, None), None);
         assert_eq!(retry_delay_ms(Some(429), 2, Some(1)), None);
         assert_eq!(retry_delay_ms(None, 2, None), None);
+    }
+
+    #[test]
+    fn retry_after_parses_seconds_fraction_and_http_dates() {
+        // RFC 9110 Retry-After allows delay-seconds OR an
+        // HTTP-date; providers also send fractional seconds.
+        // Only integer seconds were parsed before: date/fraction
+        // forms silently fell back to 2s/8s exponential, often
+        // retrying well before the provider asked.
+        // 784111777 = Sun, 06 Nov 1994 08:49:37 GMT.
+        let now = 784_111_777u64;
+        assert_eq!(parse_retry_after("120", now), Some(120));
+        assert_eq!(parse_retry_after(" 45 ", now), Some(45));
+        assert_eq!(parse_retry_after("2.5", now), Some(3));
+        assert_eq!(parse_retry_after("Sun, 06 Nov 1994 08:51:07 GMT", now), Some(90));
+        assert_eq!(parse_retry_after("Sunday, 06-Nov-94 08:51:07 GMT", now), Some(90));
+        assert_eq!(parse_retry_after("Sun, 06 Nov 1994 08:49:37 GMT", now), Some(0));
+        assert_eq!(parse_retry_after("Sun, 06 Nov 1994 08:48:37 GMT", now), Some(0));
+        assert_eq!(parse_retry_after("soon", now), None);
+        assert_eq!(parse_retry_after("", now), None);
+        assert_eq!(parse_retry_after("-5", now), None);
+        // Downstream cap still applies to parsed values.
+        assert_eq!(
+            retry_delay_ms(Some(429), 0, parse_retry_after("Sun, 06 Nov 1994 09:49:37 GMT", now)),
+            Some(30_000)
+        );
     }
 
     #[test]

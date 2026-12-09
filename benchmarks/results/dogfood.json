@@ -1455,6 +1455,20 @@
       "cost_usd": 0,
       "commit": "a82d3e9",
       "features": "shared config_bool_enabled (trimmed, case-insensitive booleans) in set() and the untrusted-workspace privilege guard; fresh-project build (cone frustum calculator)"
+    },
+    {
+      "cycle": 104,
+      "date": "2026-12-08",
+      "project": "Regular polygon calculator CLI (polygon.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random n/s cases, square/hexagon/triangle exacts, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 16765,
+      "tools": 4,
+      "prompt_tokens": 15482,
+      "completion_tokens": 6311,
+      "cost_usd": 0,
+      "commit": "8cc27a8",
+      "features": "Retry-After parsing accepts fractional seconds and HTTP-date forms (IMF-fixdate/RFC850) converted against now, capped by existing 30s policy; fresh-project build (regular polygon calculator)"
     }
   ]
 }

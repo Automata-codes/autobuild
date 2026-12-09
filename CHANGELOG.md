@@ -1163,6 +1163,19 @@
   cycle 103 recorded: cone frustum calculator CLI from
   scratch (tools 7, tok 72587+52521, cached 55604), external
   checker passed. Scorecard: 104/104 projects.
+- Retry-After full parsing: `parse_retry_after` now accepts
+  integer seconds, fractional seconds (rounded up), and
+  RFC 9110 HTTP-date forms (IMF-fixdate and RFC 850) converted
+  to a delay against the current time, instead of only integer
+  seconds with the date forms silently falling back to 2s/8s
+  exponential. The existing 30s cap in `retry_delay_ms` still
+  bounds every parsed value; date slicing uses `get()` so
+  non-ASCII provider headers cannot panic. Test
+  `retry_after_parses_seconds_fraction_and_http_dates`; suites
+  147 default / 154 http green. Dogfood cycle 104 recorded:
+  regular polygon calculator CLI from scratch (tools 4,
+  tok 15482+6311, cached 11716), external checker passed.
+  Scorecard: 105/105 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
