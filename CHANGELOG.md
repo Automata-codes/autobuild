@@ -4065,6 +4065,30 @@
   (tools 7, tok 29336+9751, cached 24992),
   external checker passed. Scorecard: 291/295
   projects.
+- System prompt invites structured note-taking:
+  mapped from MemGPT (Packer et al.,
+  arXiv:2310.08560, fetched this cycle) — virtual
+  context management moves data between the fast
+  context window and slow external storage the
+  agent itself edits — and Anthropic's
+  context-engineering guidance (cycle 293) on
+  structured note-taking for long-horizon tasks.
+  Autobuild's only persistent memory was
+  harness-written lessons; in-context plan text
+  (cycle 288) is compacted away on long tasks.
+  The prompt now asks the model, for long
+  multi-step tasks, to keep brief progress notes
+  in a workspace file (e.g. NOTES.md: done /
+  remaining / key decisions) and re-read them
+  after compaction or resume. Test
+  `system_prompt_invites_structured_note_taking`
+  pins the guidance. Suites 229 default / 254 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 295 recorded:
+  markdown static-site generator from scratch
+  (tools 5, tok 23508+14792, cached 13752),
+  external checker passed byte-exact. Scorecard:
+  292/296 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

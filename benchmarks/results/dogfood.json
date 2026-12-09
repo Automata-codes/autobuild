@@ -4129,6 +4129,20 @@
       "cost_usd": 0,
       "commit": "fcd0d2a",
       "features": "lessons excerpt middle-truncation marker quantifies elided chars exactly where the total is known (windowed path keeps bare marker rather than guessing); fresh-project build (CSV stats CLI)"
+    },
+    {
+      "cycle": 295,
+      "date": "2026-12-09",
+      "project": "Markdown static-site generator CLI (sitegen.py, stdlib) from scratch",
+      "checker": "hand-written byte-exact expected HTML: headings, inline bold/italic/code/link, list, fenced code with <>& escaping, paragraph escaping and line-join, h1 title (markers stripped) + stem fallback, subdirectory mirroring, non-md ignored, missing-src/usage errors",
+      "result": "pass",
+      "perf_ms": 41358,
+      "tools": 5,
+      "prompt_tokens": 23508,
+      "completion_tokens": 14792,
+      "cost_usd": 0,
+      "commit": "5c0ef0e",
+      "features": "system prompt invites structured note-taking (NOTES.md progress file for long tasks, re-read after compaction/resume) per MemGPT tiered memory + Anthropic note-taking; fresh-project build (static-site generator)"
     }
   ]
 }
