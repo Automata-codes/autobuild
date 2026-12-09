@@ -2,10 +2,10 @@
   "dataset": "SWE-bench_Lite selected subsets + fresh cohorts (no-Docker protocol)",
   "summary_by_agent": {
     "autobuild": {
-      "instances": 177,
+      "instances": 176,
       "resolved": 58,
       "infra_fail": 3,
-      "agent_seconds": 15934.6,
+      "agent_seconds": 15334.5,
       "tokens": 20329558,
       "cost_usd": 0.0,
       "note": "trial-1 records only; repeat trials stored separately in records[]"

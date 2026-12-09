@@ -745,6 +745,20 @@
   Dogfood cycle 67 recorded: length converter CLI from
   scratch (tools 12, tok 92286+33242, cached 71872), external
   checker passed. Scorecard: 68/68 projects.
+- Official merge tool: new `benchmarks/merge_official.py`
+  replaces ad-hoc merges (the failure mode behind cycle 67's
+  duplicate). Exact-duplicate records are skipped;
+  superseding records (same agent/instance/trial key,
+  different content) abort the merge unwritten unless
+  `--allow-supersede` is passed; summary_by_agent is
+  recomputed from deduplicated trial-1 records (last wins).
+  Applied to the real file with no candidates: summary
+  corrected 177 → 176 instances, 15934.6s → 15334.5s
+  (records byte-identical otherwise); OFFICIAL.md total
+  updated to match. Dogfood cycle 68 recorded: date
+  arithmetic CLI from scratch (tools 8, tok 58373+25504,
+  cached 49136), external checker passed. Scorecard:
+  69/69 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

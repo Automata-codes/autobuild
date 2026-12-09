@@ -951,6 +951,20 @@
       "cost_usd": 0,
       "commit": "462771c",
       "features": "compare.py headline dedupe by (agent,instance,trial) last-wins (real headline 58/177 -> 58/176); fresh-project build (length converter)"
+    },
+    {
+      "cycle": 68,
+      "date": "2026-12-08",
+      "project": "Date arithmetic CLI (dateadd.py, stdlib) from scratch",
+      "checker": "independent calendar recomputation (300 random dates months/days, clamping, leap years, overflow), CLI errors",
+      "result": "pass",
+      "perf_ms": 65014,
+      "tools": 8,
+      "prompt_tokens": 58373,
+      "completion_tokens": 25504,
+      "cost_usd": 0,
+      "commit": "2d0fa5a",
+      "features": "merge_official.py tool (exact dedupe, supersede guard, summary recompute; real summary 177->176); fresh-project build (date arithmetic)"
     }
   ]
 }

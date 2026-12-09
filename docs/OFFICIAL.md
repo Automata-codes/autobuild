@@ -27,7 +27,7 @@ listed at $0 pricing — recorded cost $0.00, token counts are real).
 
 ## Results (records in `benchmarks/results/official.json`, regenerated into `comparison.md`)
 
-Autobuild: **58/176 resolved** (15,934.6s, ~20.33M tokens, $0;
+Autobuild: **58/176 resolved** (15,334.5s, ~20.33M tokens, $0;
 177 trial-1 records, sphinx-7686's superseded 600s timeout excluded
 from the rate by compare.py's (agent, instance) dedupe, last record
 winning; 3 setup infra-fails on C-extension repos needing Python.h).
