@@ -1605,6 +1605,16 @@
   pyramid calculator CLI from scratch (tools 4,
   tok 18513+5464, cached 13636), external checker passed.
   Scorecard: 140/140 projects.
+- Sweep fails closed on unreadable files: `scripts/sweep.py`
+  previously skipped files it could not read, so an
+  unreadable product file yielded a false "SWEEP CLEAN".
+  Read failures are now collected and reported as
+  `SWEEP INCOMPLETE` (exit 1, listing capped at 20). RED
+  harness: chmod-000 file with a banned term passed clean
+  before, INCOMPLETE after. Dogfood cycle 140 recorded:
+  nonagonal pyramid calculator CLI from scratch (tools 6,
+  tok 27202+8846, cached 21804), external checker passed.
+  Scorecard: 141/141 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

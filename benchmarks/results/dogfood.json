@@ -1959,6 +1959,20 @@
       "cost_usd": 0,
       "commit": "5aa1910",
       "features": "runner summary writes atomic too (run_bench/run_official temp+fsync+rename; mock bench exercised write_atomic end-to-end); fresh-project build (heptagonal pyramid calculator)"
+    },
+    {
+      "cycle": 140,
+      "date": "2026-12-08",
+      "project": "Regular nonagonal pyramid calculator CLI (nonpyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 24859,
+      "tools": 6,
+      "prompt_tokens": 27202,
+      "completion_tokens": 8846,
+      "cost_usd": 0,
+      "commit": "e68a5aa",
+      "features": "sweep.py fails closed on unreadable product files (SWEEP INCOMPLETE exit 1, capped listing); fresh-project build (nonagonal pyramid calculator)"
     }
   ]
 }

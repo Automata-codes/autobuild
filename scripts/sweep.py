@@ -16,6 +16,7 @@ SKIP_DIRS = {".git", "target", "docs", "node_modules", "benchmarks", "official-w
 SKIP_FILES = {"NOTICE", "sweep.py"}
 
 hits = []
+unreadable = []
 for path in ROOT.rglob("*"):
     if not path.is_file() or any(part in SKIP_DIRS for part in path.relative_to(ROOT).parts):
         continue
@@ -24,6 +25,9 @@ for path in ROOT.rglob("*"):
     try:
         text = path.read_text(errors="ignore")
     except OSError:
+        # Fail closed: an unreadable product file must not let
+        # the sweep pass blind (it may contain banned terms).
+        unreadable.append(f"{path.relative_to(ROOT)}")
         continue
     low = text.lower()
     for term in AVOID:
@@ -33,6 +37,12 @@ for path in ROOT.rglob("*"):
 if hits:
     print("SWEEP FAILED — upstream traces in product files:")
     print("\n".join(hits))
+    sys.exit(1)
+if unreadable:
+    shown = unreadable[:20]
+    more = f"\n(+{len(unreadable) - len(shown)} more)" if len(unreadable) > len(shown) else ""
+    print("SWEEP INCOMPLETE — could not read product file(s):")
+    print("\n".join(shown) + more)
     sys.exit(1)
 print("SWEEP CLEAN — no upstream names in product code, copy or assets.")
 print("Note: docs/RECON.md and NOTICE keep honest attribution by design.")
