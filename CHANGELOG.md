@@ -3842,6 +3842,26 @@
   statistics analyzer from scratch (tools 6, tok
   28246+9143, cached 22828), external checker passed.
   Scorecard: 279/283 projects.
+- Doctor surfaces silently-ignored config files:
+  `merge_file` returns quietly for missing,
+  non-regular, unreadable, invalid-UTF-8, and
+  oversized configs alike, so a corrupt home config
+  read as healthy defaults in doctor (measured:
+  invalid-UTF-8 home config showed default model/
+  endpoint with no hint). Doctor now appends a
+  `config_files:` segment classifying each present
+  but ignored file (`not a regular file` /
+  `unreadable` / `invalid UTF-8 (ignored)` /
+  `truncated at 256KiB`) for home and workspace
+  configs; absent/healthy files add nothing.
+  Loading behavior itself is unchanged. Test
+  `config_file_note_classifies_probems` pins the
+  classifier. Suites 222 default / 247 http green;
+  release http build ok; mock bench 0/2 documented.
+  Dogfood cycle 283 recorded: Zeckendorf codec from
+  scratch (tools 8, tok 39802+6205, cached 28180),
+  external checker passed. Scorecard: 280/284
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

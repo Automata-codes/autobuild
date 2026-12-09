@@ -3961,6 +3961,20 @@
       "cost_usd": 0,
       "commit": "2f12709",
       "features": "run_bench mirrors the binary endpoint guards at startup for http providers (scheme/host/port/whitespace/control), refusing schemeless/hostless/bad-port endpoints by name instead of failing inside task 1; fresh-project build (text statistics)"
+    },
+    {
+      "cycle": 283,
+      "date": "2026-12-09",
+      "project": "Zeckendorf representation codec CLI (zeckendorf.py, stdlib) from scratch",
+      "checker": "independent greedy reference: known vectors, exhaustive 1..5000 canonical round-trips (no consecutive ones), random values to 10^50, strict decode rejections, CLI formats",
+      "result": "pass",
+      "perf_ms": 19489,
+      "tools": 8,
+      "prompt_tokens": 39802,
+      "completion_tokens": 6205,
+      "cost_usd": 0,
+      "commit": "3b44575",
+      "features": "doctor surfaces silently-ignored config files by state via config_file_note (home/workspace: not-a-regular-file/unreadable/invalid-UTF-8/truncated-at-256KiB), appended as config_files segment only when present; fresh-project build (Zeckendorf codec)"
     }
   ]
 }

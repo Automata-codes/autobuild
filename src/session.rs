@@ -444,6 +444,34 @@ pub fn strip_yes_token(input: &str) -> (String, bool) {
 /// unknown, or feature-less configurations never build an
 /// HttpProvider) are marked unused instead of implying an
 /// active credential. Pure for testability (env-free).
+/// Classify one config file the way `merge_file` silently treats
+/// it: absent (None, normal) vs present-but-ignored states.
+/// Doctor surfaces these so a corrupt config cannot masquerade
+/// as healthy defaults.
+fn config_file_note(path: &std::path::Path) -> Option<&'static str> {
+    const MAX_CONFIG_BYTES: u64 = 256 * 1024;
+    let meta = std::fs::metadata(path).ok()?;
+    if !meta.is_file() {
+        return Some("not a regular file");
+    }
+    use std::io::Read as _;
+    let file = match std::fs::File::open(path) {
+        Ok(f) => f,
+        Err(_) => return Some("unreadable"),
+    };
+    let mut bytes = Vec::new();
+    if file.take(MAX_CONFIG_BYTES + 1).read_to_end(&mut bytes).is_err() {
+        return Some("unreadable");
+    }
+    if bytes.len() as u64 > MAX_CONFIG_BYTES {
+        return Some("truncated at 256KiB");
+    }
+    if std::str::from_utf8(&bytes).is_err() {
+        return Some("invalid UTF-8 (ignored)");
+    }
+    None
+}
+
 fn doctor_key_line(has_key: bool, effective_http: bool, key_sendable: bool) -> String {
     if !has_key {
         "api key: none — local provider active".to_string()
@@ -677,8 +705,27 @@ pub fn doctor(cfg: &Config) -> String {
     // effort is sent on; mark it unused everywhere else (and
     // plaintext when dialed over cleartext http://).
     let endpoint_display = endpoint_display_for(&cfg.endpoint, effort_sent);
+    // Config files merge_file would silently ignore (invalid
+    // UTF-8, non-regular, oversized) must not read as healthy
+    // defaults; absent files are normal and stay unmentioned.
+    let mut config_notes: Vec<String> = Vec::new();
+    if let Some(home) = crate::config::home_dir() {
+        if let Some(reason) = config_file_note(&home.join(".autocodes").join("config")) {
+            config_notes.push(format!("home config: {reason}"));
+        }
+    }
+    if let Some(reason) =
+        config_file_note(&cfg.workspace.join(".autobuild").join("config"))
+    {
+        config_notes.push(format!("workspace config: {reason}"));
+    }
+    let config_suffix = if config_notes.is_empty() {
+        String::new()
+    } else {
+        format!(" config_files: {}", config_notes.join("; "))
+    };
     format!(
-        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s",
+        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}",
         workspace_display_for(&cfg.workspace),
         provider,
         model_display_for(&cfg.model),
@@ -1271,6 +1318,31 @@ mod tests {
         let text = doctor(&cfg);
         assert!(text.contains("verify=off"), "whitespace verify unmarked: {text}");
         assert!(text.contains("lessons=off"), "whitespace lessons unmarked: {text}");
+    }
+
+    #[test]
+    fn config_file_note_classifies_probems() {
+        // merge_file silently ignores missing/unreadable/non-regular/
+        // invalid-UTF-8/oversized configs; doctor must surface which
+        // state each config file is in instead of showing defaults
+        // as if the file had applied. Absent files are normal (None).
+        let dir = std::env::temp_dir().join(format!("ab-confignote-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let missing = dir.join("absent.cfg");
+        assert_eq!(config_file_note(&missing), None);
+        let good = dir.join("good.cfg");
+        std::fs::write(&good, "model=x\n").unwrap();
+        assert_eq!(config_file_note(&good), None);
+        let bad_utf8 = dir.join("bad.cfg");
+        std::fs::write(&bad_utf8, b"model=\xff\xfe\n").unwrap();
+        assert_eq!(config_file_note(&bad_utf8), Some("invalid UTF-8 (ignored)"));
+        let subdir = dir.join("sub");
+        std::fs::create_dir_all(&subdir).unwrap();
+        assert_eq!(config_file_note(&subdir), Some("not a regular file"));
+        let big = dir.join("big.cfg");
+        std::fs::write(&big, "k=v\n".repeat(100_000)).unwrap();
+        assert_eq!(config_file_note(&big), Some("truncated at 256KiB"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
