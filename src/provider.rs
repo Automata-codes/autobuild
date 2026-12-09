@@ -284,11 +284,47 @@ impl Provider for HttpProvider {
 /// known spellings, default 0. Lets the perf line show whether
 /// prefix stability/compaction is paying off in cache hits.
 #[cfg(feature = "http")]
+/// Loose usage-number parsing: providers variously emit counts
+/// as JSON numbers, integral floats (45.0), or strings ("123").
+/// Returns None for missing/non-numeric/non-integral values so
+/// caller precedence (first present field) is preserved.
+fn usage_u64_opt(v: &serde_json::Value) -> Option<u64> {
+    if let Some(n) = v.as_u64() {
+        return Some(n);
+    }
+    if let Some(f) = v.as_f64() {
+        if f >= 0.0 && f.fract() == 0.0 && f <= u64::MAX as f64 {
+            return Some(f as u64);
+        }
+        return None;
+    }
+    let s = v.as_str()?.trim();
+    if let Ok(n) = s.parse::<u64>() {
+        return Some(n);
+    }
+    let f: f64 = s.parse().ok()?;
+    if f >= 0.0 && f.fract() == 0.0 && f <= u64::MAX as f64 {
+        Some(f as u64)
+    } else {
+        None
+    }
+}
+
+#[cfg(feature = "http")]
+fn usage_f64(v: &serde_json::Value) -> f64 {
+    if let Some(f) = v.as_f64() {
+        return f;
+    }
+    v.as_str()
+        .and_then(|s| s.trim().parse::<f64>().ok())
+        .unwrap_or(0.0)
+}
+
+#[cfg(feature = "http")]
 fn cached_tokens_from_usage(usage: &serde_json::Value) -> u64 {
-    usage["prompt_tokens_details"]["cached_tokens"]
-        .as_u64()
-        .or_else(|| usage["cached_tokens"].as_u64())
-        .or_else(|| usage["cache_read_input_tokens"].as_u64())
+    usage_u64_opt(&usage["prompt_tokens_details"]["cached_tokens"])
+        .or_else(|| usage_u64_opt(&usage["cached_tokens"]))
+        .or_else(|| usage_u64_opt(&usage["cache_read_input_tokens"]))
         .unwrap_or(0)
 }
 
@@ -360,12 +396,10 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
     Ok(AssistantReply {
         content,
         tool_calls: calls,
-        prompt_tokens: value["usage"]["prompt_tokens"].as_u64().unwrap_or(0),
-        completion_tokens: value["usage"]["completion_tokens"]
-            .as_u64()
-            .unwrap_or(0),
+        prompt_tokens: usage_u64_opt(&value["usage"]["prompt_tokens"]).unwrap_or(0),
+        completion_tokens: usage_u64_opt(&value["usage"]["completion_tokens"]).unwrap_or(0),
         cached_tokens: cached_tokens_from_usage(&value["usage"]),
-        cost_usd: value["usage"]["cost"].as_f64().unwrap_or(0.0),
+        cost_usd: usage_f64(&value["usage"]["cost"]),
     })
 }
 
@@ -683,6 +717,29 @@ mod tests {
         assert_eq!(r.prompt_tokens, 10);
         assert_eq!(r.cached_tokens, 7);
         assert_eq!(r.cost_usd, 0.5);
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn parse_chat_response_usage_accepts_string_and_float_encodings() {
+        // Usage accounting used as_u64()/as_f64() only: providers
+        // encoding counts as strings ("123") or floats (45.0)
+        // silently accounted as zero tokens/cost.
+        let body = serde_json::json!({
+            "choices": [{"message": {"content": "hi", "tool_calls": []}}],
+            "usage": {
+                "prompt_tokens": "123",
+                "completion_tokens": 45.0,
+                "cost": "0.25",
+                "prompt_tokens_details": {"cached_tokens": "7"}
+            }
+        })
+        .to_string();
+        let r = parse_chat_response(&body).unwrap();
+        assert_eq!(r.prompt_tokens, 123);
+        assert_eq!(r.completion_tokens, 45);
+        assert_eq!(r.cached_tokens, 7);
+        assert!((r.cost_usd - 0.25).abs() < 1e-12, "{}", r.cost_usd);
     }
 
     #[cfg(feature = "http")]

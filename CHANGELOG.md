@@ -1073,6 +1073,18 @@
   recorded: great-circle midpoint CLI from scratch (tools 5,
   tok 25688+13357, cached 14508), external checker passed.
   Scorecard: 96/96 projects.
+- Loose usage-number parsing: prompt/completion/cached token
+  counts and cost accept JSON numbers, integral floats
+  (45.0), and numeric strings ("123", "0.25") via
+  `usage_u64_opt`/`usage_f64` instead of accounting them as
+  zero under strict `as_u64`/`as_f64` only. Field precedence
+  in cached-token variants unchanged; non-numeric values
+  still count as zero. Test
+  `parse_chat_response_usage_accepts_string_and_float_encodings`
+  (http-gated); suites 139 default / 146 http green. Dogfood
+  cycle 96 recorded: vector calculator CLI from scratch
+  (tools 6, tok 48401+50641, cached 40256), external checker
+  passed. Scorecard: 97/97 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

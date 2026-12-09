@@ -1343,6 +1343,20 @@
       "cost_usd": 0,
       "commit": "bc90929",
       "features": "sanitize_tool_arguments validates real JSON object under http feature; fresh-project build (great-circle midpoint)"
+    },
+    {
+      "cycle": 96,
+      "date": "2026-12-08",
+      "project": "Vector calculator CLI (vectors.py, stdlib) from scratch",
+      "checker": "independent dot/magnitude/angle recomputation over 300 random vector pairs, orthogonal/parallel/antiparallel edges, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 126849,
+      "tools": 6,
+      "prompt_tokens": 48401,
+      "completion_tokens": 50641,
+      "cost_usd": 0,
+      "commit": "bc90929",
+      "features": "loose usage-number parsing (string/float token and cost encodings account correctly); fresh-project build (vector calculator)"
     }
   ]
 }
