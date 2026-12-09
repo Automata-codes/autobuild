@@ -1729,6 +1729,17 @@
   Dogfood cycle 149 recorded: annular sector calculator
   CLI from scratch (tools 9, tok 57947+24766, cached 42224),
   external checker passed. Scorecard: 150/150 projects.
+- Isolated run_bench checker timeouts: the external
+  checker now runs through `run_group` and a timeout is
+  recorded as that task's FAIL (partial output kept)
+  instead of escaping `run_task` and crashing the whole
+  suite before its summary is written. Checker
+  grandchildren are group-killed too. Probe harness:
+  hanging checker returns a FAIL result in ~1s (capped)
+  with its grandchild marker never written. Dogfood cycle
+  150 recorded: napkin ring calculator CLI from scratch
+  (tools 4, tok 18200+10079, cached 13252), external
+  checker passed. Scorecard: 151/151 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

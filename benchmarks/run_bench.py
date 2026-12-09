@@ -125,9 +125,18 @@ def run_task(task_id: str, args) -> dict:
     # even when the agent's work is correct (found in loop cycle 1).
     check_env = dict(os.environ)
     check_env["PYTHONPATH"] = str(work) + os.pathsep + check_env.get("PYTHONPATH", "")
-    check = subprocess.run([sys.executable, str(task_dir / "check.py")], cwd=work,
-                           env=check_env, capture_output=True, text=True, timeout=120)
-    passed = check.returncode == 0
+    # Checker timeout is a FAIL result for this task, not a crash
+    # of the whole suite (previously TimeoutExpired escaped
+    # run_task and no summary was ever written). Group-kill via
+    # run_group so checker grandchildren cannot linger either.
+    try:
+        check_rc, check_out = run_group(
+            [sys.executable, str(task_dir / "check.py")],
+            timeout=120, cwd=work, env=check_env,
+        )
+    except subprocess.TimeoutExpired as e:
+        check_rc, check_out = "timeout", (e.stdout or "")
+    passed = check_rc == 0
     perf = parse_perf(agent_out)
     result = {
         "task": task_id,
@@ -139,7 +148,7 @@ def run_task(task_id: str, args) -> dict:
         "cost_usd": perf["cost_usd"],
         "tool_errors": agent_out.count("ERROR:"),
         "agent_exit": agent_rc,
-        "checker": redact((check.stdout + check.stderr).strip())[-1500:],
+        "checker": redact(check_out.strip())[-1500:],
         "agent_tail": redact(agent_out.strip())[-3000:],
         "workspace": str(work),
     }

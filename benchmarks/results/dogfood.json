@@ -2099,6 +2099,20 @@
       "cost_usd": 0,
       "commit": "76bf290",
       "features": "run_official generic run() group-kills on timeout (git/pytest/eval subprocesses via run_group); fresh-project build (annular sector calculator)"
+    },
+    {
+      "cycle": 150,
+      "date": "2026-12-09",
+      "project": "Napkin ring calculator CLI (napkin.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random R/r cases, napkin-theorem equality (same h, different R/r), sphere limit, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 23242,
+      "tools": 4,
+      "prompt_tokens": 18200,
+      "completion_tokens": 10079,
+      "cost_usd": 0,
+      "commit": "76bf290",
+      "features": "run_bench checker failures isolated (group-kill + timeout recorded as task FAIL instead of crashing the suite); fresh-project build (napkin ring calculator)"
     }
   ]
 }
