@@ -4325,6 +4325,20 @@
       "cost_usd": 0,
       "commit": "db26c0d",
       "features": "--help text corrected to current behavior (init seeds NOTES.md scaffold; --verify arms after changes incl. shell; --lessons appends all run outcomes) pinned by help_text_matches_current_behavior; fresh-project build (INI config CLI)"
+    },
+    {
+      "cycle": 309,
+      "date": "2026-12-09",
+      "project": "Markdown link checker CLI (linkcheck.py, stdlib) from scratch",
+      "checker": "independent reference extractor/resolver: valid/broken/duplicated targets, parent+sibling resolution, absolute paths, anchor-only skipped, anchor-stripped file links, external/mailto ignored, percent-decoding, image syntax, titles, summary counts (12 checked/5 broken fixture), error exits",
+      "result": "pass",
+      "perf_ms": 30977,
+      "tools": 5,
+      "prompt_tokens": 23517,
+      "completion_tokens": 12584,
+      "cost_usd": 0,
+      "commit": "29b6b60",
+      "features": "README corrected to current behavior (v0.3, MCP tools/call, verify gate + lessons/NOTES rows, init NOTES scaffold, volatile test counts removed) verified by grep assertions + full suites (docs-only change, no new unit test); fresh-project build (markdown link checker)"
     }
   ]
 }

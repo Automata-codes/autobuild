@@ -31,7 +31,7 @@ cargo build --release --features http   # + hosted provider (HTTPS)
 ./target/release/autobuild "edit src/main.rs: old => new" --yes
 ./target/release/autobuild "write notes.txt: ship it" --yes
 AUTOBUILD_ALLOW_SHELL=1 ./target/release/autobuild "run cargo test"
-cargo test                     # 24 unit + 8 integration tests
+cargo test                     # full suites, default + --features http (counts in CHANGELOG.md)
 ```
 
 Config: `~/.autocodes/config`, then `./.autobuild/config` (run `autobuild init`),
@@ -39,7 +39,7 @@ then environment (`AUTOBUILD_MODEL`, `AUTOBUILD_PROVIDER`,
 `AUTOBUILD_ALLOW_SHELL`, `AUTOBUILD_API_KEY`). Keys are read from the
 environment at call time and never written to disk by Autobuild.
 
-## What it does today (v0.2 codebase)
+## What it does today (v0.3 codebase)
 
 | Capability | Behaviour |
 | --- | --- |
@@ -49,10 +49,12 @@ environment at call time and never written to disk by Autobuild.
 | Write + edit tools | Refuse without approval; show a unified **diff preview**; loud failure on absent patterns |
 | Shell tool | Off by default; opt-in env/config only |
 | Session store | Local JSONL in `.autobuild/sessions/` (your workspace, your disk) |
+| Verification gate | `--verify <cmd>`: finish only when the command passes after changes |
+| Episodic memory | `--lessons <path>`: run outcomes injected + appended; `NOTES.md` progress notes resume across sessions |
 | Plan-first output | Numbered steps, diff, then a one-line summary — audit-friendly |
 | Providers | Offline deterministic mock by default; `HttpProvider` with `--features http` |
-| MCP discovery | `autobuild mcp-serve` — stdio `initialize` / `ping` / `tools/list` |
-| `doctor` / `init` | Health check and per-project config in one command |
+| MCP server | `autobuild mcp-serve` — stdio `initialize` / `ping` / `tools/list` / gated `tools/call` |
+| `doctor` / `init` | Health check (incl. progress-notes state); per-project config + `NOTES.md` scaffold |
 
 ## Architecture
 
@@ -74,10 +76,10 @@ marks: [`assets/logo.svg`](assets/logo.svg), [`assets/icon.svg`](assets/icon.svg
 
 ## Roadmap
 
-- **v0.2** ✅ This codebase: hosted-provider feature build, diff/grep/edit tools, `--tui` frames, session store, MCP discovery
-- **v0.3** Full-screen ratatui TUI (streaming view, tool cards, approval prompts)
+- **v0.2** ✅ hosted-provider feature build, diff/grep/edit tools, `--tui` frames, session store, MCP discovery + gated tool execution
+- **v0.3** ✅ This codebase: verification gate, episodic lessons, progress-notes resume, benchmark harness (see CHANGELOG.md)
 - **v0.4** Per-command shell approvals, session resume picker, repo map
-- **v0.5** MCP tool *execution*, sub-agent delegation, plugins
+- **v0.5** Sub-agent delegation, plugins
 
 ## Rebrand skill
 

@@ -4409,6 +4409,32 @@
   6, tok 35579+11623, cached 19372), external
   checker passed vs an independent reference
   parser. Scorecard: 305/309 projects.
+- README corrected to current behavior: mapped
+  from AgentBench (Liu et al., arXiv:2308.03688,
+  fetched this cycle) — instruction following
+  depends on consistent interfaces across
+  surfaces. Auditing README.md against the
+  shipped product found v0.2-era staleness:
+  "24 unit + 8 integration tests" (actual suites
+  are 240+), MCP row omitting tools/call, no
+  verify-gate/lessons/NOTES rows, init described
+  as config-only, roadmap claiming MCP execution
+  as future work. Updated: v0.3 heading, volatile
+  test counts replaced with a durable pointer,
+  MCP row gains gated tools/call, doctor/init
+  row gains NOTES.md state/scaffold, new
+  Verification gate + Episodic memory rows,
+  roadmap corrected (v0.3 shipped, MCP execution
+  shipped). Docs-only change: verified by grep
+  assertions (fresh strings present, stale
+  strings absent) plus full suites green — no
+  new unit test, deliberately, since doc wording
+  churn should not break the test suite. Dogfood
+  cycle 309 recorded: markdown link checker from
+  scratch (tools 5, tok 23517+12584, cached
+  18360), external checker passed vs an
+  independent reference extractor. Scorecard:
+  306/310 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
