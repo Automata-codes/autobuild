@@ -4143,6 +4143,20 @@
       "cost_usd": 0,
       "commit": "5c0ef0e",
       "features": "system prompt invites structured note-taking (NOTES.md progress file for long tasks, re-read after compaction/resume) per MemGPT tiered memory + Anthropic note-taking; fresh-project build (static-site generator)"
+    },
+    {
+      "cycle": 296,
+      "date": "2026-12-09",
+      "project": "HTTP JSON API server CLI (tinyapi.py, stdlib) from scratch, run under --verify",
+      "checker": "live server probed externally: health, echo (valid/invalid/empty), sum (int/float/empty/bad shapes incl bool element), 404, 405, 413 oversized + liveness after, CLI port validation exits",
+      "result": "pass",
+      "perf_ms": 46285,
+      "tools": 7,
+      "prompt_tokens": 28428,
+      "completion_tokens": 15457,
+      "cost_usd": 0,
+      "commit": "d5b30d9",
+      "features": "verify gate arms on successful non-exploratory run_shell (shell-applied fixes no longer bypass --verify); exploratory shell (cat/ls) deliberately does not arm it; fresh-project build (HTTP JSON API server) with gate exercised live"
     }
   ]
 }

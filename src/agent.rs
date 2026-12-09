@@ -514,6 +514,12 @@ impl<'a> Agent<'a> {
         let mut executed = 0usize;
         let mut usage = (0u64, 0u64, 0.0f64, 0u64);
         let mut mutations = 0usize;
+        // Successful non-exploratory shell runs: the workspace may
+        // have changed (printf >, codegen, python fix script), so
+        // the --verify gate must arm even when no edit_file/
+        // write_file ran. Kept separate from `mutations`: nudges
+        // and the exploration budget stay edit-based by design.
+        let mut shell_mutations = 0usize;
         let mut explore_readonly = 0usize;
         let mut empty_streak = 0usize;
         // Empty-reply abort caps (cycle 236 live failure: the loop
@@ -661,7 +667,9 @@ impl<'a> Agent<'a> {
                 // continues. SWE-bench-style evaluation: executed
                 // tests, not model claims, decide resolution.
                 let mut verified = false;
-                if !self.cfg.verify_command.is_empty() && mutations > 0 {
+                if !self.cfg.verify_command.is_empty()
+                    && (mutations > 0 || shell_mutations > 0)
+                {
                     executed += 1;
                     plan.push(format!("Verify: {}", self.cfg.verify_command));
                     // Execution consent: allow_shell, or a verify
@@ -796,7 +804,11 @@ impl<'a> Agent<'a> {
                     && !result.starts_with("ERROR")
                 {
                     mutations += 1;
-                } else if (call.name == "write_file" || call.name == "edit_file")
+                }
+                if call.name == "run_shell" && !readonly && !result.starts_with("ERROR") {
+                    shell_mutations += 1;
+                }
+                if (call.name == "write_file" || call.name == "edit_file")
                     && result.starts_with("ERROR")
                 {
                     // A failed edit (pattern/path not found) must not
@@ -2302,6 +2314,83 @@ mod tests {
         assert!(
             all.iter().any(|m| m.role == "tool" && m.content.contains("VERIFICATION FAILED")),
             "verification failure never fed back to the model"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn verify_gate_arms_on_shell_mutation_not_exploration() {
+        // Gate bypass: mutations counted only write/edit tool
+        // successes, so a fix applied via run_shell (printf >,
+        // python script, codegen) left the --verify gate unarmed
+        // and an unverified finish was accepted. A successful
+        // NON-exploratory shell run must arm the gate; an
+        // exploratory one (cat/ls) must not, or read-only tasks
+        // could never finish under a failing verify command.
+        fn shell_reply(id: &str, command: &str) -> crate::provider::AssistantReply {
+            crate::provider::AssistantReply {
+                content: String::new(),
+                tool_calls: vec![crate::provider::ToolCall {
+                    id: id.to_string(),
+                    name: "run_shell".to_string(),
+                    arguments: format!(r#"{{"command":"{command}"}}"#),
+                }],
+                prompt_tokens: 0,
+                completion_tokens: 0,
+                cached_tokens: 0,
+                cost_usd: 0.0,
+                finish_reason: None,
+            }
+        }
+        // Shell-applied fix arms the gate: verify runs and passes.
+        let dir = std::env::temp_dir().join(format!("ab-shellgate-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                shell_reply("s1", "printf fixed > a.txt"),
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.allow_shell = true;
+        cfg.verify_command = "grep -q fixed a.txt".to_string();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("fix a.txt via shell and finish", true);
+        assert!(
+            r.summary.contains("Verified"),
+            "shell mutation did not arm verify gate: {}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // Exploratory shell does NOT arm the gate: verify=false
+        // would block forever if it ran; finish must succeed.
+        let dir = std::env::temp_dir().join(format!("ab-shellgate2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                shell_reply("s1", "cat a.txt"),
+                crate::provider::AssistantReply::text("Inspected."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.allow_shell = true;
+        cfg.verify_command = "false".to_string();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("inspect a.txt and finish", true);
+        assert!(r.summary.contains("Inspected."), "{}", r.summary);
+        assert!(
+            !r.summary.contains("Verified"),
+            "exploratory shell wrongly armed gate: {}",
+            r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

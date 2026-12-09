@@ -4089,6 +4089,31 @@
   (tools 5, tok 23508+14792, cached 13752),
   external checker passed byte-exact. Scorecard:
   292/296 projects.
+- Verify gate arms on shell mutations: mapped
+  from SWE-bench (Jimenez et al.,
+  arXiv:2310.06770, fetched this cycle) — executed
+  tests, not model claims, decide resolution.
+  Autobuild's gate required `mutations > 0`, but
+  that counter only incremented on successful
+  write/edit tool calls: a fix applied via
+  run_shell (printf >, a python fix script,
+  codegen) left the gate unarmed and an
+  unverified finish was accepted despite an
+  operator-configured --verify. A separate
+  counter now arms the gate on successful
+  non-exploratory shell runs; exploratory shell
+  (cat/ls via `is_exploratory_shell`) deliberately
+  does not arm it, or read-only tasks could never
+  finish under a failing verify command. Nudges
+  and the exploration budget stay edit-based.
+  Test `verify_gate_arms_on_shell_mutation_not_exploration`
+  pins both sides. Suites 230 default / 255 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 296 recorded: HTTP
+  JSON API server from scratch under --verify
+  (gate passed live; tools 7, tok 28428+15457,
+  cached 22956), external checker passed against
+  the live server. Scorecard: 293/297 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
