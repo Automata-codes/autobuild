@@ -1791,6 +1791,20 @@
       "cost_usd": 0,
       "commit": "0203670",
       "features": "/model marks unused endpoint by effective provider name (parity with doctor cycle 126); fresh-project build (dodecagonal prism calculator)"
+    },
+    {
+      "cycle": 128,
+      "date": "2026-12-08",
+      "project": "Regular undecagonal prism calculator CLI (undecprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 32278,
+      "tools": 7,
+      "prompt_tokens": 38077,
+      "completion_tokens": 11610,
+      "cost_usd": 0,
+      "commit": "4cb616b",
+      "features": "/model marks unknown configured provider (parity with doctor cycle 121, shared normalize_provider_name); fresh-project build (undecagonal prism calculator; agent flagged prompt approx values ~1e-4 off, formula values used)"
     }
   ]
 }

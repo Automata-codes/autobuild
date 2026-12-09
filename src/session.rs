@@ -253,10 +253,22 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                 } else {
                     format!("{endpoint_display} (unused)")
                 };
+                // Configured-name unknown mark, parity with
+                // doctor (cycle 121): "(error)" alone does not
+                // say which values are expected.
+                let provider_display = clip_display_line(&cfg.provider, 120);
+                let provider_display = if matches!(
+                    crate::provider::normalize_provider_name(&cfg.provider).as_str(),
+                    "http" | "mock" | ""
+                ) {
+                    provider_display
+                } else {
+                    format!("{provider_display} (unknown: expected http or mock)")
+                };
                 if writeln!(
                     out,
                     "  provider={} ({}) model={} endpoint={}",
-                    clip_display_line(&cfg.provider, 120),
+                    provider_display,
                     clip_display_line(agent.provider_name(), 120),
                     clip_display_line(&cfg.model, 120),
                     endpoint_display
@@ -557,6 +569,17 @@ mod tests {
         assert!(
             text.contains("endpoint=https://openrouter.ai/api/v1/chat/completions (unused)"),
             "unused endpoint unmarked in /model: {text}"
+        );
+        // Unknown configured provider: doctor marks it (cycle
+        // 121); /model must say so too, not just "(error)".
+        cfg.provider = "htpt".to_string();
+        let mut input = std::io::Cursor::new(b"/model\n/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out);
+        assert!(
+            text.contains("provider=htpt (unknown: expected http or mock) (error)"),
+            "unknown provider unmarked in /model: {text}"
         );
         let _ = std::fs::remove_dir_all(&cfg.workspace);
     }

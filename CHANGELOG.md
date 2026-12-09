@@ -1467,6 +1467,18 @@
   dodecagonal prism calculator CLI from scratch (tools 5,
   tok 21664+6349, cached 17464), external checker passed.
   Scorecard: 128/128 projects.
+- `/model` marks unknown providers: the configured
+  provider display gains `(unknown: expected http or mock)`
+  (shared `normalize_provider_name`, doctor cycle-121
+  parity), so `provider=htpt (unknown…) (error)` says both
+  that the name is invalid and what the effective provider
+  is. Test extended `model_command_marks_unused_endpoint`;
+  suites 167 default / 174 http green. Dogfood cycle 128
+  recorded: undecagonal prism calculator CLI from scratch
+  (tools 7, tok 38077+11610, cached 30624), external checker
+  passed (formula values; the agent flagged the prompt's
+  approximate literals as ~1e-4 off). Scorecard:
+  129/129 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
