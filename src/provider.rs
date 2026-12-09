@@ -193,10 +193,23 @@ impl Provider for MockProvider {
 /// re-sent; anything else (empty, non-object, unterminated) becomes {}.
 pub fn sanitize_tool_arguments(args: &str) -> String {
     let t = args.trim();
-    if t.starts_with('{') && t.ends_with('}') && t.len() >= 2 {
+    if !(t.starts_with('{') && t.ends_with('}') && t.len() >= 2) {
+        return "{}".to_string();
+    }
+    // Brace balance alone lets "{invalid}" / "{}{}" through to
+    // poison every resend with HTTP 400; under the http feature
+    // validate as a real JSON object (no-serde builds keep the
+    // brace check as a fallback).
+    #[cfg(feature = "http")]
+    {
+        match serde_json::from_str::<serde_json::Value>(t) {
+            Ok(v) if v.is_object() => t.to_string(),
+            _ => "{}".to_string(),
+        }
+    }
+    #[cfg(not(feature = "http"))]
+    {
         t.to_string()
-    } else {
-        "{}".to_string()
     }
 }
 
@@ -558,6 +571,20 @@ mod tests {
         assert_eq!(sanitize_tool_arguments("not json"), "{}");
         assert_eq!(sanitize_tool_arguments("[1,2]"), "{}");
         assert_eq!(sanitize_tool_arguments("{unterminated"), "{}");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn sanitize_rejects_balanced_but_invalid_json() {
+        // Braces-balance alone let "{invalid}" / "{}{}" through,
+        // poisoning every resend with HTTP 400 (the live-found
+        // failure sanitize exists to prevent). Under the http
+        // feature, validate as a real JSON object.
+        assert_eq!(sanitize_tool_arguments("{invalid}"), "{}");
+        assert_eq!(sanitize_tool_arguments("{}{}"), "{}");
+        assert_eq!(sanitize_tool_arguments(r#"{"a":}"#), "{}");
+        assert_eq!(sanitize_tool_arguments(r#"{"a":[1,{"b":2}]}"#), r#"{"a":[1,{"b":2}]}"#);
+        assert_eq!(sanitize_tool_arguments("  {\"x\":1}  "), "{\"x\":1}");
     }
 
     #[cfg(feature = "http")]

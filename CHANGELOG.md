@@ -1060,6 +1060,19 @@
   green. Dogfood cycle 94 recorded: running pace calculator
   CLI from scratch (tools 4, tok 15719+5471, cached 11844),
   external checker passed. Scorecard: 95/95 projects.
+- Strict tool-argument sanitization: under the http feature,
+  `sanitize_tool_arguments` now validates that the trimmed
+  value parses as a JSON object (serde_json) instead of only
+  checking brace balance — balanced-but-invalid arguments
+  (`{invalid}`, `{}{}`) previously passed and poisoned every
+  history resend with HTTP 400, the exact live-found failure
+  sanitize exists to prevent. No-http builds keep the brace
+  fallback. Test
+  `sanitize_rejects_balanced_but_invalid_json` (http-gated);
+  suites 139 default / 145 http green. Dogfood cycle 95
+  recorded: great-circle midpoint CLI from scratch (tools 5,
+  tok 25688+13357, cached 14508), external checker passed.
+  Scorecard: 96/96 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -1329,6 +1329,20 @@
       "cost_usd": 0,
       "commit": "bc90929",
       "features": "depth-aware session-store extraction (nested fake role/content keys ignored); fresh-project build (running pace)"
+    },
+    {
+      "cycle": 95,
+      "date": "2026-12-08",
+      "project": "Great-circle midpoint CLI (midpoint.py, stdlib) from scratch",
+      "checker": "independent spherical-midpoint recomputation over 300 random coordinate sets (swap symmetry), antimeridian/antipode edges, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 35688,
+      "tools": 5,
+      "prompt_tokens": 25688,
+      "completion_tokens": 13357,
+      "cost_usd": 0,
+      "commit": "bc90929",
+      "features": "sanitize_tool_arguments validates real JSON object under http feature; fresh-project build (great-circle midpoint)"
     }
   ]
 }
