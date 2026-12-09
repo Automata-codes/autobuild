@@ -5253,6 +5253,30 @@
   cached 11460); agent script rerun green
   (3 PASS) plus an independent nested probe
   passed. Scorecard: 339/344 projects.
+- Splash shows notes state: mapped from
+  MemGPT (Packer et al., arXiv:2310.08560,
+  fetched this cycle) — tiered memory must be
+  visible at the tier boundary or operators
+  cannot tell what the fast tier holds. The
+  compaction audit first confirmed resumed
+  notes/lessons survive deep compaction by
+  prefix design (cycle 318 keep-set) — no gap
+  there. The remaining silent surface was the
+  REPL splash: doctor (342) and the resume
+  plan (343) state notes/checklist state, the
+  splash did not. It now prints the same
+  presence-only line via the shared
+  notes_suffix_for (identical wording, cannot
+  drift), silent when NOTES.md is absent. Test
+  `splash_shows_notes_state` pins absent-silent
+  and the exact "(25 chars loaded, 2
+  unchecked)" form. Suites 266 default / 292
+  http green; release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 344
+  recorded: live splash probe (tools 6, tok
+  20905+3687, cached 17708); agent script
+  rerun green (3 PASS) plus an independent
+  probe passed. Scorecard: 340/345 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

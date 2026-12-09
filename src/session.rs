@@ -269,6 +269,15 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
             return;
         }
     }
+    // Notes/checklist state (doctor parity, cycles 342-343):
+    // presence-only, wording shared via notes_suffix_for.
+    let notes_label = notes_suffix_for(&cfg.workspace);
+    if !notes_label.is_empty() {
+        let label = notes_label.trim_start();
+        if writeln!(out, "  {}", theme::paint(theme::TEXT_FAINT, label)).is_err() {
+            return;
+        }
+    }
     let mut agent = Agent::new(cfg);
     // Resume: turns persisted by earlier processes re-enter history
     // (bounded to the last 6) instead of starting with amnesia.
@@ -1115,6 +1124,33 @@ mod tests {
             !text.contains("0 entr(ies) on disk"),
             "blocked store mislabeled as empty:\n{text}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn splash_shows_notes_state() {
+        // Doctor (342) and the resume plan (343) state the
+        // notes/checklist state; the REPL splash - the third
+        // session-start surface - was silent. Presence-only
+        // (absent is the norm), wording shared with doctor via
+        // notes_suffix_for so the surfaces cannot drift.
+        let dir = std::env::temp_dir().join(format!("ab-splashnotes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let run_splash = |cfg: &Config| -> String {
+            let mut input = std::io::Cursor::new(b"/exit\n".to_vec());
+            let mut out: Vec<u8> = Vec::new();
+            run_session_io(&mut input, &mut out, cfg, false);
+            String::from_utf8_lossy(&out).into_owned()
+        };
+        let text = run_splash(&cfg);
+        assert!(!text.contains("notes: NOTES.md"), "phantom notes line:\n{text}");
+        let content = "# NOTES\n\n- [ ] a\n- [ ] b\n";
+        std::fs::write(dir.join("NOTES.md"), content).unwrap();
+        let text = run_splash(&cfg);
+        let want = format!("notes: NOTES.md ({} chars loaded, 2 unchecked)", content.chars().count());
+        assert!(text.contains(&want), "splash notes state unmarked (want {want}):\n{text}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

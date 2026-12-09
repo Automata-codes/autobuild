@@ -4815,6 +4815,20 @@
       "cost_usd": 0,
       "commit": "153d7eb",
       "features": "resume plan line states unchecked checklist count when >0 (doctor parity, cycle 342), zero-unchecked format unchanged; ACI description audit (SWE-agent) found tool descriptions accurate vs behavior, no stale claims; fresh-project build (live resume-plan probe)"
+    },
+    {
+      "cycle": 344,
+      "date": "2026-12-09",
+      "project": "Splash notes probe (splashnotes.py, stdlib) against live plain REPL splash",
+      "checker": "agent script rerun green (3 PASS) plus independent probes: (25 chars loaded, 2 unchecked) exact on splash, all-checked line plain, absent silent",
+      "result": "pass",
+      "perf_ms": 21586,
+      "tools": 6,
+      "prompt_tokens": 20905,
+      "completion_tokens": 3687,
+      "cost_usd": 0,
+      "commit": "e832814",
+      "features": "REPL splash shows notes/checklist state via shared notes_suffix_for (presence-only, doctor-identical wording); compaction audit confirmed resumed notes survive deep compaction by prefix design (no change); fresh-project build (live splash probe)"
     }
   ]
 }
