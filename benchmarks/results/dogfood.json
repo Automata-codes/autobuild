@@ -3429,6 +3429,20 @@
       "cost_usd": 0,
       "commit": "caa7068",
       "features": "run_official probes --out parent and --work-root creation at startup with named refusals (was: raw OSError traceback for bad --out, deep infra_fail for bad work root); fresh-project build (dice roller)"
+    },
+    {
+      "cycle": 245,
+      "date": "2026-12-09",
+      "project": "IPv4 analyzer CLI (ipcheck.py, stdlib) from scratch",
+      "checker": "independent range-logic reference + stdlib ipaddress cross-check over boundary anchors and 1000 random addresses, strict grammar rejections (leading zeros/whitespace/signs/unicode digits), CLI formats",
+      "result": "pass",
+      "perf_ms": 17957,
+      "tools": 5,
+      "prompt_tokens": 24271,
+      "completion_tokens": 6890,
+      "cost_usd": 0,
+      "commit": "3e0decd",
+      "features": "run_bench --out parent creation wrapped with named refusal (was raw OSError traceback on unwritable path); fresh-project build (IPv4 analyzer)"
     }
   ]
 }

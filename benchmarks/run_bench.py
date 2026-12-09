@@ -295,7 +295,10 @@ def main() -> int:
         raise SystemExit(f"agent binary not executable: {args.binary}")
     results = []
     out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise SystemExit(f"cannot create output directory {out.parent}: {e}")
 
     def build_summary():
         passed = sum(r["pass"] for r in results)

@@ -3254,6 +3254,20 @@
   roller from scratch (tools 7, tok 44657+8357, cached
   36768), external checker passed. Scorecard: 243/245
   projects.
+- Bench output-dir creation refuses by name:
+  `run_bench`'s `--out` parent `mkdir` raised a raw
+  `OSError` traceback on unwritable paths (measured
+  with `--out /proc/nope/out.json`), unlike every
+  other startup refusal in the harness. It now raises
+  `cannot create output directory <path>: <err>`
+  (cycle-244 pattern). Evidence: bad path refuses
+  cleanly at exit 1 post-fix; normal mock bench
+  unaffected. Suites 212 default / 226 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 245 recorded: IPv4 analyzer CLI from
+  scratch (tools 5, tok 24271+6890, cached 14392),
+  external checker passed. Scorecard: 244/246
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
