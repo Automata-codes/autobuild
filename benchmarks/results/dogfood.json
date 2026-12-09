@@ -5137,6 +5137,20 @@
       "cost_usd": 0,
       "commit": "f6b36d1",
       "features": "research-only result-surface audit (no product change): TurnResult already carries plan/summary/output/preview/usage diagnostics beyond final answer; resumable approval state deferred with v0.4 per-command approvals roadmap; fresh-project build (JSON query CLI)"
+    },
+    {
+      "cycle": 367,
+      "date": "2026-12-09",
+      "project": "Cron next-fire CLI (cronnext.py, stdlib) from scratch",
+      "checker": "independent minute-stepping oracle: 13 schedules byte-exact incl DOM/DOW OR-rule, Feb29 leap/2100-none, Sunday 0-vs-7, impossible-date none; 10 invalid expr/start classes with first-token precedence; usage exits (first checker draft bug in OR-clause corrected, agent was right)",
+      "result": "pass",
+      "perf_ms": 145434,
+      "tools": 9,
+      "prompt_tokens": 80016,
+      "completion_tokens": 24411,
+      "cost_usd": 0,
+      "commit": "4fe5dae",
+      "features": "research-only orchestration audit (no product change): SDK guidance start-with-one-agent/add-specialists-only-when-contract-changes confirms Autobuild single-agent no-routing posture (routing only on eval evidence); fresh-project build (cron next-fire)"
     }
   ]
 }

@@ -5778,6 +5778,27 @@
   evaluator (wildcards, dead branches, unicode,
   malformed-query classes). Scorecard:
   361/367 projects.
+- Research-only orchestration audit (no
+  product change): mapped from the Agents SDK
+  orchestration guide
+  (developers.openai.com/api/docs/guides/agents/orchestration,
+  fetched this cycle) — "Start with one agent
+  whenever you can. Add specialists only when
+  they materially improve capability isolation,
+  policy isolation, prompt clarity, or trace
+  legibility." Autobuild's single-agent posture
+  with no routing (settled cycles 9/11 for lack
+  of eval evidence) matches the guidance
+  exactly; routing stays gated on measured
+  wins, not architecture fashion. Dogfood
+  cycle 367 recorded: cron next-fire CLI from
+  scratch (tools 9, tok 80016+24411, cached
+  64020) — PASS vs an independent
+  minute-stepping oracle (DOM/DOW OR-rule,
+  Feb 29 and 2100-none boundaries, invalid
+  classes; first checker draft had its own
+  OR-clause bug, corrected — agent was right).
+  Scorecard: 362/368 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
