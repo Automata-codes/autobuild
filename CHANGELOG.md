@@ -3238,6 +3238,22 @@
   (first checker draft carried one wrong expected
   sign; removed — agent matched the reference).
   Scorecard: 242/244 projects.
+- Official runner probes output/work dirs at startup:
+  an unwritable `--out` parent raised a raw `OSError`
+  traceback at the pre-loop mkdir, and an uncreatable
+  `--work-root` only failed deep inside instance 1
+  (both reproduced pre-fix). Startup now creates both
+  directories up front and refuses by name
+  (`cannot create output directory ...` /
+  `cannot create work root ...`) before any instance
+  runs (cycles 241–243 pattern). Evidence: both bad
+  paths refuse with zero instance calls post-fix;
+  normal stubbed run unaffected. Suites 212 default /
+  226 http green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 244 recorded: dice-notation
+  roller from scratch (tools 7, tok 44657+8357, cached
+  36768), external checker passed. Scorecard: 243/245
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

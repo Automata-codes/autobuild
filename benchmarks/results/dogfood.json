@@ -3415,6 +3415,20 @@
       "cost_usd": 0,
       "commit": "f69e37f",
       "features": "run_official fails fast when git is not on PATH (hard dependency of every instance; was discovered via per-instance infra_fail deep in setup); fresh-project build (SemVer comparator)"
+    },
+    {
+      "cycle": 244,
+      "date": "2026-12-09",
+      "project": "Dice-notation roller CLI (dice.py, stdlib) from scratch",
+      "checker": "independent random.Random(seed).randint replication across notations/seeds, stub-RNG call recording, parse grammar/range errors, CLI formats and check ordering",
+      "result": "pass",
+      "perf_ms": 32525,
+      "tools": 7,
+      "prompt_tokens": 44657,
+      "completion_tokens": 8357,
+      "cost_usd": 0,
+      "commit": "caa7068",
+      "features": "run_official probes --out parent and --work-root creation at startup with named refusals (was: raw OSError traceback for bad --out, deep infra_fail for bad work root); fresh-project build (dice roller)"
     }
   ]
 }

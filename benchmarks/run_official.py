@@ -614,7 +614,17 @@ def main():
 
     records = []
     out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
+    # Startup directory probes (fail-clean arc): an unwritable
+    # --out parent used to traceback here, and an uncreatable
+    # --work-root only failed deep inside instance 1.
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise SystemExit(f"cannot create output directory {out.parent}: {e}")
+    try:
+        args.work_root.mkdir(parents=True, exist_ok=True)
+    except OSError as e:
+        raise SystemExit(f"cannot create work root {args.work_root}: {e}")
 
     def build_summary():
         return {
