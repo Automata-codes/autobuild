@@ -1749,6 +1749,20 @@
       "cost_usd": 0,
       "commit": "c9aebc7",
       "features": "doctor marks unsent effort (effort=max (not sent) unless factory HttpProvider arm: http-family + key + http feature); fresh-project build (heptagonal prism calculator)"
+    },
+    {
+      "cycle": 125,
+      "date": "2026-12-08",
+      "project": "Regular decagonal prism calculator CLI (decprism.py, stdlib) from scratch",
+      "checker": "independent sqrt-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 25679,
+      "tools": 6,
+      "prompt_tokens": 29371,
+      "completion_tokens": 9747,
+      "cost_usd": 0,
+      "commit": "1a90d2c",
+      "features": "doctor marks unused API key (doctor_key_line pure builder; effective-http shared with effort-sent); fresh-project build (decagonal prism calculator)"
     }
   ]
 }

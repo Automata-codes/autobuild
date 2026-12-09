@@ -336,13 +336,30 @@ pub fn strip_yes_token(input: &str) -> (String, bool) {
     (trimmed.to_string(), false)
 }
 
+/// Doctor's api-key segment: present-but-unused keys (mock,
+/// unknown, or feature-less configurations never build an
+/// HttpProvider) are marked unused instead of implying an
+/// active credential. Pure for testability (env-free).
+fn doctor_key_line(has_key: bool, effective_http: bool) -> String {
+    if !has_key {
+        "api key: none — local provider active".to_string()
+    } else if effective_http {
+        "api key: present (env, never stored)".to_string()
+    } else {
+        "api key: present (env, never stored; unused: not an http provider)".to_string()
+    }
+}
+
 pub fn doctor(cfg: &Config) -> String {
     let has_key = cfg.api_key().is_some();
-    let key = if has_key {
-        "api key: present (env, never stored)"
-    } else {
-        "api key: none — local provider active"
-    };
+    // Effective http path, mirroring the factory arms: an
+    // http-family provider name with the feature compiled in
+    // (the key itself only matters when present).
+    let effective_http = matches!(
+        crate::provider::normalize_provider_name(&cfg.provider).as_str(),
+        "http" | ""
+    ) && cfg!(feature = "http");
+    let key = doctor_key_line(has_key, effective_http);
     // Capability transparency: surface the configured runtime state
     // (effort, verification gate, episodic memory, tool surface,
     // compiled-in http support) instead of making users guess.
@@ -409,11 +426,7 @@ pub fn doctor(cfg: &Config) -> String {
     // fallback, unknown provider, and feature-less builds
     // never send it; don't claim it.
     let effort = crate::provider::reasoning_effort_for(&cfg.model);
-    let effort_sent = matches!(
-        crate::provider::normalize_provider_name(&cfg.provider).as_str(),
-        "http" | ""
-    ) && has_key
-        && cfg!(feature = "http");
+    let effort_sent = effective_http && has_key;
     let effort_display = if effort_sent {
         effort.to_string()
     } else {
@@ -747,6 +760,28 @@ mod tests {
         cfg.provider = "htpt".to_string();
         let line = doctor(&cfg);
         assert!(line.contains("effort=max (not sent)"), "unknown-provider effort unmarked: {line}");
+    }
+
+    #[test]
+    fn doctor_key_line_marks_unused_key() {
+        // Present-but-unused keys (mock/unknown/feature-less
+        // configurations) must not read as active credentials.
+        assert_eq!(
+            doctor_key_line(true, false),
+            "api key: present (env, never stored; unused: not an http provider)"
+        );
+        assert_eq!(
+            doctor_key_line(true, true),
+            "api key: present (env, never stored)"
+        );
+        assert_eq!(
+            doctor_key_line(false, true),
+            "api key: none — local provider active"
+        );
+        assert_eq!(
+            doctor_key_line(false, false),
+            "api key: none — local provider active"
+        );
     }
 
     #[test]

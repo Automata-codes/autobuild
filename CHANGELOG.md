@@ -1432,6 +1432,19 @@
   Dogfood cycle 124 recorded: heptagonal prism calculator
   CLI from scratch (tools 5, tok 25828+7632, cached 19384),
   external checker passed. Scorecard: 125/125 projects.
+- Doctor marks unused API keys: the key segment now reads
+  `present (env, never stored; unused: not an http
+  provider)` when the effective provider is not HTTP
+  (mock/unknown/feature-less), via the pure
+  `doctor_key_line(has_key, effective_http)` builder shared
+  with the cycle-124 effort-sent predicate — present no
+  longer implies in use. Test
+  `doctor_key_line_marks_unused_key` (env-free); suites 165
+  default / 172 http green, plus live smokes (mock+key →
+  unused suffix, http+key → plain present). Dogfood cycle
+  125 recorded: decagonal prism calculator CLI from scratch
+  (tools 6, tok 29371+9747, cached 23212), external checker
+  passed. Scorecard: 126/126 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
