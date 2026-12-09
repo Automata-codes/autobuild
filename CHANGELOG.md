@@ -667,6 +667,16 @@
   green. Dogfood cycle 60 recorded: RGB↔HSL color CLI from
   scratch (tools 15, tok 107639+16633, cached 84172), external
   checker passed. Scorecard: 61/61 projects.
+- Clipped metadata lines in `render_turn`: prompt echoes and
+  plan steps now pass through `clip_display_line` (200 chars,
+  ellipsis-marked, char-counted) — a paste-sized prompt or a
+  heredoc shell command in a plan step no longer floods the
+  REPL. The summary (the requested answer) is deliberately not
+  clipped. Test `display_line_clips_long_metadata_lines`;
+  115 tests green. Dogfood cycle 61 recorded: loan
+  amortization CLI from scratch (tools 17, tok 179733+78096,
+  cached 160792), external checker passed. Scorecard:
+  62/62 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

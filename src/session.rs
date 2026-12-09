@@ -9,6 +9,19 @@ use crate::theme;
 use crate::tui;
 use std::io::{BufRead, Write};
 
+/// Clip one metadata line (prompt echo, plan step) to
+/// `max_chars` characters with an ellipsis mark. The summary is
+/// deliberately not clipped this way — it is the requested
+/// answer, not metadata.
+pub fn clip_display_line(s: &str, max_chars: usize) -> String {
+    if s.chars().count() <= max_chars {
+        s.to_string()
+    } else {
+        let kept: String = s.chars().take(max_chars).collect();
+        format!("{kept}…")
+    }
+}
+
 /// Bound lines printed to the terminal: head+tail kept (failure
 /// lines live at the end), middle elided with a count marker.
 /// Tool output/preview strings can carry thousands of short
@@ -30,12 +43,15 @@ pub fn bounded_display_lines(text: &str, max: usize) -> Vec<String> {
 }
 
 pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
-    println!("{}", theme::paint(theme::TEXT_DIM, &format!("› {prompt}")));
+    println!(
+        "{}",
+        theme::paint(theme::TEXT_DIM, &format!("› {}", clip_display_line(prompt, 200)))
+    );
     for (i, step) in result.plan.iter().enumerate() {
         println!(
             "  {} {}",
             theme::paint(theme::ACCENT, &format!("[{}/{}]", i + 1, result.plan.len())),
-            step
+            clip_display_line(step, 200)
         );
     }
     if let Some(preview) = &result.preview {
@@ -264,6 +280,21 @@ pub fn doctor(cfg: &Config) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_line_clips_long_metadata_lines() {
+        // Prompt echoes and plan steps are metadata, printed raw:
+        // a paste-sized prompt or a heredoc command in a plan
+        // step floods the REPL. Clip per line (chars, marked);
+        // the summary (the requested answer) is NOT clipped here.
+        let long = "x".repeat(500);
+        let clipped = clip_display_line(&long, 200);
+        assert_eq!(clipped.chars().count(), 201, "clip bound wrong: {clipped}");
+        assert!(clipped.ends_with('…'));
+        assert_eq!(clip_display_line("short", 200), "short");
+        let uni = clip_display_line(&"é".repeat(300), 200);
+        assert_eq!(uni.chars().count(), 201, "clip must count chars, not bytes");
+    }
 
     #[test]
     fn display_lines_elide_middle_of_long_output() {
