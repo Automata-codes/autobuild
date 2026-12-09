@@ -2073,6 +2073,22 @@
   pyramid calculator CLI from scratch (tools 5, tok
   21177+6983, cached 16824), external checker passed.
   Scorecard: 175/175 projects.
+- Task checkers decode lossily: the remaining strict
+  `text=True` subprocess sites and bare `read_text()` calls
+  in the benchmark task checkers (terminal-fix-script,
+  rust-bugfix, project-scaffold, readme-from-code) raised
+  `UnicodeDecodeError` on invalid bytes — a passing
+  `run_tests.sh` emitting one bad byte false-FAILed its
+  task with a checker traceback. All sites now use
+  `errors="replace"` (ASCII assertions unaffected).
+  Evidence: terminal fixture (rc=0 + OK + invalid byte)
+  crashed the checker pre-fix, PASSes post-fix; readme and
+  scaffold fixtures with invalid bytes PASS post-fix.
+  Suites 194 default / 202 http green (scripts-only
+  change); mock bench 0/2 documented. Dogfood cycle 175
+  recorded: pentacosagonal prism calculator CLI from
+  scratch (tools 7, tok 33519+7085, cached 28320), external
+  checker passed. Scorecard: 176/176 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

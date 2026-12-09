@@ -2449,6 +2449,20 @@
       "cost_usd": 0,
       "commit": "da4fc0a",
       "features": "benchmark runners decode subprocess output with errors=replace (invalid UTF-8 in agent/checker output replaces instead of crashing the cohort; timeout path included); fresh-project build (pentacosagonal pyramid calculator)"
+    },
+    {
+      "cycle": 175,
+      "date": "2026-12-09",
+      "project": "Regular pentacosagonal prism calculator CLI (pentaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 26344,
+      "tools": 7,
+      "prompt_tokens": 33519,
+      "completion_tokens": 7085,
+      "cost_usd": 0,
+      "commit": "e0da207",
+      "features": "task checkers decode lossily (errors=replace for subprocess output and read_text in terminal/rust/scaffold/readme checkers; a passing script emitting invalid bytes no longer false-FAILs); fresh-project build (pentacosagonal prism calculator)"
     }
   ]
 }
