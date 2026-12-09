@@ -218,6 +218,25 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
                 .into(),
         );
     }
+    // --verify/--lessons drive the agent loop and are displayed
+    // by doctor; mcp-serve/init/help/version never read them.
+    let run_only_flag = if out.verify_command.is_some() {
+        Some("--verify")
+    } else if out.lessons_file.is_some() {
+        Some("--lessons")
+    } else {
+        None
+    };
+    if let Some(flag) = run_only_flag {
+        if matches!(
+            out.action,
+            Action::Init | Action::McpServe | Action::Help | Action::Version
+        ) {
+            return Err(format!(
+                "{flag} only applies to interactive, one-shot, and doctor runs (drop it here)"
+            ));
+        }
+    }
     Ok(out)
 }
 
@@ -360,6 +379,34 @@ mod tests {
         assert_eq!(
             parse_args(&v(&["doctor", "--model", "x"])).unwrap().action,
             Action::Doctor
+        );
+    }
+
+    #[test]
+    fn verify_lessons_require_run_or_doctor_actions() {
+        // --verify/--lessons drive the agent loop (and doctor
+        // displays them), but mcp-serve/init/help/version
+        // never read them: silently ignored there. Reject.
+        assert!(parse_args(&v(&["mcp-serve", "--verify", "cargo test"])).is_err());
+        assert!(parse_args(&v(&["mcp-serve", "--lessons", "x.md"])).is_err());
+        assert!(parse_args(&v(&["init", "--verify", "cargo test"])).is_err());
+        assert!(parse_args(&v(&["--lessons", "x.md", "help"])).is_err());
+        assert!(parse_args(&v(&["--verify", "cargo test", "version"])).is_err());
+        // Run actions and doctor (which displays them) fine.
+        assert_eq!(
+            parse_args(&v(&["doctor", "--verify", "cargo test"])).unwrap().action,
+            Action::Doctor
+        );
+        assert_eq!(
+            parse_args(&v(&["doctor", "--lessons", "x.md"])).unwrap().action,
+            Action::Doctor
+        );
+        let a = parse_args(&v(&["--verify", "cargo test"])).unwrap();
+        assert_eq!(a.action, Action::Interactive);
+        assert_eq!(a.verify_command.as_deref(), Some("cargo test"));
+        assert_eq!(
+            parse_args(&v(&["--verify", "cargo test", "fix", "bug"])).unwrap().action,
+            Action::Once("fix bug".into())
         );
     }
 

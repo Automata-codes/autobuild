@@ -1806,6 +1806,18 @@
   cone calculator CLI from scratch (tools 13,
   tok 111831+50295, cached 94608), external checker passed.
   Scorecard: 157/157 projects.
+- `--verify`/`--lessons` require run or doctor actions:
+  both flags drive only the agent loop (and are displayed
+  by doctor); `mcp-serve` never reads them, and
+  init/help/version ignore them. They now error there
+  with guidance (naming the offending flag), consistent
+  with cycles 155–156. Test
+  `verify_lessons_require_run_or_doctor_actions`; suites
+  178 default / 186 http green, plus live
+  `mcp-serve --verify` smoke. Dogfood cycle 157 recorded:
+  heptadecagonal prism calculator CLI from scratch (tools
+  5, tok 21501+5585, cached 16952), external checker passed.
+  Scorecard: 158/158 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

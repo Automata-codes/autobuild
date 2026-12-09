@@ -2197,6 +2197,20 @@
       "cost_usd": 0,
       "commit": "1833643",
       "features": "--yes rejected for non-run actions (doctor/init/mcp-serve/help/version silently dropped it before); fresh-project build (ice-cream cone calculator)"
+    },
+    {
+      "cycle": 157,
+      "date": "2026-12-09",
+      "project": "Regular heptadecagonal prism calculator CLI (heptadecprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 17522,
+      "tools": 5,
+      "prompt_tokens": 21501,
+      "completion_tokens": 5585,
+      "cost_usd": 0,
+      "commit": "141e1d8",
+      "features": "--verify/--lessons rejected for mcp-serve/init/help/version (doctor and run actions unaffected); fresh-project build (heptadecagonal prism calculator)"
     }
   ]
 }
