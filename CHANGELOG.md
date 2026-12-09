@@ -3862,6 +3862,18 @@
   scratch (tools 8, tok 39802+6205, cached 28180),
   external checker passed. Scorecard: 280/284
   projects.
+- Bench prompts tolerate BOM: task `prompt.txt`
+  decoding used strict utf-8, so a BOM'd prompt
+  handed the agent a leading U+FEFF verbatim
+  (measured with a recording stub binary). Decoding
+  now uses utf-8-sig, completing BOM tolerance
+  across ingest paths (config/JSON/provider/lessons
+  in cycles 180–183). Suites 222 default / 247 http
+  green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 284 recorded: dice
+  probability distribution tool from scratch (tools
+  7, tok 40160+8487, cached 33312), external checker
+  passed. Scorecard: 281/285 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

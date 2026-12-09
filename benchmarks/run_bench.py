@@ -182,7 +182,10 @@ def run_task(task_id: str, args) -> dict:
         raise ValueError(
             f"task {task_id}: prompt.txt exceeds {MAX_PROMPT_BYTES} bytes; refusing unbounded read"
         )
-    prompt = raw_prompt.decode("utf-8").strip()
+    # utf-8-sig: a BOM'd prompt.txt must not hand the agent a
+    # leading U+FEFF (measured cycle 284; same tolerance as the
+    # JSON ingest paths, cycles 180-183).
+    prompt = raw_prompt.decode("utf-8-sig").strip()
     work = Path(tempfile.mkdtemp(prefix=f"autobuild-bench-{task_id}-"))
     # Workspace lifecycle: per-task temp dirs used to leak
     # forever (854 accumulated before this fix). Remove after

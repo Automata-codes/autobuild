@@ -3975,6 +3975,20 @@
       "cost_usd": 0,
       "commit": "3b44575",
       "features": "doctor surfaces silently-ignored config files by state via config_file_note (home/workspace: not-a-regular-file/unreadable/invalid-UTF-8/truncated-at-256KiB), appended as config_files segment only when present; fresh-project build (Zeckendorf codec)"
+    },
+    {
+      "cycle": 284,
+      "date": "2026-12-09",
+      "project": "Dice probability distribution CLI (diceprob.py, stdlib) from scratch",
+      "checker": "independent DP convolution reference: 1d6/2d6 classics, 120 random notations exact Fraction equality + sum-to-1 + mean formula, tie-breaking, validation, CLI exact output",
+      "result": "pass",
+      "perf_ms": 24817,
+      "tools": 7,
+      "prompt_tokens": 40160,
+      "completion_tokens": 8487,
+      "cost_usd": 0,
+      "commit": "46e3b33",
+      "features": "bench prompt decoded utf-8-sig (BOM stripped) completing BOM tolerance across ingest paths; fresh-project build (dice probabilities)"
     }
   ]
 }
