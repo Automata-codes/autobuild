@@ -1847,6 +1847,20 @@
       "cost_usd": 0,
       "commit": "d9a8a7c",
       "features": "CLI subcommand words case-insensitive (Doctor/MCP-SERVE/HELP dispatch; prompt casing preserved, flags stay exact); fresh-project build (capsule calculator)"
+    },
+    {
+      "cycle": 132,
+      "date": "2026-12-08",
+      "project": "Cylinder sector calculator CLI (cylsector.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random R/theta/h cases, half/full-cylinder limits (incl. phantom-face special case), round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 17949,
+      "tools": 5,
+      "prompt_tokens": 27271,
+      "completion_tokens": 6638,
+      "cost_usd": 0,
+      "commit": "1ed19fc",
+      "features": "REPL known-command stray-argument errors (SLASH_COMMANDS shared const; takes-no-arguments message precedes suggestions); fresh-project build (cylinder sector calculator)"
     }
   ]
 }

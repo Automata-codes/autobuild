@@ -1513,6 +1513,18 @@
   smoke. Dogfood cycle 131 recorded: capsule calculator
   CLI from scratch (tools 6, tok 33106+23192, cached 27656),
   external checker passed. Scorecard: 132/132 projects.
+- REPL stray-argument errors: a known slash command typed
+  with trailing words (`/model foo`) now prints
+  `/model takes no arguments. Try /help` instead of falling
+  through to unknown-command handling (which, since cycle
+  130, would suggest the very command typed). The known
+  command list is now a shared `SLASH_COMMANDS` const used
+  by both the suggester and this check. Test extended
+  `slash_commands_are_case_insensitive_and_help_lists_aliases`;
+  suites 169 default / 176 http green. Dogfood cycle 132
+  recorded: cylinder sector calculator CLI from scratch
+  (tools 5, tok 27271+6638, cached 20920), external checker
+  passed. Scorecard: 133/133 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

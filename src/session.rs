@@ -134,10 +134,11 @@ fn run_session(cfg: &Config, tui_mode: bool) {
 /// (already lowercased) first token, for "Did you mean …?"
 /// recovery on typos. Bounded: tokens over 32 chars never
 /// suggest (a pasted blob starting with '/' must stay cheap).
+const SLASH_COMMANDS: [&str; 9] = [
+    "/help", "/model", "/tools", "/doctor", "/theme", "/clear", "/exit", "/quit", "/q",
+];
+
 fn suggest_command(command_key: &str) -> Option<&'static str> {
-    const COMMANDS: [&str; 9] = [
-        "/help", "/model", "/tools", "/doctor", "/theme", "/clear", "/exit", "/quit", "/q",
-    ];
     let token = command_key.split_whitespace().next()?;
     if token.len() > 32 {
         return None;
@@ -157,7 +158,7 @@ fn suggest_command(command_key: &str) -> Option<&'static str> {
         }
         prev[b.len()]
     }
-    COMMANDS
+    SLASH_COMMANDS
         .iter()
         .map(|c| (edit_distance(token, c), *c))
         .filter(|(d, _)| *d <= 2)
@@ -334,9 +335,17 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                 }
             }
             _ if input.starts_with('/') => {
-                let msg = match suggest_command(&command_key) {
-                    Some(cmd) => format!("  Unknown command. Did you mean {cmd}? Try /help"),
-                    None => "  Unknown command. Try /help".to_string(),
+                // A known command with trailing words: name the
+                // stray arguments instead of suggesting the very
+                // command that was typed.
+                let first = command_key.split_whitespace().next().unwrap_or("");
+                let msg = if SLASH_COMMANDS.contains(&first) {
+                    format!("  {first} takes no arguments. Try /help")
+                } else {
+                    match suggest_command(&command_key) {
+                        Some(cmd) => format!("  Unknown command. Did you mean {cmd}? Try /help"),
+                        None => "  Unknown command. Try /help".to_string(),
+                    }
                 };
                 if writeln!(out, "{msg}").is_err() {
                     return;
@@ -659,6 +668,14 @@ mod tests {
         let text = String::from_utf8_lossy(&out);
         assert!(text.contains("Unknown command. Try /help"), "plain unknown lost: {text}");
         assert!(!text.contains("Did you mean"), "far-off command got a suggestion: {text}");
+        // A known command with stray arguments names the real
+        // problem (and must not "suggest" the command typed).
+        let mut input = std::io::Cursor::new(b"/model foo\n/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out);
+        assert!(text.contains("/model takes no arguments"), "stray-arg error missing: {text}");
+        assert!(!text.contains("Did you mean /model?"), "exact command suggested to itself: {text}");
         let _ = std::fs::remove_dir_all(&cfg.workspace);
     }
 
