@@ -979,6 +979,20 @@
       "cost_usd": 0,
       "commit": "ccfb851",
       "features": "compare.py recomputes config aggregates from results arrays (stored fields no longer trusted); fresh-project build (aspect fit)"
+    },
+    {
+      "cycle": 70,
+      "date": "2026-12-08",
+      "project": "Text justification CLI (justify.py, stdlib) from scratch",
+      "checker": "independent greedy+distribution recomputation over hand cases + 100 random texts widths 10..40, CLI formats/errors",
+      "result": "pass",
+      "perf_ms": 18950,
+      "tools": 5,
+      "prompt_tokens": 21022,
+      "completion_tokens": 6500,
+      "cost_usd": 0,
+      "commit": "ccfb851",
+      "features": "atomic writes via temp+rename (mode preserved, readonly refused) for write_file/edit_replace; fresh-project build (text justification)"
     }
   ]
 }

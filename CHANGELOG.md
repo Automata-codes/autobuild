@@ -769,6 +769,21 @@
   Dogfood cycle 69 recorded: aspect-fit calculator CLI from
   scratch (tools 10, tok 63877+21359, cached 50160), external
   checker passed. Scorecard: 70/70 projects.
+- Atomic writes: `write_file` and `edit_replace` now write via
+  `write_atomic` (exclusive temp in the same directory, fsync,
+  rename over target) instead of in-place `fs::write` — an
+  interruption mid-write can no longer leave a torn file for
+  the next turn or the verify gate to read as ground truth.
+  Existing permission bits are preserved across the rename;
+  read-only targets are refused (rename would bypass the mode
+  protection); renaming replaces a symlink itself rather than
+  writing through it. Test
+  `writes_are_atomic_replacements_preserving_mode` (inode
+  changes, 0600 preserved, 0444 refused untouched); suites
+  120 default / 122 http green. Dogfood cycle 70 recorded:
+  text justification CLI from scratch (tools 5,
+  tok 21022+6500, cached 16568), external checker passed.
+  Scorecard: 71/71 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

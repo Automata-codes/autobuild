@@ -217,6 +217,55 @@ pub fn read_range_capped(
     Ok((out, seen > target))
 }
 
+/// Atomic whole-file write: serialize to an exclusive temp file
+/// in the same directory, fsync, then rename over the target —
+/// an interruption (kill/timeout) can never leave a torn file
+/// for the next turn or the verify gate to read as ground
+/// truth. Existing permission bits are carried onto the temp
+/// file; a read-only target is refused (rename would otherwise
+/// silently bypass the mode protection). Renaming replaces a
+/// symlink itself rather than writing through it.
+fn write_atomic(path: &Path, content: &[u8]) -> Result<(), ToolError> {
+    use std::io::Write as _;
+    let existing_perm = std::fs::metadata(path).ok().map(|m| m.permissions());
+    if let Some(p) = &existing_perm {
+        if p.readonly() {
+            return Err(ToolError::Io(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                format!("{} is read-only", path.display()),
+            )));
+        }
+    }
+    let parent = path.parent().filter(|p| !p.as_os_str().is_empty()).unwrap_or(Path::new("."));
+    std::fs::create_dir_all(parent).map_err(ToolError::Io)?;
+    let stem = path
+        .file_name()
+        .map(|n| n.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "file".to_string());
+    let nanos = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_nanos())
+        .unwrap_or(0);
+    let prefix = format!(".{stem}-{}-{nanos}.tmp", std::process::id());
+    let (tmp_path, mut tmp_file) = create_exclusive_temp(parent, &prefix)?;
+    let cleanup = |tmp_path: &Path| {
+        let _ = std::fs::remove_file(tmp_path);
+    };
+    if let Err(e) = tmp_file.write_all(content).and_then(|_| tmp_file.sync_all()) {
+        cleanup(&tmp_path);
+        return Err(ToolError::Io(e));
+    }
+    if let Some(perm) = existing_perm {
+        let _ = tmp_file.set_permissions(perm);
+    }
+    drop(tmp_file);
+    if let Err(e) = std::fs::rename(&tmp_path, path) {
+        cleanup(&tmp_path);
+        return Err(ToolError::Io(e));
+    }
+    Ok(())
+}
+
 /// Write is only for callers that recorded explicit user approval.
 pub fn write_file(
     workspace: &Path,
@@ -233,7 +282,7 @@ pub fn write_file(
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(ToolError::Io)?;
     }
-    std::fs::write(&path, content).map_err(ToolError::Io)?;
+    write_atomic(&path, content.as_bytes())?;
     Ok(path)
 }
 
@@ -325,7 +374,7 @@ pub fn edit_replace(
     } else {
         text.replacen(find, repl, 1)
     };
-    std::fs::write(&path, updated).map_err(ToolError::Io)?;
+    write_atomic(&path, updated.as_bytes())?;
     Ok((path, count))
 }
 
@@ -582,6 +631,40 @@ mod tests {
             resolve_inside(ws, "src/main.rs").unwrap(),
             PathBuf::from("/tmp/ws/src/main.rs")
         );
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn writes_are_atomic_replacements_preserving_mode() {
+        // In-place fs::write tears on interruption (kill/timeout
+        // mid-write leaves a truncated file the verify gate then
+        // reads as ground truth). Writes must be atomic renames:
+        // new inode, same permission mode, readonly refused.
+        use std::os::unix::fs::{MetadataExt, PermissionsExt};
+        let dir = std::env::temp_dir().join(format!("ab-atomic-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("a.txt");
+        std::fs::write(&path, "old\n").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let ino0 = std::fs::metadata(&path).unwrap().ino();
+        write_file(&dir, "a.txt", "new content\n", true).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "new content\n");
+        let md = std::fs::metadata(&path).unwrap();
+        assert_ne!(md.ino(), ino0, "write was in-place, not an atomic rename");
+        assert_eq!(md.permissions().mode() & 0o777, 0o600, "mode not preserved");
+        let ino1 = md.ino();
+        edit_replace(&dir, "a.txt", "new", "edited", true, false).unwrap();
+        let md = std::fs::metadata(&path).unwrap();
+        assert_ne!(md.ino(), ino1, "edit was in-place, not an atomic rename");
+        assert_eq!(md.permissions().mode() & 0o777, 0o600);
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "edited content\n");
+        // Readonly target: refused, content untouched (rename
+        // would otherwise silently succeed past the protection).
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444)).unwrap();
+        assert!(write_file(&dir, "a.txt", "hacked\n", true).is_err());
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "edited content\n");
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
