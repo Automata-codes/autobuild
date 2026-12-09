@@ -5012,6 +5012,27 @@
   257365+31911, cached 119100); agent script
   rerun green plus an independent probe passed.
   Scorecard: 329/334 projects.
+- Research-only silent-truncation sweep (no
+  product change): mapped from "Lost in the
+  Middle" (Liu et al., arXiv:2307.03172,
+  fetched this cycle) — undisclosed truncation
+  corrupts attended positions. Audited every
+  remaining .take(/skip/split_at/format-precision
+  site in src/: all are probe caps (cap+1 exact
+  detection), quantified markers (cycles
+  293-333), structural skips (argv, history
+  pairing, head/tail compaction), ASCII-delimiter
+  splits (boundary-safe), the binary sniff
+  (8KiB by design), or the two documented bare
+  exceptions (TUI fit() width clip; windowed
+  lessons marker). Format-precision sweep found
+  only the perf-cost numeric format. No silent
+  caps remain beyond documented exceptions, so
+  no churn edits. Dogfood cycle 334 recorded:
+  JSON-lines log analyzer from scratch (tools 9,
+  tok 45221+8803, cached 39176), external checker
+  passed vs an independent reference counter.
+  Scorecard: 330/335 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
