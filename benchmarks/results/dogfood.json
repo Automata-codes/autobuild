@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -5238,6 +5238,21 @@
       "cost_usd": 0,
       "commit": "4c8583c",
       "features": "research-only evals audit (no product change): pass@1 trial-1 headlines, deterministic code-based graders, outcome-over-transcript grading and saturation awareness already match loop design; fresh-project build (activity scheduler)"
+    },
+    {
+      "cycle": 374,
+      "date": "2026-12-09",
+      "project": "Weighted interval scheduler CLI (wsched.py, stdlib) from scratch",
+      "checker": "independent brute-force subset oracle: 250 random instances (n<=13) greedy output equals spec selection with max weight + tie-break sequence, hand case, 10 malformed classes with exact line numbers, invalid UTF-8 (first checker draft had a dead-loop bug, corrected)",
+      "result": "pass",
+      "perf_ms": 405362,
+      "tools": 10,
+      "tool_errors": 0,
+      "prompt_tokens": 93988,
+      "completion_tokens": 122086,
+      "cost_usd": 0,
+      "commit": "fbf7c4f",
+      "features": "research-only evaluator-optimizer audit (no product change): clear-criteria + feedback-loop fit is exactly the programmatic verify gate (ground-truth execution feedback, not model judgement); fresh-project build (weighted scheduler)"
     }
   ]
 }

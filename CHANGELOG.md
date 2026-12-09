@@ -5929,6 +5929,25 @@
   brute-force subset enumeration (300 random
   instances: greedy equals tie-broken spec and
   subset-maximum). Scorecard: 368/374 projects.
+- Research-only evaluator-optimizer audit (no
+  product change): mapped from Anthropic's
+  "Building effective agents"
+  (anthropic.com/engineering/building-effective-agents,
+  re-fetched this cycle) — the workflow fits
+  when evaluation criteria are clear and
+  feedback demonstrably improves output, with
+  ground truth from the environment at each
+  step. Autobuild's verify gate is exactly
+  this loop with a programmatic (not model)
+  evaluator: executed commands decide, failure
+  output feeds the next iteration. No evidenced
+  gap. Dogfood cycle 374 recorded: weighted
+  interval scheduler from scratch (tools 10,
+  errors 0, tok 93988+122086, cached 76224) —
+  PASS vs brute-force subset enumeration (250
+  random instances: output equals max-weight
+  tie-broken optimum). Scorecard: 369/375
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
