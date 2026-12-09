@@ -41,12 +41,24 @@ EXAMPLES
 Local-first: no telemetry. /clear removes the conversation from memory and disk.
 ";
 
+/// Checked CLI writes (false on EPIPE/write error): entry-point
+/// prints must never panic via println!/eprintln! when stdout or
+/// stderr is a closed pipe (cycles 74–76 policy).
+fn out_line<W: std::io::Write>(w: &mut W, text: &str) -> bool {
+    writeln!(w, "{text}").is_ok()
+}
+
+fn out_str<W: std::io::Write>(w: &mut W, text: &str) -> bool {
+    w.write_all(text.as_bytes()).is_ok()
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let parsed = match parse_args(&args) {
         Ok(p) => p,
         Err(e) => {
-            eprintln!("autobuild: {e}\n\n{HELP}");
+            let mut err = std::io::stderr().lock();
+            out_line(&mut err, &format!("autobuild: {e}\n\n{HELP}"));
             return ExitCode::from(2);
         }
     };
@@ -81,24 +93,29 @@ fn main() -> ExitCode {
 
     match parsed.action {
         Action::Help => {
-            print!("{HELP}");
+            let mut out = std::io::stdout().lock();
+            out_str(&mut out, HELP);
             ExitCode::SUCCESS
         }
         Action::Version => {
-            println!("autobuild {} (Automata · autocodes)", theme::VERSION);
+            let mut out = std::io::stdout().lock();
+            out_line(&mut out, &format!("autobuild {} (Automata · autocodes)", theme::VERSION));
             ExitCode::SUCCESS
         }
         Action::Doctor => {
-            println!("{}", theme::paint(theme::ACCENT_STRONG, &session::doctor(&cfg)));
+            let mut out = std::io::stdout().lock();
+            out_line(&mut out, &theme::paint(theme::ACCENT_STRONG, &session::doctor(&cfg)));
             ExitCode::SUCCESS
         }
         Action::Init => match init_project(&cfg) {
             Ok(p) => {
-                println!("Created {} — edit it, then run `autobuild`.", p.display());
+                let mut out = std::io::stdout().lock();
+                out_line(&mut out, &format!("Created {} — edit it, then run `autobuild`.", p.display()));
                 ExitCode::SUCCESS
             }
             Err(e) => {
-                eprintln!("init failed: {e}");
+                let mut err = std::io::stderr().lock();
+                out_line(&mut err, &format!("init failed: {e}"));
                 ExitCode::FAILURE
             }
         },
@@ -130,6 +147,32 @@ fn main() -> ExitCode {
             session::render_turn(&prompt, &result);
             ExitCode::SUCCESS
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cli_writes_survive_broken_pipe() {
+        // println!/eprintln! panic on EPIPE: `--help | head -1`
+        // or a closed stdout must not crash the CLI entry prints.
+        struct BrokenWriter;
+        impl std::io::Write for BrokenWriter {
+            fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "closed"))
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut sink = BrokenWriter;
+        assert!(!out_line(&mut sink, "hello"));
+        assert!(!out_str(&mut sink, "hello"));
+        let mut buf: Vec<u8> = Vec::new();
+        assert!(out_line(&mut buf, "hello"));
+        assert_eq!(String::from_utf8_lossy(&buf), "hello\n");
     }
 }
 

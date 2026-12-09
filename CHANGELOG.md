@@ -852,6 +852,18 @@
   Dogfood cycle 76 recorded: pendulum period CLI from scratch
   (tools 5, tok 22287+7856, cached 16696), external checker
   passed. Scorecard: 77/77 projects.
+- Checked CLI entry writes: `main.rs` help/version/doctor/init
+  and parse-error prints now go through `out_line`/`out_str`
+  (checked `writeln!`/`write_all` to locked stdout/stderr)
+  instead of `println!`/`eprintln!`/`print!`, which panic on
+  EPIPE — `--help | head -1` and other closed-pipe exits no
+  longer crash the CLI after doing (or before doing) its work;
+  exit codes unchanged. Test
+  `cli_writes_survive_broken_pipe` (bin test); suites 125
+  default / 127 http green. Dogfood cycle 77 recorded:
+  kinetic energy/momentum CLI from scratch (tools 4,
+  tok 14356+5892, cached 10948), external checker passed.
+  Scorecard: 78/78 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

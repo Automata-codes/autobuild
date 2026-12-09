@@ -1077,6 +1077,20 @@
       "cost_usd": 0,
       "commit": "cccdc14",
       "features": "run_session_io generic loop (all REPL prints checked writes, graceful EPIPE exit); fresh-project build (pendulum)"
+    },
+    {
+      "cycle": 77,
+      "date": "2026-12-08",
+      "project": "Kinetic energy/momentum CLI (ke.py, stdlib) from scratch",
+      "checker": "independent formula recomputation over 300 random mass/speed cases, round-trips, scaling, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 15709,
+      "tools": 4,
+      "prompt_tokens": 14356,
+      "completion_tokens": 5892,
+      "cost_usd": 0,
+      "commit": "57ba093",
+      "features": "checked CLI writes in main.rs (out_line/out_str, no println panics on closed pipes); fresh-project build (mechanics)"
     }
   ]
 }
