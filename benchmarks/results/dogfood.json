@@ -3821,6 +3821,20 @@
       "cost_usd": 0,
       "commit": "44d7265",
       "features": "doctor//model mark blank provider names as (default) via shared provider_display_for (was blank provider= line); fresh-project build (currency converter)"
+    },
+    {
+      "cycle": 273,
+      "date": "2026-12-09",
+      "project": "Duration formatter/parser CLI (duration.py, stdlib) from scratch",
+      "checker": "hand-written literal format/parse boundaries, 500 random round-trips, strict grammar rejections, CLI formats (first checker draft wrongly listed valid two-part 01:00 as a rejection; corrected)",
+      "result": "pass",
+      "perf_ms": 63178,
+      "tools": 5,
+      "prompt_tokens": 23177,
+      "completion_tokens": 22798,
+      "cost_usd": 0,
+      "commit": "9ba2932",
+      "features": "doctor marks nonexistent workspaces as (missing) via workspace_display_for (lessons-state parity); fresh-project build (duration tool)"
     }
   ]
 }

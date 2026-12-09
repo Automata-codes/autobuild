@@ -516,6 +516,18 @@ fn redact_url_credentials(url: &str) -> String {
 /// dialed is marked "(unused)"; one that IS dialed over
 /// cleartext http:// is marked "(plaintext)" because the
 /// API key travels unencrypted. Pure for testability.
+/// Workspace display for doctor: a path that does not exist is
+/// marked `(missing)` (lessons-line parity) instead of printing
+/// bare; existence is the only claim made, nothing is created.
+fn workspace_display_for(path: &std::path::Path) -> String {
+    let shown = clip_display_line(&path.display().to_string(), 120);
+    if path.exists() {
+        shown
+    } else {
+        format!("{shown} (missing)")
+    }
+}
+
 /// Provider display for doctor//model: an empty/whitespace
 /// provider name (factory default = http) renders as
 /// `(default)` instead of a blank.
@@ -647,7 +659,7 @@ pub fn doctor(cfg: &Config) -> String {
     let endpoint_display = endpoint_display_for(&cfg.endpoint, effort_sent);
     format!(
         "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s",
-        clip_display_line(&cfg.workspace.display().to_string(), 120),
+        workspace_display_for(&cfg.workspace),
         provider,
         model_display_for(&cfg.model),
         endpoint_display,
@@ -1181,6 +1193,23 @@ mod tests {
         cfg.provider = String::new();
         let text = doctor(&cfg);
         assert!(text.contains("provider=(default)"), "doctor provider blank: {text}");
+    }
+
+    #[test]
+    fn doctor_marks_missing_workspace() {
+        // A workspace path that does not exist printed bare in
+        // doctor, while the lessons line distinguishes missing /
+        // outside-jail / unreadable states (cycle 271 pattern).
+        let mut cfg = Config::default();
+        cfg.workspace = std::path::PathBuf::from("/nonexistent-autobuild-ws-xyz");
+        let text = doctor(&cfg);
+        assert!(
+            text.contains("workspace=/nonexistent-autobuild-ws-xyz (missing)"),
+            "doctor workspace unmarked: {text}"
+        );
+        cfg.workspace = std::env::temp_dir();
+        let text = doctor(&cfg);
+        assert!(!text.contains("(missing)"), "existing workspace marked missing: {text}");
     }
 
     #[test]

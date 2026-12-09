@@ -3687,6 +3687,22 @@
   from scratch (tools 5, tok 24681+12539, cached
   18744), external checker passed. Scorecard:
   269/273 projects.
+- Doctor marks missing workspaces: a workspace path
+  that does not exist printed bare in doctor, while
+  the lessons line already distinguishes missing /
+  outside-jail / unreadable states. A shared
+  `workspace_display_for` now appends `(missing)`
+  when the path does not exist (existence only;
+  nothing is created). Test
+  `doctor_marks_missing_workspace` pins both the
+  missing and existing shapes. Suites 217 default /
+  242 http green; release http build ok; mock bench
+  0/2 documented. Dogfood cycle 273 recorded:
+  duration formatter/parser from scratch (tools 5,
+  tok 23177+22798, cached 16824), external checker
+  passed (first checker draft wrongly listed valid
+  two-part `01:00` as a rejection; corrected).
+  Scorecard: 270/274 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
