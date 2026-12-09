@@ -1740,6 +1740,16 @@
   150 recorded: napkin ring calculator CLI from scratch
   (tools 4, tok 18200+10079, cached 13252), external
   checker passed. Scorecard: 151/151 projects.
+- Bounded git probe in run_official: the last direct
+  `subprocess.run` in the runners (a `git cat-file -e`
+  existence probe with no timeout at all) now goes through
+  `run()`/`run_group` with a 60s bound. No direct
+  `subprocess.run` remains in either runner — every
+  subprocess is group-killed on timeout. Probe harness
+  green; py_compile ok. Dogfood cycle 151 recorded:
+  tetradecagonal prism calculator CLI from scratch
+  (tools 5, tok 24741+6357, cached 18872), external checker
+  passed. Scorecard: 152/152 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

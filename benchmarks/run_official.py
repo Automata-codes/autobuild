@@ -304,8 +304,9 @@ def run_instance(inst, args) -> dict:
             run(["git", "checkout", inst["base_commit"], "--", f], cwd=repo)
             p = repo / f
             run(["git", "show", f"{inst['base_commit']}:{f}"], cwd=repo)  # existence probe
-            if subprocess.run(["git", "cat-file", "-e", f"{inst['base_commit']}:{f}"],
-                              cwd=repo, capture_output=True).returncode != 0 and p.exists():
+            probe_rc, _ = run(["git", "cat-file", "-e", f"{inst['base_commit']}:{f}"],
+                              cwd=repo, timeout=60)
+            if probe_rc != 0 and p.exists():
                 p.unlink()
         tp = base / "test_patch.diff"
         tp.write_text(inst["test_patch"])

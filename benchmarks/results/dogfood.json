@@ -2113,6 +2113,20 @@
       "cost_usd": 0,
       "commit": "76bf290",
       "features": "run_bench checker failures isolated (group-kill + timeout recorded as task FAIL instead of crashing the suite); fresh-project build (napkin ring calculator)"
+    },
+    {
+      "cycle": 151,
+      "date": "2026-12-09",
+      "project": "Regular tetradecagonal prism calculator CLI (tetradecprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 17695,
+      "tools": 5,
+      "prompt_tokens": 24741,
+      "completion_tokens": 6357,
+      "cost_usd": 0,
+      "commit": "010f891",
+      "features": "run_official git cat-file probe routed through run_group (60s bound; no direct subprocess.run remains in runners); fresh-project build (tetradecagonal prism calculator)"
     }
   ]
 }
