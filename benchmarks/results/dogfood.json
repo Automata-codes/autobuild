@@ -4479,6 +4479,20 @@
       "cost_usd": 0,
       "commit": "3e3967f",
       "features": "splash tools line generated from canonical tool_definitions (no hand-drift) and splash status bar reports real history length instead of hardcoded turns 0 after seeding; fresh-project build (live TUI splash probe)"
+    },
+    {
+      "cycle": 320,
+      "date": "2026-12-09",
+      "project": "REPL surface probe (replprobe.py, stdlib) against live binary (plain + --tui)",
+      "checker": "agent script rerun green (13 PASS) plus independent probe: exact generated /tools line in plain REPL, syntax fragments in framed mode, /help sanity, init scaffold",
+      "result": "pass",
+      "perf_ms": 15464,
+      "tools": 4,
+      "prompt_tokens": 15649,
+      "completion_tokens": 4285,
+      "cost_usd": 0,
+      "commit": "8ac1fbf",
+      "features": "/tools syntax line generated from canonical tool_definitions (per-tool fragments, definition order) replacing hand-enumerated literal that had drifted in order from splash; fresh-project build (live REPL probe)"
     }
   ]
 }

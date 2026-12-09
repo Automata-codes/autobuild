@@ -4689,6 +4689,30 @@
   14648); agent script rerun green (14 PASS)
   plus an independent probe passed. Scorecard:
   316/320 projects.
+- Generate the /tools syntax line: mapped from
+  Anthropic's define-tools documentation
+  (https://platform.claude.com/docs/en/agents-and-tools/tool-use/define-tools,
+  fetched this cycle) — descriptions/definitions
+  must accurately state when and how tools are
+  used across every surface. The REPL /tools
+  output was a hand-enumerated literal (same
+  drift class as the splash line fixed in cycle
+  319) and had already diverged in ORDER from
+  the generated splash surface
+  (grep before write/edit there, canonical
+  order here). It is now generated from
+  provider::tool_definitions with per-tool
+  syntax fragments in definition order, matching
+  the splash. Test
+  `tools_syntax_line_covers_canonical_surface`
+  pins all six fragments + separator count.
+  Suites 252 default / 277 http green; release
+  http build ok; mock bench 0/2 documented.
+  Dogfood cycle 320 recorded: live REPL surface
+  probe built and driven (plain + framed; tools
+  4, tok 15649+4285, cached 12356); agent script
+  rerun green (13 PASS) plus an independent
+  probe passed. Scorecard: 317/321 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

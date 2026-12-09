@@ -215,6 +215,30 @@ fn splash_tools_line() -> String {
     format!("tools: {}", names.join(" · "))
 }
 
+/// `/tools` syntax summary generated from the canonical tool
+/// definitions (single source of truth, like the splash line):
+/// per-tool surface syntax fragments joined in definition
+/// order, so the help surface cannot drift from the real
+/// toolset or disagree with the splash enumeration.
+fn tools_syntax_line() -> String {
+    let syntax = |name: &str| -> String {
+        match name {
+            "list_files" => "list (read)".to_string(),
+            "read_file" => "read <path>".to_string(),
+            "write_file" => "write <path>: <text> --yes".to_string(),
+            "edit_file" => "edit <path>: a => b --yes".to_string(),
+            "grep" => "grep <term>".to_string(),
+            "run_shell" => "run <cmd> (shell opt-in)".to_string(),
+            other => other.to_string(),
+        }
+    };
+    crate::provider::tool_definitions()
+        .iter()
+        .map(|d| syntax(d.name))
+        .collect::<Vec<_>>()
+        .join(" · ")
+}
+
 fn run_session_io<R: std::io::BufRead, W: Write>(
     input_reader: &mut R,
     out: &mut W,
@@ -372,13 +396,7 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                 }
             }
             "/tools" => {
-                if writeln!(
-                    out,
-                    "  list (read) · read <path> · grep <term> ·\n  \
-                     write <path>: <text> --yes · edit <path>: a => b --yes · run <cmd> (shell opt-in)"
-                )
-                .is_err()
-                {
+                if writeln!(out, "  {}", tools_syntax_line()).is_err() {
                     return;
                 }
             }
@@ -934,6 +952,27 @@ mod tests {
         assert!(line.starts_with("tools: "), "{line}");
         for short in ["list", "read", "grep", "edit", "write", "run"] {
             assert!(line.contains(short), "missing {short}: {line}");
+        }
+        assert_eq!(line.matches(" · ").count(), 5, "{line}");
+    }
+
+    #[test]
+    fn tools_syntax_line_covers_canonical_surface() {
+        // /tools help was a hand-enumerated literal (same drift
+        // class as the splash line, cycle 319) and its order
+        // disagreed with the generated splash surface. The
+        // syntax line is generated from tool_definitions: every
+        // canonical tool's fragment appears exactly once.
+        let line = tools_syntax_line();
+        for frag in [
+            "list (read)",
+            "read <path>",
+            "write <path>: <text> --yes",
+            "edit <path>: a => b --yes",
+            "grep <term>",
+            "run <cmd> (shell opt-in)",
+        ] {
+            assert!(line.contains(frag), "missing {frag}: {line}");
         }
         assert_eq!(line.matches(" · ").count(), 5, "{line}");
     }
