@@ -581,7 +581,16 @@ fn http_chat(
         .split(|c| c == '/' || c == '?' || c == '#')
         .next()
         .unwrap_or("");
-    if host_part.is_empty() || p.endpoint.trim().chars().any(char::is_whitespace) {
+    // Strip userinfo, then require a non-empty host before any
+    // port: ":8080" (port-only), "@" (userinfo-only), and "[]"
+    // (empty IPv6 brackets) are hostless in everything but name.
+    let hostport = host_part.rsplit('@').next().unwrap_or("");
+    let host_only = if let Some(rest) = hostport.strip_prefix('[') {
+        rest.split(']').next().unwrap_or("")
+    } else {
+        hostport.split(':').next().unwrap_or("")
+    };
+    if host_only.is_empty() || p.endpoint.trim().chars().any(char::is_whitespace) {
         return Err(
             "malformed endpoint: expected http:// or https:// followed by a host \
              (set AUTOBUILD_ENDPOINT or --endpoint)"
@@ -1376,6 +1385,38 @@ mod tests {
                 started.elapsed()
             );
         }
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn empty_host_before_port_fails_fast() {
+        // The host part must itself be non-empty: ":8080" port-only,
+        // "@" userinfo-only, and "[]" empty brackets otherwise earn
+        // opaque ureq URL errors after all retries.
+        for endpoint in ["http://:8080/chat", "http://@/chat", "http://[]/chat", "http://user@:8080/"] {
+            let p = HttpProvider {
+                endpoint: endpoint.to_string(),
+                model: "some-model".into(),
+                api_key: "test-key".into(),
+            };
+            let started = std::time::Instant::now();
+            let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+            assert!(err.contains("malformed endpoint"), "endpoint {endpoint}: {err}");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(2),
+                "empty-host endpoint must fail fast, took {:?}",
+                started.elapsed()
+            );
+        }
+        // Valid bracketed IPv6 shape must NOT be refused by the guard
+        // (it proceeds to a real connection attempt and fails there).
+        let p = HttpProvider {
+            endpoint: "http://[::1]:9/chat".into(),
+            model: "some-model".into(),
+            api_key: "test-key".into(),
+        };
+        let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+        assert!(!err.contains("malformed endpoint"), "valid IPv6 endpoint refused: {err}");
     }
 
     #[cfg(feature = "http")]

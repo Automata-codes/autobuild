@@ -3625,6 +3625,20 @@
       "cost_usd": 0,
       "commit": "df4e069",
       "features": "whitespace-containing API keys fail fast (malformed api key) at the provider seam, completing the config guard family (endpoint empty/scheme/host/whitespace, model empty/whitespace, key empty/whitespace); fresh-project build (BMI calculator)"
+    },
+    {
+      "cycle": 259,
+      "date": "2026-12-09",
+      "project": "Bill splitter CLI (bill.py, stdlib) from scratch",
+      "checker": "independent Decimal cent-rules reference over 500 random cases (exact cent-sum invariant), half-up edges, known splits, type/range errors, CLI formats",
+      "result": "pass",
+      "perf_ms": 31680,
+      "tools": 6,
+      "prompt_tokens": 28875,
+      "completion_tokens": 7977,
+      "cost_usd": 0,
+      "commit": "5eeb17e",
+      "features": "endpoint host sub-part validated (userinfo stripped, bracketed IPv6 handled, port-only/empty-bracket hosts refuse as malformed endpoint) completing the provider guard family; fresh-project build (bill splitter)"
     }
   ]
 }

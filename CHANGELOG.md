@@ -3466,6 +3466,22 @@
   calculator from scratch (tools 5, tok 24439+15641,
   cached 19000), external checker passed. Scorecard:
   257/259 projects.
+- Endpoint host sub-part validation: the cycle-255
+  guard accepted `http://:8080/chat` (port-only),
+  `http://@/chat` (userinfo-only), and `http://[]/`
+  (empty IPv6 brackets) — all hostless in substance,
+  all earning opaque ureq errors after retries (RED
+  measured 5.0s). The guard now strips userinfo and
+  bracketed-IPv6 syntax and requires a non-empty
+  host before any port. Test
+  `empty_host_before_port_fails_fast` pins the four
+  shapes plus a valid `[::1]:9` endpoint that must
+  NOT be refused by the guard. Suites 212 default /
+  234 http green; release http build ok; mock bench
+  0/2 documented. Dogfood cycle 259 recorded: bill
+  splitter CLI from scratch (tools 6, tok
+  28875+7977, cached 23724), external checker passed.
+  Scorecard: 258/260 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
