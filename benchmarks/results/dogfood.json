@@ -2883,6 +2883,20 @@
       "cost_usd": 0,
       "commit": "153eaad",
       "features": "malformed JSON intake refuses cleanly in recorder --add and merge load (named SystemExit instead of JSONDecodeError tracebacks; outputs untouched); fresh-project build (tetracontagonal prism calculator)"
+    },
+    {
+      "cycle": 206,
+      "date": "2026-12-09",
+      "project": "Regular pentacontagonal pyramid calculator CLI (pentaconpyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18942,
+      "tools": 5,
+      "prompt_tokens": 23296,
+      "completion_tokens": 6651,
+      "cost_usd": 0,
+      "commit": "55b74e5",
+      "features": "dogfood recorder load refuses invalid JSON cleanly (named SystemExit instead of JSONDecodeError traceback; last unwrapped JSON parse in benchmark scripts); fresh-project build (pentacontagonal pyramid calculator)"
     }
   ]
 }

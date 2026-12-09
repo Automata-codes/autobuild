@@ -56,11 +56,13 @@ def write_atomic(path: Path, text: str) -> None:
 
 
 def load() -> dict:
-    doc = (
-        json.loads(JSON_PATH.read_text(encoding="utf-8"))
-        if JSON_PATH.exists()
-        else {"records": []}
-    )
+    if JSON_PATH.exists():
+        try:
+            doc = json.loads(JSON_PATH.read_text(encoding="utf-8"))
+        except json.JSONDecodeError as e:
+            raise SystemExit(f"{JSON_PATH}: invalid JSON: {e}")
+    else:
+        doc = {"records": []}
     # Integrity on every load (not only --add): a hand-edited or
     # corrupt scorecard must refuse cleanly here instead of
     # crashing render() with a KeyError or silently rendering

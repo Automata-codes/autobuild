@@ -2564,6 +2564,21 @@
   recorded: tetracontagonal prism calculator CLI from
   scratch (tools 7, tok 35434+10979, cached 28576),
   external checker passed. Scorecard: 206/206 projects.
+- Recorder load refuses invalid JSON cleanly: it was the
+  last unwrapped `json.loads` in the benchmark scripts —
+  a corrupt `dogfood.json` crashed every recorder invocation
+  (including regeneration) with a raw `JSONDecodeError`
+  traceback instead of the named refusals used everywhere
+  else (cycles 198–205). It now raises `SystemExit`
+  naming the file and parse error before any other work.
+  Evidence: invalid fixture refused in one line post-fix;
+  the real 206-record scorecard loads and regenerates
+  unchanged. Suites 206 default / 217 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 206 recorded: pentacontagonal pyramid
+  calculator CLI from scratch (tools 5, tok 23296+6651,
+  cached 18360), external checker passed. Scorecard:
+  207/207 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
