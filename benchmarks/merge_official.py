@@ -67,6 +67,15 @@ def load_doc(path: Path) -> dict:
         return {"records": data}
     if not isinstance(data, dict) or not isinstance(data.get("records"), list):
         raise SystemExit(f"{path}: expected an object with a records list")
+    # Existing destination records were trusted blindly:
+    # recompute_summary arithmetic crashed with a raw
+    # TypeError on a corrupt/hand-edited destination file.
+    # Validate every record at load (all legacy records in
+    # the real official.json pass candidate validation).
+    for rec in data["records"]:
+        reason = validate_candidate(rec)
+        if reason is not None:
+            raise SystemExit(f"{path}: invalid existing record: {reason}")
     return data
 
 

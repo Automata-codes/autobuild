@@ -2967,6 +2967,20 @@
       "cost_usd": 0,
       "commit": "47dd71a",
       "features": "comparison load type-checks numeric/result fields (int tool/token counts, finite non-negative seconds/cost, bool resolved; wrong types refuse by name instead of miscounting or crashing aggregates); fresh-project build (heptacontagonal prism calculator)"
+    },
+    {
+      "cycle": 212,
+      "date": "2026-12-09",
+      "project": "Regular octacontagonal pyramid calculator CLI (octaconpyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 16860,
+      "tools": 5,
+      "prompt_tokens": 22750,
+      "completion_tokens": 5910,
+      "cost_usd": 0,
+      "commit": "ede0154",
+      "features": "merge destination records validated at load (corrupt existing official.json records refuse by name instead of crashing summary recompute; all 466 legacy records verified passing); fresh-project build (octacontagonal pyramid calculator)"
     }
   ]
 }

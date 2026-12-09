@@ -2660,6 +2660,23 @@
   prism calculator CLI from scratch (tools 6, tok
   26462+9388, cached 19500), external checker passed.
   Scorecard: 212/212 projects.
+- Merge destination records validated at load: candidates
+  were type-checked (cycle 136) but the existing
+  destination file's records were trusted blindly — a
+  corrupt/hand-edited `official.json` crashed
+  `recompute_summary` with a raw `TypeError` mid-merge.
+  `load_doc` now runs `validate_candidate` over every
+  existing record and refuses by name before any merge
+  work (all 466 legacy records verified passing first, so
+  enforcement breaks nothing). Evidence: corrupt fixture
+  refused cleanly with destination untouched; no-candidate
+  recompute on a copy reproduces records and summary
+  exactly. Suites 206 default / 217 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 212 recorded: octacontagonal pyramid
+  calculator CLI from scratch (tools 5, tok 22750+5910,
+  cached 16312), external checker passed. Scorecard:
+  213/213 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
