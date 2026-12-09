@@ -5721,6 +5721,25 @@
   probes passed (schema, paging, default,
   limit=0 hard-max). Scorecard: 358/364
   projects.
+- Listings gain a limit parameter: pagination
+  parity with grep (cycle 363) for the other
+  enumerated surface. list_files on both the
+  agent and MCP paths used a fixed 200-entry
+  cap; both now accept an optional limit via
+  one shared helper (missing -> 200 on both
+  surfaces, 0 -> 1000 hard max, clamped
+  1..=1000), the tool schema documents it, and
+  the truncation marker states the effective
+  limit. Tests:
+  `list_effective_limit_clamps_to_hard_max` +
+  `list_tool_honors_limit_argument`. Suites
+  278 default / 304 http green (zero
+  warnings); release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 364
+  recorded: live MCP list probe (tools 5, tok
+  27795+6937, cached 20792); agent script
+  rerun green (3 PASS) plus independent MCP
+  probes passed. Scorecard: 359/365 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

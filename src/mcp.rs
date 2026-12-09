@@ -300,10 +300,11 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     let ws = &cfg.workspace;
     match name {
         "autobuild_list" => {
-            let (f, truncated, unreadable_dirs) = crate::tools::list_files_capped(ws, 200);
+            let limit = crate::tools::list_effective_limit(arg_u64(args, "limit"));
+            let (f, truncated, unreadable_dirs) = crate::tools::list_files_capped(ws, limit);
             let mut body = f.join("\n");
             if truncated {
-                body = format!("{}\n{body}", crate::tools::cap_marker(f.len(), 200, "entries"));
+                body = format!("{}\n{body}", crate::tools::cap_marker(f.len(), limit, "entries"));
             }
             if unreadable_dirs > 0 {
                 body.push_str(&format!(

@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -5095,6 +5095,20 @@
       "cost_usd": 0,
       "commit": "f4d633b",
       "features": "grep tools gain optional limit parameter (shared grep_effective_limit: missing->default 50 agent/100 MCP, 0->500 hard max, clamped 1..500) with truncation marker stating the effective limit; tool schema updated in agent + MCP surfaces; fresh-project build (live MCP probe)"
+    },
+    {
+      "cycle": 364,
+      "date": "2026-12-09",
+      "project": "MCP list-limit probe (mcplist.py, stdlib) against live mcp-serve",
+      "checker": "agent script rerun green (3 PASS) plus independent MCP probes: schema exposes limit, limit=3 returns exactly 3 entries with showing-first-3 marker, default returns all 8 without marker",
+      "result": "pass",
+      "perf_ms": 20610,
+      "tools": 5,
+      "prompt_tokens": 27795,
+      "completion_tokens": 6937,
+      "cost_usd": 0,
+      "commit": "f9732c2",
+      "features": "list_files gains optional limit on agent+MCP surfaces (shared list_effective_limit: missing->200 both surfaces, 0->1000 hard max, clamped 1..1000) with marker stating effective limit; tool schema updated; pagination parity with grep (cycle 363); fresh-project build (live MCP list probe)"
     }
   ]
 }

@@ -103,7 +103,7 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         ToolDef {
             name: "list_files",
             description: "List files in the workspace (read-only). Call first when exploring an unfamiliar repo. Paths are workspace-relative; directories end with '/'.",
-            parameters: r#"{"type":"object","properties":{},"required":[]}"#,
+            parameters: r#"{"type":"object","properties":{"limit":{"type":"integer","description":"Max entries to return (default 200; 0 = max 1000)"}},"required":[]}"#,
         },
         ToolDef {
             name: "read_file",

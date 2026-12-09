@@ -1205,10 +1205,11 @@ impl<'a> Agent<'a> {
         let result: Result<String, String> = (|| {
             match call.name.as_str() {
                 "list_files" => {
-                    let (f, truncated, unreadable_dirs) = tools::list_files_capped(ws, 200);
+                    let limit = tools::list_effective_limit(arg_u64(args, "limit"));
+                    let (f, truncated, unreadable_dirs) = tools::list_files_capped(ws, limit);
                     let mut body = f.join("\n");
                     if truncated {
-                        body = format!("{}\n{body}", tools::cap_marker(f.len(), 200, "entries"));
+                        body = format!("{}\n{body}", tools::cap_marker(f.len(), limit, "entries"));
                     }
                     if unreadable_dirs > 0 {
                         body.push_str(&format!(
@@ -4505,6 +4506,40 @@ mod tests {
         assert!(
             out.contains("[truncated: showing first 2 of at least"),
             "marker must state effective limit 2:\n{out}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_tool_honors_limit_argument() {
+        // Pagination steering parity with grep (cycle 363):
+        // list_files accepts an optional limit; the marker
+        // states the effective limit.
+        let dir = std::env::temp_dir().join(format!("ab-listlimit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 0..8 {
+            std::fs::write(dir.join(format!("f{i}.txt")), "x\n").unwrap();
+        }
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: r#"{"limit":3}"#.to_string(),
+        };
+        let out = agent.execute_tool(&call, true, &mut cache);
+        let shown = out.lines().filter(|l| l.ends_with(".txt")).count();
+        assert_eq!(shown, 3, "limit not applied:\n{out}");
+        assert!(
+            out.contains("[truncated: showing first 3"),
+            "marker must state effective limit 3:\n{out}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

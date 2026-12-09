@@ -511,6 +511,18 @@ pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, T
 /// otherwise clamped to 1..=500. Token-efficiency steering:
 /// callers can ask for smaller pages instead of always
 /// receiving the default cap.
+/// Effective listing page size from an optional limit:
+/// missing -> 200 (both surfaces' historical default),
+/// 0 -> 1000 hard max, otherwise clamped to 1..=1000.
+/// Same contract as grep_effective_limit (cycle 363).
+pub fn list_effective_limit(requested: Option<u64>) -> usize {
+    match requested {
+        None => 200,
+        Some(0) => 1000,
+        Some(n) => (n as usize).clamp(1, 1000),
+    }
+}
+
 pub fn grep_effective_limit(requested: Option<u64>, default: usize) -> usize {
     match requested {
         None => default,
@@ -887,6 +899,16 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "edited content\n");
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_effective_limit_clamps_to_hard_max() {
+        // Same pagination contract as grep (cycle 363) with the
+        // listing surface's own defaults/ceiling.
+        assert_eq!(list_effective_limit(None), 200);
+        assert_eq!(list_effective_limit(Some(0)), 1000);
+        assert_eq!(list_effective_limit(Some(3)), 3);
+        assert_eq!(list_effective_limit(Some(99999)), 1000);
     }
 
     #[test]
