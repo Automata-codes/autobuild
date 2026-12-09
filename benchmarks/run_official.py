@@ -136,6 +136,19 @@ def _positive_int(s):
     return v
 
 
+def wilson(k: int, n: int, z: float = 1.96):
+    """95% Wilson score interval for a binomial pass rate.
+    Same formula as compare.py so the console headline carries
+    the same uncertainty honesty as comparison.md."""
+    if n == 0:
+        return (0.0, 0.0)
+    p = k / n
+    den = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / den
+    half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / den
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
 def redact(text: str) -> str:
     key = os.environ.get("AUTOBUILD_API_KEY", "")
     return text.replace(key, "***") if key else text
@@ -694,7 +707,10 @@ def main():
 
     summary = build_summary()
     write_atomic(out, json.dumps(summary, indent=2))
-    print(f"\nresolved {summary['resolved']}/{summary['instances']} · "
+    lo, hi = wilson(summary['resolved'], summary['instances'])
+    rate = summary['resolved'] / summary['instances'] if summary['instances'] else 0.0
+    print(f"\nresolved {summary['resolved']}/{summary['instances']} ({rate:.0%}; "
+          f"95% Wilson CI {lo:.0%}-{hi:.0%}) · "
           f"tokens {summary['total_tokens']} · cost ${summary['total_cost_usd']} · -> {out}")
     # --strict parity with run_bench: scripts/CI gating on a
     # cohort must not need to parse the JSON to learn it failed.

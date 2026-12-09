@@ -125,6 +125,20 @@ def _positive_int(s):
     return v
 
 
+def wilson(k: int, n: int, z: float = 1.96):
+    """95% Wilson score interval for a binomial pass rate.
+    Same formula as compare.py / record_dogfood.py so every
+    headline rate carries its uncertainty (a bare percent at
+    small n reads as more certain than it is)."""
+    if n == 0:
+        return (0.0, 0.0)
+    p = k / n
+    den = 1 + z * z / n
+    centre = (p + z * z / (2 * n)) / den
+    half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / den
+    return (max(0.0, centre - half), min(1.0, centre + half))
+
+
 def redact(text: str) -> str:
     key = os.environ.get("AUTOBUILD_API_KEY", "")
     return text.replace(key, "***") if key else text
@@ -439,7 +453,9 @@ def main() -> int:
     summary = build_summary()
     passed = summary["passed"]
     write_atomic(out, json.dumps(summary, indent=2))
-    print(f"\npass@1 {passed}/{len(results)} ({summary['pass_rate']:.0%}) · "
+    lo, hi = wilson(passed, len(results))
+    print(f"\npass@1 {passed}/{len(results)} ({summary['pass_rate']:.0%}; "
+          f"95% Wilson CI {lo:.0%}-{hi:.0%}) · "
           f"mean {summary['mean_seconds']}s · results: {out}")
     for r in results:
         if not r["pass"]:

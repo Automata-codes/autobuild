@@ -5489,6 +5489,24 @@
   rerun green (3 PASS) plus independent
   recomputation passed. Scorecard: 348/354
   projects.
+- Runner headlines gain Wilson CIs: the
+  cycle-353 honesty applied to the remaining
+  bare percents. run_bench's pass@1 line and
+  run_official's resolved line now carry the
+  same 95% Wilson interval compare.py
+  publishes ("pass@1 0/2 (0%; 95% Wilson CI
+  0%-66%)" on the mock sanity run; a 9/9 suite
+  reads (100%; 95% Wilson CI 70%-100%) instead
+  of implying certainty). Summary JSON shapes
+  are unchanged — console surface only. Suites
+  unchanged 271 default / 297 http (Python-only
+  change); mock bench 0/2 documented (now with
+  CI). Dogfood cycle 354 recorded: headline-CI
+  probe (tools 14, tok 88518+7751, cached
+  44388); agent script rerun green (3 PASS:
+  both headlines + compare.py formula parity)
+  plus independent harness passed. Scorecard:
+  349/355 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

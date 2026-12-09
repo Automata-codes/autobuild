@@ -4955,6 +4955,20 @@
       "cost_usd": 0,
       "commit": "e015fd1",
       "features": "dogfood scorecard header reports 95% Wilson CI beside the pass percent (same formula as compare.py official cohorts), matching Terminal-Bench leaderboard practice (rate +-95% CI + tokens + cost); direct-grammar failure-prefix audit complete (all dispatch failure classes labelled); fresh-project build (Wilson probe)"
+    },
+    {
+      "cycle": 354,
+      "date": "2026-12-09",
+      "project": "Headline-CI probe (wilsonhead.py, stdlib): both runners print Wilson CIs",
+      "checker": "agent script rerun green (3 PASS) plus independent harness before dispatch: run_bench mock headline (0%; 95% Wilson CI 0%-66%), run_official monkeypatch 1/2 (50%; 95% Wilson CI 9%-91%), compare.py formula parity within 1e-12",
+      "result": "pass",
+      "perf_ms": 30257,
+      "tools": 14,
+      "prompt_tokens": 88518,
+      "completion_tokens": 7751,
+      "cost_usd": 0,
+      "commit": "6fd154f",
+      "features": "run_bench pass@1 and run_official resolved console headlines now carry 95% Wilson CI beside the rate (same formula as compare.py/record_dogfood), summary JSON shapes unchanged; fresh-project build (headline CI probe)"
     }
   ]
 }
