@@ -3709,6 +3709,20 @@
       "cost_usd": 0,
       "commit": "8a4a8ae",
       "features": "run_bench refuses empty --endpoint/--model for http providers at startup (was: cohort ran and failed inside task 1 at exit 0); mock provider unaffected; fresh-project build (shuffle/sample tool)"
+    },
+    {
+      "cycle": 265,
+      "date": "2026-12-09",
+      "project": "Seeded password generator CLI (passwd.py, stdlib) from scratch",
+      "checker": "independent replication of the exact draw algorithm (guaranteed class draws, union fill, Fisher-Yates) byte-for-byte across seeds/lengths/class subsets, class-presence guarantees, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 53465,
+      "tools": 7,
+      "prompt_tokens": 42678,
+      "completion_tokens": 10996,
+      "cost_usd": 0,
+      "commit": "43fa622",
+      "features": "run_official refuses blank AUTOBUILD_MODEL for the autobuild agent at startup (was: failed deep in instance 1 agent run); fresh-project build (password generator)"
     }
   ]
 }

@@ -3565,6 +3565,23 @@
   shuffle/sample tool from scratch (tools 5, tok
   26114+11736, cached 19512), external checker passed.
   Scorecard: 262/265 projects.
+- Official runner refuses blank model env at
+  startup: for the autobuild agent the model comes
+  from `AUTOBUILD_MODEL` (falling back to a default
+  inside `run_autobuild` only when unset), so a
+  blank-but-set value sailed into instance 1 and
+  failed deep in its agent run (cycle-264 pattern).
+  Startup now refuses (`empty model: set
+  AUTOBUILD_MODEL ...`) before any instance when
+  the resolved model is blank; unset keeps the
+  default. Evidence (stubbed instances): blank and
+  whitespace models refuse with zero calls post-fix;
+  unset and set models proceed. Suites 213 default /
+  237 http green (scripts-only change); mock bench
+  0/2 documented. Dogfood cycle 265 recorded: seeded
+  password generator from scratch (tools 7, tok
+  42678+10996, cached 26656), external checker passed.
+  Scorecard: 263/266 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

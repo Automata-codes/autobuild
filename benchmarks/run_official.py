@@ -611,6 +611,13 @@ def main():
     # the first instance deep in setup.
     if shutil.which("git") is None:
         raise SystemExit("git not found on PATH: run_official requires git")
+    # The autobuild agent's model comes from AUTOBUILD_MODEL
+    # (defaulting inside run_autobuild); a blank value would only
+    # fail inside instance 1's agent run (run_bench cycle-264 pattern).
+    if args.agent == "autobuild" and not os.environ.get(
+        "AUTOBUILD_MODEL", "stealth/tinsel-alpha"
+    ).strip():
+        raise SystemExit("empty model: set AUTOBUILD_MODEL to a provider model id")
 
     records = []
     out = Path(args.out)
