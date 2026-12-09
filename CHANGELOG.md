@@ -3201,6 +3201,23 @@
   scratch (tools 5, tok 18432+4629, cached 14904),
   external checker passed. Scorecard: 240/242
   projects.
+- Official runner fails fast on a missing agent:
+  `run_official` validated neither `--binary`
+  (autobuild mode) nor `codex` on PATH (codex mode),
+  so a missing agent surfaced deep inside instance
+  1's agent stage instead of at startup (cycle-241
+  pattern). Startup now refuses by name before any
+  instance runs: `agent binary not executable: ...`
+  or `agent binary not found on PATH: codex`.
+  Evidence (stubbed `run_instance` counting calls):
+  missing autobuild binary and PATH-stripped codex
+  both refuse with zero instance calls post-fix;
+  present codex proceeds normally. Suites 212 default
+  / 226 http green (scripts-only change); mock bench
+  0/2 documented. Dogfood cycle 242 recorded: Roman
+  numeral converter from scratch (tools 6, tok
+  27704+12987, cached 22956), external checker passed.
+  Scorecard: 241/243 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -596,6 +596,15 @@ def main():
     if args.agent == "autobuild" and not os.environ.get("AUTOBUILD_API_KEY"):
         print("BLOCKED: AUTOBUILD_API_KEY not set (env only, never hardcoded)")
         return 2
+    # Fail fast on a missing agent binary (run_bench cycle-241
+    # pattern): otherwise it surfaces deep inside instance 1's
+    # agent stage as a misleading infra_fail record.
+    if args.agent == "autobuild":
+        binary = Path(args.binary)
+        if not binary.is_file() or not os.access(binary, os.X_OK):
+            raise SystemExit(f"agent binary not executable: {args.binary}")
+    elif shutil.which("codex") is None:
+        raise SystemExit("agent binary not found on PATH: codex")
 
     records = []
     out = Path(args.out)

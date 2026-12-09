@@ -3387,6 +3387,20 @@
       "cost_usd": 0,
       "commit": "75d18b5",
       "features": "run_bench fails fast on missing/non-executable --binary (was: every task recorded runner-exception FAIL, bogus 0/N summary at exit 0); fresh-project build (number-to-words CLI)"
+    },
+    {
+      "cycle": 242,
+      "date": "2026-12-09",
+      "project": "Roman numeral converter CLI (roman.py, stdlib) from scratch",
+      "checker": "hand-written literal pairs + independent digit-wise reference encoder over all 1..3999 both directions, non-canonical rejection list, type/boundary errors, CLI formats",
+      "result": "pass",
+      "perf_ms": 39701,
+      "tools": 6,
+      "prompt_tokens": 27704,
+      "completion_tokens": 12987,
+      "cost_usd": 0,
+      "commit": "41a3a13",
+      "features": "run_official fails fast on missing agent binary (autobuild --binary not executable, or codex not on PATH) before any instance runs (was: surfaced deep in instance 1 as infra_fail); fresh-project build (Roman numeral converter)"
     }
   ]
 }
