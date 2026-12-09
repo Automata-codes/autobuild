@@ -82,11 +82,12 @@ pub fn render_diff(old: &str, new: &str) -> String {
     // the file — a whole-file write previously dumped every
     // added line (and any giant line unbounded) into the REPL.
     fn capped(content: &str) -> String {
-        if content.chars().count() <= 200 {
+        let count = content.chars().count();
+        if count <= 200 {
             content.to_string()
         } else {
             let kept: String = content.chars().take(200).collect();
-            format!("{kept}…")
+            format!("{kept}… (+{} chars)", count - 200)
         }
     }
     fn fmt(line: &DiffLine) -> String {
@@ -110,6 +111,9 @@ pub fn render_diff(old: &str, new: &str) -> String {
     // length 1), which rendered ~1.5 lines per source line.
     const MAX_RENDER_LINES: usize = 240;
     let mut emitted = 0usize;
+    // Diff lines actually rendered (markers excluded): the
+    // global elision marker quantifies diff.len() - this.
+    let mut emitted_diff_lines = 0usize;
     let mut elided = false;
     let mut i = 0usize;
     'outer: while i < diff.len() {
@@ -127,6 +131,7 @@ pub fn render_diff(old: &str, new: &str) -> String {
             for l in &run[..3] {
                 s.push_str(&fmt(l));
                 emitted += 1;
+                emitted_diff_lines += 1;
                 if emitted >= MAX_RENDER_LINES {
                     elided = true;
                     break 'outer;
@@ -146,6 +151,7 @@ pub fn render_diff(old: &str, new: &str) -> String {
                 }
                 s.push_str(&fmt(l));
                 emitted += 1;
+                emitted_diff_lines += 1;
             }
         } else {
             for l in run {
@@ -155,11 +161,13 @@ pub fn render_diff(old: &str, new: &str) -> String {
                 }
                 s.push_str(&fmt(l));
                 emitted += 1;
+                emitted_diff_lines += 1;
             }
         }
     }
     if elided {
-        s.push_str("  … (further changes elided in display)\n");
+        let remaining = diff.len() - emitted_diff_lines;
+        s.push_str(&format!("  … ({remaining} further change lines elided in display)\n"));
     }
     s
 }
@@ -183,8 +191,18 @@ mod tests {
         let s = render_diff(&old.join("\n"), &new.join("\n"));
         let n = s.lines().count();
         assert!(n <= 260, "alternating diff unbounded: {n} lines");
-        assert!(s.contains("further changes elided"), "no global elision marker:\n{}", &s[..400.min(s.len())]);
+        assert!(s.contains("further change lines elided"), "no global elision marker:\n{}", &s[..400.min(s.len())]);
         assert!(s.contains("- old1"), "first change lost:\n{s}");
+        // The elided remainder is quantified exactly, not just
+        // announced: the marker line must carry a digit count.
+        let marker_line = s
+            .lines()
+            .find(|l| l.contains("further change lines elided"))
+            .expect("elision marker line");
+        assert!(
+            marker_line.chars().any(|c| c.is_ascii_digit()),
+            "elision count missing from marker: {marker_line}"
+        );
     }
 
     #[test]
@@ -225,8 +243,10 @@ mod tests {
         let long_old = "x".repeat(5_000);
         let rendered2 = render_diff(&long_old, "y");
         let max_line = rendered2.lines().map(|l| l.chars().count()).max().unwrap_or(0);
-        assert!(max_line <= 220, "rendered line unbounded: {max_line} chars");
+        assert!(max_line <= 230, "rendered line unbounded: {max_line} chars");
         assert!(rendered2.contains('…'), "long-line truncation unmarked");
+        // Per-line elision is quantified exactly (5000 -> 200 kept).
+        assert!(rendered2.contains("(+4800 chars)"), "line elision unquantified:\n{rendered2}");
     }
 
     #[test]

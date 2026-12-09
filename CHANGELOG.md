@@ -4900,6 +4900,29 @@
   23864), external checker passed vs an
   independent urllib-based reference.
   Scorecard: 324/329 projects.
+- Quantify diff rendering elisions: mapped
+  from ColBERT's efficiency framing (Khattab &
+  Zaharia, arXiv:2004.12832, fetched cycle 314)
+  — bounded rendering must still disclose
+  exactly what it dropped. render_diff's global
+  marker said only "(further changes elided in
+  display)" and per-line clips were a bare
+  ellipsis. The global marker now states the
+  exact remaining count "(N further change lines
+  elided in display)" via an emitted-diff-lines
+  counter (run markers already quantified), and
+  capped() lines carry "(+N chars)". Tests
+  updated/extended in
+  render_diff_bounds_alternating_changes
+  (marker line carries a digit count) and
+  render_diff_elides_long_change_runs_and_lines
+  ((+4800 chars) on a 5000-char line). Suites
+  256 default / 281 http green; release http
+  build ok; mock bench 0/2 documented. Dogfood
+  cycle 329 recorded: unified-diff patch applier
+  from scratch (tools 5, tok 35823+53696, cached
+  28832), external checker passed. Scorecard:
+  325/330 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
