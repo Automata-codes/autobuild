@@ -643,6 +643,20 @@
       "cost_usd": 0,
       "commit": "f8c840d",
       "features": "streaming read_file via Take (bounded reads bounded in fact); fresh-project build (Roman numerals)"
+    },
+    {
+      "cycle": 46,
+      "date": "2026-12-08",
+      "project": "Word frequency CLI (wordfreq.py, stdlib) from scratch",
+      "checker": "unseen texts exact tokenize/frequencies/top recomputation (case, apostrophes, digits, ties), CLI output, missing/invalid errors",
+      "result": "pass",
+      "perf_ms": 20453,
+      "tools": 6,
+      "prompt_tokens": 24311,
+      "completion_tokens": 5836,
+      "cost_usd": 0,
+      "commit": "41698cf",
+      "features": "bounded config reads (256KiB regular-file cap, complete lines, invalid UTF-8 ignored); fresh-project build (word frequency)"
     }
   ]
 }

@@ -494,6 +494,17 @@
   from scratch (tools 7, tok 29307+7530, cached 24608),
   external checker passed over the full 1..3999 range.
   Scorecard: 46/46 projects.
+- Bounded config reads: both config sources are now read with
+  a 256 KiB cap (complete lines only) and regular-files-only,
+  instead of an unbounded `read_to_string` — the workspace
+  `.autobuild/config` is repo-supplied untrusted input, so a
+  planted giant config can no longer exhaust memory at startup
+  before trust filtering runs. Invalid UTF-8 in the kept
+  prefix still ignores the file wholesale, as before. Test
+  `oversized_config_is_bounded`; 100 tests green, zero
+  warnings. Dogfood cycle 46 recorded: word frequency CLI
+  from scratch (tools 6, tok 24311+5836, cached 19500),
+  external checker passed. Scorecard: 47/47 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

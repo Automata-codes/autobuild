@@ -58,7 +58,42 @@ impl Config {
     }
 
     fn merge_file(&mut self, path: &std::path::Path, trusted: bool) {
-        let Ok(text) = std::fs::read_to_string(path) else {
+        // Bounded read: config is tiny key=value text, and the
+        // workspace copy is repo-supplied (untrusted) input — a
+        // planted multi-GB config must not be slurped into memory
+        // at startup before trust filtering even runs. Regular
+        // files only (a FIFO/special file would block on open).
+        const MAX_CONFIG_BYTES: u64 = 256 * 1024;
+        let Ok(meta) = std::fs::metadata(path) else {
+            return;
+        };
+        if !meta.is_file() {
+            return;
+        }
+        use std::io::Read as _;
+        let Ok(file) = std::fs::File::open(path) else {
+            return;
+        };
+        let mut bytes = Vec::new();
+        // Read one byte past the cap so truncation is detectable.
+        if file
+            .take(MAX_CONFIG_BYTES + 1)
+            .read_to_end(&mut bytes)
+            .is_err()
+        {
+            return;
+        }
+        if bytes.len() as u64 > MAX_CONFIG_BYTES {
+            // Keep only complete lines within the cap.
+            bytes.truncate(MAX_CONFIG_BYTES as usize);
+            match bytes.iter().rposition(|b| *b == b'\n') {
+                Some(pos) => bytes.truncate(pos + 1),
+                None => bytes.clear(),
+            }
+        }
+        // Invalid UTF-8 anywhere in the kept prefix ignores the
+        // file wholesale (same as the old read_to_string).
+        let Ok(text) = String::from_utf8(bytes) else {
             return;
         };
         for (k, v) in parse_kv(&text) {
@@ -215,6 +250,26 @@ mod tests {
         std::fs::write(&off, "allow_shell=false\n").unwrap();
         c2.merge_file(&off, false);
         assert!(!c2.allow_shell);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn oversized_config_is_bounded() {
+        // A repo-supplied .autobuild/config is untrusted input: it
+        // must be size-bounded before parsing, so a giant planted
+        // config cannot exhaust memory at startup (and lines past
+        // the cap are ignored, not parsed).
+        let dir = std::env::temp_dir().join(format!("ab-cfgcap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let big = dir.join("big.cfg");
+        let mut content = String::from("model=first\n#");
+        content.push_str(&"x".repeat(300_000));
+        content.push_str("\nmodel=evil\nprovider=mock\n");
+        std::fs::write(&big, content).unwrap();
+        let mut c = Config::default();
+        c.merge_file(&big, false);
+        assert_eq!(c.model, "first", "line beyond the size cap was applied");
+        assert_eq!(c.provider, "http", "line beyond the size cap was applied");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
