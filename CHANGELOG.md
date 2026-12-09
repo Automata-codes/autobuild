@@ -2972,6 +2972,25 @@
   12344), external checker passed (AST ground-truth
   coverage + executed usage block with recomputed
   outputs). Scorecard: 230/230 projects.
+- Official-runner subprocess capture bounded:
+  `run_official.run_group` had the identical unbounded
+  pipe capture fixed in `run_bench` last cycle (cycle
+  229) — a 200MB-output fixture was captured wholly into
+  runner memory pre-fix, on the eval/git/agent paths of
+  long cohorts. It now uses the same temp-file capture
+  with 4MiB head + 4MiB tail readback and disclosed
+  truncation marker; timeout process-group kills,
+  exit codes, small-output bytes, partial output on
+  timeout, and the cycle-188 env key scrub /
+  `pass_key` behavior are all verified unchanged.
+  Evidence: 200MB fixture returns 8.39MB with head and
+  tail intact; scrubbed child env has no key, `pass_key`
+  child sees it. Suites 210 default / 221 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 230 recorded: file-backed URL shortener
+  CLI from scratch (tools 10, tok 52263+29714, cached
+  39920), external checker passed. Scorecard: 231/231
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

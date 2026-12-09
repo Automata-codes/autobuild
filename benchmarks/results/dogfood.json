@@ -3219,6 +3219,20 @@
       "cost_usd": 0,
       "commit": "db9fded",
       "features": "run_bench subprocess capture bounded via temp files + 4MiB head/tail readback (was pipe communicate(): 200MB fixture captured wholly into memory); fresh-project build (README from code, all 5 functions documented with verified usage)"
+    },
+    {
+      "cycle": 230,
+      "date": "2026-12-09",
+      "project": "File-backed URL shortener CLI (shorturl.py, stdlib) from scratch",
+      "checker": "independent base62 reference over boundary codes (1/9/10/35/36/61/62/124/3844), 69 sequential adds + duplicate idempotence, URL validation set, corrupt/wrong-shape stores, CLI get/list/errors",
+      "result": "pass",
+      "perf_ms": 84064,
+      "tools": 10,
+      "prompt_tokens": 52263,
+      "completion_tokens": 29714,
+      "cost_usd": 0,
+      "commit": "e80dc75",
+      "features": "run_official subprocess capture bounded via temp files + 4MiB head/tail readback (was pipe communicate(): 200MB fixture captured wholly); env key scrub preserved; fresh-project build (URL shortener CLI)"
     }
   ]
 }

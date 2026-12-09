@@ -31,6 +31,7 @@ import signal
 import stat
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -62,6 +63,29 @@ def write_atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+# Bounded capture (run_bench cycle-229 pattern): pipe
+# capture via communicate() grows runner memory with
+# child output (200MB fixture reproduced); redirect to
+# temp files and read back head+tail only. Eval/test
+# outputs for targeted runs are far below these caps;
+# downstream record tails already slice the end.
+MAX_CAPTURE_HEAD = 4 * 1024 * 1024
+MAX_CAPTURE_TAIL = 4 * 1024 * 1024
+
+
+def _readback(f) -> str:
+    f.seek(0, os.SEEK_END)
+    size = f.tell()
+    f.seek(0)
+    if size <= MAX_CAPTURE_HEAD + MAX_CAPTURE_TAIL:
+        return f.read().decode("utf-8", errors="replace")
+    head = f.read(MAX_CAPTURE_HEAD).decode("utf-8", errors="replace")
+    f.seek(size - MAX_CAPTURE_TAIL)
+    tail = f.read().decode("utf-8", errors="replace")
+    skipped = size - MAX_CAPTURE_HEAD - MAX_CAPTURE_TAIL
+    return head + f"\n[...truncated {skipped} bytes...]\n" + tail
+
+
 def run_group(cmd, timeout, cwd=None, env=None, pass_key=False):
     """Run cmd in its own session; on timeout SIGKILL the whole
     process group (agent grandchildren included — subprocess.run
@@ -74,26 +98,31 @@ def run_group(cmd, timeout, cwd=None, env=None, pass_key=False):
     env = dict(os.environ) if env is None else dict(env)
     if not pass_key:
         env.pop("AUTOBUILD_API_KEY", None)
-    proc = subprocess.Popen(
-        cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        text=True, encoding="utf-8", errors="replace", start_new_session=(os.name == "posix"),
-    )
-    try:
-        out, err = proc.communicate(timeout=timeout)
-        return proc.returncode, out + err
-    except subprocess.TimeoutExpired:
+    timed_out = False
+    with tempfile.TemporaryFile() as out_f, tempfile.TemporaryFile() as err_f:
+        proc = subprocess.Popen(
+            cmd, cwd=cwd, env=env, stdout=out_f, stderr=err_f,
+            start_new_session=(os.name == "posix"),
+        )
         try:
-            if os.name == "posix":
-                os.killpg(proc.pid, signal.SIGKILL)
-            else:
-                proc.kill()
-        except OSError:
+            proc.wait(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            timed_out = True
             try:
-                proc.kill()
+                if os.name == "posix":
+                    os.killpg(proc.pid, signal.SIGKILL)
+                else:
+                    proc.kill()
             except OSError:
-                pass
-        out, err = proc.communicate()
-        raise subprocess.TimeoutExpired(cmd, timeout, output=out + err)
+                try:
+                    proc.kill()
+                except OSError:
+                    pass
+            proc.wait()
+        combined = _readback(out_f) + _readback(err_f)
+    if timed_out:
+        raise subprocess.TimeoutExpired(cmd, timeout, output=combined)
+    return proc.returncode, combined
 
 
 def _positive_int(s):
