@@ -1245,6 +1245,20 @@
       "cost_usd": 0,
       "commit": "7eb4ef8",
       "features": "parse_chat_response flattens array content parts; fresh-project build (compass directions)"
+    },
+    {
+      "cycle": 89,
+      "date": "2026-12-08",
+      "project": "Weekday calculator CLI (weekday.py, stdlib) from scratch",
+      "checker": "independent datetime recomputation over 400 random dates (weekday + strictly-next), known-date anchors, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 16327,
+      "tools": 5,
+      "prompt_tokens": 23118,
+      "completion_tokens": 6328,
+      "cost_usd": 0,
+      "commit": "da0c4b7",
+      "features": "parse_chat_response drops nameless tool calls at parse; fresh-project build (weekday calculator)"
     }
   ]
 }

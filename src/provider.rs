@@ -308,6 +308,13 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
     let mut calls = Vec::new();
     if let Some(arr) = msg["tool_calls"].as_array() {
         for c in arr {
+            // Drop nameless calls at parse: execution would only
+            // yield unknown-tool errors (send-side sanitize
+            // already filters them from history).
+            let name = c["function"]["name"].as_str().unwrap_or("");
+            if name.is_empty() {
+                continue;
+            }
             let args = match &c["function"]["arguments"] {
                 serde_json::Value::String(s) => s.clone(),
                 serde_json::Value::Null => "{}".to_string(),
@@ -315,10 +322,7 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
             };
             calls.push(ToolCall {
                 id: c["id"].as_str().unwrap_or("").to_string(),
-                name: c["function"]["name"]
-                    .as_str()
-                    .unwrap_or("")
-                    .to_string(),
+                name: name.to_string(),
                 arguments: args,
             });
         }
@@ -635,6 +639,35 @@ mod tests {
         assert_eq!(r.prompt_tokens, 10);
         assert_eq!(r.cached_tokens, 7);
         assert_eq!(r.cost_usd, 0.5);
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn parse_chat_response_drops_nameless_tool_calls() {
+        // Tool calls with an empty/missing function name were
+        // kept and executed as unknown-tool errors (wasted
+        // executions + transcript noise). Drop them at parse;
+        // the send-side sanitize already filters them from
+        // history, so execution should match.
+        let body = serde_json::json!({
+            "choices": [{
+                "message": {
+                    "content": "",
+                    "tool_calls": [
+                        {"id": "a", "function": {"name": "", "arguments": "{}"}},
+                        {"id": "b", "function": {"arguments": "{}"}},
+                        {"id": "c", "function": {"name": "read_file", "arguments": "{\"path\":\"a.txt\"}"}},
+                        {"id": "d"}
+                    ]
+                }
+            }],
+            "usage": {}
+        })
+        .to_string();
+        let r = parse_chat_response(&body).unwrap();
+        assert_eq!(r.tool_calls.len(), 1, "{:?}", r.tool_calls);
+        assert_eq!(r.tool_calls[0].name, "read_file");
+        assert_eq!(r.tool_calls[0].id, "c");
     }
 
     #[cfg(feature = "http")]

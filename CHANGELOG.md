@@ -987,6 +987,16 @@
   recorded: compass direction CLI from scratch (tools 7,
   tok 38826+9530, cached 31136), external checker passed.
   Scorecard: 89/89 projects.
+- Nameless tool calls dropped at parse: `parse_chat_response`
+  skips tool_calls with an empty/missing function name instead
+  of passing them to execution as unknown-tool errors (the
+  send-side sanitize already filtered them from history, so
+  execution now matches). Valid calls unchanged. Test
+  `parse_chat_response_drops_nameless_tool_calls` (http-gated);
+  suites 135 default / 139 http green. Dogfood cycle 89
+  recorded: weekday calculator CLI from scratch (tools 5,
+  tok 23118+6328, cached 17976), external checker passed.
+  Scorecard: 90/90 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
