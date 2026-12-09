@@ -101,8 +101,25 @@ impl<'a> Agent<'a> {
         let mut pairs: Vec<(String, String)> = Vec::new();
         let mut pending: Option<String> = None;
         for (role, content) in turns {
-            match role.to_ascii_lowercase().as_str() {
-                "user" => pending = Some(content),
+            match role.trim().to_ascii_lowercase().as_str() {
+                // Consecutive user turns accumulate (multi-input
+                // transcripts) instead of overwriting: both
+                // prompts belong to the one answer that follows.
+                // Bounded so a pathological run cannot grow the
+                // pending prompt without limit before pairing.
+                "user" => {
+                    pending = Some(match pending {
+                        Some(prev) => {
+                            let joined = format!("{prev}\n{content}");
+                            if joined.chars().count() > 4000 {
+                                compact_head_tail(&joined, 4000)
+                            } else {
+                                joined
+                            }
+                        }
+                        None => content,
+                    });
+                }
                 "assistant" => {
                     if let Some(u) = pending.take() {
                         // Bound each seeded turn: resumed history is
@@ -2151,6 +2168,22 @@ mod tests {
         );
         assert_eq!(agent.history[0], ("q1".to_string(), "a1".to_string()));
         assert_eq!(agent.history[1], ("q2".to_string(), "a2".to_string()));
+        // Consecutive user turns (multi-input transcripts) must
+        // accumulate into the pending prompt instead of the
+        // earlier turn being overwritten and lost; padded roles
+        // pair as well.
+        assert_eq!(
+            agent.seed_history(vec![
+                ("user".to_string(), "first".to_string()),
+                (" user ".to_string(), "second".to_string()),
+                ("assistant".to_string(), "reply".to_string()),
+            ]),
+            1
+        );
+        assert_eq!(
+            agent.history[0],
+            ("first\nsecond".to_string(), "reply".to_string())
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -1333,6 +1333,17 @@
   spherical cap calculator CLI from scratch (tools 8,
   tok 42067+9409, cached 35348), external checker passed.
   Scorecard: 117/117 projects.
+- Accumulated seeded user turns: `seed_history` now joins
+  consecutive user turns into the pending prompt (bounded
+  to 4,000 chars via head+tail compaction) instead of
+  overwriting, so multi-input transcripts resume with both
+  prompts attached to their answer; roles are also trimmed
+  before matching (`" user "` pairs). Test extended
+  `seed_history_pairs_turns_and_caps_at_six`; suites 159
+  default / 166 http green. Dogfood cycle 117 recorded:
+  elliptical cylinder calculator CLI from scratch (tools 5,
+  tok 25482+7590, cached 19896), external checker passed.
+  Scorecard: 118/118 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

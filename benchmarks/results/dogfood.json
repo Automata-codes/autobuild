@@ -1637,6 +1637,20 @@
       "cost_usd": 0,
       "commit": "e09ec58",
       "features": "seed_history role matching case-insensitive (foreign JSONL User/Assistant transcripts resume instead of dropping); fresh-project build (spherical cap calculator)"
+    },
+    {
+      "cycle": 117,
+      "date": "2026-12-08",
+      "project": "Elliptical cylinder calculator CLI (ellcyl.py, stdlib) from scratch",
+      "checker": "independent pi/Ramanujan recomputation over 300 random a/b/h cases, circle consistency, symmetry, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 19516,
+      "tools": 5,
+      "prompt_tokens": 25482,
+      "completion_tokens": 7590,
+      "cost_usd": 0,
+      "commit": "1cc4d2e",
+      "features": "seed_history accumulates consecutive user turns (bounded 4000 chars) + trims roles (no dropped prompts on resume); fresh-project build (elliptical cylinder calculator)"
     }
   ]
 }
