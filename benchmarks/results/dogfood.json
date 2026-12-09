@@ -1805,6 +1805,20 @@
       "cost_usd": 0,
       "commit": "4cb616b",
       "features": "/model marks unknown configured provider (parity with doctor cycle 121, shared normalize_provider_name); fresh-project build (undecagonal prism calculator; agent flagged prompt approx values ~1e-4 off, formula values used)"
+    },
+    {
+      "cycle": 129,
+      "date": "2026-12-08",
+      "project": "Regular hexagonal pyramid calculator CLI (hexpyr.py, stdlib) from scratch",
+      "checker": "independent sqrt-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 20033,
+      "tools": 5,
+      "prompt_tokens": 23341,
+      "completion_tokens": 6224,
+      "cost_usd": 0,
+      "commit": "1f623fa",
+      "features": "REPL slash commands case-insensitive dispatch + help lists /quit,/q aliases; fresh-project build (hexagonal pyramid calculator)"
     }
   ]
 }

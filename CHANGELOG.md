@@ -1479,6 +1479,17 @@
   passed (formula values; the agent flagged the prompt's
   approximate literals as ~1e-4 off). Scorecard:
   129/129 projects.
+- Case-insensitive REPL slash commands: dispatch now keys
+  on a lowercased copy of the input (commands take no
+  arguments; prompt text keeps its original casing in the
+  default arm), so `/MODEL` and `/EXIT` work instead of
+  "Unknown command". Help now lists the implemented
+  `/quit` and `/q` aliases. Test
+  `slash_commands_are_case_insensitive_and_help_lists_aliases`;
+  suites 168 default / 175 http green. Dogfood cycle 129
+  recorded: hexagonal pyramid calculator CLI from scratch
+  (tools 5, tok 23341+6224, cached 18232), external checker
+  passed. Scorecard: 130/130 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

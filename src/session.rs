@@ -218,7 +218,11 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
         if input.is_empty() {
             continue;
         }
-        match input {
+        // Slash commands are case-insensitive (/MODEL works);
+        // they take no arguments, and prompt text below keeps
+        // its original casing via `input`.
+        let command_key = input.to_ascii_lowercase();
+        match command_key.as_str() {
             "/exit" | "/quit" | "/q" => break,
             "/help" => {
                 if writeln!(out, "{}", help_text()).is_err() {
@@ -585,6 +589,29 @@ mod tests {
     }
 
     #[test]
+    fn slash_commands_are_case_insensitive_and_help_lists_aliases() {
+        // Dispatch matched exact lowercase only: /MODEL fell to
+        // "Unknown command". Command words carry no arguments,
+        // so case-folding the dispatch key is safe (prompt text
+        // in the default arm keeps its original case). Help
+        // also omitted the implemented /quit and /q aliases.
+        let mut cfg = Config::default();
+        cfg.workspace =
+            std::env::temp_dir().join(format!("ab-slashcase-{}", std::process::id()));
+        std::fs::create_dir_all(&cfg.workspace).unwrap();
+        cfg.provider = "mock".to_string();
+        let mut input = std::io::Cursor::new(b"/MODEL\n/EXIT\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out);
+        assert!(text.contains("provider=mock (mock)"), "/MODEL not dispatched: {text}");
+        assert!(!text.contains("Unknown command"), "uppercase command unknown: {text}");
+        assert!(help_text().contains("/quit"), "help omits /quit alias: {}", help_text());
+        assert!(help_text().contains("/q"), "help omits /q alias");
+        let _ = std::fs::remove_dir_all(&cfg.workspace);
+    }
+
+    #[test]
     fn repl_line_reader_bounds_and_resyncs() {
         // The REPL read lines() unbounded: one giant pasted line
         // allocates whole before any handling. It must cap at the
@@ -900,7 +927,7 @@ pub fn help_text() -> &'static str {
      /doctor  workspace + config health\n  \
      /theme   show Automata brand palette\n  \
      /clear   remove this conversation from memory and disk\n  \
-     /exit    quit\n\
+     /exit    quit (aliases /quit, /q)\n\
      Try:  list files  ·  read README.md  ·  grep autobuild\n      \
      write notes.txt: hello --yes  ·  edit notes.txt: hello => hi --yes"
 }
