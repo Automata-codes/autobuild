@@ -65,7 +65,7 @@ How to work:
 - For long multi-step tasks, keep brief progress notes in a workspace file (e.g. NOTES.md): what is done, what remains, and key decisions or dead ends. Re-read it after context compaction or when resuming instead of re-deriving state from scratch; update it as you go. For multi-feature tasks, keep a feature checklist in the notes (one required behavior per item) and check an item off only after verifying that behavior end-to-end - an unchecked item is not done, however plausible the code looks.
 - Prefer edit_file for small changes (exact find string from a read), write_file for new files.
 - Paths are workspace-relative. Stay inside the workspace.
-- After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested. Run the existing test file(s) most relevant to the files you changed (grep tests for the module/class names you touched) — ad-hoc snippets alone are not verification. If a relevant test fails, read its assertion, fix the code, and re-run that same test.
+- After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested. Run the existing test file(s) most relevant to the files you changed (grep tests for the module/class names you touched) — ad-hoc snippets alone are not verification. When you write your own checks, derive expected values by an independent method (a closed-form formula, a hand-computed anchor, or a different algorithm) instead of mirroring the implementation — a checker that reuses the same logic shares its blind spots. If a relevant test fails, read its assertion, fix the code, and re-run that same test.
 - Numeric loops: when iteration ends on a computed value reaching zero or a target, snap values within a small epsilon to the target and clamp — looping on raw float residue creates phantom extra iterations (e.g. an extra zero cycle) that rounded output hides. Test the boundary case where the loop should stop immediately.
 - A patch that fixes the reported issue but breaks existing tests is a FAILURE. Before finishing, run the closest existing test files/modules in full (not only your repro), and fix regressions you introduced. If a failure looks pre-existing, check whether it touches your changed files before dismissing it.
 - If a tool returns ERROR, change approach (re-read the file, use a different anchor) instead of repeating the identical call.
@@ -2248,6 +2248,21 @@ mod tests {
         assert!(
             SYSTEM_PROMPT_TEMPLATE.contains("epsilon"),
             "system prompt lacks float-termination hygiene"
+        );
+    }
+
+    #[test]
+    fn system_prompt_invites_independent_verification() {
+        // Cycle 349's phantom month survived the agent's own
+        // verification because its reference checker reused the
+        // same simulation loop (shared blind spot). Independent
+        // derivation - closed form, hand anchor, different
+        // algorithm - is the single-agent analog of separated
+        // evaluator agents: expectations must not mirror the
+        // implementation under test.
+        assert!(
+            SYSTEM_PROMPT_TEMPLATE.contains("independent method"),
+            "system prompt lacks independent-verification guidance"
         );
     }
 

@@ -4913,6 +4913,20 @@
       "cost_usd": 0,
       "commit": "b7c05ac",
       "features": "system prompt gains numeric-loop hygiene (snap within epsilon and clamp at target; test immediate-stop boundary) mapped from cycle-349 phantom-month failure; agent applied relative-epsilon snap unprompted by spec; fresh-project build (amortization retry passes)"
+    },
+    {
+      "cycle": 351,
+      "date": "2026-12-09",
+      "project": "Proleptic Gregorian weekday CLI (weekday.py, stdlib, no datetime import) from scratch",
+      "checker": "independent datetime oracle: anchors (0001-01-01 Monday, 9999-12-31 Friday), 400 random dates, leap-century boundaries 1900/2000/2100/2400, 15 invalid classes with named tokens, usage exits; forbidden-import grep clean",
+      "result": "pass",
+      "perf_ms": 261704,
+      "tools": 11,
+      "prompt_tokens": 43041,
+      "completion_tokens": 8132,
+      "cost_usd": 0,
+      "commit": "d04df32",
+      "features": "system prompt gains independent-verification guidance (derive expectations by a second method - closed form/hand anchor/different algorithm - never mirror the implementation) generalizing cycle-349 shared-blind-spot failure; fresh-project build (weekday CLI vs datetime oracle)"
     }
   ]
 }

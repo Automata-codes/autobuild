@@ -5413,6 +5413,32 @@
   including the single-month case that failed
   cycle 349, plus 13 error cases. Scorecard:
   345/351 projects.
+- Prompt gains independent-verification
+  guidance: mapped from Anthropic's
+  multi-agent research post
+  (anthropic.com/engineering/built-multi-agent-research-system,
+  fetched this cycle) — separation of concerns
+  and independent investigations reduce path
+  dependency and shared blind spots. The
+  single-agent analog: when writing its own
+  checks, the agent must derive expected
+  values by an independent method (closed-form
+  formula, hand-computed anchor, different
+  algorithm) instead of mirroring the
+  implementation — generalizing the cycle-349
+  failure where a same-shaped reference
+  checker missed the phantom month. Test
+  `system_prompt_invites_independent_verification`
+  pins the guidance. Suites 270 default / 296
+  http green; release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 351
+  recorded: proleptic Gregorian weekday CLI
+  from scratch (tools 11, tok 43041+8132,
+  cached 36616) — PASS vs an independent
+  datetime oracle (anchors, 400 random dates,
+  leap centuries, 15 invalid classes) with no
+  forbidden imports in the product file.
+  Scorecard: 346/352 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
