@@ -420,6 +420,15 @@ pub fn handle_line_with_config(line: &str, cfg: &crate::config::Config) -> Optio
 }
 
 fn handle_line_inner(line: &str, cfg: Option<&crate::config::Config>) -> Option<String> {
+    // Batch/array payloads are not supported (one JSON-RPC
+    // object per line): answer -32600 with id null instead of
+    // silently ignoring, which would hang a waiting client.
+    if line.trim_start().starts_with('[') {
+        return Some(
+            r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"invalid request: batch payloads are not supported; send one JSON-RPC object per line"}}"#
+                .to_string(),
+        );
+    }
     let method = extract_method(line)?;
     // JSON-RPC notification (no "id" member): the server MUST NOT
     // reply — including not executing unacknowledged tools/call
@@ -828,6 +837,22 @@ mod tests {
             read_bounded_line(&mut cur, 16).unwrap(),
             LineRead::Line(ref s) if s == "0123456789abcdef"
         ));
+    }
+
+    #[test]
+    fn batch_array_line_gets_invalid_request_error() {
+        // A JSON-RPC batch (array) line was silently ignored:
+        // extract_method finds no method, so no response ever
+        // comes and a client awaiting it hangs. Answer with
+        // -32600 (id null) like the parse-error paths.
+        let r = handle_line(r#"[{"jsonrpc":"2.0","id":1,"method":"ping"}]"#).unwrap();
+        assert!(r.contains("\"code\":-32600"), "batch not refused:\n{r}");
+        assert!(r.contains("\"id\":null"), "batch id must be null:\n{r}");
+        let r = handle_line(r#"  [{"id":1,"method":"ping"}]"#).unwrap();
+        assert!(r.contains("\"code\":-32600"), "indented batch not refused:\n{r}");
+        // Ordinary object lines unaffected.
+        let r = handle_line(r#"{"id":1,"method":"ping"}"#).unwrap();
+        assert!(r.contains("\"result\""), "object ping broken:\n{r}");
     }
 
     #[test]

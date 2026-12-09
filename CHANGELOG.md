@@ -6247,6 +6247,29 @@
   17464); agent script rerun green (4 PASS)
   plus independent probes passed. Scorecard:
   383/389 projects.
+- MCP batch payloads refused, not ignored:
+  mapped from the MCP resources spec
+  (modelcontextprotocol.io/specification/2025-06-18/server/resources,
+  fetched this cycle) — servers declare only
+  capabilities they implement (resources stays
+  undeclared and resources/list honestly
+  answers -32601). Auditing the wire path found
+  batch/array request lines silently ignored:
+  extract_method finds no method, so no response
+  ever comes and a waiting client hangs. Array
+  payloads (first non-whitespace byte '[') now
+  answer -32600 invalid request with id null,
+  like the parse-error paths; the server stays
+  unharmed for following requests. Test
+  `batch_array_line_gets_invalid_request_error`.
+  Suites 295 default / 321 http green (zero
+  warnings); release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 389
+  recorded: live MCP batch probe (tools 3,
+  errors 0, tok 13289+5166, cached 10064);
+  agent script rerun green (4 PASS) plus
+  independent probes passed. Scorecard:
+  384/390 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
