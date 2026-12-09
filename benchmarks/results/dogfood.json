@@ -601,6 +601,20 @@
       "cost_usd": 0,
       "commit": "cf8b8f8",
       "features": "streaming session count + load_recent(12) bounded resume; fresh-project build (Morse translator)"
+    },
+    {
+      "cycle": 43,
+      "date": "2026-12-08",
+      "project": "Seeded random picker CLI (picker.py, stdlib) from scratch",
+      "checker": "seeded choice sequences match random.Random(seed) for unseen seeds, flag-position/= forms, unseeded membership, ValueError and CLI error cases",
+      "result": "pass",
+      "perf_ms": 26475,
+      "tools": 6,
+      "prompt_tokens": 23904,
+      "completion_tokens": 11351,
+      "cost_usd": 0,
+      "commit": "866bd15",
+      "features": "direct list/grep truncation cap markers (parity with model/MCP paths); fresh-project build (seeded picker)"
     }
   ]
 }

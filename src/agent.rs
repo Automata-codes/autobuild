@@ -191,6 +191,11 @@ impl<'a> Agent<'a> {
                 Ok(files) => {
                     let body = if files.is_empty() {
                         "(empty workspace)".to_string()
+                    } else if files.len() >= 200 {
+                        // Same honest-cap marker as the model/MCP
+                        // paths: a capped listing must not look
+                        // like a complete one.
+                        format!("{}\n{}", tools::cap_marker(files.len(), 200, "entries"), files.join("\n"))
                     } else {
                         files.join("\n")
                     };
@@ -208,6 +213,8 @@ impl<'a> Agent<'a> {
                     let n = hits.len();
                     let body = if hits.is_empty() {
                         "(no matches)".to_string()
+                    } else if hits.len() >= 50 {
+                        format!("{}\n{}", tools::cap_marker(hits.len(), 50, "matches"), hits.join("\n"))
                     } else {
                         hits.join("\n")
                     };
@@ -2458,6 +2465,43 @@ mod tests {
             texts.iter().any(|t| t == "mutated"),
             "read after mutating verify served stale cache: {texts:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_and_grep_mark_truncation() {
+        // The model/MCP paths mark cap truncation (cycle 24), but
+        // the direct `list files` / `grep …` commands returned bare
+        // capped bodies: a REPL user could not tell a complete
+        // listing/search from a truncated one.
+        let dir = std::env::temp_dir().join(format!("ab-directtrunc-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 0..250 {
+            std::fs::write(dir.join(format!("f{i:03}.txt")), "x\n").unwrap();
+        }
+        let needle_lines: Vec<String> = (0..60).map(|i| format!("needle line {i}")).collect();
+        std::fs::write(dir.join("many.py"), needle_lines.join("\n")).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list files", true);
+        let list_out = r.tool_output.clone().unwrap_or_default();
+        assert!(
+            list_out.contains("[truncated: showing first 200"),
+            "direct list cap not marked:\n{list_out}"
+        );
+        let r = agent.run("grep needle line", true);
+        let grep_out = r.tool_output.clone().unwrap_or_default();
+        assert!(
+            grep_out.contains("[truncated: showing first 50"),
+            "direct grep cap not marked:\n{grep_out}"
+        );
+        assert!(!grep_out.contains("needle line 59"), "direct grep cap not applied:\n{grep_out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

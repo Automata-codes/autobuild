@@ -459,6 +459,15 @@
   Morse code translator CLI from scratch (tools 4,
   tok 14812+5403, cached 11076), external checker passed.
   Scorecard: 43/43 projects.
+- Direct-command truncation markers: the direct `list files`
+  (cap 200) and `grep …` (cap 50) commands now prefix capped
+  results with the same `[truncated: …]` `cap_marker` the model
+  and MCP paths already emit — a REPL user can no longer mistake
+  a capped listing/search for a complete one. Test
+  `direct_list_and_grep_mark_truncation`; 97 tests green.
+  Dogfood cycle 43 recorded: seeded random picker CLI from
+  scratch (tools 6, tok 23904+11351, cached 17836), external
+  checker passed. Scorecard: 44/44 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
