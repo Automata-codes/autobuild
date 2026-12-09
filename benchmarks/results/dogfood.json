@@ -3205,6 +3205,20 @@
       "cost_usd": 0,
       "commit": "6bcb4bf",
       "features": "run_official test-file scan bounded (regular files only, 8MiB cap read): test_*.py symlink to /dev/zero previously hung eval forever, giant test files read whole; fresh-project build (cron next-run calculator)"
+    },
+    {
+      "cycle": 229,
+      "date": "2026-12-09",
+      "project": "README generated from undocumented texttools package code",
+      "checker": "AST ground truth from source: every public function/signature/docstring summary present in README; usage block extracted, executed, outputs recomputed from literal calls and matched (incl. output comments)",
+      "result": "pass",
+      "perf_ms": 10580,
+      "tools": 8,
+      "prompt_tokens": 15238,
+      "completion_tokens": 2109,
+      "cost_usd": 0,
+      "commit": "db9fded",
+      "features": "run_bench subprocess capture bounded via temp files + 4MiB head/tail readback (was pipe communicate(): 200MB fixture captured wholly into memory); fresh-project build (README from code, all 5 functions documented with verified usage)"
     }
   ]
 }

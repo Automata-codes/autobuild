@@ -2950,6 +2950,28 @@
   day-loop reference over 150 random expressions plus
   hand-known cases (Feb 29, dom/dow OR semantics,
   Sunday 0/7). Scorecard: 229/229 projects.
+- Benchmark subprocess capture bounded: `run_bench`'s
+  `run_group` captured child stdout/stderr through pipes
+  via `communicate()`, so memory grew with child output
+  (a 200MB-output fixture was captured wholly, in 1.6s,
+  before this fix). Capture now redirects to temp files
+  (the product shell's cycle-217 pattern) and reads back
+  at most 4MiB head + 4MiB tail with a disclosed
+  truncation marker — the head keeps early errors and
+  the tail keeps the end-of-run perf line `parse_perf`
+  depends on; downstream consumers already slice tails.
+  Timeout kills (process-group SIGKILL) and partial
+  output on `TimeoutExpired` are unchanged; small
+  outputs are byte-identical. Evidence: 200MB fixture
+  now returns 8.39MB with head/perf-tail/marker intact;
+  small output and exit codes exact; timeout path
+  verified. Suites 210 default / 221 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 229 recorded: README generated from an
+  undocumented package (tools 8, tok 15238+2109, cached
+  12344), external checker passed (AST ground-truth
+  coverage + executed usage block with recomputed
+  outputs). Scorecard: 230/230 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
