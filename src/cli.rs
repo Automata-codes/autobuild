@@ -168,6 +168,14 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
         }
         i += 1;
     }
+    if matches!(out.action, Action::Doctor | Action::Init | Action::McpServe)
+        && !prompt_parts.is_empty()
+    {
+        return Err(format!(
+            "unexpected arguments: {}",
+            prompt_parts.join(" ")
+        ));
+    }
     if !prompt_parts.is_empty() && out.action == Action::Interactive {
         out.action = Action::Once(prompt_parts.join(" "));
     }
@@ -190,6 +198,29 @@ mod tests {
         assert_eq!(parse_args(&v(&["doctor"])).unwrap().action, Action::Doctor);
         assert_eq!(parse_args(&v(&["--model=x"])).unwrap().model.as_deref(), Some("x"));
         assert!(parse_args(&v(&["--wat"])).is_err());
+    }
+
+    #[test]
+    fn subcommands_reject_trailing_bare_words() {
+        // `doctor please` / `init myfile` set the subcommand
+        // action and silently dropped the extra words (init did
+        // not even create the named file). Bare trailing words
+        // after a no-argument subcommand are an error; flags
+        // after the subcommand remain fine.
+        assert!(parse_args(&v(&["doctor", "please"])).is_err());
+        assert!(parse_args(&v(&["init", "myfile"])).is_err());
+        assert!(parse_args(&v(&["mcp-serve", "extra"])).is_err());
+        assert!(parse_args(&v(&["serve", "extra"])).is_err());
+        assert_eq!(
+            parse_args(&v(&["doctor", "--model", "x"])).unwrap().action,
+            Action::Doctor
+        );
+        assert_eq!(parse_args(&v(&["doctor"])).unwrap().action, Action::Doctor);
+        // Prompt words still form a Once prompt (not subcommands).
+        assert_eq!(
+            parse_args(&v(&["fix", "doctor", "bug"])).unwrap().action,
+            Action::Once("fix doctor bug".into())
+        );
     }
 
     #[test]

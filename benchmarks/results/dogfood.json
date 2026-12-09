@@ -1147,6 +1147,20 @@
       "cost_usd": 0,
       "commit": "ae25fa5",
       "features": "strict CLI flags (unknown short flags rejected, empty --flag= rejected, flag-as-value rejected, -- separator); fresh-project build (haversine)"
+    },
+    {
+      "cycle": 82,
+      "date": "2026-12-08",
+      "project": "Triangle calculator CLI (triangle.py, stdlib) from scratch",
+      "checker": "Decimal Heron recomputation over 213 random valid triangles, degenerate/impossible rejection all orderings, extreme scales, CLI formats",
+      "result": "pass",
+      "perf_ms": 165328,
+      "tools": 7,
+      "prompt_tokens": 47069,
+      "completion_tokens": 59850,
+      "cost_usd": 0,
+      "commit": "7a52b9a",
+      "features": "subcommands reject trailing bare words (doctor/init/serve with args error exit 2); fresh-project build (triangle calculator)"
     }
   ]
 }

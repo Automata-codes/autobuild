@@ -911,6 +911,17 @@
   distance CLI from scratch (tools 4, tok 16602+5956,
   cached 11972), external checker passed. Scorecard:
   82/82 projects.
+- Subcommand trailing-argument rejection: bare words after
+  the no-argument subcommands (`doctor`, `init`, `serve`/
+  `mcp-serve`) now error (`unexpected arguments: …`, exit 2)
+  instead of being silently dropped — `init myfile` previously
+  created the default config and ignored the filename; flags
+  after a subcommand still parse, and prompt sentences
+  containing those words still form Once prompts. Test
+  `subcommands_reject_trailing_bare_words`; 129 tests green.
+  Dogfood cycle 82 recorded: triangle calculator CLI from
+  scratch (tools 7, tok 47069+59850, cached 38696), external
+  checker passed. Scorecard: 83/83 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
