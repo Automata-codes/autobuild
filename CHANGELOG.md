@@ -3718,6 +3718,18 @@
   36962+12684, cached 29612), external checker passed
   (first checker draft miscounted literal dashes;
   agent was correct). Scorecard: 271/275 projects.
+- Doctor treats whitespace-only config as off:
+  whitespace-only `verify_command`/`lessons_file`
+  rendered blank-plus-annotation ((needs shell
+  consent) / (missing)) instead of `off`. Both doctor
+  checks now trim before the empty test. Test
+  `doctor_marks_whitespace_verify_and_lessons_off`
+  pins both lines. Suites 218 default / 243 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 275 recorded: stopwatch
+  lap analyzer from scratch (tools 6, tok
+  33122+10630, cached 23980), external checker passed.
+  Scorecard: 272/276 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

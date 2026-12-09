@@ -587,7 +587,7 @@ pub fn doctor(cfg: &Config) -> String {
     // Capability transparency: surface the configured runtime state
     // (effort, verification gate, episodic memory, tool surface,
     // compiled-in http support) instead of making users guess.
-    let verify = if cfg.verify_command.is_empty() {
+    let verify = if cfg.verify_command.trim().is_empty() {
         "off".to_string()
     } else {
         // Marked clip (was a silent 60-char take): transparency
@@ -605,7 +605,7 @@ pub fn doctor(cfg: &Config) -> String {
     };
     let lessons_path = clip_display_line(&cfg.lessons_file, 120);
     let lessons_trust = if cfg.lessons_trusted { "trusted" } else { "untrusted" };
-    let lessons = if cfg.lessons_file.is_empty() {
+    let lessons = if cfg.lessons_file.trim().is_empty() {
         "off".to_string()
     } else {
         match crate::agent::load_lessons_excerpt(&cfg.workspace, &cfg.lessons_file, cfg.lessons_trusted) {
@@ -1225,6 +1225,18 @@ mod tests {
         );
         assert!(!text.contains("(missing)"), "file workspace marked missing: {text}");
         let _ = std::fs::remove_file(&file_ws);
+    }
+
+    #[test]
+    fn doctor_marks_whitespace_verify_and_lessons_off() {
+        // Whitespace-only values are not commands/paths: they must
+        // read "off" like empty ones, not blank-plus-annotation.
+        let mut cfg = Config::default();
+        cfg.verify_command = "   ".to_string();
+        cfg.lessons_file = "  ".to_string();
+        let text = doctor(&cfg);
+        assert!(text.contains("verify=off"), "whitespace verify unmarked: {text}");
+        assert!(text.contains("lessons=off"), "whitespace lessons unmarked: {text}");
     }
 
     #[test]
