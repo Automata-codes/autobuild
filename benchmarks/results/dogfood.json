@@ -3499,6 +3499,20 @@
       "cost_usd": 0,
       "commit": "48236d4",
       "features": "merge_official destination-parent creation refuses by name (was raw OSError traceback on uncreatable --out parent); fresh-project build (fingerprint tool)"
+    },
+    {
+      "cycle": 250,
+      "date": "2026-12-09",
+      "project": "Seeded UUIDv4 generator/validator CLI (uuid.py, stdlib hand-rolled) from scratch",
+      "checker": "independent bit-replication of getrandbits(128)+version/variant masking across seeds, 200 generated values validate and parse to the hex integer, strict rejections (version/variant/hyphens/case), CLI formats (first checker draft shadowed stdlib uuid by the agents module; recomputed independently)",
+      "result": "pass",
+      "perf_ms": 25458,
+      "tools": 5,
+      "prompt_tokens": 20548,
+      "completion_tokens": 6464,
+      "cost_usd": 0,
+      "commit": "4eeaeff",
+      "features": "compare.py output writes refuse by name on OSError (cannot write comparison outputs in <dir>) instead of raw traceback mid-pair; fresh-project build (UUIDv4 tool)"
     }
   ]
 }

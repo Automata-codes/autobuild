@@ -3331,6 +3331,21 @@
   fingerprint/manifest CLI from scratch (tools 6, tok
   36492+15125, cached 28972), external checker passed.
   Scorecard: 248/250 projects.
+- Compare writes refuse by name on OSError: the two
+  output writes in `compare.py` (comparison.md/json
+  pair) raised a raw traceback naming a `.tmp`
+  sibling when the results dir was unwritable
+  (measured via monkeypatched RESULTS). Both writes
+  now refuse with `cannot write comparison outputs
+  in <dir>: <err>` (cycles 241–249 pattern). Evidence:
+  bad dir refuses cleanly post-fix; normal rerun
+  regenerates byte-identical outputs (clean git
+  status on results). Suites 212 default / 226 http
+  green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 250 recorded: seeded
+  UUIDv4 tool from scratch (tools 5, tok 20548+6464,
+  cached 14648), external checker passed. Scorecard:
+  249/251 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -265,11 +265,14 @@ def main():
                        f"({dupes} superseded duplicate(s) excluded from rates). Repeat "
                        "trials (t2+) are listed in the table; see OFFICIAL.md variance notes.")
     text = "\n".join(lines) + "\n"
-    write_atomic(RESULTS / "comparison.md", text)
-    write_atomic(
-        RESULTS / "comparison.json",
-        json.dumps({"rows": rows, "detail": detail}, indent=2),
-    )
+    try:
+        write_atomic(RESULTS / "comparison.md", text)
+        write_atomic(
+            RESULTS / "comparison.json",
+            json.dumps({"rows": rows, "detail": detail}, indent=2),
+        )
+    except OSError as e:
+        raise SystemExit(f"cannot write comparison outputs in {RESULTS}: {e}")
     # Confirmation only: dumping the whole comparison (500+ record
     # rows) to stdout floods automation logs; files are the output.
     print(f"wrote {RESULTS / 'comparison.md'} ({len(lines)} lines) and comparison.json")
