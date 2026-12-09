@@ -4208,6 +4208,31 @@
   scratch (tools 5, tok 26535+14328, cached
   19512), external checker passed. Scorecard:
   297/301 projects.
+- NOTES.md resumed into context: mapped from
+  Anthropic's multi-agent research post
+  (https://www.anthropic.com/engineering/built-multi-agent-research-system,
+  fetched this cycle) — long-horizon agents
+  retrieve their stored plan from memory on
+  resume rather than losing prior work when
+  context truncates. Cycle 295 invited NOTES.md
+  progress notes but nothing surfaced them back:
+  a fresh invocation had to remember to re-read.
+  The loop now pages a bounded NOTES.md excerpt
+  (256KiB read, lessons-style head+tail excerpt
+  with quantified elision) into the initial
+  context when present, labelled untrusted data
+  (workspace-file provenance, plantable in
+  clones) with a plan entry. Absent/empty notes
+  inject nothing. Test
+  `notes_file_resumed_into_context` pins present
+  / absent / oversized. Suites 234 default /
+  259 http green; release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 301
+  recorded: two-phase resumed build (phase 1
+  add/list + NOTES.md; phase 2 implemented done
+  from surfaced notes; tools 13 summed, tok
+  53066+8102), external checker passed.
+  Scorecard: 298/302 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

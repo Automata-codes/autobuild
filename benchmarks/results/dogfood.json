@@ -4213,6 +4213,20 @@
       "cost_usd": 0,
       "commit": "6e915a7",
       "features": "direct grammar article guard extended to edit/write branches (edit the config.yaml / write the output.txt fall through to model loop instead of editing/creating junk spaced files); fresh-project build (JSON CLI tool)"
+    },
+    {
+      "cycle": 301,
+      "date": "2026-12-09",
+      "project": "Two-phase build: tasklist.py phase 1 (add/list + NOTES.md), phase 2 resume (done subcommand from surfaced notes)",
+      "checker": "full final CLI behavior in temp dirs: add/list/done flows, persistence + tasks.json shape, idempotent done, not-found/usage/corrupt-file errors; phase-1 NOTES.md snapshot named remaining work, final NOTES.md updated to complete",
+      "result": "pass",
+      "perf_ms": 56786,
+      "tools": 13,
+      "prompt_tokens": 53066,
+      "completion_tokens": 8102,
+      "cost_usd": 0,
+      "commit": "3e1535f",
+      "features": "NOTES.md surfaced into context at loop start (bounded excerpt, untrusted-labelled) so a fresh invocation resumes from the stored plan; totals are phase1+phase2 summed; fresh-project build (resumed two-phase CLI)"
     }
   ]
 }
