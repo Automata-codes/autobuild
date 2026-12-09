@@ -2869,6 +2869,20 @@
       "cost_usd": 0,
       "commit": "144a1e3",
       "features": "runner selectors refuse duplicates (duplicated --tasks ids and duplicate instance_id rows in instances data refused by name instead of double-running/double-counting); fresh-project build (tetracontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 205,
+      "date": "2026-12-09",
+      "project": "Regular tetracontagonal prism calculator CLI (tetraconprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 31090,
+      "tools": 7,
+      "prompt_tokens": 35434,
+      "completion_tokens": 10979,
+      "cost_usd": 0,
+      "commit": "153eaad",
+      "features": "malformed JSON intake refuses cleanly in recorder --add and merge load (named SystemExit instead of JSONDecodeError tracebacks; outputs untouched); fresh-project build (tetracontagonal prism calculator)"
     }
   ]
 }

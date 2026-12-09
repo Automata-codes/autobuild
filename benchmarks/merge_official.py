@@ -59,7 +59,10 @@ def write_atomic(path: Path, text: str) -> None:
 def load_doc(path: Path) -> dict:
     if not path.exists():
         return {"records": []}
-    data = json.loads(path.read_text(encoding="utf-8-sig"))
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"{path}: invalid JSON: {e}")
     if isinstance(data, list):
         return {"records": data}
     if not isinstance(data, dict) or not isinstance(data.get("records"), list):

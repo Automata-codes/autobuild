@@ -2550,6 +2550,20 @@
   pyramid calculator CLI from scratch (tools 4, tok
   17831+6495, cached 13252), external checker passed.
   Scorecard: 205/205 projects.
+- Malformed JSON intake refuses cleanly: the recorder's
+  `--add` argument and the merger's `load_doc` let raw
+  `JSONDecodeError` tracebacks escape (operator typo or
+  corrupt candidate/destination file), unlike every other
+  intake path hardened in cycles 198–204. Both now raise
+  named `SystemExit`s (`--add argument is not valid JSON:
+  …`, `<path>: invalid JSON: …`) before any write, so
+  outputs stay untouched. Evidence: both reproduced as
+  tracebacks pre-fix, one-line refusals post-fix.
+  Suites 206 default / 217 http green (scripts-only
+  change); mock bench 0/2 documented. Dogfood cycle 205
+  recorded: tetracontagonal prism calculator CLI from
+  scratch (tools 7, tok 35434+10979, cached 28576),
+  external checker passed. Scorecard: 206/206 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

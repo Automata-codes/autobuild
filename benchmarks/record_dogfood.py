@@ -170,7 +170,10 @@ def main() -> int:
         i = sys.argv.index("--add")
         if i + 1 >= len(sys.argv):
             raise SystemExit("--add needs a JSON object argument")
-        rec = json.loads(sys.argv[i + 1])
+        try:
+            rec = json.loads(sys.argv[i + 1])
+        except json.JSONDecodeError as e:
+            raise SystemExit(f"--add argument is not valid JSON: {e}")
         validate(rec)
         if any(r["cycle"] == rec["cycle"] for r in records):
             raise SystemExit(f"duplicate cycle {rec['cycle']} (cycles are unique ids)")
