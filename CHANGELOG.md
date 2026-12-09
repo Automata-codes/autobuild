@@ -3921,6 +3921,25 @@
   23340), external checker passed (first checker
   draft missed one neighbor; corrected). Scorecard:
   284/288 projects.
+- System prompt invites brief reasoning traces:
+  mapped from ReAct (arXiv:2210.03629, fetched this
+  cycle) — interleaving short reasoning with actions
+  improves plan tracking and exception recovery,
+  while Autobuild's prompt prescribed tool use
+  without ever inviting the model to state its
+  hypothesis. The prompt now asks for a one-sentence
+  hypothesis/plan before each tool batch, updated
+  when results differ. Test
+  `system_prompt_invites_brief_reasoning_with_tools`
+  pins the guidance. Suites 225 default / 250 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 288 recorded: phone
+  multi-tap codec from scratch (tools 10, tok
+  51149+12804, cached 42132), external checker
+  passed (the task prompt's HI THERE example was
+  itself wrong against its own key layout; agent
+  correctly followed the layout). Scorecard: 285/289
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

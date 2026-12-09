@@ -61,6 +61,7 @@ You are Autobuild, a precise senior coding agent working in the workspace at {wo
 
 How to work:
 - Inspect before you edit: use list_files, read_file and grep to learn the code.
+- Before each batch of tool calls, briefly state your current hypothesis and plan in one sentence, and update it when results differ from expectations — tracking the plan in text helps you recover from errors instead of repeating calls.
 - Prefer edit_file for small changes (exact find string from a read), write_file for new files.
 - Paths are workspace-relative. Stay inside the workspace.
 - After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested. Run the existing test file(s) most relevant to the files you changed (grep tests for the module/class names you touched) — ad-hoc snippets alone are not verification. If a relevant test fails, read its assertion, fix the code, and re-run that same test.
@@ -1808,6 +1809,19 @@ mod tests {
         );
         assert_eq!(extract_after_ci("plain GREP foo", "grep "), Some("foo"));
         assert_eq!(extract_after_ci("no match here", "grep "), None);
+    }
+
+    #[test]
+    fn system_prompt_invites_brief_reasoning_with_tools() {
+        // ReAct (arXiv:2210.03629): interleaving brief reasoning
+        // traces with actions improves plan tracking and error
+        // recovery. The prompt must explicitly invite a one-line
+        // hypothesis/plan next to tool calls.
+        assert!(
+            SYSTEM_PROMPT_TEMPLATE.contains("briefly state")
+                && SYSTEM_PROMPT_TEMPLATE.contains("hypothesis"),
+            "system prompt lacks reasoning-trace guidance"
+        );
     }
 
     #[test]

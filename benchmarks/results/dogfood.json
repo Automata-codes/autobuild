@@ -4031,6 +4031,20 @@
       "cost_usd": 0,
       "commit": "84313e2",
       "features": "ACI audit (Anthropic Building effective agents App.2): tool descriptions now state boundaries - grep case-sensitivity/literal-not-regex/[skipped] markers, write_file param descriptions, run_shell truncation/timeout, list_files slash convention; fresh-project build (word ladder)"
+    },
+    {
+      "cycle": 288,
+      "date": "2026-12-09",
+      "project": "Phone multi-tap keypad codec CLI (multitap.py, stdlib) from scratch",
+      "checker": "independent layout-derived reference: known vectors, exhaustive single-letter map, 300 random round-trips, strict decode rejections, CLI formats (agents prompt example for HI THERE was wrong in the task spec; agent correctly used the layout)",
+      "result": "pass",
+      "perf_ms": 41297,
+      "tools": 10,
+      "prompt_tokens": 51149,
+      "completion_tokens": 12804,
+      "cost_usd": 0,
+      "commit": "d152d24",
+      "features": "system prompt invites a one-sentence hypothesis/plan before each tool batch (ReAct arXiv:2210.03629 interleaved reasoning traces); fresh-project build (multi-tap codec)"
     }
   ]
 }
