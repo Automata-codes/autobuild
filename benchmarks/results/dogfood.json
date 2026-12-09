@@ -3905,6 +3905,20 @@
       "cost_usd": 0,
       "commit": "8643620",
       "features": "doctor effort claim requires a sendable model via shared model_sendable (spaced/control models no longer claim sent); fresh-project build (countdown timer)"
+    },
+    {
+      "cycle": 279,
+      "date": "2026-12-09",
+      "project": "Hangman game-state engine CLI (hangman.py, stdlib) from scratch",
+      "checker": "independent set-based reference: exhaustive words/guess-subsets/max_misses comparison (7488 cases), won-before-lost precedence, distinct-miss counting, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 26100,
+      "tools": 5,
+      "prompt_tokens": 22796,
+      "completion_tokens": 8319,
+      "cost_usd": 0,
+      "commit": "38c4ce0",
+      "features": "doctor key line marks whitespace/control keys as malformed (present but unusable) instead of implying an active credential; fresh-project build (Hangman engine)"
     }
   ]
 }

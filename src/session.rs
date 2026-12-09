@@ -444,11 +444,16 @@ pub fn strip_yes_token(input: &str) -> (String, bool) {
 /// unknown, or feature-less configurations never build an
 /// HttpProvider) are marked unused instead of implying an
 /// active credential. Pure for testability (env-free).
-fn doctor_key_line(has_key: bool, effective_http: bool) -> String {
+fn doctor_key_line(has_key: bool, effective_http: bool, key_sendable: bool) -> String {
     if !has_key {
         "api key: none — local provider active".to_string()
-    } else if effective_http {
+    } else if effective_http && key_sendable {
         "api key: present (env, never stored)".to_string()
+    } else if effective_http {
+        // http_chat refuses whitespace/control keys pre-send
+        // (cycles 258/269): present but unusable, say so.
+        "api key: present (env, never stored; malformed: whitespace or control characters)"
+            .to_string()
     } else {
         "api key: present (env, never stored; unused: not an http provider)".to_string()
     }
@@ -575,7 +580,12 @@ fn endpoint_display_for(endpoint: &str, dialed: bool) -> String {
 }
 
 pub fn doctor(cfg: &Config) -> String {
-    let has_key = cfg.api_key().is_some();
+    let api_key = cfg.api_key();
+    let has_key = api_key.is_some();
+    let key_sendable = api_key
+        .as_deref()
+        .map(crate::provider::api_key_sendable)
+        .unwrap_or(false);
     // Effective http path, mirroring the factory arms: an
     // http-family provider name with the feature compiled in
     // (the key itself only matters when present).
@@ -583,7 +593,7 @@ pub fn doctor(cfg: &Config) -> String {
         crate::provider::normalize_provider_name(&cfg.provider).as_str(),
         "http" | ""
     ) && cfg!(feature = "http");
-    let key = doctor_key_line(has_key, effective_http);
+    let key = doctor_key_line(has_key, effective_http, key_sendable);
     // Capability transparency: surface the configured runtime state
     // (effort, verification gate, episodic memory, tool surface,
     // compiled-in http support) instead of making users guess.
@@ -655,10 +665,7 @@ pub fn doctor(cfg: &Config) -> String {
     // any request, so the effort cannot claim to be sent in
     // those configurations.
     let effort_sent = effective_http
-        && cfg
-            .api_key()
-            .map(|k| crate::provider::api_key_sendable(&k))
-            .unwrap_or(false)
+        && key_sendable
         && crate::provider::model_sendable(&cfg.model)
         && crate::provider::endpoint_sendable(&cfg.endpoint);
     let effort_display = if effort_sent {
@@ -1115,20 +1122,31 @@ mod tests {
         // Present-but-unused keys (mock/unknown/feature-less
         // configurations) must not read as active credentials.
         assert_eq!(
-            doctor_key_line(true, false),
+            doctor_key_line(true, false, true),
             "api key: present (env, never stored; unused: not an http provider)"
         );
         assert_eq!(
-            doctor_key_line(true, true),
+            doctor_key_line(true, true, true),
             "api key: present (env, never stored)"
         );
         assert_eq!(
-            doctor_key_line(false, true),
+            doctor_key_line(false, true, false),
             "api key: none — local provider active"
         );
         assert_eq!(
-            doctor_key_line(false, false),
+            doctor_key_line(false, false, false),
             "api key: none — local provider active"
+        );
+        // A whitespace/control-containing key is refused by
+        // http_chat pre-send (cycles 258/269): doctor must not
+        // present it as an active credential.
+        assert_eq!(
+            doctor_key_line(true, true, false),
+            "api key: present (env, never stored; malformed: whitespace or control characters)"
+        );
+        assert_eq!(
+            doctor_key_line(true, false, false),
+            "api key: present (env, never stored; unused: not an http provider)"
         );
     }
 

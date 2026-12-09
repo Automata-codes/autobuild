@@ -3780,6 +3780,21 @@
   278 recorded: countdown timer from scratch (tools
   5, tok 24756+7888, cached 19000), external checker
   passed. Scorecard: 275/279 projects.
+- Doctor key line marks malformed keys: a key with
+  interior whitespace/control characters is refused
+  by `http_chat` pre-send (cycles 258/269), but
+  doctor presented it as an active credential
+  ("present (env, never stored)"). `doctor_key_line`
+  now takes the sendable predicate and reports
+  `malformed: whitespace or control characters` for
+  http configurations (unused marking unchanged for
+  non-http). Test extended in
+  `doctor_key_line_marks_unused_key`. Suites 221
+  default / 246 http green; release http build ok;
+  mock bench 0/2 documented. Dogfood cycle 279
+  recorded: Hangman engine from scratch (tools 5,
+  tok 22796+8319, cached 18104), external checker
+  passed. Scorecard: 276/280 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
