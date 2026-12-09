@@ -635,6 +635,16 @@
   Dogfood cycle 57 recorded: money parse/format CLI from
   scratch (tools 11, tok 58028+23993, cached 51672), external
   checker passed. Scorecard: 58/58 projects.
+- Bounded diff rendering: `render_diff` now elides long
+  Added/Removed runs too (3 head + `… (N added/removed
+  lines)` + 3 tail), not just context runs, and caps each
+  rendered line at 200 chars (marked `…`). A whole-file write
+  preview previously dumped every line — giant lines included
+  — into the REPL approval screen. Test
+  `render_diff_elides_long_change_runs_and_lines`; 112 tests
+  green. Dogfood cycle 58 recorded: cron next-run calculator
+  CLI from scratch (tools 7, tok 66925+36134, cached 55640),
+  external checker passed. Scorecard: 59/59 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

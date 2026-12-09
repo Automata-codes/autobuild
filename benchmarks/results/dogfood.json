@@ -811,6 +811,20 @@
       "cost_usd": 0,
       "commit": "d530a98",
       "features": "honest diff previews (skip oversized existing files at edit/write preview sites); fresh-project build (money tool)"
+    },
+    {
+      "cycle": 58,
+      "date": "2026-12-08",
+      "project": "Cron next-run calculator CLI (cronnext.py, stdlib) from scratch",
+      "checker": "independent brute-force minute stepping over 12 expressions (steps/ranges/lists, leap Feb29, dom/dow AND, rollovers), invalid grammars, CLI errors",
+      "result": "pass",
+      "perf_ms": 89324,
+      "tools": 7,
+      "prompt_tokens": 66925,
+      "completion_tokens": 36134,
+      "cost_usd": 0,
+      "commit": "dd41759",
+      "features": "bounded diff rendering (change-run elision + 200-char line cap); fresh-project build (cron calculator)"
     }
   ]
 }

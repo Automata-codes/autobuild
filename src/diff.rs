@@ -77,41 +77,59 @@ pub fn line_diff(old: &str, new: &str) -> Vec<DiffLine> {
 }
 
 pub fn render_diff(old: &str, new: &str) -> String {
-    // Elide long context runs (keep 3 lines around each change):
-    // previews are for auditing changes, not re-printing the file.
+    // Elide every long same-kind run (keep 3 head + marker + 3
+    // tail): previews are for auditing changes, not re-printing
+    // the file — a whole-file write previously dumped every
+    // added line (and any giant line unbounded) into the REPL.
+    fn capped(content: &str) -> String {
+        if content.chars().count() <= 200 {
+            content.to_string()
+        } else {
+            let kept: String = content.chars().take(200).collect();
+            format!("{kept}…")
+        }
+    }
     fn fmt(line: &DiffLine) -> String {
         match line {
-            DiffLine::Context(c) => format!("  {c}\n"),
-            DiffLine::Remove(r) => format!("- {r}\n"),
-            DiffLine::Add(a) => format!("+ {a}\n"),
+            DiffLine::Context(c) => format!("  {}\n", capped(c)),
+            DiffLine::Remove(r) => format!("- {}\n", capped(r)),
+            DiffLine::Add(a) => format!("+ {}\n", capped(a)),
+        }
+    }
+    fn kind(line: &DiffLine) -> u8 {
+        match line {
+            DiffLine::Context(_) => 0,
+            DiffLine::Remove(_) => 1,
+            DiffLine::Add(_) => 2,
         }
     }
     let diff = line_diff(old, new);
     let mut s = String::new();
     let mut i = 0usize;
     while i < diff.len() {
-        if matches!(diff[i], DiffLine::Context(_)) {
-            let run_start = i;
-            while i < diff.len() && matches!(diff[i], DiffLine::Context(_)) {
-                i += 1;
+        let k = kind(&diff[i]);
+        let run_start = i;
+        while i < diff.len() && kind(&diff[i]) == k {
+            i += 1;
+        }
+        let run = &diff[run_start..i];
+        if run.len() > 6 {
+            for l in &run[..3] {
+                s.push_str(&fmt(l));
             }
-            let run = &diff[run_start..i];
-            if run.len() > 6 {
-                for l in &run[..3] {
-                    s.push_str(&fmt(l));
-                }
-                s.push_str(&format!("  … ({} unchanged lines)\n", run.len() - 6));
-                for l in &run[run.len() - 3..] {
-                    s.push_str(&fmt(l));
-                }
-            } else {
-                for l in run {
-                    s.push_str(&fmt(l));
-                }
+            let what = match k {
+                0 => "unchanged lines",
+                1 => "removed lines",
+                _ => "added lines",
+            };
+            s.push_str(&format!("  … ({} {what})\n", run.len() - 6));
+            for l in &run[run.len() - 3..] {
+                s.push_str(&fmt(l));
             }
         } else {
-            s.push_str(&fmt(&diff[i]));
-            i += 1;
+            for l in run {
+                s.push_str(&fmt(l));
+            }
         }
     }
     s
@@ -142,6 +160,25 @@ mod tests {
         assert!(start.elapsed().as_secs() < 5, "too slow: {:?}", start.elapsed());
         assert_eq!(d.iter().filter(|l| matches!(l, DiffLine::Remove(_))).count(), 8000);
         assert_eq!(d.iter().filter(|l| matches!(l, DiffLine::Add(_))).count(), 8000);
+    }
+
+    #[test]
+    fn render_diff_elides_long_change_runs_and_lines() {
+        // Context runs were elided (cycle 35) but Add/Remove runs
+        // render in full: a whole-file write preview dumps every
+        // line (and any giant line unbounded) into the terminal.
+        let new: Vec<String> = (0..100).map(|i| format!("new{i}")).collect();
+        let rendered = render_diff("old0\n", &new.join("\n"));
+        assert!(rendered.contains("+ new0"), "head of add run lost:\n{rendered}");
+        assert!(rendered.contains("+ new99"), "tail of add run lost:\n{rendered}");
+        assert!(rendered.contains("added lines"), "no add-run elision marker:\n{rendered}");
+        assert!(!rendered.contains("\n+ new50\n"), "middle of add run not elided:\n{rendered}");
+        // Giant single lines are capped per rendered line.
+        let long_old = "x".repeat(5_000);
+        let rendered2 = render_diff(&long_old, "y");
+        let max_line = rendered2.lines().map(|l| l.chars().count()).max().unwrap_or(0);
+        assert!(max_line <= 220, "rendered line unbounded: {max_line} chars");
+        assert!(rendered2.contains('…'), "long-line truncation unmarked");
     }
 
     #[test]
