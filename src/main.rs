@@ -221,6 +221,14 @@ mod tests {
         let skeleton = std::fs::read_to_string(&notes).expect("NOTES.md scaffold missing");
         assert!(skeleton.contains("## Status"), "skeleton lacks Status: {skeleton}");
         assert!(skeleton.contains("## Remaining"), "skeleton lacks Remaining: {skeleton}");
+        // Feature checklist (long-running harness pattern):
+        // behaviors listed up front, checked only after
+        // verification - the anti-premature-victory device.
+        assert!(
+            skeleton.contains("## Feature checklist"),
+            "skeleton lacks Feature checklist: {skeleton}"
+        );
+        assert!(skeleton.contains("- [ ]"), "skeleton lacks checkbox convention: {skeleton}");
         // Existing notes are never overwritten.
         std::fs::write(&notes, "custom progress\n").unwrap();
         match init_project(&cfg).unwrap() {
@@ -347,7 +355,7 @@ fn seed_notes_scaffold(workspace: &std::path::Path) {
     {
         use std::io::Write as _;
         let _ = f.write_all(
-            b"# NOTES\n\n## Status\n\n(new project - record what is done here as work progresses)\n\n## Remaining\n\n## Decisions / dead ends\n",
+            b"# NOTES\n\n## Status\n\n(new project - record what is done here as work progresses)\n\n## Feature checklist\n\n- [ ] (list each required behavior here; check off only after verifying it end-to-end)\n\n## Remaining\n\n## Decisions / dead ends\n",
         );
     }
 }

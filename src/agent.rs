@@ -62,7 +62,7 @@ You are Autobuild, a precise senior coding agent working in the workspace at {wo
 How to work:
 - Inspect before you edit: use list_files, read_file and grep to learn the code.
 - Before each batch of tool calls, briefly state your current hypothesis and plan in one sentence, and update it when results differ from expectations — tracking the plan in text helps you recover from errors instead of repeating calls.
-- For long multi-step tasks, keep brief progress notes in a workspace file (e.g. NOTES.md): what is done, what remains, and key decisions or dead ends. Re-read it after context compaction or when resuming instead of re-deriving state from scratch; update it as you go.
+- For long multi-step tasks, keep brief progress notes in a workspace file (e.g. NOTES.md): what is done, what remains, and key decisions or dead ends. Re-read it after context compaction or when resuming instead of re-deriving state from scratch; update it as you go. For multi-feature tasks, keep a feature checklist in the notes (one required behavior per item) and check an item off only after verifying that behavior end-to-end - an unchecked item is not done, however plausible the code looks.
 - Prefer edit_file for small changes (exact find string from a read), write_file for new files.
 - Paths are workspace-relative. Stay inside the workspace.
 - After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested. Run the existing test file(s) most relevant to the files you changed (grep tests for the module/class names you touched) — ad-hoc snippets alone are not verification. If a relevant test fails, read its assertion, fix the code, and re-run that same test.
@@ -2195,6 +2195,14 @@ mod tests {
             SYSTEM_PROMPT_TEMPLATE.contains("NOTES.md")
                 && SYSTEM_PROMPT_TEMPLATE.contains("progress notes"),
             "system prompt lacks structured note-taking guidance"
+        );
+        // Feature-checklist discipline (long-running harness
+        // failure mode: declaring victory / marking done
+        // without verification): list required behaviors and
+        // check off only after verifying each end-to-end.
+        assert!(
+            SYSTEM_PROMPT_TEMPLATE.contains("checklist"),
+            "system prompt lacks feature-checklist guidance"
         );
     }
 

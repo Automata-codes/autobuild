@@ -4759,6 +4759,20 @@
       "cost_usd": 0,
       "commit": "abfa7a7",
       "features": "doctor shows session-store state (sessions= segment only when .autobuild present, mirroring notes/config suffix precedent): exact capped count or blocked (resume disabled), never a misleading zero; splash parity extended to capability surface; fresh-project build (live doctor probe)"
+    },
+    {
+      "cycle": 340,
+      "date": "2026-12-09",
+      "project": "Feature-checklist probe (checkprobe.py, stdlib): init scaffold + nested live checklist run",
+      "checker": "agent script rerun green (3 PASS) plus independent probe: init seeds Feature checklist with - [ ] convention, re-init never overwrites custom NOTES.md, nested agent verified add/mul then checked both items (- [x]) with correct functions",
+      "result": "pass",
+      "perf_ms": 34779,
+      "tools": 4,
+      "prompt_tokens": 16962,
+      "completion_tokens": 5063,
+      "cost_usd": 0,
+      "commit": "2d384b2",
+      "features": "NOTES.md scaffold gains Feature checklist section (check off only after end-to-end verification) and system prompt teaches checklist discipline; anti-premature-victory affordance for long-horizon work; create_new semantics preserved; fresh-project build (live checklist probe)"
     }
   ]
 }

@@ -5149,6 +5149,31 @@
   cached 20652); agent script rerun green
   (4 PASS) plus an independent probe passed.
   Scorecard: 335/340 projects.
+- NOTES scaffold gains a feature checklist:
+  mapped from Anthropic's long-running harness
+  guidance (anthropic.com/engineering/effective-harnesses-for-long-running-agents,
+  fetched this cycle) — the initializer seeds
+  a feature list up front, and agents must not
+  declare victory or mark work done without
+  verification. The NOTES.md scaffold now
+  carries a "## Feature checklist" section
+  with the checkbox convention (check off only
+  after verifying end-to-end), and the system
+  prompt's note-taking guidance teaches the
+  discipline explicitly. create_new semantics
+  are preserved: existing notes are never
+  overwritten. Existing tests
+  `init_seeds_notes_scaffold` and
+  `system_prompt_invites_structured_note_taking`
+  extended (RED first). Suites 262 default /
+  288 http green (zero warnings); release http
+  build ok; mock bench 0/2 documented. Dogfood
+  cycle 340 recorded: live checklist probe
+  (tools 4, tok 16962+5063, cached 5572);
+  agent script rerun green (3 PASS, incl. a
+  nested run that verified add/mul before
+  checking both items) plus an independent
+  probe passed. Scorecard: 336/341 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
