@@ -599,7 +599,13 @@ fn http_chat(
     } else {
         None
     };
-    let bad_port = matches!(port_part, Some(p) if p.is_empty() || !p.chars().all(|c| c.is_ascii_digit()));
+    let bad_port = matches!(port_part, Some(p) if p.is_empty()
+        || !p.chars().all(|c| c.is_ascii_digit())
+        || {
+            // Numeric but impossible (>65535), leading zeros aside.
+            let digits = p.trim_start_matches('0');
+            digits.len() > 5 || digits.parse::<u32>().map(|v| v > 65535).unwrap_or(true)
+        });
     if host_only.is_empty() || bad_port || p.endpoint.trim().chars().any(char::is_whitespace) {
         return Err(
             "malformed endpoint: expected http:// or https:// followed by a host \
@@ -1462,6 +1468,36 @@ mod tests {
         };
         let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
         assert!(!err.contains("malformed endpoint"), "valid numeric port refused: {err}");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn out_of_range_port_fails_fast() {
+        // Numeric but impossible ports (>65535) pass the digit
+        // check yet earn opaque ureq URL errors after retries.
+        for endpoint in ["http://127.0.0.1:99999/chat", "http://127.0.0.1:65536/chat", "http://[::1]:70000/chat"] {
+            let p = HttpProvider {
+                endpoint: endpoint.to_string(),
+                model: "some-model".into(),
+                api_key: "test-key".into(),
+            };
+            let started = std::time::Instant::now();
+            let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+            assert!(err.contains("malformed endpoint"), "endpoint {endpoint}: {err}");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(2),
+                "out-of-range port must fail fast, took {:?}",
+                started.elapsed()
+            );
+        }
+        // Boundary valid port must NOT be refused by the guard.
+        let p = HttpProvider {
+            endpoint: "http://127.0.0.1:65535/chat".into(),
+            model: "some-model".into(),
+            api_key: "test-key".into(),
+        };
+        let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+        assert!(!err.contains("malformed endpoint"), "valid max port refused: {err}");
     }
 
     #[cfg(feature = "http")]

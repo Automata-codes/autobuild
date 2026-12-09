@@ -3497,6 +3497,20 @@
   arbitrary-base converter from scratch (tools 9, tok
   48103+11995, cached 24584), external checker passed.
   Scorecard: 259/261 projects.
+- Out-of-range endpoint ports fail fast: numeric
+  ports above 65535 passed the cycle-260 digit check
+  and earned opaque ureq errors after all retries
+  (RED measured 5.0s). The malformed-endpoint guard
+  now also range-checks the port (leading-zero-safe,
+  overflow-safe). Test
+  `out_of_range_port_fails_fast` pins 99999/65536/
+  bracketed-70000 refusals plus valid 65535 reaching
+  a real connection attempt. Suites 212 default /
+  236 http green; release http build ok; mock bench
+  0/2 documented. Dogfood cycle 261 recorded: Collatz
+  toolkit from scratch (tools 5, tok 20712+5181,
+  cached 7480), external checker passed. Scorecard:
+  260/262 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
