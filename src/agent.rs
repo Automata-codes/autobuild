@@ -1272,18 +1272,44 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     // `tok:`) outrank mere mentions: for code search the definition
     // is usually the line the agent actually needs.
     fn definition_bonus(line: &str, tok: &str) -> usize {
-        let pats = [
-            format!("def {tok}"),
-            format!("class {tok}"),
-            format!("fn {tok}"),
-            format!("{tok} ="),
-            format!("{tok}:"),
-        ];
-        if pats.iter().any(|p| line.contains(p.as_str())) {
-            20
-        } else {
-            0
-        }
+        // Boundary-aware matching: bare substring patterns
+        // false-positive across identifiers ("def tokenizer"
+        // for tok `token`, "thread:" for tok `read`). Keyword
+        // patterns need a non-identifier char right after the
+        // token; assignment patterns need one right before it.
+        let is_ident = |c: char| c.is_alphanumeric() || c == '_';
+        let bounded_after = |pat: &str| -> bool {
+            let mut from = 0;
+            while let Some(rel) = line[from..].find(pat) {
+                let end = from + rel + pat.len();
+                if end == line.len()
+                    || !line[end..].chars().next().map(is_ident).unwrap_or(false)
+                {
+                    return true;
+                }
+                from = from + rel + 1;
+            }
+            false
+        };
+        let bounded_before = |pat: &str| -> bool {
+            let mut from = 0;
+            while let Some(rel) = line[from..].find(pat) {
+                let start = from + rel;
+                if start == 0
+                    || !line[..start].chars().last().map(is_ident).unwrap_or(false)
+                {
+                    return true;
+                }
+                from = start + 1;
+            }
+            false
+        };
+        let hit = bounded_after(&format!("def {tok}"))
+            || bounded_after(&format!("class {tok}"))
+            || bounded_after(&format!("fn {tok}"))
+            || bounded_before(&format!("{tok} ="))
+            || bounded_before(&format!("{tok}:"));
+        if hit { 20 } else { 0 }
     }
     let tokens = salient_tokens(prompt);
     if tokens.is_empty() {
@@ -3187,6 +3213,34 @@ mod tests {
             "aggressive compaction lost tail: {}",
             msgs[2].content
         );
+    }
+
+    #[test]
+    fn definition_bonus_respects_token_boundaries() {
+        // Substring definition patterns false-positive across
+        // identifier boundaries: "def tokenizer" earned the
+        // definition bonus for token `token`, and "thread:"
+        // for `read`. Only true boundary-aligned definitions
+        // may outrank plain mentions.
+        let dir = std::env::temp_dir().join(format!("ab-defbound-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.py"), "def tokenizer(s):\n    return s\n").unwrap();
+        std::fs::write(dir.join("c.py"), "def token(s):\n    return s\n").unwrap();
+        let out = relevant_context(&dir, "fix the `token` bug");
+        let pos = |needle: &str| out.find(needle).unwrap_or(usize::MAX);
+        assert!(
+            pos("c.py") < pos("a.py"),
+            "true definition must outrank boundary false positive:\n{out}"
+        );
+        std::fs::write(dir.join("d.py"), "thread: 1\n").unwrap();
+        std::fs::write(dir.join("e.py"), "read = fetch()\n").unwrap();
+        let out = relevant_context(&dir, "the `read` failed");
+        let pos = |needle: &str| out.find(needle).unwrap_or(usize::MAX);
+        assert!(
+            pos("e.py") < pos("d.py"),
+            "assignment must outrank thread: false positive:\n{out}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

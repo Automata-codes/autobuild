@@ -4510,6 +4510,31 @@
   agent script rerun green plus byte-compare of
   TOOLS.md against an independent rendering
   passed. Scorecard: 309/313 projects.
+- Retrieval definition bonus respects token
+  boundaries: mapped from "Lost in the Middle"
+  (Liu et al., arXiv:2307.03172, fetched this
+  cycle) — retrieved lines compete for the
+  best-attended head-of-context slots, so
+  ranking precision matters. `definition_bonus`
+  matched bare substrings: "def tokenizer"
+  earned the +20 definition bonus for token
+  `token`, and "thread:" for `read`, promoting
+  decoy lines above true definitions. Keyword
+  patterns (def/class/fn) now require a
+  non-identifier char after the token;
+  assignment patterns (tok =, tok:) require one
+  before it. Test
+  `definition_bonus_respects_token_boundaries`
+  pins true-definition-outranks-decoy for both
+  shapes; all prior relevant_context tests
+  stay green. Suites 245 default / 270 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 313 recorded:
+  decoy-rich synthetic bugfix (tools 5, tok
+  10296+625, cached 8144), external checker
+  passed (hidden quote-semantics cases, decoy
+  file md5 unchanged). Scorecard: 310/314
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

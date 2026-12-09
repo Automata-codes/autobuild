@@ -4381,6 +4381,20 @@
       "cost_usd": 0,
       "commit": "50fe0f9",
       "features": "MCP tools carry ToolAnnotations behavior hints (readOnlyHint/openWorldHint/destructiveHint/idempotentHint per spec schema) faithfully describing each tool; fresh-project build (live MCP doc generator)"
+    },
+    {
+      "cycle": 313,
+      "date": "2026-12-09",
+      "project": "Decoy-rich bugfix: quote-aware split_fields in synthetic parser repo",
+      "checker": "visible unittest suite + hidden split_fields cases vs independent toggle-algorithm reference (unterminated quotes, empty fields, adjacent quotes, spaces preserved), legacy.py md5 unchanged, app.py exact output",
+      "result": "pass",
+      "perf_ms": 9514,
+      "tools": 5,
+      "prompt_tokens": 10296,
+      "completion_tokens": 625,
+      "cost_usd": 0,
+      "commit": "c65b219",
+      "features": "pre-retrieval definition bonus is boundary-aware (def token vs tokenizer, thread: vs read no longer false-positive); fresh-project build (decoy-rich synthetic bugfix)"
     }
   ]
 }
