@@ -5067,6 +5067,20 @@
       "cost_usd": 0,
       "commit": "4fee755",
       "features": "research-only retention audit (no product change): live 6-pair retention expiry is gradual/order-exact (seeded_count decrements only on seeded fronts, label disappearance coincides with resumed content actually leaving context, store totals operator-visible via sessions=) - no silent-drop gap beyond quantified seed window; fresh-project build (temperature converter)"
+    },
+    {
+      "cycle": 362,
+      "date": "2026-12-09",
+      "project": "Write-syntax probe (writeprobe.py, stdlib) against live direct write grammar",
+      "checker": "agent script rerun green (3 PASS) plus independent probes: write a.txt: (empty content) is Write syntax error with file byte-identical, normal write works, fresh empty refused",
+      "result": "pass",
+      "perf_ms": 12066,
+      "tools": 4,
+      "prompt_tokens": 14888,
+      "completion_tokens": 3134,
+      "cost_usd": 0,
+      "commit": "bb8518e",
+      "features": "direct write with empty content is now a syntax error teaching the form (mirrors Edit syntax arm) instead of silently truncating the target to zero bytes; Write syntax added to direct_failed lesson prefixes; no-colon form still falls through to model loop by filter design; fresh-project build (live write probe)"
     }
   ]
 }

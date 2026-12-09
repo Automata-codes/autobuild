@@ -377,7 +377,12 @@ impl<'a> Agent<'a> {
                 Err(e) => (format!("Read failed: {e}"), None),
             }
         } else if let Some(rest) = write_rest {
-            let (path, content) = match rest.split_once(": ") {
+            // Content-less writes are a syntax error, never an
+            // empty truncation: `write <path>: ` (or a future
+            // filter loosening reaching the no-colon form) must
+            // teach the syntax instead of destroying the target
+            // (mirrors the Edit syntax arm).
+            let parsed = match rest.split_once(": ") {
                 Some((p, c)) => {
                     let pt = p.trim();
                     let path = if pt.split_whitespace().count() <= 3 && looks_like_path(pt) {
@@ -385,34 +390,39 @@ impl<'a> Agent<'a> {
                     } else {
                         first_token(p)
                     };
-                    (path, c.trim().to_string())
+                    Some((path, c.trim().to_string()))
                 }
-                None => (first_token(rest), String::new()),
+                None => None,
             };
-            plan.push(format!("Write {path} ({} bytes)", content.len()));
-            if approved_eff {
-                tool_calls = 1;
-                // Same honesty gate as edit previews: an oversized
-                // existing file would diff against a 1MiB prefix and
-                // fabricate phantom deletions for the rest.
-                let oversized = std::fs::metadata(ws.join(&path))
-                    .map(|m| m.len() > 1_048_576)
-                    .unwrap_or(false);
-                if !oversized {
-                    let old = tools::read_file(ws, &path, 1_048_576).unwrap_or_default();
-                    preview = Some(crate::diff::render_diff(&old, &content));
+            match parsed {
+                Some((path, content)) if !content.is_empty() => {
+                    plan.push(format!("Write {path} ({} bytes)", content.len()));
+                    if approved_eff {
+                        tool_calls = 1;
+                        // Same honesty gate as edit previews: an oversized
+                        // existing file would diff against a 1MiB prefix and
+                        // fabricate phantom deletions for the rest.
+                        let oversized = std::fs::metadata(ws.join(&path))
+                            .map(|m| m.len() > 1_048_576)
+                            .unwrap_or(false);
+                        if !oversized {
+                            let old = tools::read_file(ws, &path, 1_048_576).unwrap_or_default();
+                            preview = Some(crate::diff::render_diff(&old, &content));
+                        }
+                    }
+                    match tools::write_file(ws, &path, &content, approved_eff) {
+                        Ok(p) => (format!("Wrote {}.", p.display()), Some("approval recorded".into())),
+                        Err(e) => {
+                            let hint = if approved_eff {
+                                ""
+                            } else {
+                                ". Re-run with --yes to approve."
+                            };
+                            (format!("Not written: {e}{hint}"), None)
+                        }
+                    }
                 }
-            }
-            match tools::write_file(ws, &path, &content, approved_eff) {
-                Ok(p) => (format!("Wrote {}.", p.display()), Some("approval recorded".into())),
-                Err(e) => {
-                    let hint = if approved_eff {
-                        ""
-                    } else {
-                        ". Re-run with --yes to approve."
-                    };
-                    (format!("Not written: {e}{hint}"), None)
-                }
+                _ => ("Write syntax: write <path>: <content>".to_string(), None),
             }
         } else if let Some(rest) = run_rest {
             plan.push("Run shell command (opt-in only)".into());
@@ -442,6 +452,7 @@ impl<'a> Agent<'a> {
             "Search failed:",
             "Shell blocked:",
             "Edit syntax:",
+            "Write syntax:",
         ]
         .iter()
         .any(|p| summary.starts_with(p));
@@ -2313,6 +2324,41 @@ mod tests {
                 && SYSTEM_PROMPT_TEMPLATE.contains("hypothesis"),
             "system prompt lacks reasoning-trace guidance"
         );
+    }
+
+    #[test]
+    fn write_without_content_is_syntax_error_not_empty_truncation() {
+        // Direct `write <path>` with no ": <content>" parsed as
+        // an empty-content write - with approval it silently
+        // truncated the target to zero bytes. Helpful-error
+        // principle: teach the syntax instead of destroying
+        // the file (mirrors the Edit syntax arm).
+        let dir = std::env::temp_dir().join(format!("ab-writesyntax-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        std::fs::write(dir.join("a.txt"), "keep me\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("write a.txt: ", true);
+        assert!(
+            r.summary.starts_with("Write syntax:"),
+            "content-less write not a syntax error: {}",
+            r.summary
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.join("a.txt")).unwrap(),
+            "keep me\n",
+            "content-less write truncated the file"
+        );
+        let lessons = std::fs::read_to_string(dir.join(".autobuild/lessons.md")).unwrap_or_default();
+        assert!(lessons.contains("direct_failed"), "syntax failure not recorded: {lessons}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -5673,6 +5673,28 @@
   (300 random decimals x all unit pairs,
   absolute-zero anchors, invalid classes).
   Scorecard: 356/362 projects.
+- Direct write rejects empty content: mapped
+  from Anthropic's tool-writing guidance
+  (anthropic.com/engineering/writing-tools-for-agents,
+  fetched this cycle) — helpful errors teach
+  the correctly formatted input instead of
+  opaque failure or silent damage. The direct
+  grammar's `write <path>: ` (empty content)
+  silently truncated the target to zero bytes
+  under --yes (the no-colon form was already
+  safe: its filter falls through to the model
+  loop). It is now a "Write syntax:" error
+  mirroring the Edit syntax arm, recorded in
+  lessons via the direct_failed prefixes. Test
+  `write_without_content_is_syntax_error_not_empty_truncation`
+  pins syntax + byte-identical file + lesson.
+  Suites 275 default / 301 http green; release
+  http build ok; mock bench 0/2 documented.
+  Dogfood cycle 362 recorded: live write probe
+  (tools 4, tok 14888+3134, cached 10948);
+  agent script rerun green (3 PASS) plus an
+  independent probe passed. Scorecard:
+  357/363 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
