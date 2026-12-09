@@ -3283,6 +3283,23 @@
   check-digit CLI from scratch (tools 5, tok
   23282+6489, cached 18360), external checker passed.
   Scorecard: 245/247 projects.
+- Official runner refuses a directory as `--out`:
+  the cycle-246 run_bench check had no counterpart
+  here, where instances take minutes each — a
+  directory `--out` was discovered only when the
+  first incremental write tried to replace it,
+  after a full instance ran (stub-reproduced:
+  instance executed, then `PermissionError` on a
+  `.tmp` sibling). Startup now refuses by name
+  (`output path is a directory: ...`) before any
+  instance runs. Evidence: `--out /tmp` refuses with
+  zero instance calls post-fix; normal stubbed run
+  unaffected. Suites 212 default / 226 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 247 recorded: relative-time humanizer
+  from scratch (tools 6, tok 22984+6270, cached 17580),
+  external checker passed. Scorecard: 246/248
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

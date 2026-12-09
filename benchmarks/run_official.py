@@ -614,6 +614,8 @@ def main():
 
     records = []
     out = Path(args.out)
+    if out.is_dir():
+        raise SystemExit(f"output path is a directory: {out}")
     # Startup directory probes (fail-clean arc): an unwritable
     # --out parent used to traceback here, and an uncreatable
     # --work-root only failed deep inside instance 1.

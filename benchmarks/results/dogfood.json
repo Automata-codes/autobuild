@@ -3457,6 +3457,20 @@
       "cost_usd": 0,
       "commit": "ec31d37",
       "features": "run_bench refuses --out that is an existing directory at startup (was: ran task 1, then PermissionError traceback on the tmp sibling that never named --out); fresh-project build (Luhn tool)"
+    },
+    {
+      "cycle": 247,
+      "date": "2026-12-09",
+      "project": "Relative-time humanizer CLI (reltime.py, stdlib) from scratch",
+      "checker": "hand-written boundary table across every unit threshold (singular/plural, fractional flooring), type/value errors, CLI formats",
+      "result": "pass",
+      "perf_ms": 21332,
+      "tools": 6,
+      "prompt_tokens": 22984,
+      "completion_tokens": 6270,
+      "cost_usd": 0,
+      "commit": "875ef67",
+      "features": "run_official refuses a directory as --out at startup (was: discovered after a full instance ran, as PermissionError on a .tmp sibling); fresh-project build (relative-time humanizer)"
     }
   ]
 }
