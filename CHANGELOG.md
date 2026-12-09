@@ -4114,6 +4114,30 @@
   (gate passed live; tools 7, tok 28428+15457,
   cached 22956), external checker passed against
   the live server. Scorecard: 293/297 projects.
+- Verify gate caches unchanged failures: mapped
+  from SWE-agent (Yang et al., arXiv:2405.15793,
+  fetched this cycle) — ACI feedback must carry
+  new information each iteration. Autobuild's
+  gate re-executed the identical verify command
+  on every finish attempt, so a model that
+  re-finished without editing burned a full
+  verification run (minutes for a test suite)
+  per turn for a bitwise-identical result. The
+  gate now records a failure signature
+  (mutations, shell_mutations, exit code, output
+  first line); a finish attempt with an unchanged
+  signature feeds the cached failure back
+  ("not re-executed") and blocks the finish
+  without executing shell. Any edit or substantive
+  shell run changes the signature and re-runs.
+  Test `verify_gate_skips_rerun_without_changes`
+  counts executions via a side-effect file.
+  Suites 231 default / 256 http green; release
+  http build ok; mock bench 0/2 documented.
+  Dogfood cycle 297 recorded: terminal diagnosis
+  (broken run.sh + buggy helpers, 3-layer failure;
+  tools 6, tok 13977+1460, cached 11960), external
+  checker passed. Scorecard: 294/298 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

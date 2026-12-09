@@ -520,6 +520,12 @@ impl<'a> Agent<'a> {
         // write_file ran. Kept separate from `mutations`: nudges
         // and the exploration budget stay edit-based by design.
         let mut shell_mutations = 0usize;
+        // Last verify failure signature: (mutations, shell_mutations,
+        // exit code, output first line). A finish attempt with no
+        // intervening change re-runs nothing — the cached failure
+        // is fed back instead of re-executing an identical command
+        // (zero new information, minutes when verify is a suite).
+        let mut verify_failure_sig: Option<(usize, usize, Option<i32>, String)> = None;
         let mut explore_readonly = 0usize;
         let mut empty_streak = 0usize;
         // Empty-reply abort caps (cycle 236 live failure: the loop
@@ -670,27 +676,54 @@ impl<'a> Agent<'a> {
                 if !self.cfg.verify_command.is_empty()
                     && (mutations > 0 || shell_mutations > 0)
                 {
-                    executed += 1;
                     plan.push(format!("Verify: {}", self.cfg.verify_command));
-                    // Execution consent: allow_shell, or a verify
-                    // command the operator supplied directly (CLI
-                    // flag / env, verify_trusted). A command from
-                    // repo-supplied config alone is untrusted and
-                    // must not execute without shell consent.
-                    let (vout, vcode) = match tools::run_shell_status(
-                        &self.cfg.workspace,
-                        &self.cfg.verify_command,
-                        self.cfg.allow_shell || self.cfg.verify_trusted,
-                        self.cfg.shell_timeout,
-                    ) {
-                        Ok(x) => x,
-                        Err(e) => (format!("ERROR: {e}"), None),
+                    // Cached-failure fast path: if nothing changed
+                    // since the last failed run, re-executing the
+                    // identical command reproduces the identical
+                    // result for zero new information (minutes when
+                    // verify is a test suite). Feed the cached
+                    // failure back instead; any edit or substantive
+                    // shell run changes the signature and re-runs.
+                    let cached_failure = match &verify_failure_sig {
+                        Some((m, s, code, line))
+                            if *m == mutations && *s == shell_mutations =>
+                        {
+                            Some((*code, line.clone()))
+                        }
+                        _ => None,
                     };
-                    // The gate runs shell directly (not via
-                    // execute_tool): like any shell command it may
-                    // have mutated files (codegen, formatters), so
-                    // cached reads must not survive it.
-                    cache.clear();
+                    let was_cached = cached_failure.is_some();
+                    let (vout, vcode) = if let Some((code, line)) = cached_failure {
+                        plan.push(
+                            "Verify unchanged: cached failure, not re-executed".to_string(),
+                        );
+                        (
+                            format!("not re-executed - no changes since last run: {line}"),
+                            code,
+                        )
+                    } else {
+                        executed += 1;
+                        // Execution consent: allow_shell, or a verify
+                        // command the operator supplied directly (CLI
+                        // flag / env, verify_trusted). A command from
+                        // repo-supplied config alone is untrusted and
+                        // must not execute without shell consent.
+                        let r = match tools::run_shell_status(
+                            &self.cfg.workspace,
+                            &self.cfg.verify_command,
+                            self.cfg.allow_shell || self.cfg.verify_trusted,
+                            self.cfg.shell_timeout,
+                        ) {
+                            Ok(x) => x,
+                            Err(e) => (format!("ERROR: {e}"), None),
+                        };
+                        // The gate runs shell directly (not via
+                        // execute_tool): like any shell command it may
+                        // have mutated files (codegen, formatters), so
+                        // cached reads must not survive it.
+                        cache.clear();
+                        r
+                    };
                     let passed = vcode == Some(0);
                     // Pair assistant tool_call + result so re-sent
                     // history stays well-formed for providers.
@@ -723,6 +756,14 @@ impl<'a> Agent<'a> {
                         verified = true;
                         transcript.push(format!("verify -> passed (exit 0): {}", first_line(&vout)));
                     } else {
+                        if !was_cached {
+                            verify_failure_sig = Some((
+                                mutations,
+                                shell_mutations,
+                                vcode,
+                                truncate(&first_line(&vout), 160),
+                            ));
+                        }
                         transcript.push(format!(
                             "verify -> FAILED (exit {:?}): {}",
                             vcode,
@@ -2391,6 +2432,50 @@ mod tests {
             !r.summary.contains("Verified"),
             "exploratory shell wrongly armed gate: {}",
             r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn verify_gate_skips_rerun_without_changes() {
+        // Re-running an identical failing verify (no edits since
+        // it failed) burns a full shell execution per finish
+        // attempt for zero new information — minutes when verify
+        // is a test suite. The gate must feed the cached failure
+        // instead, and re-run only after mutations change.
+        let dir = std::env::temp_dir().join(format!("ab-verifyvault-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                edit_reply("hello", "goodbye"),
+                crate::provider::AssistantReply::text("Done."),
+                crate::provider::AssistantReply::text("Done."),
+                edit_reply("goodbye", "hello"),
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 20;
+        cfg.allow_shell = true;
+        cfg.verify_command = "echo run >> runs.txt; grep -q hello a.txt".to_string();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("change a.txt and finish", true);
+        assert!(r.summary.contains("Verified"), "{}", r.summary);
+        // Exactly two executions: first failure + final pass. The
+        // middle finish attempt (no changes) must have skipped.
+        assert_eq!(
+            std::fs::read_to_string(dir.join("runs.txt")).unwrap(),
+            "run\nrun\n",
+            "verify re-executed without intervening changes"
+        );
+        let all = seen.lock().unwrap();
+        assert!(
+            all.iter().any(|m| m.content.contains("not re-executed")),
+            "cached-failure note never fed back"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

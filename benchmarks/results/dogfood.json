@@ -4157,6 +4157,20 @@
       "cost_usd": 0,
       "commit": "d5b30d9",
       "features": "verify gate arms on successful non-exploratory run_shell (shell-applied fixes no longer bypass --verify); exploratory shell (cat/ls) deliberately does not arm it; fresh-project build (HTTP JSON API server) with gate exercised live"
+    },
+    {
+      "cycle": 297,
+      "date": "2026-12-09",
+      "project": "Terminal diagnosis: broken run.sh + buggy helpers.py (3-layer failure)",
+      "checker": "bash run.sh exact stdout/exit, hidden helper cases: slugify collapse/strip/empty/punct-only/digits, parse_count numeric/blank/non-numeric/negative/float-string",
+      "result": "pass",
+      "perf_ms": 16146,
+      "tools": 6,
+      "prompt_tokens": 13977,
+      "completion_tokens": 1460,
+      "cost_usd": 0,
+      "commit": "058d9c2",
+      "features": "verify gate caches failure signature (mutations+shell_mutations) and skips re-executing an unchanged failing verify, feeding the cached failure instead; fresh-project build (terminal diagnosis)"
     }
   ]
 }
