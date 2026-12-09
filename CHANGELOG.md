@@ -5073,6 +5073,32 @@
   script rerun green (blocked/empty/populated)
   plus an independent probe passed. Scorecard:
   332/337 projects.
+- Quantify the windowed lessons-excerpt marker:
+  mapped from Reflexion (Shinn et al.,
+  arXiv:2303.11366, fetched this cycle) —
+  episodic memory text must disclose what it
+  dropped so the agent can judge re-read vs move
+  on. The >512KiB windowed loader path was the
+  last bare context marker ("…[middle
+  truncated]…"): exact char elision is
+  unknowable without slurping, but the file byte
+  size is known from metadata, so the marker now
+  reads "showing 2000-char head + 4000-char tail
+  of {len}-byte file" (provider error-body
+  precedent, cycle 333) instead of a bare marker
+  or a guessed count. Test
+  `lessons_windowed_marker_states_file_size`
+  pins the exact byte total on a 606021-byte
+  fixture; the stale 6050-char bound in the
+  large-file test moves to 6100 for the longer
+  marker (measured 6083). Suites 260 default /
+  286 http green; release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 337
+  recorded: live nested --lessons probe (tools
+  9, tok 39270+8101, cached 28436); agent script
+  PASS twice plus an independent rerun PASS
+  (marker copied verbatim with 606021-byte
+  total). Scorecard: 333/338 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

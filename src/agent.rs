@@ -1702,8 +1702,8 @@ fn lessons_excerpt_from_trimmed(t: &str) -> Option<String> {
         // Quantify elision exactly (2000 head + 4000 tail kept),
         // like compact_head_tail (cycle 293): the model judges
         // re-read vs move on from the size dropped. The windowed
-        // loader path below cannot know its exact elision, so it
-        // keeps the bare marker rather than guessing a number.
+        // loader path below cannot know its exact char elision,
+        // so it states the file's byte size instead of guessing.
         let elided = total - 6000;
         Some(format!("{head}\n…[middle truncated: {elided} chars elided]…\n{tail}"))
     }
@@ -1798,7 +1798,13 @@ pub fn load_lessons_excerpt(
     }
     let total = tail_text.chars().count();
     let tail: String = tail_text.chars().skip(total.saturating_sub(4000)).collect();
-    Some(format!("{head}\n…[middle truncated]…\n{tail}"))
+    // Exact char elision is unknowable on this path without
+    // slurping the file, but the byte size is known from
+    // metadata: state it instead of a bare marker or a
+    // guessed char count (provider error-body precedent).
+    Some(format!(
+        "{head}\n…[middle truncated: showing 2000-char head + 4000-char tail of {len}-byte file]…\n{tail}"
+    ))
 }
 
 /// Lesson-detail suffix for shell progress (cycle 327):
@@ -2896,7 +2902,9 @@ mod tests {
         let excerpt = load_lessons_excerpt(&dir, "big.md", false).expect("big excerpt");
         assert!(excerpt.starts_with("HEADMARKER"), "head lost: {}", &excerpt[..40.min(excerpt.len())]);
         assert!(excerpt.contains("TAILMARKER"), "tail lost:\n{excerpt}");
-        assert!(excerpt.chars().count() <= 6050, "excerpt unbounded: {}", excerpt.chars().count());
+        // Windowed-path marker states the byte size (~83 chars),
+        // so the bound is 6100 here (exact-path tests keep 6050).
+        assert!(excerpt.chars().count() <= 6100, "excerpt unbounded: {}", excerpt.chars().count());
         assert!(excerpt.contains("middle truncated"), "no truncation marker");
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -2918,6 +2926,45 @@ mod tests {
         let excerpt = lessons_excerpt_from_trimmed(&exact).expect("excerpt");
         assert!(!excerpt.contains("truncated"), "exact-cap falsely marked");
         assert_eq!(excerpt.chars().count(), 6000);
+    }
+
+    #[test]
+    fn lessons_windowed_marker_states_file_size() {
+        // Windowed slow path (>512KiB file: the 512KiB tail
+        // window cannot reach the start) kept a bare
+        // "[middle truncated]" marker while the fast path
+        // quantifies elision exactly. Exact char elision is
+        // unknowable without slurping, but the file's byte
+        // size is known from metadata - state it (like the
+        // provider error-body total, cycle 333) instead of
+        // a bare marker or a guessed number.
+        let dir = std::env::temp_dir().join(format!("ab-lesswin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut big: Vec<u8> = Vec::new();
+        big.extend_from_slice(b"HEADMARKER\n");
+        for _ in 0..6000 {
+            big.extend_from_slice(&[b'x'; 100]);
+            big.push(b'\n');
+        }
+        big.extend_from_slice(b"TAILMARKER");
+        let total = big.len();
+        assert!(total > 512 * 1024, "fixture must force the windowed path: {total}");
+        std::fs::write(dir.join("huge.md"), &big).unwrap();
+        let excerpt = load_lessons_excerpt(&dir, "huge.md", false).expect("excerpt");
+        assert!(excerpt.starts_with("HEADMARKER"), "head lost");
+        assert!(excerpt.contains("TAILMARKER"), "tail lost:\n{excerpt}");
+        let want = format!("of {total}-byte file");
+        assert!(excerpt.contains(&want), "windowed marker must state file size ({want}):\n{excerpt}");
+        assert!(
+            !excerpt.contains("…[middle truncated]…"),
+            "bare marker remains:\n{excerpt}"
+        );
+        assert!(
+            excerpt.chars().count() <= 6100,
+            "excerpt unbounded: {}",
+            excerpt.chars().count()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

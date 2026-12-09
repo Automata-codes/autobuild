@@ -4717,6 +4717,20 @@
       "cost_usd": 0,
       "commit": "055df6f",
       "features": "splash marks blocked session stores (symlink/non-regular) as blocked with resume-disabled note instead of misleading 0 entries, via SessionStore::blocked(); fresh-project build (live splash probe)"
+    },
+    {
+      "cycle": 337,
+      "date": "2026-12-09",
+      "project": "Lessons windowed-marker probe (lessonsmarker.py, stdlib) against live nested --lessons run",
+      "checker": "agent script ran live twice PASS plus my independent rerun PASS; arithmetic verified independently (11+6000*101+10=606021 bytes >512KiB); nested run copied marker verbatim: middle truncated showing 2000-char head + 4000-char tail of 606021-byte file",
+      "result": "pass",
+      "perf_ms": 33844,
+      "tools": 9,
+      "prompt_tokens": 39270,
+      "completion_tokens": 8101,
+      "cost_usd": 0,
+      "commit": "7dbe2c3",
+      "features": "windowed (>512KiB) lessons excerpt marker quantified with exact file byte size from metadata instead of bare middle-truncated; stale 6050 bound in large-file test updated to 6100 for longer marker; fresh-project build (live lessons-marker probe)"
     }
   ]
 }
