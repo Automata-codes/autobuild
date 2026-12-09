@@ -207,7 +207,15 @@ impl<'a> Agent<'a> {
         };
         let edit_rest = if first_word == "edit" {
             extract_after_ci(prompt, "edit ").filter(|rest| {
-                parse_edit(rest).map(|(p, _, _)| looks_like_path(&p)).unwrap_or(false)
+                // Article-led rests ("edit the config.yaml: ...")
+                // parsed path "the config.yaml" (dot = path-like)
+                // and direct-edited a nonexistent spaced file;
+                // fall through like grep/read (cycle 299).
+                parse_edit(rest)
+                    .map(|(p, _, _)| {
+                        looks_like_path(&p) && !sentence_article(second_word, rest)
+                    })
+                    .unwrap_or(false)
             })
         } else {
             None
@@ -229,9 +237,14 @@ impl<'a> Agent<'a> {
             extract_after_ci(prompt, "write ").filter(|rest| {
                 // Spaced paths (<=3 words, path-like) take the direct
                 // path like read (cycle 34); sentences still fall through.
+                // Article-led rests ("write the output.txt: ...") would
+                // create a junk file with the literal spaced name;
+                // fall through to the model loop instead (cycle 300).
                 rest.split_once(": ").map(|(p, _)| {
                     let pt = p.trim();
-                    pt.split_whitespace().count() <= 3 && looks_like_path(pt)
+                    pt.split_whitespace().count() <= 3
+                        && looks_like_path(pt)
+                        && !sentence_article(second_word, rest)
                 }).unwrap_or(false)
             })
         } else {
@@ -2059,6 +2072,39 @@ mod tests {
             "single-token grep the no longer direct: {}",
             r.summary
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grammar_ignores_articles_in_edit_and_write() {
+        // Cycle-299 sibling for the mutating branches: "edit the
+        // config.yaml: ..." parsed path "the config.yaml" (dot =
+        // path-like) and direct-edited a nonexistent file;
+        // "write the output.txt: ..." created a junk file with
+        // that literal spaced name. Both must reach the model
+        // loop instead. Possessive spaced paths ("my notes.txt",
+        // pinned by existing tests) stay direct.
+        let dir = std::env::temp_dir().join(format!("ab-article2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("config.yaml"), "timeout: 10\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("edit the config.yaml: timeout: 10 => timeout: 30", true);
+        assert!(
+            r.summary.contains("mock"),
+            "article-led edit captured by direct grammar: {}",
+            r.summary
+        );
+        assert!(!dir.join("the config.yaml").exists(), "junk edit target created");
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("write the output.txt: hello", true);
+        assert!(
+            r.summary.contains("mock"),
+            "article-led write captured by direct grammar: {}",
+            r.summary
+        );
+        assert!(!dir.join("the output.txt").exists(), "junk write target created");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -4188,6 +4188,26 @@
   89087+17602, cached 38476), external checker
   passed vs an independent Python reference.
   Scorecard: 296/300 projects.
+- Article guard covers edit/write branches:
+  cycle 299 fixed grep/search/read capture;
+  the mutating branches had the same hole, worse:
+  "edit the config.yaml: a => b" parsed path
+  "the config.yaml" (the dot made it path-like)
+  and direct-edited a nonexistent spaced file,
+  while "write the output.txt: hi" created a
+  junk file with that literal name instead of
+  reaching the model loop. `sentence_article`
+  now also guards `edit_rest` and `write_rest`;
+  possessive spaced paths ("write my notes.txt",
+  pinned by existing tests) stay direct. Test
+  `direct_grammar_ignores_articles_in_edit_and_write`
+  pins fall-through + no junk files created.
+  Suites 233 default / 258 http green; release
+  http build ok; mock bench 0/2 documented.
+  Dogfood cycle 300 recorded: JSON CLI tool from
+  scratch (tools 5, tok 26535+14328, cached
+  19512), external checker passed. Scorecard:
+  297/301 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

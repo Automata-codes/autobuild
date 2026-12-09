@@ -4199,6 +4199,20 @@
       "cost_usd": 0,
       "commit": "0528cc2",
       "features": "direct grammar ignores sentence-initial articles (grep the logs..., read the config.yaml fall through to model loop; bare grep hello / grep the stay direct); fresh-project build (Rust word-frequency CLI)"
+    },
+    {
+      "cycle": 300,
+      "date": "2026-12-09",
+      "project": "JSON CLI tool (jsontool.py, stdlib) from scratch",
+      "checker": "independent expectations via json.dumps in checker: pretty/compact round-trips (nested, unicode unescaped, BOM), get paths (dict/list/scalar), not-found vs invalid-value path errors, decoder line/col errors per subcommand, usage exits",
+      "result": "pass",
+      "perf_ms": 42171,
+      "tools": 5,
+      "prompt_tokens": 26535,
+      "completion_tokens": 14328,
+      "cost_usd": 0,
+      "commit": "6e915a7",
+      "features": "direct grammar article guard extended to edit/write branches (edit the config.yaml / write the output.txt fall through to model loop instead of editing/creating junk spaced files); fresh-project build (JSON CLI tool)"
     }
   ]
 }
