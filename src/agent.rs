@@ -318,12 +318,8 @@ impl<'a> Agent<'a> {
             };
             plan.push(format!("Read {target} (bounded, inside workspace)"));
             tool_calls = 1;
-            match tools::read_file(ws, &target, 16_384) {
-                Ok(text) => {
-                    let shown = text.len();
-                    let truncated = std::fs::metadata(ws.join(&target))
-                        .map(|m| m.len() > 16_384)
-                        .unwrap_or(false);
+            match tools::read_file_probe(ws, &target, 16_384) {
+                Ok((text, shown, truncated)) => {
                     let text = if truncated {
                         format!("{text}\n[… truncated: showing first 16384 bytes …]")
                     } else {
@@ -3070,6 +3066,48 @@ mod tests {
             r2.summary.contains("Local provider (mock"),
             "sentence hijacked by direct grammar: {}",
             r2.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_read_reports_raw_bytes_shown_for_lossy_files() {
+        // The direct-read summary counted decoded string bytes:
+        // a 16,384-byte file of invalid UTF-8 expands to 49,152
+        // replacement-char bytes and was reported as such, even
+        // though only 16,384 source bytes were read/shown.
+        // Truncation must come from the read itself (one-byte
+        // probe), not a racy second metadata stat.
+        let dir = std::env::temp_dir().join(format!("ab-readrawbytes-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("exact.bin"), vec![0xffu8; 16_384]).unwrap();
+        std::fs::write(dir.join("over.bin"), vec![0xffu8; 20_000]).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("read exact.bin", true);
+        assert!(
+            r.summary.contains("16384 bytes shown"),
+            "exact-cap raw byte count wrong: {}",
+            r.summary
+        );
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(!out.contains("truncated"), "exact-cap file falsely truncated: {}", r.summary);
+        let r2 = agent.run("read over.bin", true);
+        assert!(
+            r2.summary.contains("16384 bytes shown"),
+            "over-cap raw byte count wrong: {}",
+            r2.summary
+        );
+        let out2 = r2.tool_output.clone().unwrap_or_default();
+        assert!(
+            out2.contains("[… truncated: showing first 16384 bytes"),
+            "over-cap truncation not disclosed"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

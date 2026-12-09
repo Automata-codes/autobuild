@@ -98,6 +98,22 @@ pub fn walk_files_capped(workspace: &Path, max: usize) -> (Vec<PathBuf>, bool, u
 /// read still allocated the entire file — and blocked to EOF
 /// on non-regular inputs).
 pub fn read_file(workspace: &Path, rel: &str, max_bytes: usize) -> Result<String, ToolError> {
+    read_file_probe(workspace, rel, max_bytes).map(|(text, _, _)| text)
+}
+
+/// Like `read_file`, but returns (text, raw_bytes_shown,
+/// truncated) from the same single read: reads at most
+/// `max_bytes + 1` source bytes, decodes only the first
+/// `max_bytes` (lossy), and reports the raw source-byte count
+/// plus whether more bytes existed. Callers must not re-stat
+/// the file afterwards to decide truncation or bytes shown —
+/// that races concurrent writes and miscounts lossy expansion
+/// (invalid bytes decode to 3-byte replacement chars).
+pub fn read_file_probe(
+    workspace: &Path,
+    rel: &str,
+    max_bytes: usize,
+) -> Result<(String, usize, bool), ToolError> {
     use std::io::Read as _;
     let path = resolve_inside(workspace, rel)?;
     if !path.exists() {
@@ -106,10 +122,15 @@ pub fn read_file(workspace: &Path, rel: &str, max_bytes: usize) -> Result<String
     let file = std::fs::File::open(&path).map_err(ToolError::Io)?;
     let limit = u64::try_from(max_bytes).unwrap_or(u64::MAX);
     let mut bytes = Vec::new();
-    file.take(limit)
+    file.take(limit.saturating_add(1))
         .read_to_end(&mut bytes)
         .map_err(ToolError::Io)?;
-    Ok(String::from_utf8_lossy(&bytes).to_string())
+    let truncated = (bytes.len() as u64) > limit;
+    if truncated {
+        bytes.truncate(max_bytes);
+    }
+    let shown = bytes.len();
+    Ok((String::from_utf8_lossy(&bytes).to_string(), shown, truncated))
 }
 
 /// Paged read for large files: at most `max_chars` starting at

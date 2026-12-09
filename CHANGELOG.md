@@ -1891,6 +1891,19 @@
   conical wedge calculator CLI from scratch (tools 6,
   tok 30332+10327, cached 23468), external checker passed.
   Scorecard: 164/164 projects.
+- Direct-read raw-byte probe: the direct `read` command
+  counted decoded string bytes and re-stat'd the file to
+  decide truncation — a 16,384-byte file of invalid UTF-8
+  reported "49152 bytes shown", and the metadata check
+  raced the read. New `tools::read_file_probe` reads at
+  most cap+1 source bytes in one pass, decodes only the
+  first cap, and returns (text, raw bytes shown, exact
+  truncated); `read_file` delegates to it unchanged. Test
+  `direct_read_reports_raw_bytes_shown_for_lossy_files`;
+  suites 185 default / 193 http green. Dogfood cycle 164
+  recorded: icosagonal pyramid calculator CLI from scratch
+  (tools 4, tok 17315+5889, cached 12868), external checker
+  passed. Scorecard: 165/165 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

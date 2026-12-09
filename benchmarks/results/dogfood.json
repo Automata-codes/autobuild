@@ -2295,6 +2295,20 @@
       "cost_usd": 0,
       "commit": "7737a74",
       "features": "session count_capped (16MiB startup scan bound for splash; truncated flag, final-line exactness); fresh-project build (conical wedge calculator)"
+    },
+    {
+      "cycle": 164,
+      "date": "2026-12-09",
+      "project": "Regular icosagonal pyramid calculator CLI (icosapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 16520,
+      "tools": 4,
+      "prompt_tokens": 17315,
+      "completion_tokens": 5889,
+      "cost_usd": 0,
+      "commit": "b185b77",
+      "features": "direct read reports raw source bytes via one-byte-probe read_file_probe (no racy metadata restat, no lossy-expansion miscount, exact truncation); fresh-project build (icosagonal pyramid calculator)"
     }
   ]
 }
