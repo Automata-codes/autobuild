@@ -114,17 +114,24 @@ def make_venv(venv: Path, repo: Path, timeout: int):
 
 
 def perf_metrics(agent_out: str):
+    # Last match wins (as in run_bench.parse_perf): render_turn
+    # prints the genuine perf line after all agent content in
+    # one-shot runs, so summing/first-matching every perf-shaped
+    # line in the output lets quoted agent content inflate the
+    # official accounting. Codex's "tokens used" total is
+    # likewise taken from its last report.
     perf = re.findall(
         r"perf (\d+)ms · tools (\d+) · provider (\S+)(?: · tok (\d+)\+(\d+) \$([0-9.]+))?",
         agent_out)
+    t = perf[-1] if perf else None
     # Codex exec reports a single "tokens used" total instead.
-    m = re.search(r"tokens used\s*\n?([\d,]+)", agent_out)
+    used = re.findall(r"tokens used\s*\n?([\d,]+)", agent_out)
     return {
-        "tool_calls": sum(int(t[1]) for t in perf),
-        "prompt_tokens": sum(int(t[3]) for t in perf if t[3]),
-        "completion_tokens": sum(int(t[4]) for t in perf if t[4]),
-        "total_tokens_reported": int(m.group(1).replace(",", "")) if m else 0,
-        "cost_usd": round(sum(float(t[5]) for t in perf if t[5]), 6),
+        "tool_calls": int(t[1]) if t else 0,
+        "prompt_tokens": int(t[3]) if t and t[3] else 0,
+        "completion_tokens": int(t[4]) if t and t[4] else 0,
+        "total_tokens_reported": int(used[-1].replace(",", "")) if used else 0,
+        "cost_usd": round(float(t[5]), 6) if t and t[5] else 0.0,
         "tool_errors": agent_out.count("ERROR:"),
     }
 

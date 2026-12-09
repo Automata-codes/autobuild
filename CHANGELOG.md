@@ -795,6 +795,19 @@
   Dogfood cycle 71 recorded: age calculator CLI from scratch
   (tools 4, tok 16428+4974, cached 11972), external checker
   passed. Scorecard: 72/72 projects.
+- Official perf parsing integrity: `run_official.perf_metrics`
+  now takes the LAST perf-line match (and last Codex
+  `tokens used` report) instead of summing/first-matching
+  every match in agent output — the headline records' tool/
+  token/cost accounting can no longer be inflated by quoted
+  perf-shaped content (same fix as run_bench, cycle 71; the
+  `tool_errors` occurrence-count definition is unchanged).
+  Dogfood cycle 72 recorded honestly: heat-index CLI —
+  attempt 1 hit max-turns (50) researching coefficients
+  online after the prompt's c6/c7 were themselves wrong
+  (914°F at 90/70); correction run fixed c6=-5.481717e-2,
+  c7=1.22874e-3 and verified (105.89), totals summed
+  (tools 36, tok 268952+93512). Scorecard: 73/73 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

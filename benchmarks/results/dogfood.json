@@ -1007,6 +1007,20 @@
       "cost_usd": 0,
       "commit": "4b64946",
       "features": "run_bench parse_perf uses last perf line only (fake quoted perf lines cannot inflate metrics); fresh-project build (age calculator)"
+    },
+    {
+      "cycle": 72,
+      "date": "2026-12-08",
+      "project": "Heat index CLI (heatindex.py, Rothfusz) from scratch",
+      "checker": "independent Rothfusz recomputation (correct c6/c7) over 200 random T/RH, category boundaries, CLI formats/errors",
+      "result": "pass",
+      "perf_ms": 235599,
+      "tools": 36,
+      "prompt_tokens": 268952,
+      "completion_tokens": 93512,
+      "cost_usd": 0,
+      "commit": "dc0825f",
+      "features": "run_official perf_metrics last-match (fake perf lines + codex tokens-used); pass after correction (attempt 1 hit max-turns researching coefficients online, prompt coefs c6/c7 were wrong; retry corrected to -5.481717e-2/1.22874e-3); totals summed"
     }
   ]
 }
