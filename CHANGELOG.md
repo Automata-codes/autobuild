@@ -2005,6 +2005,23 @@
   tricosagonal pyramid calculator CLI from scratch (tools
   5, tok 21544+5406, cached 17208), external checker
   passed. Scorecard: 171/171 projects.
+- Grep/retrieval disclose non-regular skips: entries that
+  are neither regular files nor directories (FIFO, device,
+  socket, broken link) hit the `!is_file` continue in both
+  `grep_capped` and pre-retrieval and were skipped silently
+  — the one unaccounted skip category, so content reachable
+  only through them looked absent rather than unsearched.
+  Both now count them under a "non-regular file(s)" skipped
+  marker (count only, never content); directories and
+  symlinked dirs stay silent and hit counts are unaffected
+  (`real_hit_count` excludes `[skipped ` lines). Tests
+  `grep_marks_files_skipped_for_non_regular` and
+  `relevant_context_marks_non_regular_skips`; suites 193
+  default / 201 http green, plus live direct-grep smoke
+  (hit + marker, count 1). Dogfood cycle 171 recorded:
+  tricosagonal prism calculator CLI from scratch (tools 4,
+  tok 16100+5924, cached 12100), external checker passed.
+  Scorecard: 172/172 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

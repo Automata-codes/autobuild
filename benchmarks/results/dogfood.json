@@ -2393,6 +2393,20 @@
       "cost_usd": 0,
       "commit": "acd4f33",
       "features": "lessons IO refuses non-regular paths by metadata (FIFO lessons file loads as absent and appends no-op instead of blocking every turn; fast-path read bounded by take with slow-path fallthrough on growth); fresh-project build (tricosagonal pyramid calculator)"
+    },
+    {
+      "cycle": 171,
+      "date": "2026-12-09",
+      "project": "Regular tricosagonal prism calculator CLI (tricoprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 19138,
+      "tools": 4,
+      "prompt_tokens": 16100,
+      "completion_tokens": 5924,
+      "cost_usd": 0,
+      "commit": "f250ce1",
+      "features": "grep and pre-retrieval disclose non-regular skips (FIFO/device/broken-link entries counted with skipped markers; directories stay silent, hit counts unaffected); fresh-project build (tricosagonal prism calculator)"
     }
   ]
 }

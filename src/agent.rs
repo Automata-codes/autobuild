@@ -1062,11 +1062,18 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     let mut skipped_large = 0usize;
     let mut skipped_binary = 0usize;
     let mut skipped_symlinked = 0usize;
+    let mut skipped_non_regular = 0usize;
     let mut skipped_unreadable = 0usize;
     let (entries, walk_truncated, unreadable_dirs) = tools::walk_files_capped(ws, 4096);
     let mut saturated = false;
     'outer: for path in entries {
         if !path.is_file() {
+            // Parity with grep: directories stay silent, but
+            // non-regular entries (FIFO/device/broken link)
+            // are disclosed instead of silently unsearched.
+            if !path.is_dir() {
+                skipped_non_regular += 1;
+            }
             continue;
         }
         if path
@@ -1141,6 +1148,11 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     if skipped_symlinked > 0 {
         skip_parts.push(format!(
             "skipped {skipped_symlinked} symlinked file(s) during pre-retrieval"
+        ));
+    }
+    if skipped_non_regular > 0 {
+        skip_parts.push(format!(
+            "skipped {skipped_non_regular} non-regular file(s) during pre-retrieval"
         ));
     }
     if skipped_unreadable > 0 {
@@ -3753,6 +3765,30 @@ mod tests {
         assert!(ctx.contains("small.py"), "small hit lost:\n{ctx}");
         assert!(!ctx.contains("blob.bin"), "binary content searched:\n{ctx}");
         assert!(!ctx.contains("link.py"), "symlink read through:\n{ctx}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn relevant_context_marks_non_regular_skips() {
+        // Pre-retrieval mirrored grep's silent !is_file skip:
+        // a FIFO/non-regular entry was unsearched with no
+        // marker, so a token reachable only there looked
+        // absent. Parity with grep (cycle 171).
+        let dir = std::env::temp_dir().join(format!("ab-relskipnr-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("small.py"), "# call zeta_token here\n").unwrap();
+        let st = std::process::Command::new("mkfifo")
+            .arg(dir.join("pipe.py"))
+            .status()
+            .expect("mkfifo available");
+        assert!(st.success(), "mkfifo failed");
+        let ctx = relevant_context(&dir, "fix zeta_token bug");
+        assert!(
+            ctx.contains("skipped 1 non-regular file(s) during pre-retrieval"),
+            "non-regular skip not marked:\n{ctx}"
+        );
+        assert!(ctx.contains("small.py"), "small hit lost:\n{ctx}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

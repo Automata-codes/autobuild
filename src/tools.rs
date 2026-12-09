@@ -480,6 +480,7 @@ pub fn real_hit_count(lines: &[String]) -> usize {
 /// (metadata/read failures) unavoidably, but accounted:
 /// trailing `[skipped N file(s) over 1MiB …]` / `[skipped N
 /// binary file(s) …]` / `[skipped N symlinked file(s) …]` /
+/// `[skipped N non-regular file(s) …]` /
 /// `[skipped N unreadable file(s) …]` marker lines (never
 /// their content) keep "no matches" from being false ground
 /// truth when the needle may live in an unsearched file.
@@ -505,6 +506,7 @@ pub fn grep_capped(
     let mut skipped_large = 0usize;
     let mut skipped_binary = 0usize;
     let mut skipped_symlinked = 0usize;
+    let mut skipped_non_regular = 0usize;
     let mut skipped_unreadable = 0usize;
     let (entries, walk_truncated, unreadable_dirs) = walk_files_capped(workspace, 4096);
     // Set when the at-cap probe finds one more match: the scan
@@ -513,6 +515,14 @@ pub fn grep_capped(
     let mut probed_past_cap = false;
     'scan: for p in entries {
         if !p.is_file() {
+            // Directories are expected non-files (symlinked
+            // dirs are never descended either); anything else
+            // that is neither - FIFO/device/socket/broken
+            // link - was silently unsearched. Disclose it like
+            // every other skip category (count only).
+            if !p.is_dir() {
+                skipped_non_regular += 1;
+            }
             continue;
         }
         // Never read through a symlink: it may target a file
@@ -567,6 +577,11 @@ pub fn grep_capped(
     if skipped_symlinked > 0 {
         hits.push(format!(
             "[skipped {skipped_symlinked} symlinked file(s) during search; narrow the search or page through results]"
+        ));
+    }
+    if skipped_non_regular > 0 {
+        hits.push(format!(
+            "[skipped {skipped_non_regular} non-regular file(s) during search; narrow the search or page through results]"
         ));
     }
     if skipped_unreadable > 0 {
@@ -1127,6 +1142,37 @@ mod tests {
         assert!(
             hits.iter().any(|h| h.starts_with("[skipped 1 binary file(s)")),
             "binary skip not marked: {hits:?}"
+        );
+        assert_eq!(real_hit_count(&hits), 1, "marker inflated the hit count");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn grep_marks_files_skipped_for_non_regular() {
+        // Entries that are neither regular files nor dirs (a
+        // FIFO here) hit the !is_file continue and were skipped
+        // silently - the one grep skip category with no marker,
+        // so content reachable only through them looked absent
+        // rather than unsearched. Count them (never content);
+        // real directories stay silent as before.
+        let dir = std::env::temp_dir().join(format!("ab-grepfifo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("target.txt"), "needle in target\n").unwrap();
+        std::fs::create_dir_all(dir.join("subdir")).unwrap();
+        let st = std::process::Command::new("mkfifo")
+            .arg(dir.join("pipe.txt"))
+            .status()
+            .expect("mkfifo available");
+        assert!(st.success(), "mkfifo failed");
+        let hits = grep(&dir, "needle", 50).unwrap();
+        assert!(
+            hits.iter().any(|h| h.contains("needle in target")),
+            "direct file not searched: {hits:?}"
+        );
+        assert!(
+            hits.iter().any(|h| h.starts_with("[skipped 1 non-regular file(s)")),
+            "non-regular skip not marked: {hits:?}"
         );
         assert_eq!(real_hit_count(&hits), 1, "marker inflated the hit count");
         let _ = std::fs::remove_dir_all(&dir);
