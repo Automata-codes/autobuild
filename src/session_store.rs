@@ -116,6 +116,14 @@ impl SessionStore {
     /// truncated is true. A final over-cap line that ends the
     /// file is still counted (not truncated). Startup display
     /// uses this so a huge transcript cannot tax every launch.
+    /// True when every store operation will refuse: a symlinked
+    /// path component or a non-regular session file. Display
+    /// surfaces must say "blocked", not report a misleading
+    /// zero-entry count indistinguishable from an empty store.
+    pub fn blocked(&self) -> bool {
+        session_symlink_blocked(&self.path) || is_non_regular_path(&self.path)
+    }
+
     pub fn count_capped(&self, max_bytes: u64) -> (usize, bool) {
         self.count_inner(max_bytes)
     }

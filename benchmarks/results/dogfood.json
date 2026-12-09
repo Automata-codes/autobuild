@@ -4703,6 +4703,20 @@
       "cost_usd": 0,
       "commit": "3c71745",
       "features": "research-only audit: config clamp edges (max_turns/shell_timeout already 1..200/1..600 with unparseable-keeps-current, tested) verified sound; no product change; fresh-project build (SemVer tool)"
+    },
+    {
+      "cycle": 336,
+      "date": "2026-12-09",
+      "project": "Splash blocked-store probe (splashblock.py, stdlib) against live --tui/REPL",
+      "checker": "agent script rerun green (3 PASS) plus independent probes: FIFO session file shows blocked (no 0-entries claim), init-empty store shows honest 0, one REPL turn persists 2 entries shown next splash",
+      "result": "pass",
+      "perf_ms": 14668,
+      "tools": 5,
+      "prompt_tokens": 18737,
+      "completion_tokens": 4137,
+      "cost_usd": 0,
+      "commit": "055df6f",
+      "features": "splash marks blocked session stores (symlink/non-regular) as blocked with resume-disabled note instead of misleading 0 entries, via SessionStore::blocked(); fresh-project build (live splash probe)"
     }
   ]
 }

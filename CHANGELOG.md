@@ -5050,6 +5050,29 @@
   tok 35327+8641, cached 26168), external checker
   passed vs an independent reference comparator.
   Scorecard: 331/336 projects.
+- Splash marks blocked session stores: mapped
+  from OpenAI's function-calling guide (fetched
+  this cycle) — state/exposure honesty about
+  what the tool surface can actually do. A
+  symlinked or non-regular session file makes
+  every store operation refuse, yet the splash
+  counted it as "0 entr(ies) on disk" -
+  indistinguishable from an empty store.
+  SessionStore::blocked() now exposes the shared
+  guard (symlink components + non-regular file);
+  the splash prints "session store: blocked
+  (symlinked or non-regular path); resume
+  disabled" instead of the count, while empty
+  and populated stores keep their exact counts.
+  Test `splash_marks_blocked_session_store`
+  (FIFO fixture) pins blocked + no zero claim.
+  Suites 259 default / 285 http green; release
+  http build ok; mock bench 0/2 documented.
+  Dogfood cycle 336 recorded: live splash probe
+  (tools 5, tok 18737+4137, cached 5176); agent
+  script rerun green (blocked/empty/populated)
+  plus an independent probe passed. Scorecard:
+  332/337 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

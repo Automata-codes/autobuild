@@ -251,13 +251,19 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
     }
     let store = SessionStore::new(&cfg.workspace);
     if cfg.workspace.join(".autobuild").exists() {
-        // Capped count: a huge transcript must not tax every
-        // startup with a full scan just for the splash line.
-        let (n, capped) = store.count_capped(16 * 1024 * 1024);
-        let label = if capped {
-            format!("session store: {n}+ entr(ies) on disk (first 16MiB counted)")
+        // Blocked stores (symlinked/non-regular session path)
+        // count as 0 - say blocked, not empty (honest splash).
+        let label = if store.blocked() {
+            "session store: blocked (symlinked or non-regular path); resume disabled".to_string()
         } else {
-            format!("session store: {n} entr(ies) on disk")
+            // Capped count: a huge transcript must not tax every
+            // startup with a full scan just for the splash line.
+            let (n, capped) = store.count_capped(16 * 1024 * 1024);
+            if capped {
+                format!("session store: {n}+ entr(ies) on disk (first 16MiB counted)")
+            } else {
+                format!("session store: {n} entr(ies) on disk")
+            }
         };
         if writeln!(out, "  {}", theme::paint(theme::TEXT_FAINT, &label)).is_err() {
             return;
@@ -1048,6 +1054,35 @@ mod tests {
             read_repl_line(&mut cur).unwrap(),
             crate::mcp::LineRead::Eof
         ));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn splash_marks_blocked_session_store() {
+        // A symlinked/non-regular session path is refused by
+        // every store operation, but the splash counted it as
+        // "0 entr(ies) on disk" - indistinguishable from an
+        // empty store. Blocked must say blocked.
+        let dir = std::env::temp_dir().join(format!("ab-splashblock-{}", std::process::id()));
+        let sessions = dir.join(".autobuild").join("sessions");
+        std::fs::create_dir_all(&sessions).unwrap();
+        let st = std::process::Command::new("mkfifo")
+            .arg(sessions.join("session.jsonl"))
+            .status()
+            .expect("mkfifo available");
+        assert!(st.success(), "mkfifo failed");
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut input = std::io::Cursor::new(b"/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("blocked"), "blocked store unmarked:\n{text}");
+        assert!(
+            !text.contains("0 entr(ies) on disk"),
+            "blocked store mislabeled as empty:\n{text}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
