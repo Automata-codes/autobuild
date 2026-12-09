@@ -1525,6 +1525,20 @@
       "cost_usd": 0,
       "commit": "8a50628",
       "features": "parse_kv splits at first = or : delimiter (configparser parity; values may contain the other delimiter); fresh-project build (annulus calculator)"
+    },
+    {
+      "cycle": 109,
+      "date": "2026-12-08",
+      "project": "Regular tetrahedron calculator CLI (tetra.py, stdlib) from scratch",
+      "checker": "independent sqrt-formula recomputation over 300 random edges, unit-edge exacts, scaling laws, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 23263,
+      "tools": 6,
+      "prompt_tokens": 24909,
+      "completion_tokens": 6530,
+      "cost_usd": 0,
+      "commit": "c97d5f1",
+      "features": "grep binary-skip accounting marker ([skipped N binary file(s)] via real_hit_count-excluded prefix, count only); fresh-project build (regular tetrahedron calculator)"
     }
   ]
 }

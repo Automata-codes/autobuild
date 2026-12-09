@@ -405,10 +405,11 @@ pub fn real_hit_count(lines: &[String]) -> usize {
 }
 
 /// Workspace text search: `path:line: content`, bounded. Files
-/// over 1 MiB are skipped for boundedness, but accounted: a
-/// trailing `[skipped N file(s) over 1MiB …]` marker line (never
-/// their content) keeps "no matches" from being false ground
-/// truth when the needle may live in an unsearched large file.
+/// over 1 MiB and binary files are skipped for boundedness, but
+/// accounted: trailing `[skipped N file(s) over 1MiB …]` /
+/// `[skipped N binary file(s) …]` marker lines (never their
+/// content) keep "no matches" from being false ground truth
+/// when the needle may live in an unsearched file.
 pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, ToolError> {
     grep_capped(workspace, needle, max).map(|(h, _)| h)
 }
@@ -429,6 +430,7 @@ pub fn grep_capped(
     }
     let mut hits = Vec::new();
     let mut skipped_large = 0usize;
+    let mut skipped_binary = 0usize;
     let (entries, walk_truncated) = walk_files_capped(workspace, 4096);
     for p in entries {
         if !p.is_file() {
@@ -446,6 +448,7 @@ pub fn grep_capped(
         }
         let Ok(bytes) = std::fs::read(&p) else { continue };
         if looks_binary(&bytes) {
+            skipped_binary += 1;
             continue;
         }
         let text = String::from_utf8_lossy(&bytes);
@@ -467,6 +470,11 @@ pub fn grep_capped(
     if skipped_large > 0 {
         hits.push(format!(
             "[skipped {skipped_large} file(s) over 1MiB during search; narrow the search or page through results]"
+        ));
+    }
+    if skipped_binary > 0 {
+        hits.push(format!(
+            "[skipped {skipped_binary} binary file(s) during search; narrow the search or page through results]"
         ));
     }
     if walk_truncated {
@@ -893,6 +901,32 @@ mod tests {
         assert!(!hits2.iter().any(|h| h.starts_with("[skipped")), "{hits2:?}");
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[test]
+    fn grep_marks_files_skipped_for_binary_content() {
+        // Binary files are skipped for boundedness (NUL byte in
+        // the first 8KiB), but silently: "(no matches)" for a
+        // needle living only in a binary file is false ground
+        // truth, exactly like the over-1MiB skip case. The
+        // result must account for the skip (count only) with a
+        // [skipped ...] marker that real_hit_count excludes.
+        let dir = std::env::temp_dir().join(format!("ab-grepbin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("small.txt"), "needle small\n").unwrap();
+        std::fs::write(dir.join("blob.bin"), b"needle binary\x00more needle\n").unwrap();
+        let hits = grep(&dir, "needle", 50).unwrap();
+        assert!(hits.iter().any(|h| h.contains("needle small")), "{hits:?}");
+        assert!(
+            !hits.iter().any(|h| h.contains("needle binary")),
+            "binary file content was searched: {hits:?}"
+        );
+        assert!(
+            hits.iter().any(|h| h.starts_with("[skipped 1 binary file(s)")),
+            "binary skip not marked: {hits:?}"
+        );
+        assert_eq!(real_hit_count(&hits), 1, "marker inflated the hit count");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(unix)]

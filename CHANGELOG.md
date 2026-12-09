@@ -1225,6 +1225,19 @@
   recorded: annulus calculator CLI from scratch (tools 11,
   tok 62113+14907, cached 30880), external checker passed.
   Scorecard: 109/109 projects.
+- Grep binary-skip accounting: `grep_capped` now counts
+  files skipped as binary (NUL byte in the first 8KiB) and
+  appends a `[skipped N binary file(s) during search; …]`
+  marker line (count only, never content), mirroring the
+  existing over-1MiB and walk-cap markers. Previously a
+  needle living only in binary files reported a clean
+  "(no matches)" — false ground truth. The marker uses the
+  `[skipped ` prefix `real_hit_count` already excludes.
+  Test `grep_marks_files_skipped_for_binary_content`; suites
+  152 default / 159 http green. Dogfood cycle 109 recorded:
+  regular tetrahedron calculator CLI from scratch (tools 6,
+  tok 24909+6530, cached 20140), external checker passed.
+  Scorecard: 110/110 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
