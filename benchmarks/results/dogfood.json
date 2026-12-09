@@ -895,6 +895,20 @@
       "cost_usd": 0,
       "commit": "a47cf8e",
       "features": "bounded MCP stdin lines (16MiB cap, resync, parse-error response); fresh-project build (dew point)"
+    },
+    {
+      "cycle": 64,
+      "date": "2026-12-08",
+      "project": "Prime factorization CLI (factor.py, stdlib) from scratch",
+      "checker": "naive recomputation 2..499, prime powers, 999979x999983, prime near 10^12 timing, is_prime edges, CLI errors",
+      "result": "pass",
+      "perf_ms": 14812,
+      "tools": 5,
+      "prompt_tokens": 18399,
+      "completion_tokens": 4953,
+      "cost_usd": 0,
+      "commit": "e89442c",
+      "features": "bounded REPL stdin lines via shared bounded reader (16MiB, resync, discard notice); fresh-project build (factorization)"
     }
   ]
 }

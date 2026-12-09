@@ -7,7 +7,7 @@ use crate::config::Config;
 use crate::session_store::SessionStore;
 use crate::theme;
 use crate::tui;
-use std::io::{BufRead, Write};
+use std::io::Write;
 
 /// Clip one metadata line (prompt echo, plan step) to
 /// `max_chars` characters with an ellipsis mark. The summary is
@@ -92,6 +92,15 @@ pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
     );
 }
 
+/// Read one REPL input line through the shared bounded reader
+/// (cycle 63): over-cap pastes are discarded without being
+/// materialized, and reading resyncs at the next newline.
+pub fn read_repl_line(
+    reader: &mut impl std::io::BufRead,
+) -> std::io::Result<crate::mcp::LineRead> {
+    crate::mcp::read_bounded_line(reader, crate::mcp::MAX_LINE_BYTES)
+}
+
 pub fn interactive(cfg: &Config) {
     run_session(cfg, false);
 }
@@ -110,7 +119,7 @@ fn run_session(cfg: &Config, tui_mode: bool) {
         );
     }
     let stdin = std::io::stdin();
-    let mut lines = stdin.lock().lines();
+    let mut input_reader = stdin.lock();
     let mut agent = Agent::new(cfg);
     // Resume: turns persisted by earlier processes re-enter history
     // (bounded to the last 6) instead of starting with amnesia.
@@ -141,9 +150,19 @@ fn run_session(cfg: &Config, tui_mode: bool) {
     loop {
         print!("{}", theme::paint(theme::ACCENT_STRONG, "\nautobuild › "));
         let _ = std::io::stdout().flush();
-        let Some(Ok(line)) = lines.next() else {
-            println!();
-            break;
+        let line = match read_repl_line(&mut input_reader) {
+            Ok(crate::mcp::LineRead::Line(l)) => l,
+            Ok(crate::mcp::LineRead::TooLong) => {
+                println!(
+                    "  Input line too long ({} byte limit) — discarded.",
+                    crate::mcp::MAX_LINE_BYTES
+                );
+                continue;
+            }
+            _ => {
+                println!();
+                break;
+            }
         };
         let input = line.trim();
         if input.is_empty() {
@@ -283,6 +302,35 @@ pub fn doctor(cfg: &Config) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repl_line_reader_bounds_and_resyncs() {
+        // The REPL read lines() unbounded: one giant pasted line
+        // allocates whole before any handling. It must cap at the
+        // shared MCP line limit, discard over-cap lines without
+        // materializing them, and resync at the next newline.
+        use std::io::Cursor;
+        let mut cur = Cursor::new(b"hello\nworld\n".to_vec());
+        assert!(matches!(
+            read_repl_line(&mut cur).unwrap(),
+            crate::mcp::LineRead::Line(ref s) if s == "hello"
+        ));
+        let mut big = vec![b'x'; crate::mcp::MAX_LINE_BYTES + 1];
+        big.extend_from_slice(b"\nnext\n");
+        let mut cur = Cursor::new(big);
+        assert!(matches!(
+            read_repl_line(&mut cur).unwrap(),
+            crate::mcp::LineRead::TooLong
+        ));
+        assert!(matches!(
+            read_repl_line(&mut cur).unwrap(),
+            crate::mcp::LineRead::Line(ref s) if s == "next"
+        ));
+        assert!(matches!(
+            read_repl_line(&mut cur).unwrap(),
+            crate::mcp::LineRead::Eof
+        ));
+    }
 
     #[test]
     fn display_line_clips_long_metadata_lines() {

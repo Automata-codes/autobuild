@@ -698,6 +698,16 @@
   Dogfood cycle 63 recorded: dew-point calculator CLI from
   scratch (tools 6, tok 38357+29277, cached 32496), external
   checker passed. Scorecard: 64/64 projects.
+- Bounded REPL stdin lines: the interactive loop now reads
+  input through `read_repl_line` (the shared bounded reader
+  from cycle 63, 16 MiB cap) instead of unbounded `lines()` —
+  an oversized pasted line is discarded without being
+  materialized, the user gets a one-line notice, and reading
+  resyncs at the next newline. Test
+  `repl_line_reader_bounds_and_resyncs`; 118 tests green.
+  Dogfood cycle 64 recorded: prime factorization CLI from
+  scratch (tools 5, tok 18399+4953, cached 14648), external
+  checker passed. Scorecard: 65/65 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
