@@ -581,6 +581,17 @@
   Dogfood cycle 52 recorded: semver CLI from scratch (tools 5,
   tok 23031+8583, cached 14776), external checker passed.
   Scorecard: 53/53 projects.
+- Exact list cap markers: new `list_files_capped` returns the
+  walk's truncated flag, and all three list callers (direct,
+  model loop, MCP) mark truncation from it instead of
+  `len >= cap` — a complete listing of exactly 200 entries no
+  longer falsely claims to be truncated. (Grep hit-cap markers
+  keep at-least semantics: grep stops AT the cap without
+  knowing whether more matches exist.) Test
+  `list_exactly_at_cap_is_not_marked_truncated`; 107 tests
+  green. Dogfood cycle 53 recorded: Luhn checksum CLI from
+  scratch (tools 6, tok 23170+8156, cached 18348), external
+  checker passed. Scorecard: 54/54 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

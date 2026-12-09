@@ -741,6 +741,20 @@
       "cost_usd": 0,
       "commit": "e973036",
       "features": "workspace-map 400-entry cap marker via walk_files_capped; fresh-project build (semver tool)"
+    },
+    {
+      "cycle": 53,
+      "date": "2026-12-08",
+      "project": "Luhn checksum CLI (luhn.py, stdlib) from scratch",
+      "checker": "independent Luhn recomputation (uniqueness of check digit, lengths 1..25 payloads), known card numbers, CLI valid/invalid/error exits",
+      "result": "pass",
+      "perf_ms": 24266,
+      "tools": 6,
+      "prompt_tokens": 23170,
+      "completion_tokens": 8156,
+      "cost_usd": 0,
+      "commit": "e697db8",
+      "features": "exact list cap markers via list_files_capped (no false truncation at exactly cap); fresh-project build (Luhn tool)"
     }
   ]
 }

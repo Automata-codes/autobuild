@@ -161,16 +161,15 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     use crate::agent::{arg_string, arg_u64};
     let ws = &cfg.workspace;
     match name {
-        "autobuild_list" => crate::tools::list_files(ws, 200)
-            .map(|f| {
-                let body = f.join("\n");
-                if f.len() >= 200 {
-                    format!("{}\n{body}", crate::tools::cap_marker(f.len(), 200, "entries"))
-                } else {
-                    body
-                }
+        "autobuild_list" => {
+            let (f, truncated) = crate::tools::list_files_capped(ws, 200);
+            let body = f.join("\n");
+            Ok(if truncated {
+                format!("{}\n{body}", crate::tools::cap_marker(f.len(), 200, "entries"))
+            } else {
+                body
             })
-            .map_err(|e| e.to_string()),
+        }
         "autobuild_read" => {
             let path = arg_string(args, "path").ok_or("missing arg: path")?;
             let offset = arg_u64(args, "offset").unwrap_or(0) as usize;

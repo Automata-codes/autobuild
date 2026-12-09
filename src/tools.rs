@@ -8,8 +8,18 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 pub fn list_files(workspace: &Path, max: usize) -> Result<Vec<String>, ToolError> {
+    Ok(list_files_capped(workspace, max).0)
+}
+
+/// Like `list_files`, but also reports whether the walk stopped
+/// at the entry cap with entries undiscovered. Callers mark
+/// truncation from this flag (exact), not from `len >= cap`
+/// (which falsely marks a complete listing of exactly cap-many
+/// entries).
+pub fn list_files_capped(workspace: &Path, max: usize) -> (Vec<String>, bool) {
+    let (paths, truncated) = walk_files_capped(workspace, max);
     let mut out = Vec::new();
-    for p in walk_files(workspace, max) {
+    for p in paths {
         let shown = if p.is_dir() {
             format!("{}/", p.display())
         } else {
@@ -18,7 +28,7 @@ pub fn list_files(workspace: &Path, max: usize) -> Result<Vec<String>, ToolError
         out.push(shown);
     }
     out.sort();
-    Ok(out)
+    (out, truncated)
 }
 
 /// Sorted walk of workspace entries (files + dirs), skipping build/VCS noise.

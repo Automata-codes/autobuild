@@ -187,23 +187,19 @@ impl<'a> Agent<'a> {
         let (summary, tool_output) = if is_list_cmd {
             plan.push("Inspect workspace tree (read-only)".into());
             tool_calls = 1;
-            match tools::list_files(ws, 200) {
-                Ok(files) => {
-                    let body = if files.is_empty() {
-                        "(empty workspace)".to_string()
-                    } else if files.len() >= 200 {
-                        // Same honest-cap marker as the model/MCP
-                        // paths: a capped listing must not look
-                        // like a complete one.
-                        format!("{}\n{}", tools::cap_marker(files.len(), 200, "entries"), files.join("\n"))
-                    } else {
-                        files.join("\n")
-                    };
-                    plan.push(format!("Report {} paths", files.len()));
-                    (format!("Workspace contains {} entries.", files.len()), Some(body))
-                }
-                Err(e) => (format!("Could not list workspace: {e}"), None),
-            }
+            let (files, truncated) = tools::list_files_capped(ws, 200);
+            let body = if files.is_empty() {
+                "(empty workspace)".to_string()
+            } else if truncated {
+                // Exact-cap marker (cycle 24/43 parity): a capped
+                // listing must not look complete — and a complete
+                // listing of exactly 200 must not look capped.
+                format!("{}\n{}", tools::cap_marker(files.len(), 200, "entries"), files.join("\n"))
+            } else {
+                files.join("\n")
+            };
+            plan.push(format!("Report {} paths", files.len()));
+            (format!("Workspace contains {} entries.", files.len()), Some(body))
         } else if let Some(rest) = grep_rest {
             let needle = rest.trim().to_string();
             plan.push(format!("Search workspace text for {needle:?} (read-only)"));
@@ -698,16 +694,15 @@ impl<'a> Agent<'a> {
         let args = &call.arguments;
         let result: Result<String, String> = (|| {
             match call.name.as_str() {
-                "list_files" => tools::list_files(ws, 200)
-                    .map(|f| {
-                        let body = f.join("\n");
-                        if f.len() >= 200 {
-                            format!("{}\n{body}", tools::cap_marker(f.len(), 200, "entries"))
-                        } else {
-                            body
-                        }
+                "list_files" => {
+                    let (f, truncated) = tools::list_files_capped(ws, 200);
+                    let body = f.join("\n");
+                    Ok(if truncated {
+                        format!("{}\n{body}", tools::cap_marker(f.len(), 200, "entries"))
+                    } else {
+                        body
                     })
-                    .map_err(|e| e.to_string()),
+                }
                 "read_file" => {
                     let path = arg_string(args, "path").ok_or("missing arg: path")?;
                     let offset = arg_u64(args, "offset").unwrap_or(0) as usize;
@@ -2646,6 +2641,46 @@ mod tests {
         assert!(
             texts.iter().any(|t| t == "mutated"),
             "read after mutating verify served stale cache: {texts:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_exactly_at_cap_is_not_marked_truncated() {
+        // Cap markers must be exact: a listing with precisely the
+        // cap-many entries is COMPLETE. The old len>=cap check
+        // falsely claimed truncation at exactly 200 entries.
+        let dir = std::env::temp_dir().join(format!("ab-listexact-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 0..200 {
+            std::fs::write(dir.join(format!("f{i:03}.txt")), "x\n").unwrap();
+        }
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list files", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("f199.txt"), "complete listing lost tail:\n{out}");
+        assert!(
+            !out.contains("[truncated:"),
+            "complete listing falsely marked truncated:\n{out}"
+        );
+        // Model path (execute_tool) must agree.
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: "{}".to_string(),
+        };
+        let mout = agent.execute_tool(&call, true, &mut cache);
+        assert!(
+            !mout.contains("[truncated:"),
+            "model listing falsely marked truncated:\n{mout}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
