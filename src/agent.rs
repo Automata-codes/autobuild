@@ -1373,9 +1373,10 @@ fn parse_json_string(s: &str) -> Option<String> {
                     let hex1: String = chars.by_ref().take(4).collect();
                     let mut code = u32::from_str_radix(&hex1, 16).ok()?;
                     // Surrogate pair: combine \uD83D\uDE00 style sequences.
+                    // Probe with a cloned iterator (O(1)) — collecting
+                    // the remaining string per surrogate was O(n^2).
                     if (0xD800..0xDC00).contains(&code) {
-                        let save: String = chars.clone().collect();
-                        let mut probe = save.chars();
+                        let mut probe = chars.clone();
                         if probe.next() == Some('\\') && probe.next() == Some('u') {
                             let hex2: String = probe.by_ref().take(4).collect();
                             if let Ok(low) = u32::from_str_radix(&hex2, 16) {
@@ -3277,6 +3278,23 @@ mod tests {
         let toks = salient_tokens("Fix `Prefix` handling in QuantityWatt");
         assert!(toks.iter().any(|t| t.contains("Prefix")), "{toks:?}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn arg_string_surrogate_pairs_decode_without_quadratic_clone() {
+        // Valid pair decodes to the astral char; lone surrogates
+        // become U+FFFD. The old probe cloned+collected the whole
+        // remaining string per high surrogate (O(n^2) copying on
+        // escape-heavy tool arguments).
+        let j = r#"{"content":"\uD83D\uDE00 smile \uD800 lone \uDC00"}"#;
+        assert_eq!(
+            arg_string(j, "content").unwrap(),
+            "\u{1F600} smile \u{FFFD} lone \u{FFFD}"
+        );
+        let many = format!(r#"{{"content":"{}END"}}"#, "\\uD800".repeat(20_000));
+        let decoded = arg_string(&many, "content").unwrap();
+        assert_eq!(decoded.chars().count(), 20_003);
+        assert!(decoded.ends_with("END"));
     }
 
     #[test]

@@ -953,6 +953,17 @@
   132 tests green. Dogfood cycle 85 recorded: ideal-gas-law
   CLI from scratch (tools 11, tok 80970+34936, cached 68696),
   external checker passed. Scorecard: 86/86 projects.
+- Linear surrogate-pair parsing: `parse_json_string` probes
+  for a following low surrogate with a cloned chars iterator
+  (O(1)) instead of cloning+collecting the entire remaining
+  string per high surrogate (O(n²) copying — 20,000 lone
+  surrogates took 47.5s before, 0.02s after; valid pairs still
+  decode to the astral char, lone surrogates to U+FFFD). Test
+  `arg_string_surrogate_pairs_decode_without_quadratic_clone`;
+  133 tests green. Dogfood cycle 86 recorded: polygon
+  area/perimeter CLI from scratch (tools 6, tok 25987+12318,
+  cached 20652), external checker passed. Scorecard:
+  87/87 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

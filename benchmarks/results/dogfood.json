@@ -1203,6 +1203,20 @@
       "cost_usd": 0,
       "commit": "4f2a449",
       "features": "first_line transcript cap 200 chars marked; fresh-project build (ideal gas law)"
+    },
+    {
+      "cycle": 86,
+      "date": "2026-12-08",
+      "project": "Polygon area/perimeter CLI (poly.py, stdlib) from scratch",
+      "checker": "independent shoelace/perimeter recomputation over 200 random polygons, winding/collinear/bowtie edges, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 29988,
+      "tools": 6,
+      "prompt_tokens": 25987,
+      "completion_tokens": 12318,
+      "cost_usd": 0,
+      "commit": "62ad75b",
+      "features": "parse_json_string surrogate probe O(1) clone (47.5s -> 0.02s on 20k lone surrogates); fresh-project build (polygon calculator)"
     }
   ]
 }
