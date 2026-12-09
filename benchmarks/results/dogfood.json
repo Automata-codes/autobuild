@@ -825,6 +825,20 @@
       "cost_usd": 0,
       "commit": "dd41759",
       "features": "bounded diff rendering (change-run elision + 200-char line cap); fresh-project build (cron calculator)"
+    },
+    {
+      "cycle": 59,
+      "date": "2026-12-08",
+      "project": "Markdown outline CLI (mdoutline.py, stdlib) from scratch",
+      "checker": "independent ATX/fence parser recomputation (levels, closing hashes, indent rules, setext, empty titles), CLI indent/errors",
+      "result": "pass",
+      "perf_ms": 19669,
+      "tools": 5,
+      "prompt_tokens": 21073,
+      "completion_tokens": 7895,
+      "cost_usd": 0,
+      "commit": "24fed5a",
+      "features": "bounded REPL display lines (head+tail elision) + interactive resume via load_recent; fresh-project build (Markdown outline)"
     }
   ]
 }

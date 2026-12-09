@@ -645,6 +645,19 @@
   green. Dogfood cycle 58 recorded: cron next-run calculator
   CLI from scratch (tools 7, tok 66925+36134, cached 55640),
   external checker passed. Scorecard: 59/59 projects.
+- Bounded REPL display + resume wiring: `render_turn` now
+  prints preview/tool-output through `bounded_display_lines`
+  (40 lines: head+tail with `… (N lines elided in display)`)
+  instead of every line — direct reads/shell outputs with
+  thousands of short lines flooded the scrollback. Also,
+  interactive `run_session` resume now goes through
+  `seed_from_store`/`load_recent(12)` like the one-shot path
+  (cycle 42 missed this caller; it still slurped the whole
+  transcript via `store.load()`). Test
+  `display_lines_elide_middle_of_long_output`; 113 tests green.
+  Dogfood cycle 59 recorded: Markdown outline CLI from
+  scratch (tools 5, tok 21073+7895, cached 16440), external
+  checker passed. Scorecard: 60/60 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

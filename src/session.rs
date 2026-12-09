@@ -9,6 +9,26 @@ use crate::theme;
 use crate::tui;
 use std::io::{BufRead, Write};
 
+/// Bound lines printed to the terminal: head+tail kept (failure
+/// lines live at the end), middle elided with a count marker.
+/// Tool output/preview strings can carry thousands of short
+/// lines (direct reads, shell output) — printing them all floods
+/// the REPL scrollback past any auditability.
+pub fn bounded_display_lines(text: &str, max: usize) -> Vec<String> {
+    let max = max.max(3);
+    let lines: Vec<&str> = text.lines().collect();
+    if lines.len() <= max {
+        return lines.iter().map(|s| s.to_string()).collect();
+    }
+    let head = max / 2;
+    let tail = max - head - 1;
+    let omitted = lines.len() - head - tail;
+    let mut out: Vec<String> = lines[..head].iter().map(|s| s.to_string()).collect();
+    out.push(format!("… ({omitted} lines elided in display)"));
+    out.extend(lines[lines.len() - tail..].iter().map(|s| s.to_string()));
+    out
+}
+
 pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
     println!("{}", theme::paint(theme::TEXT_DIM, &format!("› {prompt}")));
     for (i, step) in result.plan.iter().enumerate() {
@@ -20,7 +40,8 @@ pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
     }
     if let Some(preview) = &result.preview {
         println!("  {}", theme::paint(theme::ACCENT, "diff preview:"));
-        for line in preview.lines() {
+        for line in bounded_display_lines(preview, 40) {
+            let line = line.as_str();
             let hex = if line.starts_with('+') {
                 theme::OK
             } else if line.starts_with('-') {
@@ -32,7 +53,7 @@ pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
         }
     }
     if let Some(out) = &result.tool_output {
-        for line in out.lines() {
+        for line in bounded_display_lines(out, 40) {
             println!("    {}", line);
         }
     }
@@ -77,7 +98,7 @@ fn run_session(cfg: &Config, tui_mode: bool) {
     let mut agent = Agent::new(cfg);
     // Resume: turns persisted by earlier processes re-enter history
     // (bounded to the last 6) instead of starting with amnesia.
-    let resumed = agent.seed_history(store.load());
+    let resumed = seed_from_store(&mut agent, &store);
     if resumed > 0 {
         println!(
             "  {}",
@@ -243,6 +264,26 @@ pub fn doctor(cfg: &Config) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn display_lines_elide_middle_of_long_output() {
+        // render_turn printed tool_output/preview line-by-line
+        // unbounded: a direct read/shell output with thousands of
+        // short lines floods the REPL. Display must elide the
+        // middle (head+tail kept, count disclosed).
+        let text: Vec<String> = (0..100).map(|i| format!("line{i}")).collect();
+        let shown = bounded_display_lines(&text.join("\n"), 40);
+        assert!(shown.len() <= 40, "display unbounded: {} lines", shown.len());
+        assert_eq!(shown[0], "line0");
+        assert_eq!(shown[shown.len() - 1], "line99");
+        assert!(
+            shown.iter().any(|l| l.contains("lines elided")),
+            "no elision marker: {shown:?}"
+        );
+        assert!(!shown.iter().any(|l| l == "line50"), "middle not elided");
+        // Short output passes through unchanged.
+        assert_eq!(bounded_display_lines("a\nb\n", 40), vec!["a".to_string(), "b".to_string()]);
+    }
 
     #[test]
     fn seed_from_store_only_when_store_exists() {
