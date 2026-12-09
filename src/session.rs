@@ -326,7 +326,7 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                 // Configured-name unknown mark, parity with
                 // doctor (cycle 121): "(error)" alone does not
                 // say which values are expected.
-                let provider_display = clip_display_line(&cfg.provider, 120);
+                let provider_display = provider_display_for(&cfg.provider);
                 let provider_display = if matches!(
                     crate::provider::normalize_provider_name(&cfg.provider).as_str(),
                     "http" | "mock" | ""
@@ -516,6 +516,17 @@ fn redact_url_credentials(url: &str) -> String {
 /// dialed is marked "(unused)"; one that IS dialed over
 /// cleartext http:// is marked "(plaintext)" because the
 /// API key travels unencrypted. Pure for testability.
+/// Provider display for doctor//model: an empty/whitespace
+/// provider name (factory default = http) renders as
+/// `(default)` instead of a blank.
+fn provider_display_for(provider: &str) -> String {
+    if provider.trim().is_empty() {
+        "(default)".to_string()
+    } else {
+        clip_display_line(provider, 120)
+    }
+}
+
 /// Model display for doctor//model: an empty/whitespace model
 /// renders as `(empty)` instead of a blank (endpoint parity).
 fn model_display_for(model: &str) -> String {
@@ -609,7 +620,7 @@ pub fn doctor(cfg: &Config) -> String {
     };
     // Unknown providers (factory ErrorProvider since cycle 97)
     // must be marked here, not discovered at first chat.
-    let provider_display = clip_display_line(&cfg.provider, 120);
+    let provider_display = provider_display_for(&cfg.provider);
     let provider = if matches!(
         crate::provider::normalize_provider_name(&cfg.provider).as_str(),
         "http" | "mock" | ""
@@ -1157,6 +1168,19 @@ mod tests {
         cfg.model = String::new();
         let text = doctor(&cfg);
         assert!(text.contains("model=(empty)"), "doctor model blank: {text}");
+    }
+
+    #[test]
+    fn doctor_marks_default_provider() {
+        // An empty provider name (factory default = http) rendered
+        // as a blank `provider=` in doctor//model.
+        assert_eq!(provider_display_for(""), "(default)");
+        assert_eq!(provider_display_for("   "), "(default)");
+        assert_eq!(provider_display_for("http"), "http");
+        let mut cfg = Config::default();
+        cfg.provider = String::new();
+        let text = doctor(&cfg);
+        assert!(text.contains("provider=(default)"), "doctor provider blank: {text}");
     }
 
     #[test]

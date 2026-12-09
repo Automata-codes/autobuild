@@ -3673,6 +3673,20 @@
   justifier from scratch (tools 6, tok 35609+11191,
   cached 28588), external checker passed. Scorecard:
   268/272 projects.
+- Doctor marks the default provider explicitly: an
+  empty provider name (factory default = http)
+  rendered as a blank `provider=` in doctor and
+  `/model` (cycles 270–271 pattern for endpoint and
+  model). A shared `provider_display_for` now
+  renders `(default)` for blank names at both sites,
+  keeping unknown-provider marking intact. Test
+  `doctor_marks_default_provider` pins helper and
+  doctor line. Suites 216 default / 241 http green;
+  release http build ok; mock bench 0/2 documented.
+  Dogfood cycle 272 recorded: currency converter
+  from scratch (tools 5, tok 24681+12539, cached
+  18744), external checker passed. Scorecard:
+  269/273 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

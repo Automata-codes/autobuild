@@ -3807,6 +3807,20 @@
       "cost_usd": 0,
       "commit": "ecd48f9",
       "features": "doctor and /model mark empty models as (empty) via shared model_display_for (was blank model= line); fresh-project build (text justifier)"
+    },
+    {
+      "cycle": 272,
+      "date": "2026-12-09",
+      "project": "Currency converter CLI (currency.py, stdlib) from scratch",
+      "checker": "independent Decimal rates reference: identity/inverse pairs, half-cent edges (1.495->1.50, 0.395->0.40), 400 random conversions all pairs, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 44606,
+      "tools": 5,
+      "prompt_tokens": 24681,
+      "completion_tokens": 12539,
+      "cost_usd": 0,
+      "commit": "44d7265",
+      "features": "doctor//model mark blank provider names as (default) via shared provider_display_for (was blank provider= line); fresh-project build (currency converter)"
     }
   ]
 }
