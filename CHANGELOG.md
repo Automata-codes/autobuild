@@ -5601,6 +5601,33 @@
   9028); agent script rerun green (repo tests
   + nested six-file run) plus direct cargo
   test passed. Scorecard: 353/359 projects.
+- Resume label states omitted entries: mapped
+  from OpenAI's keep-prefix-unchanged guidance
+  (developers.openai.com/api/docs/guides/keep-prefix-unchanged,
+  fetched this cycle) — prefix changes should
+  be explicit and append-only where possible.
+  The resume window (last 12 entries / 6 pairs)
+  silently dropped earlier store entries, so
+  the seeded slice read as the whole transcript
+  in the untrusted-history label. Seeding now
+  records the omitted count (exact via the
+  splash-precedent 16MiB-capped store count,
+  lower-bound "+" form when the scan caps;
+  skipped entirely when the window was not
+  full, which proves nothing was omitted) and
+  the label + plan line state it. Tests:
+  `resume_label_states_omitted_entries`
+  (exact, capped, zero) and the extended seed
+  test (16-entry store -> (4, false)). Suites
+  274 default / 300 http green (zero warnings);
+  release http build ok; mock bench 0/2
+  documented. Dogfood cycle 359 recorded:
+  live resume probe (tools 4, tok 14450+4461,
+  cached 11716); agent script rerun green
+  (2 PASS) plus independent probes passed
+  (16-entry states 4 not loaded; 4-entry and
+  exact-12-entry stores plain). Scorecard:
+  354/360 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

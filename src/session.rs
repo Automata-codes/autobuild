@@ -480,7 +480,18 @@ pub fn seed_from_store(agent: &mut Agent, store: &SessionStore) -> usize {
     if !store.path.exists() {
         return 0;
     }
-    agent.seed_history(store.load_recent(12))
+    let turns = store.load_recent(12);
+    let loaded = turns.len();
+    let seeded = agent.seed_history(turns);
+    // Window disclosure: a full window (12 loaded) may omit
+    // earlier entries; count the store (16MiB-capped scan,
+    // splash precedent) only then - a non-full window already
+    // proves the whole parseable store was loaded.
+    if loaded >= 12 {
+        let (total, capped) = store.count_capped(16 * 1024 * 1024);
+        agent.note_resume_omitted(total.saturating_sub(loaded), capped);
+    }
+    seeded
 }
 
 /// Approval consent is an exact trailing `--yes` token (its own
@@ -1234,6 +1245,9 @@ mod tests {
         assert_eq!(seed_from_store(&mut agent, &store), 6);
         assert_eq!(agent.history[0].0, "q2");
         assert_eq!(agent.history[5].1, "a7");
+        // 16 entries on disk, window loads last 12: omitted = 4
+        // entries exactly (uncapped), recorded for labelling.
+        assert_eq!(agent.resume_omitted(), (4, false));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

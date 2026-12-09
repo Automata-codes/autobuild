@@ -5025,6 +5025,20 @@
       "cost_usd": 0,
       "commit": "ef120d8",
       "features": "deep_compact inserts quantified junction marker (N earlier message(s) elided by compaction) at the drop point - the last whole-message elision with no in-context trace, now counted like every other cap marker; fresh-project build (deep-compaction probe)"
+    },
+    {
+      "cycle": 359,
+      "date": "2026-12-09",
+      "project": "Resume-omitted probe (resumeprobe.py, stdlib) against live nested resumed runs",
+      "checker": "agent script rerun green (2 PASS) plus independent probes: 16-entry store states 4 entr(ies) not loaded, 4-entry and exact-12-entry stores stay plain",
+      "result": "pass",
+      "perf_ms": 20186,
+      "tools": 4,
+      "prompt_tokens": 14450,
+      "completion_tokens": 4461,
+      "cost_usd": 0,
+      "commit": "4d193ea",
+      "features": "resume label and plan line state exact omitted-entry count beyond the last-12 window (16MiB-capped lower bound when scan caps), zero-omitted format unchanged; counting skipped when window not full; fresh-project build (live resume probe)"
     }
   ]
 }
