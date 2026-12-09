@@ -539,10 +539,7 @@ impl<'a> Agent<'a> {
         // labelled untrusted data - notes are state, not orders.
         if let Some(notes) = load_notes_excerpt(&self.cfg.workspace) {
             notes_resume_present = true;
-            notes_unchecked = notes
-                .lines()
-                .filter(|l| l.trim_start().starts_with("- [ ]"))
-                .count();
+            notes_unchecked = unchecked_checklist_items(&notes);
             plan.push(format!(
                 "Progress notes resumed: NOTES.md ({} chars)",
                 notes.chars().count()
@@ -1719,6 +1716,16 @@ pub(crate) fn resolve_lessons_path(
 pub fn load_notes_excerpt(workspace: &Path) -> Option<String> {
     let text = tools::read_file(workspace, "NOTES.md", 256 * 1024).ok()?;
     lessons_excerpt_from_trimmed(&text)
+}
+
+/// Unchecked feature-checklist items in notes text: lines whose
+/// trimmed start is the "- [ ]" checkbox convention seeded by
+/// init. Shared by the finish-deferral gate (cycle 341) and
+/// doctor's notes segment so both surfaces count identically.
+pub(crate) fn unchecked_checklist_items(text: &str) -> usize {
+    text.lines()
+        .filter(|l| l.trim_start().starts_with("- [ ]"))
+        .count()
 }
 
 fn lessons_excerpt_from_trimmed(t: &str) -> Option<String> {

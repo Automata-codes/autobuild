@@ -614,7 +614,20 @@ fn notes_suffix_for(workspace: &std::path::Path) -> String {
         return " notes: NOTES.md (not a regular file)".to_string();
     }
     match crate::agent::load_notes_excerpt(workspace) {
-        Some(ex) => format!(" notes: NOTES.md ({} chars loaded)", ex.chars().count()),
+        Some(ex) => {
+            // Parity with the checklist deferral (cycle 341):
+            // an operator must see the unchecked count the
+            // finish gate keys on, counted on the same excerpt.
+            let unchecked = crate::agent::unchecked_checklist_items(&ex);
+            if unchecked > 0 {
+                format!(
+                    " notes: NOTES.md ({} chars loaded, {unchecked} unchecked)",
+                    ex.chars().count()
+                )
+            } else {
+                format!(" notes: NOTES.md ({} chars loaded)", ex.chars().count())
+            }
+        }
         None => " notes: NOTES.md (present, nothing loaded)".to_string(),
     }
 }
@@ -1310,6 +1323,29 @@ mod tests {
             line.contains("notes: NOTES.md (present, nothing loaded)"),
             "empty notes mislabelled: {line}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn doctor_notes_suffix_counts_unchecked_items() {
+        // The checklist finish-deferral (cycle 341) keys on
+        // unchecked "- [ ]" items in the resumed notes; the
+        // operator surface must show that count too, or the
+        // deferral reads as inexplicable. Counted on the same
+        // excerpt the loop injects.
+        let dir = std::env::temp_dir().join(format!("ab-docnotescheck-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let content = "# NOTES\n\n- [ ] a\n- [ ] b\n- [x] c\n";
+        std::fs::write(dir.join("NOTES.md"), content).unwrap();
+        let line = doctor(&cfg);
+        let want = format!("({} chars loaded, 2 unchecked)", content.chars().count());
+        assert!(line.contains(&want), "unchecked count unmarked (want {want}): {line}");
+        let content = "# NOTES\n\n- [x] a\n- [x] b\n";
+        std::fs::write(dir.join("NOTES.md"), content).unwrap();
+        let line = doctor(&cfg);
+        assert!(!line.contains("unchecked"), "all-checked notes claim unchecked: {line}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

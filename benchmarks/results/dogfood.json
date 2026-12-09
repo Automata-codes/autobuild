@@ -4787,6 +4787,20 @@
       "cost_usd": 0,
       "commit": "ec65d35",
       "features": "premature-victory guard: resumed NOTES.md with unchecked checklist items defers a zero-change finish once, stating exact unchecked count (deterministic checkbox convention from cycle 340 scaffold); mutually exclusive with stale-notes deferral; fresh-project build (live deferral probe)"
+    },
+    {
+      "cycle": 342,
+      "date": "2026-12-09",
+      "project": "Doctor notes-count probe (docnotes.py, stdlib) against live doctor subcommand",
+      "checker": "agent script rerun green (4 PASS) plus independent probes: (33 chars loaded, 2 unchecked) exact, all-checked silent, absent silent, indented item counts 1 unchecked",
+      "result": "pass",
+      "perf_ms": 23916,
+      "tools": 4,
+      "prompt_tokens": 13276,
+      "completion_tokens": 3185,
+      "cost_usd": 0,
+      "commit": "e4a1609",
+      "features": "doctor notes segment shows unchecked checklist count (shared unchecked_checklist_items helper with cycle-341 deferral, counted on the injected excerpt); zero-unchecked format unchanged; fresh-project build (live doctor probe)"
     }
   ]
 }

@@ -5202,6 +5202,31 @@
   cached 11588); agent script rerun green
   (3 PASS) plus an independent nested probe
   passed. Scorecard: 337/342 projects.
+- Doctor counts unchecked checklist items:
+  mapped from ReAct (Yao et al.,
+  arXiv:2210.03629, fetched this cycle) —
+  reasoning must ground in observations, and
+  the operator surface is an observation too.
+  The cycle-341 deferral keys on unchecked
+  "- [ ]" items in resumed notes, but doctor's
+  notes segment showed only chars loaded, so
+  the deferral's trigger was invisible before
+  it fired. The counting is now one shared
+  helper (`unchecked_checklist_items`, used by
+  both the gate and doctor, counted on the same
+  injected excerpt), and the segment reads
+  "(N chars loaded, M unchecked)" when M > 0;
+  zero-unchecked format is unchanged. Test
+  `doctor_notes_suffix_counts_unchecked_items`
+  pins the exact "(33 chars loaded, 2
+  unchecked)" form and the silent all-checked
+  case. Suites 264 default / 290 http green;
+  release http build ok; mock bench 0/2
+  documented. Dogfood cycle 342 recorded: live
+  doctor probe (tools 4, tok 13276+3185,
+  cached 10948); agent script rerun green
+  (4 PASS) plus an independent probe passed.
+  Scorecard: 338/343 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
