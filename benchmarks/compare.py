@@ -86,6 +86,11 @@ def load(name):
             secs = r["seconds"]
             if isinstance(secs, bool) or not isinstance(secs, (int, float)) or not math.isfinite(secs) or secs < 0:
                 raise SystemExit(f"{path}: result seconds must be a finite number >= 0, got {secs!r}")
+            for k in ("tool_calls", "tool_errors"):
+                if k in r:
+                    v = r[k]
+                    if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                        raise SystemExit(f"{path}: result {k} must be an int >= 0, got {v!r}")
     records = data.get("records")
     if records is not None:
         if not isinstance(records, list) or any(not isinstance(r, dict) for r in records):
@@ -99,6 +104,20 @@ def load(name):
             trial = r.get("trial", 1)
             if isinstance(trial, bool) or not isinstance(trial, int) or trial < 1:
                 raise SystemExit(f"{path}: record trial must be an int >= 1, got {trial!r}")
+            # resolved="false" (string) is truthy and would
+            # silently count as resolved in headline rates.
+            if "resolved" in r and not isinstance(r["resolved"], bool):
+                raise SystemExit(f"{path}: record resolved must be a bool, got {r['resolved']!r}")
+            for k in ("prompt_tokens", "completion_tokens", "total_tokens_reported", "tool_calls", "patch_bytes"):
+                if k in r:
+                    v = r[k]
+                    if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                        raise SystemExit(f"{path}: record {k} must be an int >= 0, got {v!r}")
+            for k in ("agent_seconds", "cost_usd"):
+                if k in r:
+                    v = r[k]
+                    if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
+                        raise SystemExit(f"{path}: record {k} must be a finite number >= 0, got {v!r}")
     return data
 
 

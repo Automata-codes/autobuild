@@ -2953,6 +2953,20 @@
       "cost_usd": 0,
       "commit": "0f08d23",
       "features": "instances-file fields type-checked at load (string scalar fields and list-of-string test ids; wrong-typed data refuses by name instead of bogus char-iterated runs); fresh-project build (heptacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 211,
+      "date": "2026-12-09",
+      "project": "Regular heptacontagonal prism calculator CLI (heptaconprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 28907,
+      "tools": 6,
+      "prompt_tokens": 26462,
+      "completion_tokens": 9388,
+      "cost_usd": 0,
+      "commit": "47dd71a",
+      "features": "comparison load type-checks numeric/result fields (int tool/token counts, finite non-negative seconds/cost, bool resolved; wrong types refuse by name instead of miscounting or crashing aggregates); fresh-project build (heptacontagonal prism calculator)"
     }
   ]
 }

@@ -2644,6 +2644,22 @@
   calculator CLI from scratch (tools 5, tok 21502+5904,
   cached 15544), external checker passed. Scorecard:
   211/211 projects.
+- Comparison load type-checks numeric/result fields:
+  cycle 209 validated presence/types for pass/seconds/
+  trial, but `tool_calls`/`tool_errors`, token counts,
+  `patch_bytes`, `agent_seconds`/`cost_usd`, and
+  `resolved` were unchecked — a string tool count crashed
+  the aggregate sum, and `resolved: "false"` (truthy)
+  silently counted as resolved in headline rates.
+  Load now requires int >= 0 counts, finite non-negative
+  seconds/cost, and a real bool `resolved`, refusing by
+  name. Evidence: mistyped fixtures refused post-fix;
+  real regeneration byte-identical. Suites 206 default /
+  217 http green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 211 recorded: heptacontagonal
+  prism calculator CLI from scratch (tools 6, tok
+  26462+9388, cached 19500), external checker passed.
+  Scorecard: 212/212 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
