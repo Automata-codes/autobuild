@@ -1049,6 +1049,20 @@
       "cost_usd": 0,
       "commit": "bc5c491",
       "features": "MCP serve_io graceful broken-pipe exit (no println panic); fresh-project build (quadratic solver)"
+    },
+    {
+      "cycle": 75,
+      "date": "2026-12-08",
+      "project": "Projectile motion CLI (proj.py, stdlib) from scratch",
+      "checker": "independent physics recomputation over 300 random speed/angle cases, symmetry and 90-degree edges, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 22576,
+      "tools": 5,
+      "prompt_tokens": 21242,
+      "completion_tokens": 8502,
+      "cost_usd": 0,
+      "commit": "ae3e88f",
+      "features": "render_turn_to generic writer (broken-pipe returns Err, no println panic); fresh-project build (projectile motion)"
     }
   ]
 }

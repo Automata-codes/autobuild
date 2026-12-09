@@ -42,20 +42,28 @@ pub fn bounded_display_lines(text: &str, max: usize) -> Vec<String> {
     out
 }
 
-pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
-    println!(
+/// Render one turn to any writer (checked writes: a broken pipe
+/// returns Err instead of panicking via println!).
+pub fn render_turn_to<W: std::io::Write>(
+    writer: &mut W,
+    prompt: &str,
+    result: &crate::agent::TurnResult,
+) -> std::io::Result<()> {
+    writeln!(
+        writer,
         "{}",
         theme::paint(theme::TEXT_DIM, &format!("› {}", clip_display_line(prompt, 200)))
-    );
+    )?;
     for (i, step) in result.plan.iter().enumerate() {
-        println!(
+        writeln!(
+            writer,
             "  {} {}",
             theme::paint(theme::ACCENT, &format!("[{}/{}]", i + 1, result.plan.len())),
             clip_display_line(step, 200)
-        );
+        )?;
     }
     if let Some(preview) = &result.preview {
-        println!("  {}", theme::paint(theme::ACCENT, "diff preview:"));
+        writeln!(writer, "  {}", theme::paint(theme::ACCENT, "diff preview:"))?;
         for line in bounded_display_lines(preview, 40) {
             let line = line.as_str();
             let hex = if line.starts_with('+') {
@@ -65,16 +73,17 @@ pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
             } else {
                 theme::TEXT_DIM
             };
-            println!("    {}", theme::paint(hex, line));
+            writeln!(writer, "    {}", theme::paint(hex, line))?;
         }
     }
     if let Some(out) = &result.tool_output {
         for line in bounded_display_lines(out, 40) {
-            println!("    {}", line);
+            writeln!(writer, "    {}", line)?;
         }
     }
-    println!("  {}", theme::paint(theme::ACCENT_STRONG, &result.summary));
-    println!(
+    writeln!(writer, "  {}", theme::paint(theme::ACCENT_STRONG, &result.summary))?;
+    writeln!(
+        writer,
         "  {}",
         theme::paint(
             theme::TEXT_FAINT,
@@ -89,7 +98,12 @@ pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
                 result.cached_tokens
             )
         )
-    );
+    )
+}
+
+pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
+    let mut out = std::io::stdout().lock();
+    let _ = render_turn_to(&mut out, prompt, result);
 }
 
 /// Read one REPL input line through the shared bounded reader
@@ -302,6 +316,41 @@ pub fn doctor(cfg: &Config) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn render_turn_to_survives_broken_writer() {
+        // render_turn used println! (panics on EPIPE): piping
+        // one-shot/REPL output to `head` crashed the process
+        // instead of stopping rendering gracefully.
+        struct BrokenWriter;
+        impl std::io::Write for BrokenWriter {
+            fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "closed"))
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let result = crate::agent::TurnResult {
+            plan: vec!["step one".to_string()],
+            summary: "done".to_string(),
+            tool_output: Some("output line\n".to_string()),
+            preview: None,
+            elapsed_ms: 3,
+            tool_calls: 1,
+            provider_name: "mock".to_string(),
+            prompt_tokens: 10,
+            completion_tokens: 5,
+            cached_tokens: 0,
+            cost_usd: 0.0,
+        };
+        let mut sink = BrokenWriter;
+        assert!(render_turn_to(&mut sink, "hello", &result).is_err());
+        let mut buf: Vec<u8> = Vec::new();
+        render_turn_to(&mut buf, "hello", &result).unwrap();
+        let text = String::from_utf8_lossy(&buf);
+        assert!(text.contains("done") && text.contains("perf 3ms"), "{text}");
+    }
 
     #[test]
     fn repl_line_reader_bounds_and_resyncs() {

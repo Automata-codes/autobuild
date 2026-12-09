@@ -828,6 +828,18 @@
   124 http green. Dogfood cycle 74 recorded: quadratic solver
   CLI from scratch (tools 9, tok 55309+36249, cached 36696),
   external checker passed. Scorecard: 75/75 projects.
+- Broken-pipe-safe turn rendering: `render_turn` now delegates
+  to generic `render_turn_to(writer, …)` with checked
+  `writeln!` (stdout locked for the whole turn); write errors
+  (EPIPE when output is piped to `head`/a closed consumer)
+  return Err instead of panicking via `println!`. The wrapper
+  ignores the error (rendering is display-only; the turn's
+  work already happened) — same policy as MCP `serve_io`
+  (cycle 74). Test `render_turn_to_survives_broken_writer`;
+  123 tests green. Dogfood cycle 75 recorded: projectile
+  motion CLI from scratch (tools 5, tok 21242+8502,
+  cached 15928), external checker passed. Scorecard:
+  76/76 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
