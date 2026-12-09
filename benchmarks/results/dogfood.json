@@ -3555,6 +3555,20 @@
       "cost_usd": 0,
       "commit": "d8fc2f8",
       "features": "empty model or empty API key in HttpProvider fails fast by name (empty model/empty api key) instead of opaque 400/401 after 3 attempts each; fresh-project build (Morse translator)"
+    },
+    {
+      "cycle": 254,
+      "date": "2026-12-09",
+      "project": "Vigenere cipher CLI (vigenere.py, stdlib) from scratch",
+      "checker": "independent reference cipher over 300 random texts/keys, classic LEMON vector, key-advance-on-letters-only semantics, case preservation, invalid keys, CLI formats (first checker draft mis-cased a mixed-case expectation; agent was correct)",
+      "result": "pass",
+      "perf_ms": 24635,
+      "tools": 7,
+      "prompt_tokens": 37140,
+      "completion_tokens": 5546,
+      "cost_usd": 0,
+      "commit": "882b469",
+      "features": "schemeless provider endpoint fails fast by name (must start with http:// or https://) instead of opaque ureq retries; fresh-project build (Vigenere cipher)"
     }
   ]
 }

@@ -564,6 +564,13 @@ fn http_chat(
                 .to_string(),
         );
     }
+    let endpoint_lc = p.endpoint.trim().to_ascii_lowercase();
+    if !endpoint_lc.starts_with("http://") && !endpoint_lc.starts_with("https://") {
+        return Err(
+            "endpoint must start with http:// or https:// (set AUTOBUILD_ENDPOINT or --endpoint)"
+                .to_string(),
+        );
+    }
     if p.model.trim().is_empty() {
         return Err(
             "empty model: set AUTOBUILD_MODEL or --model to a provider model id".to_string(),
@@ -1221,6 +1228,29 @@ mod tests {
             assert!(
                 started.elapsed() < std::time::Duration::from_secs(2),
                 "empty config must fail fast, took {:?}",
+                started.elapsed()
+            );
+        }
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn schemeless_endpoint_fails_fast_with_named_error() {
+        // Same shape as the empty-value guards: a schemeless
+        // endpoint burns all ureq attempts on URL errors before
+        // an opaque failure. Refuse immediately by name.
+        for endpoint in ["127.0.0.1:9/chat", "example.com/chat", "ftp://x/chat"] {
+            let p = HttpProvider {
+                endpoint: endpoint.to_string(),
+                model: "some-model".into(),
+                api_key: "test-key".into(),
+            };
+            let started = std::time::Instant::now();
+            let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+            assert!(err.contains("http://"), "endpoint {endpoint}: {err}");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(2),
+                "schemeless endpoint must fail fast, took {:?}",
                 started.elapsed()
             );
         }

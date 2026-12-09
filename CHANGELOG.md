@@ -3391,6 +3391,23 @@
   recorded: Morse code translator from scratch
   (tools 7, tok 42730+11733, cached 35360), external
   checker passed. Scorecard: 252/254 projects.
+- Schemeless provider endpoint fails fast by name:
+  cycles 252–253 guarded empty endpoint/model/key;
+  a schemeless endpoint (`127.0.0.1:9/chat`,
+  `ftp://...`) had the same shape — opaque ureq URL
+  errors after all retries (RED measured 5.0s).
+  `http_chat` now requires an `http://`/`https://`
+  prefix (case-insensitive) at the same guard seam,
+  refusing instantly with the remedy named. Test
+  `schemeless_endpoint_fails_fast_with_named_error`
+  pins message + <2s bound for three shapes. Suites
+  212 default / 229 http green; release http build
+  ok; mock bench 0/2 documented. Dogfood cycle 254
+  recorded: Vigenere cipher CLI from scratch (tools
+  7, tok 37140+5546, cached 30496), external checker
+  passed (first checker draft mis-cased one
+  expectation; agent was correct). Scorecard: 253/255
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
