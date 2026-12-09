@@ -4042,6 +4042,29 @@
   suite green with test file verified untouched,
   plus hidden pricing cases). Scorecard: 290/294
   projects.
+- Lessons-excerpt marker quantifies elision:
+  mapped from "Lost in the Middle" (Liu et al.,
+  arXiv:2307.03172, fetched this cycle) — models
+  use beginning/end context best and degrade on
+  middle content, so a dropped middle should say
+  how much was dropped. Cycle 293 quantified
+  `compact_head_tail`; the sibling
+  `…[middle truncated]…` marker in
+  `lessons_excerpt_from_trimmed` now reads
+  `…[middle truncated: N chars elided]…` with N
+  exact (2000 head + 4000 tail kept). The windowed
+  loader path keeps its bare marker deliberately:
+  a windowed read cannot know its exact elision,
+  and a guessed number would violate the
+  exactness policy. Test
+  `lessons_excerpt_marker_quantifies_elision`
+  pins exact count + no-marker-at-cap. Suites 228
+  default / 253 http green; release http build ok;
+  mock bench 0/2 documented. Dogfood cycle 294
+  recorded: CSV column-stats CLI from scratch
+  (tools 7, tok 29336+9751, cached 24992),
+  external checker passed. Scorecard: 291/295
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

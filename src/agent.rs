@@ -1413,7 +1413,13 @@ fn lessons_excerpt_from_trimmed(t: &str) -> Option<String> {
         let total = t.chars().count();
         let head: String = t.chars().take(2000).collect();
         let tail: String = t.chars().skip(total - 4000).collect();
-        Some(format!("{head}\n…[middle truncated]…\n{tail}"))
+        // Quantify elision exactly (2000 head + 4000 tail kept),
+        // like compact_head_tail (cycle 293): the model judges
+        // re-read vs move on from the size dropped. The windowed
+        // loader path below cannot know its exact elision, so it
+        // keeps the bare marker rather than guessing a number.
+        let elided = total - 6000;
+        Some(format!("{head}\n…[middle truncated: {elided} chars elided]…\n{tail}"))
     }
 }
 
@@ -2316,6 +2322,25 @@ mod tests {
         assert!(excerpt.chars().count() <= 6050, "excerpt unbounded: {}", excerpt.chars().count());
         assert!(excerpt.contains("middle truncated"), "no truncation marker");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lessons_excerpt_marker_quantifies_elision() {
+        // Exact cap-marker policy (cycle 293 sibling): the elided
+        // middle must state its size, not just that truncation
+        // happened. 7000 chars, keeps 2000 head + 4000 tail.
+        let big = "a".repeat(7000);
+        let excerpt = lessons_excerpt_from_trimmed(&big).expect("excerpt");
+        assert!(
+            excerpt.contains("[middle truncated: 1000 chars elided]"),
+            "marker must quantify elision: {}",
+            &excerpt[1990..2060]
+        );
+        // At/under the cap there is no marker and nothing elided.
+        let exact = "b".repeat(6000);
+        let excerpt = lessons_excerpt_from_trimmed(&exact).expect("excerpt");
+        assert!(!excerpt.contains("truncated"), "exact-cap falsely marked");
+        assert_eq!(excerpt.chars().count(), 6000);
     }
 
     #[test]

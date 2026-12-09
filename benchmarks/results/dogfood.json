@@ -4115,6 +4115,20 @@
       "cost_usd": 0,
       "commit": "46fb494",
       "features": "compaction marker quantifies elision exactly ([compacted: N chars elided]) so the model can judge re-read vs move on; fresh-project build (synthetic-repo bugfix, tests untouched)"
+    },
+    {
+      "cycle": 294,
+      "date": "2026-12-09",
+      "project": "CSV column-stats CLI (csvstat.py, stdlib) from scratch",
+      "checker": "independent reference stats implementation: int/float/mixed/text inference, empty cells, all-empty column, header-only, quoted commas, negative/leading-zero ints, float str formatting, ragged-line errors, missing/empty files, usage exit codes",
+      "result": "pass",
+      "perf_ms": 32782,
+      "tools": 7,
+      "prompt_tokens": 29336,
+      "completion_tokens": 9751,
+      "cost_usd": 0,
+      "commit": "fcd0d2a",
+      "features": "lessons excerpt middle-truncation marker quantifies elided chars exactly where the total is known (windowed path keeps bare marker rather than guessing); fresh-project build (CSV stats CLI)"
     }
   ]
 }
