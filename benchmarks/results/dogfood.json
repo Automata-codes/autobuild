@@ -3163,6 +3163,20 @@
       "cost_usd": 0,
       "commit": "6cb4c4e",
       "features": "compare.py results loader read bounded at 256MiB with clean refusals for oversized/non-UTF-8 files (was whole-file read_text; 300MiB fixture loaded in 1.7s, bad UTF-8 tracebacked); fresh-project build (markdown static-site generator)"
+    },
+    {
+      "cycle": 226,
+      "date": "2026-12-09",
+      "project": "Multi-file bugfix in synthetic shop package (cart/pricing/inventory/app) from scratch",
+      "checker": "independent Decimal reference: 300 random cart/discount/tax/checkout cases, half-cent HALF_UP boundaries, reservation semantics and qty validation (first checker draft assumed exact-Decimal cart subtotal and had a wrong hand expectation 26.73 vs correct 23.63; corrected to float-cart pipeline semantics - agent pricing matched docstrings exactly)",
+      "result": "pass",
+      "perf_ms": 18732,
+      "tools": 17,
+      "prompt_tokens": 38877,
+      "completion_tokens": 3833,
+      "cost_usd": 0,
+      "commit": "f918bd4",
+      "features": "record_dogfood scorecard read bounded at 256MiB with clean refusals (was whole-file read_text; 300MiB fixture loaded in 1.8s, bad UTF-8 tracebacked); fresh-project build (multi-file bugfix, 3 seeded bugs all fixed) promoted from backlog rotation"
     }
   ]
 }

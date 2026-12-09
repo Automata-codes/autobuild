@@ -2889,6 +2889,27 @@
   generator from scratch (tools 6, tok 48972+44292,
   cached 29132), external checker passed. Scorecard:
   226/226 projects.
+- Scorecard loader read bounded at 256MiB:
+  `record_dogfood.load()` was the last whole-file
+  `read_text` in the benchmark harness (cycles 223–225
+  pattern): a ~300MiB fixture loaded fully in 1.8s before
+  the cycle-198 integrity validation, and non-UTF-8 input
+  raised a raw `UnicodeDecodeError` traceback. The
+  loader now uses the same capped binary read (256MiB;
+  the real scorecard is ~146KB and grows one record per
+  cycle) and maps OSError/UnicodeDecodeError to clean
+  named refusals. Missing-file (empty records) and valid
+  behavior unchanged. Evidence: huge fixture refused in
+  0.17s post-fix; bad-UTF-8 refuses cleanly. Suites 210
+  default / 221 http green (scripts-only change); mock
+  bench 0/2 documented. Dogfood cycle 226 recorded:
+  multi-file bugfix in a synthetic shop package (tools
+  17, tok 38877+3833, cached 31356), external checker
+  passed (first checker draft over-specified the composed
+  checkout rounding — exact-Decimal subtotal vs the cart's
+  float contract — and carried a wrong hand expectation;
+  corrected, the agent's pricing matched its docstrings
+  exactly). Scorecard: 227/227 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
