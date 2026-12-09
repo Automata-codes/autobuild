@@ -3629,6 +3629,24 @@
   268 recorded: greedy text wrapper from scratch
   (tools 6, tok 24447+5345, cached 13612), external
   checker passed. Scorecard: 266/269 projects.
+- Control characters in provider config fail fast:
+  endpoint/model/key guards (cycles 252–261) covered
+  empty/whitespace/scheme/host/port shapes, but
+  embedded control characters (`exa\u{1}mple`,
+  `te\u{7}st`) passed every check and earned opaque
+  ureq header/URL errors after all retries (RED
+  measured 5.0s). The guard seam now also refuses
+  control characters in all three fields with the
+  same remedy-naming messages. Test
+  `control_chars_in_config_fail_fast` pins all three
+  fields + <2s bound. Suites 213 default / 238 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 269 recorded as FAIL
+  (scorecard 266/270): Pig Latin core matched the
+  independent reference, but single-uppercase-letter
+  runs took the Capitalized branch instead of the
+  specified ALL-CAPS branch (`I` -> `Iway` vs
+  `IWAY`; 251/500 random texts contain such a run).
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

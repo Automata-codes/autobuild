@@ -606,7 +606,7 @@ fn http_chat(
             let digits = p.trim_start_matches('0');
             digits.len() > 5 || digits.parse::<u32>().map(|v| v > 65535).unwrap_or(true)
         });
-    if host_only.is_empty() || bad_port || p.endpoint.trim().chars().any(char::is_whitespace) {
+    if host_only.is_empty() || bad_port || p.endpoint.trim().chars().any(|c| c.is_whitespace() || c.is_control()) {
         return Err(
             "malformed endpoint: expected http:// or https:// followed by a host \
              (set AUTOBUILD_ENDPOINT or --endpoint)"
@@ -625,12 +625,26 @@ fn http_chat(
                 .to_string(),
         );
     }
+    if p.model.trim().chars().any(char::is_control) {
+        return Err(
+            "malformed model: contains control characters \
+             (set AUTOBUILD_MODEL or --model to a provider model id)"
+                .to_string(),
+        );
+    }
     if p.api_key.trim().is_empty() {
         return Err("empty api key: set AUTOBUILD_API_KEY in the environment".to_string());
     }
     if p.api_key.trim().chars().any(char::is_whitespace) {
         return Err(
             "malformed api key: contains whitespace \
+             (set AUTOBUILD_API_KEY in the environment)"
+                .to_string(),
+        );
+    }
+    if p.api_key.trim().chars().any(char::is_control) {
+        return Err(
+            "malformed api key: contains control characters \
              (set AUTOBUILD_API_KEY in the environment)"
                 .to_string(),
         );
@@ -1498,6 +1512,50 @@ mod tests {
         };
         let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
         assert!(!err.contains("malformed endpoint"), "valid max port refused: {err}");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn control_chars_in_config_fail_fast() {
+        // Control characters (other than the whitespace already
+        // guarded) in endpoint/model/key pass every shape check
+        // and earn opaque ureq header/URL errors after retries.
+        let cases: Vec<(HttpProvider, &str)> = vec![
+            (
+                HttpProvider {
+                    endpoint: "https://exa\u{1}mple.com/chat".into(),
+                    model: "some-model".into(),
+                    api_key: "test-key".into(),
+                },
+                "malformed endpoint",
+            ),
+            (
+                HttpProvider {
+                    endpoint: "https://example.invalid/chat".into(),
+                    model: "mo\u{2}del".into(),
+                    api_key: "test-key".into(),
+                },
+                "malformed model",
+            ),
+            (
+                HttpProvider {
+                    endpoint: "https://example.invalid/chat".into(),
+                    model: "some-model".into(),
+                    api_key: "te\u{7}st".into(),
+                },
+                "malformed api key",
+            ),
+        ];
+        for (p, needle) in cases {
+            let started = std::time::Instant::now();
+            let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+            assert!(err.contains(needle), "{err}");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(2),
+                "control-char config must fail fast, took {:?}",
+                started.elapsed()
+            );
+        }
     }
 
     #[cfg(feature = "http")]

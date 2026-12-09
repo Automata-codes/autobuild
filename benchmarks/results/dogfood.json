@@ -3765,6 +3765,20 @@
       "cost_usd": 0,
       "commit": "f7d86e1",
       "features": "checker outer timeout raised 120s -> 660s so it exceeds every inner checker timeout (rust cargo 600s, terminal 120s): a legitimate 125s checker was killed and recorded FAIL pre-fix (measured); fresh-project build (greedy text wrapper)"
+    },
+    {
+      "cycle": 269,
+      "date": "2026-12-09",
+      "project": "Pig Latin translator CLI (piglatin.py, stdlib) from scratch",
+      "checker": "independent reference encoder: all vectors matched except single-uppercase-letter runs (agent Capitalized branch vs spec ALL-CAPS branch for length>=1: I->Iway vs IWAY); 251/500 random texts contain such a run and mismatch; recorded fail on that deviation, core cluster/vowel/case logic otherwise correct",
+      "result": "fail",
+      "perf_ms": 37744,
+      "tools": 6,
+      "prompt_tokens": 28906,
+      "completion_tokens": 11025,
+      "cost_usd": 0,
+      "commit": "93bec53",
+      "features": "control characters in provider endpoint/model/api-key fail fast (malformed ...) at the http_chat seam, completing config-shape guards; fresh-project build (Pig Latin) failed only on single-uppercase-letter case branch"
     }
   ]
 }
