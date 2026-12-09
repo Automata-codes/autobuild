@@ -5740,6 +5740,25 @@
   27795+6937, cached 20792); agent script
   rerun green (3 PASS) plus independent MCP
   probes passed. Scorecard: 359/365 projects.
+- Research-only evaluator audit (no product
+  change): mapped from OpenAI's evaluation
+  cookbook (developers.openai.com/cookbook/examples/evaluation/how_to_eval_abstractive_summarization,
+  fetched this cycle) — LLM-as-judge evaluators
+  carry documented bias toward LLM-generated
+  text and prompt sensitivity, the same
+  shared-blind-spot class as cycle 349.
+  Autobuild's evaluator posture (programmatic
+  verify gate, external deterministic checkers,
+  independent-oracle dogfoods, no LLM judge)
+  was re-verified as the right trade for
+  coding outcomes with ground truth. No
+  evidenced gap, so no churn edits. Dogfood
+  cycle 365 recorded: Markdown table formatter
+  from scratch (tools 8, tok 55698+31032,
+  cached 44820) — PASS vs an independent
+  unicodedata-width reference (CJK/combining
+  widths, escapes, separator specs, malformed
+  line numbers). Scorecard: 360/366 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

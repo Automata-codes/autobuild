@@ -5109,6 +5109,20 @@
       "cost_usd": 0,
       "commit": "f9732c2",
       "features": "list_files gains optional limit on agent+MCP surfaces (shared list_effective_limit: missing->200 both surfaces, 0->1000 hard max, clamped 1..1000) with marker stating effective limit; tool schema updated; pagination parity with grep (cycle 363); fresh-project build (live MCP list probe)"
+    },
+    {
+      "cycle": 365,
+      "date": "2026-12-09",
+      "project": "Markdown table formatter CLI (mdtable.py, stdlib) from scratch",
+      "checker": "independent unicodedata-width formatter: basic/align/CJK/combining/escape tables byte-exact, header-only, CRLF, 8 malformed classes with exact line numbers (checker oracle aligned to agent line-2 reading for 1-line file), invalid UTF-8, usage exits",
+      "result": "pass",
+      "perf_ms": 107425,
+      "tools": 8,
+      "prompt_tokens": 55698,
+      "completion_tokens": 31032,
+      "cost_usd": 0,
+      "commit": "7105976",
+      "features": "research-only evaluator audit (no product change): LLM-as-judge bias (prefers own-style text, prompt-sensitive per cookbook) confirms programmatic-oracle-only evaluation (verify gate, external checkers, no judge) as the right Autobuild posture; fresh-project build (markdown table formatter)"
     }
   ]
 }
