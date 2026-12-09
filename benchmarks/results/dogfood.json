@@ -2253,6 +2253,20 @@
       "cost_usd": 0,
       "commit": "df90342",
       "features": "honest init outcome (Created vs AlreadyExists left untouched, create_new race-safe); fresh-project build (octadecagonal pyramid calculator)"
+    },
+    {
+      "cycle": 161,
+      "date": "2026-12-09",
+      "project": "Regular nonadecagonal prism calculator CLI (nonadecprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 21208,
+      "tools": 4,
+      "prompt_tokens": 17148,
+      "completion_tokens": 7360,
+      "cost_usd": 0,
+      "commit": "5e40da9",
+      "features": "bounded in-session history retention (last 6 pairs, seeded provenance expires with drained pairs); fresh-project build (nonadecagonal prism calculator)"
     }
   ]
 }

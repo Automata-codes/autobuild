@@ -1856,6 +1856,19 @@
   cycle 160 recorded: octadecagonal pyramid calculator
   CLI from scratch (tools 5, tok 22649+6033, cached 17208),
   external checker passed. Scorecard: 161/161 projects.
+- Bounded in-session history retention: `Agent::run` now
+  retains only the last 6 history pairs (the exact send
+  window the loop uses) instead of growing without bound
+  for the life of a long session. A new `seeded_count`
+  tracks how many retained pairs came from disk, so the
+  from-disk provenance label expires exactly when the
+  last seeded pair ages out (it previously stayed set
+  forever). Test
+  `history_retention_is_bounded_and_provenance_expires`;
+  suites 182 default / 190 http green. Dogfood cycle 161
+  recorded: nonadecagonal prism calculator CLI from
+  scratch (tools 4, tok 17148+7360, cached 11844), external
+  checker passed. Scorecard: 162/162 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

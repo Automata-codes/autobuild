@@ -44,6 +44,10 @@ pub struct Agent<'a> {
     /// store (seed_history): those turns are workspace-file data,
     /// not trusted user instructions, and prompts must say so.
     pub history_from_disk: bool,
+    /// How many retained pairs came from seed_history (oldest
+    /// first). Lets retention expiry clear history_from_disk
+    /// exactly when the last seeded pair ages out.
+    seeded_count: usize,
 }
 
 /// Maximum tool calls executed from a single provider reply.
@@ -73,6 +77,7 @@ impl<'a> Agent<'a> {
             provider: provider_from_config(cfg),
             history: Vec::new(),
             history_from_disk: false,
+            seeded_count: 0,
         }
     }
 
@@ -82,12 +87,14 @@ impl<'a> Agent<'a> {
             provider,
             history: Vec::new(),
             history_from_disk: false,
+            seeded_count: 0,
         }
     }
 
     pub fn clear(&mut self) {
         self.history.clear();
         self.history_from_disk = false;
+        self.seeded_count = 0;
     }
 
     /// Resume across processes: seed in-memory history from turns
@@ -147,6 +154,7 @@ impl<'a> Agent<'a> {
         flush_pair!();
         let skip = pairs.len().saturating_sub(6);
         self.history = pairs.into_iter().skip(skip).collect();
+        self.seeded_count = self.history.len();
         self.history_from_disk = !self.history.is_empty();
         self.history.len()
     }
@@ -376,6 +384,14 @@ impl<'a> Agent<'a> {
         };
 
         self.history.push((prompt.to_string(), summary.clone()));
+        // Retention matches the send window (last 6 pairs):
+        // unbounded growth only cost memory, and seeded pairs
+        // aging out must expire the from-disk label with them.
+        while self.history.len() > 6 {
+            self.history.remove(0);
+            self.seeded_count = self.seeded_count.saturating_sub(1);
+        }
+        self.history_from_disk = self.seeded_count > 0;
         TurnResult {
             plan,
             summary,
@@ -2222,6 +2238,47 @@ mod tests {
             1
         );
         assert_eq!(agent.history[0], ("q".to_string(), "a".to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn history_retention_is_bounded_and_provenance_expires() {
+        // history grew without bound in a long session (only
+        // the last 6 pairs are ever sent), and the
+        // from-disk provenance flag stayed set forever after
+        // seeded pairs had aged out of the send window.
+        let dir = std::env::temp_dir().join(format!("ab-histret-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        agent.seed_history(vec![
+            ("user".to_string(), "q1".to_string()),
+            ("assistant".to_string(), "a1".to_string()),
+            ("user".to_string(), "q2".to_string()),
+            ("assistant".to_string(), "a2".to_string()),
+        ]);
+        assert!(agent.history_from_disk);
+        for i in 0..4 {
+            agent.run(&format!("t{i}"), false);
+        }
+        assert_eq!(agent.history.len(), 6, "history retained past the send window");
+        assert_eq!(agent.history[0], ("q1".to_string(), "a1".to_string()));
+        assert!(agent.history_from_disk, "seeded pairs still retained but unlabelled");
+        for i in 4..6 {
+            agent.run(&format!("t{i}"), false);
+        }
+        assert_eq!(agent.history.len(), 6);
+        assert_eq!(agent.history[0].0, "t0");
+        assert!(
+            !agent.history_from_disk,
+            "provenance label outlived the seeded turns it describes"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
