@@ -3111,6 +3111,26 @@
   turns, zero files written, budget exhausted. That
   failure mode is now the top recovery-hardening
   target. Scorecard: 236/237 projects.
+- Empty-reply abort caps: the agent loop used to
+  respond to empty provider replies with compaction +
+  nudges until max_turns (49 empty turns in the RED
+  test; cycle 236's live failure burned 51 turns and
+  488s writing nothing). Runs now abort with a named
+  reason after 6 consecutive empty replies, or 12
+  empty replies without any mutation (read-only
+  circling resets the streak but not the total; a
+  successful edit resets it). Tests
+  `empty_reply_storm_aborts_early` and
+  `empty_replies_without_mutation_abort` pin both caps;
+  the pre-existing recovery test (2 empties then done)
+  still passes. Suites 212 default / 223 http green.
+  Dogfood cycle 237 (INI-parser retry) recorded as FAIL
+  (scorecard 236/238): the provider again returned only
+  empty replies, but the abort fired live at turn 10
+  in 74s with the named reason (vs 51 turns/489s in
+  cycle 236) — failure is now fast and honest, though
+  the underlying provider behavior remains. Mock bench
+  0/2 documented.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

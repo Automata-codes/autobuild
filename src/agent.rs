@@ -485,6 +485,13 @@ impl<'a> Agent<'a> {
         let mut mutations = 0usize;
         let mut explore_readonly = 0usize;
         let mut empty_streak = 0usize;
+        // Empty-reply abort caps (cycle 236 live failure: the loop
+        // compacted+nudged for 51 turns, writing nothing). Abort
+        // after 6 consecutive empty replies, or 12 empty replies
+        // without any mutation since (read-only circling resets
+        // the streak but must not reset this counter).
+        let mut empty_total = 0usize;
+        let mut aborted_empty = false;
         let mut budget_nudged = false;
         let mut final_nudged = false;
         let mut last_mutation_turn: Option<usize> = None;
@@ -600,6 +607,14 @@ impl<'a> Agent<'a> {
                     };
                     messages.push(Message::system(nudge));
                     plan.push(format!("Empty reply {empty_streak}: compacted + nudged"));
+                    empty_total += 1;
+                    if empty_streak >= 6 || empty_total >= 12 {
+                        aborted_empty = true;
+                        plan.push(format!(
+                            "Empty replies: aborting run (streak {empty_streak}, total since mutation {empty_total})"
+                        ));
+                        break;
+                    }
                     continue;
                 }
                 // Programmatic verification gate: prompt advice is not
@@ -768,7 +783,27 @@ impl<'a> Agent<'a> {
             if mutations > mutations_before {
                 last_mutation_turn = Some(turn_idx);
                 finish_nudged = false;
+                empty_total = 0;
             }
+        }
+        if aborted_empty {
+            append_lesson(
+                &self.cfg.workspace,
+                &self.cfg.lessons_file,
+                self.cfg.lessons_trusted,
+                "incomplete(empty_replies)",
+                prompt,
+                &format!("tools={executed} mutations={mutations}"),
+                self.cfg.api_key().as_deref(),
+            );
+            return (
+                format!(
+                    "Stopped: provider returned empty replies repeatedly (streak {empty_streak}, {empty_total} since last mutation) after {executed} tool calls; work may be incomplete - inspect the workspace and continue the task."
+                ),
+                non_empty(transcript),
+                executed,
+                usage,
+            );
         }
         append_lesson(
             &self.cfg.workspace,
@@ -3769,6 +3804,75 @@ mod tests {
             last_tools.iter().all(|m| m.content.chars().count() <= 220),
             "tool outputs not compacted: {:?}",
             last_tools.iter().map(|m| m.content.len()).collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn empty_reply_storm_aborts_early() {
+        // Live failure (cycle 236): provider returns empty replies
+        // for most turns; the loop compacted+nudged until max_turns
+        // burned the whole budget writing nothing. A consecutive
+        // empty streak must abort early with a named reason.
+        let dir = std::env::temp_dir().join(format!("ab-emptystorm-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                crate::provider::AssistantReply::text("");
+                60
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("build something", true);
+        let empties = r.plan.iter().filter(|p| p.starts_with("Empty reply")).count();
+        assert!(
+            empties <= 8,
+            "empty storm burned {empties} empty-reply turns before aborting"
+        );
+        assert!(
+            r.summary.to_lowercase().contains("empty"),
+            "summary should name the empty-reply abort: {}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn empty_replies_without_mutation_abort() {
+        // Interleaved pattern (cycle 236 shape): empty replies
+        // broken up by read-only tool calls reset the streak but
+        // never mutate - cumulative empties since last mutation
+        // must still abort instead of circling to max_turns.
+        let dir = std::env::temp_dir().join(format!("ab-emptycirc-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut replies = Vec::new();
+        for _ in 0..30 {
+            replies.push(read_reply());
+            replies.push(crate::provider::AssistantReply::text(""));
+        }
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies)),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("investigate then edit a.txt", true);
+        let empties = r.plan.iter().filter(|p| p.starts_with("Empty reply")).count();
+        assert!(
+            empties <= 14,
+            "no-mutation empty circling burned {empties} empty turns"
+        );
+        assert!(
+            r.summary.to_lowercase().contains("empty"),
+            "summary should name the empty-reply abort: {}",
+            r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

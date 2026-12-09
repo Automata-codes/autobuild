@@ -3317,6 +3317,20 @@
       "cost_usd": 0,
       "commit": "ddc0afe",
       "features": "run_bench per-task workspaces cleaned after checker (was leaking forever: 856 accumulated, +2 per mock run; AUTOBUILD_BENCH_KEEP_WORKSPACE=1 retains for debugging; existing pile removed); dogfood FAILED honestly: agent fell into empty-reply loop (repeated compact+nudge, list_files only) and exhausted turns writing nothing - first recorded dogfood failure, evidence for empty-reply recovery hardening"
+    },
+    {
+      "cycle": 237,
+      "date": "2026-12-09",
+      "project": "INI config parser CLI retry (ini.py, stdlib hand-rolled) from scratch",
+      "checker": "independent spec checker (defaults merge, interpolation, malformed lines, CLI) - could not run: agent produced no files; abort behavior verified from agent log instead",
+      "result": "fail",
+      "perf_ms": 74011,
+      "tools": 1,
+      "prompt_tokens": 14468,
+      "completion_tokens": 25224,
+      "cost_usd": 0,
+      "commit": "7666943",
+      "features": "empty-reply abort caps: run stops after 6 consecutive empty replies or 12 empties without mutation (was: compact+nudge until max_turns - 49 empty turns in RED test); live-verified on this dogfood: aborted at turn 10 in 74s with named reason vs cycle 236s 51 turns/489s, but provider empty replies persisted so build still failed honestly (236/238)"
     }
   ]
 }
