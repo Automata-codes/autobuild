@@ -85,6 +85,17 @@ def run_group(cmd, timeout, cwd=None, env=None, pass_key=False):
         raise subprocess.TimeoutExpired(cmd, timeout, output=out + err)
 
 
+def _positive_int(s):
+    """argparse type: timeouts/turns must be > 0. A zero or
+    negative timeout silently instant-times-out every task
+    (communicate polls once) and records bogus FAILs with
+    exit 0; refuse at parse time instead."""
+    v = int(s)
+    if v <= 0:
+        raise argparse.ArgumentTypeError(f"must be a positive integer, got {s!r}")
+    return v
+
+
 def redact(text: str) -> str:
     key = os.environ.get("AUTOBUILD_API_KEY", "")
     return text.replace(key, "***") if key else text
@@ -191,8 +202,8 @@ def main() -> int:
     ap.add_argument("--model", default="stealth/tinsel-alpha")
     ap.add_argument("--endpoint", default="https://openrouter.ai/api/v1/chat/completions")
     ap.add_argument("--tasks", nargs="*", default=None, help="task ids (default: all)")
-    ap.add_argument("--timeout", type=int, default=600)
-    ap.add_argument("--max-turns", type=int, default=10,
+    ap.add_argument("--timeout", type=_positive_int, default=600)
+    ap.add_argument("--max-turns", type=_positive_int, default=10,
                     help="agent turn budget (1 = loop ablation baseline)")
     ap.add_argument("--out", default=str(ROOT / "benchmarks/results/latest.json"))
     ap.add_argument("--strict", action="store_true", help="exit 1 unless all pass")

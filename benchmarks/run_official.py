@@ -89,6 +89,17 @@ def run_group(cmd, timeout, cwd=None, env=None, pass_key=False):
         raise subprocess.TimeoutExpired(cmd, timeout, output=out + err)
 
 
+def _positive_int(s):
+    """argparse type: timeouts/trial must be > 0. A zero or
+    negative timeout silently instant-times-out every run;
+    a trial < 1 produces records the merge refuses. Refuse
+    at parse time instead."""
+    v = int(s)
+    if v <= 0:
+        raise argparse.ArgumentTypeError(f"must be a positive integer, got {s!r}")
+    return v
+
+
 def redact(text: str) -> str:
     key = os.environ.get("AUTOBUILD_API_KEY", "")
     return text.replace(key, "***") if key else text
@@ -413,12 +424,12 @@ def main():
     ap.add_argument("--instances", nargs="*", default=None)
     ap.add_argument("--work-root", type=Path, default=ROOT / "benchmarks/official-work")
     ap.add_argument("--out", default=str(ROOT / "benchmarks/results/official.json"))
-    ap.add_argument("--max-turns", type=int, default=15)
-    ap.add_argument("--trial", type=int, default=1,
+    ap.add_argument("--max-turns", type=_positive_int, default=15)
+    ap.add_argument("--trial", type=_positive_int, default=1,
                     help="repeat-trial index for variance runs (recorded per instance)")
-    ap.add_argument("--timeout", type=int, default=1800)
-    ap.add_argument("--setup-timeout", type=int, default=900)
-    ap.add_argument("--eval-timeout", type=int, default=900)
+    ap.add_argument("--timeout", type=_positive_int, default=1800)
+    ap.add_argument("--setup-timeout", type=_positive_int, default=900)
+    ap.add_argument("--eval-timeout", type=_positive_int, default=900)
     args = ap.parse_args()
 
     instances = load_instances(args.data)

@@ -2827,6 +2827,20 @@
       "cost_usd": 0,
       "commit": "454b0b2",
       "features": "retry-delay computation saturates instead of overflowing (unbounded Retry-After delay-seconds clamp to the 30s cap); fresh-project build (octatriacontagonal prism calculator)"
+    },
+    {
+      "cycle": 202,
+      "date": "2026-12-09",
+      "project": "Regular enneatriacontagonal pyramid calculator CLI (enneatriapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 19559,
+      "tools": 5,
+      "prompt_tokens": 24239,
+      "completion_tokens": 7003,
+      "cost_usd": 0,
+      "commit": "ad3fb69",
+      "features": "benchmark runner numeric flags require positive values at parse time (zero/negative timeouts and trial rejected instead of silent instant-timeout bogus FAILs); fresh-project build (enneatriacontagonal pyramid calculator)"
     }
   ]
 }

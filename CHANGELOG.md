@@ -2507,6 +2507,20 @@
   prism calculator CLI from scratch (tools 4, tok
   17559+9018, cached 13752), external checker passed.
   Scorecard: 202/202 projects.
+- Runner numeric flags require positive values: `--timeout`
+  (both runners), `--max-turns`, `--setup-timeout`,
+  `--eval-timeout`, and `--trial` accepted zero/negative
+  ints. A negative timeout makes `communicate()` raise
+  `TimeoutExpired` instantly, so the cohort silently
+  recorded bogus all-FAIL results with exit 0 (verified
+  live: agent never ran, checker blamed); trial < 1 would
+  produce unmergeable records. All seven flags now use a
+  `_positive_int` argparse type refusing at parse time.
+  Suites 206 default / 217 http green (scripts-only
+  change); mock bench 0/2 documented. Dogfood cycle 202
+  recorded: enneatriacontagonal pyramid calculator CLI
+  from scratch (tools 5, tok 24239+7003, cached 19000),
+  external checker passed. Scorecard: 203/203 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
