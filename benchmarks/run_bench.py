@@ -28,6 +28,17 @@ ROOT = Path(__file__).resolve().parent.parent
 TASKS_DIR = Path(__file__).resolve().parent / "tasks"
 
 
+def write_atomic(path: Path, text: str) -> None:
+    """Temp+fsync+rename: a crash at the end of a long run
+    must not truncate the summary JSON it just produced."""
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
+
+
 def redact(text: str) -> str:
     key = os.environ.get("AUTOBUILD_API_KEY", "")
     return text.replace(key, "***") if key else text
@@ -148,7 +159,7 @@ def main() -> int:
     }
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(summary, indent=2))
+    write_atomic(out, json.dumps(summary, indent=2))
     print(f"\npass@1 {passed}/{len(results)} ({summary['pass_rate']:.0%}) · "
           f"mean {summary['mean_seconds']}s · results: {out}")
     for r in results:

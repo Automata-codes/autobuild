@@ -1945,6 +1945,20 @@
       "cost_usd": 0,
       "commit": "58372a5",
       "features": "benchmark writers atomic (temp+fsync+rename in record_dogfood/merge_official/compare; regenerations byte-identical); fresh-project build (rectangular pyramid calculator)"
+    },
+    {
+      "cycle": 139,
+      "date": "2026-12-08",
+      "project": "Regular heptagonal pyramid calculator CLI (heptpyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 16017,
+      "tools": 4,
+      "prompt_tokens": 18513,
+      "completion_tokens": 5464,
+      "cost_usd": 0,
+      "commit": "5aa1910",
+      "features": "runner summary writes atomic too (run_bench/run_official temp+fsync+rename; mock bench exercised write_atomic end-to-end); fresh-project build (heptagonal pyramid calculator)"
     }
   ]
 }

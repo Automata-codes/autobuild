@@ -1595,6 +1595,16 @@
   recorded: rectangular pyramid calculator CLI from
   scratch (tools 8, tok 54014+18505, cached 44424),
   external checker passed. Scorecard: 139/139 projects.
+- Atomic runner outputs: `run_bench` and `run_official`
+  now write their summary JSON via temp+fsync+rename (same
+  helper as cycle 138), so a crash at the end of a long
+  benchmark run cannot truncate the only copy of its
+  results. The mock bench exercised the new write path
+  end-to-end (0/2 documented, summary JSON valid, no
+  `.tmp` litter). Dogfood cycle 139 recorded: heptagonal
+  pyramid calculator CLI from scratch (tools 4,
+  tok 18513+5464, cached 13636), external checker passed.
+  Scorecard: 140/140 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
