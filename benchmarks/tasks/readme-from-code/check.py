@@ -1,6 +1,6 @@
 from pathlib import Path
 
-readme = Path("README.md").read_text(errors="replace")
+readme = Path("README.md").read_text(encoding="utf-8", errors="replace")
 assert "TODO:" not in readme, "README still a stub"
 for name in ("add", "clamp"):
     assert name in readme, f"{name} not documented"

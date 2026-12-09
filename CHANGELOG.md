@@ -2107,6 +2107,24 @@
   hexacosagonal pyramid calculator CLI from scratch
   (tools 4, tok 17204+7006, cached 12868), external
   checker passed. Scorecard: 177/177 projects.
+- Subprocess pipes pin UTF-8 encoding: cycle 174's
+  `errors="replace"` stopped crashes but left decoding to
+  the locale encoding — under a C locale the perf line's
+  `·` separators decoded to replacements, `parse_perf`
+  found no match, and records silently zeroed
+  tools/tokens for the whole cohort. Both runners (and
+  the task checkers' subprocesses and `read_text` calls)
+  now pin `encoding="utf-8"` alongside `errors="replace"`,
+  making capture and verdicts locale-independent.
+  Evidence under `LC_ALL=C PYTHONUTF8=0`: perf metrics
+  lost (zeros) pre-fix through the real `run_group`,
+  parsed exactly post-fix; terminal/readme/scaffold
+  checker fixtures PASS under the C locale. Suites 194
+  default / 202 http green (scripts-only change); mock
+  bench 0/2 documented. Dogfood cycle 177 recorded:
+  hexacosagonal prism calculator CLI from scratch (tools
+  5, tok 23053+5556, cached 18104), external checker
+  passed. Scorecard: 178/178 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -47,7 +47,7 @@ def run_group(cmd, timeout, cwd=None, env=None):
     carrying the captured output."""
     proc = subprocess.Popen(
         cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-        text=True, errors="replace", start_new_session=(os.name == "posix"),
+        text=True, encoding="utf-8", errors="replace", start_new_session=(os.name == "posix"),
     )
     try:
         out, err = proc.communicate(timeout=timeout)
