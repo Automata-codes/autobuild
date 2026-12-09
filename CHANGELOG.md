@@ -2359,6 +2359,22 @@
   recorded: tetratriacontagonal pyramid calculator CLI
   from scratch (tools 5, tok 22191+5572, cached 17720),
   external checker passed. Scorecard: 193/193 projects.
+- CLI equals-forms enforce space-form value rules: the
+  `--flag=value` arms for model/provider/endpoint/verify/
+  lessons rejected only truly empty values, while the
+  space forms also reject whitespace-only values and
+  values starting with `--`. `--model= ` and
+  `--verify=--unattended` therefore slipped through with
+  values their space-form twins refuse. All five equals
+  arms now apply `trim().is_empty() || starts_with("--")`
+  checks. Assertions added to
+  `rejects_unknown_short_flags_empty_values_and_flag_values`;
+  suites 204 default / 215 http green, plus live smokes
+  (`--model= ` and `--verify=--unattended` exit 2 naming
+  the flag). Dogfood cycle 193 recorded: tetratriacontagonal
+  prism calculator CLI from scratch (tools 4, tok
+  16900+6928, cached 12484), external checker passed.
+  Scorecard: 194/194 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -118,14 +118,14 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             }
             x if x.starts_with("--model=") => {
                 let val = &x["--model=".len()..];
-                if val.is_empty() {
+                if val.trim().is_empty() || val.starts_with("--") {
                     return Err("--model needs a value".into());
                 }
                 out.model = Some(val.into())
             }
             x if x.starts_with("--provider=") => {
                 let val = &x["--provider=".len()..];
-                if val.is_empty() {
+                if val.trim().is_empty() || val.starts_with("--") {
                     return Err("--provider needs a value".into());
                 }
                 out.provider = Some(val.into())
@@ -136,21 +136,21 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             }
             x if x.starts_with("--endpoint=") => {
                 let val = &x["--endpoint=".len()..];
-                if val.is_empty() {
+                if val.trim().is_empty() || val.starts_with("--") {
                     return Err("--endpoint needs a value".into());
                 }
                 out.endpoint = Some(val.into())
             }
             x if x.starts_with("--verify=") => {
                 let val = &x["--verify=".len()..];
-                if val.is_empty() {
+                if val.trim().is_empty() || val.starts_with("--") {
                     return Err("--verify needs a value".into());
                 }
                 out.verify_command = Some(val.into())
             }
             x if x.starts_with("--lessons=") => {
                 let val = &x["--lessons=".len()..];
-                if val.is_empty() {
+                if val.trim().is_empty() || val.starts_with("--") {
                     return Err("--lessons needs a value".into());
                 }
                 out.lessons_file = Some(val.into())
@@ -534,6 +534,15 @@ mod tests {
         assert!(parse_args(&v(&["--model", "--yes"])).is_err());
         assert!(parse_args(&v(&["--endpoint", "--tui"])).is_err());
         assert!(parse_args(&v(&["--lessons", "--unattended"])).is_err());
+        // Equals forms must enforce the same value rules as the
+        // space forms (trim-empty and leading "--" rejected):
+        // --model= / --verify=--flag slipped through with values
+        // the space forms refuse.
+        assert!(parse_args(&v(&["--model= "])).is_err());
+        assert!(parse_args(&v(&["--provider=--x"])).is_err());
+        assert!(parse_args(&v(&["--endpoint=  "])).is_err());
+        assert!(parse_args(&v(&["--verify=--unattended"])).is_err());
+        assert!(parse_args(&v(&["--lessons= "])).is_err());
         // Known short flags and lone "-" still work.
         assert!(parse_args(&v(&["-y", "hi"])).unwrap().approved);
         assert_eq!(
