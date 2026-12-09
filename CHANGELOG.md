@@ -3533,6 +3533,22 @@
   printed to stdout instead of the specified stderr
   — recorded honestly rather than weakening the
   checker. Mock bench 0/2 documented.
+- Bench validates `--provider` at startup: a typo'd
+  provider name passed through to the agent binary,
+  whose factory then failed every task individually
+  (ErrorProvider per task) while the runner exited 0
+  with a bogus 0/N summary (measured). Startup now
+  mirrors the factory's normalization (trim +
+  lowercase, empty counts as http) and refuses
+  unknown names by name before any task runs.
+  Evidence: `--provider bogus` refuses instantly
+  post-fix with no summary; `--provider MOCK` still
+  runs (factory is case-insensitive). Suites 213
+  default / 237 http green (scripts-only change);
+  mock bench 0/2 documented. Dogfood cycle 263
+  recorded: configurable FizzBuzz engine from scratch
+  (tools 7, tok 45177+13707, cached 29984), external
+  checker passed. Scorecard: 261/264 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

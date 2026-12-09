@@ -293,6 +293,14 @@ def main() -> int:
     binary = Path(args.binary)
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise SystemExit(f"agent binary not executable: {args.binary}")
+    # A typo'd provider otherwise fails every task individually
+    # inside the agent (ErrorProvider) and exits 0 with a bogus
+    # 0/N summary. The binary's factory normalizes case and
+    # treats "" as http; mirror that here.
+    if args.provider.strip().lower() not in ("", "http", "mock"):
+        raise SystemExit(
+            f"unknown provider: {args.provider} (expected 'http' or 'mock')"
+        )
     results = []
     out = Path(args.out)
     if out.is_dir():

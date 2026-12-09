@@ -3681,6 +3681,20 @@
       "cost_usd": 0,
       "commit": "b1530b0",
       "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+    },
+    {
+      "cycle": 263,
+      "date": "2026-12-09",
+      "project": "Configurable FizzBuzz engine CLI (fizzbuzz.py, stdlib) from scratch",
+      "checker": "independent reference logic: literal 1..20 classic sequence, 1..100 vs reference, rule-order/duplicate/divisor-1 semantics, parse rejections, type errors, CLI formats",
+      "result": "pass",
+      "perf_ms": 47956,
+      "tools": 7,
+      "prompt_tokens": 45177,
+      "completion_tokens": 13707,
+      "cost_usd": 0,
+      "commit": "1b5e5fa",
+      "features": "run_bench validates --provider at startup (unknown provider refuses by name; case-insensitive like the agent factory) instead of failing every task inside the agent at exit 0; fresh-project build (FizzBuzz engine)"
     }
   ]
 }
