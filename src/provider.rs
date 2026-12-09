@@ -433,6 +433,10 @@ fn cached_tokens_from_usage(usage: &serde_json::Value) -> u64 {
 /// not kill the turn when a retry would succeed.
 #[cfg(feature = "http")]
 fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
+    // Tolerate one leading UTF-8 BOM (some endpoints/proxies
+    // emit it): serde_json rejects U+FEFF at char 0, which
+    // would turn a valid reply into a fatal parse error.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let value: serde_json::Value =
         serde_json::from_str(text).map_err(|e| format!("provider response not JSON: {e}"))?;
     if let Some(err) = value.get("error") {
@@ -962,6 +966,18 @@ mod tests {
         assert_eq!(r.prompt_tokens, 10);
         assert_eq!(r.cached_tokens, 7);
         assert_eq!(r.cost_usd, 0.5);
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn parse_chat_response_tolerates_leading_bom() {
+        // Some endpoints/proxies prefix UTF-8 bodies with a BOM;
+        // serde_json rejects it at char 0, which turned a
+        // perfectly valid reply into a (retryable, then fatal)
+        // "not JSON" error. Strip one leading U+FEFF.
+        let body = "\u{feff}{\"choices\":[{\"message\":{\"content\":\"hi\",\"tool_calls\":[]}}]}";
+        let r = parse_chat_response(body).unwrap();
+        assert_eq!(r.content, "hi");
     }
 
     #[cfg(feature = "http")]

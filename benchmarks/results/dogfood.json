@@ -2547,6 +2547,20 @@
       "cost_usd": 0,
       "commit": "b6d1ad8",
       "features": "external JSON ingest tolerates UTF-8 BOM (merge candidate load and SWE-bench instances read via utf-8-sig); fresh-project build (octacosagonal prism calculator)"
+    },
+    {
+      "cycle": 182,
+      "date": "2026-12-09",
+      "project": "Regular enneacosagonal pyramid calculator CLI (enneapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 17022,
+      "tools": 5,
+      "prompt_tokens": 27716,
+      "completion_tokens": 6241,
+      "cost_usd": 0,
+      "commit": "4305be9",
+      "features": "provider response parser tolerates a leading UTF-8 BOM (valid replies from BOM-emitting endpoints no longer fail as not-JSON); fresh-project build (enneacosagonal pyramid calculator)"
     }
   ]
 }

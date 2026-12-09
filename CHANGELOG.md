@@ -2188,6 +2188,19 @@
   octacosagonal prism calculator CLI from scratch (tools
   5, tok 20437+5843, cached 16440), external checker
   passed. Scorecard: 182/182 projects.
+- Provider parser tolerates a leading UTF-8 BOM: some
+  endpoints/proxies prefix response bodies with EF BB BF,
+  and serde_json rejects U+FEFF at char 0 — a valid reply
+  became a fatal "provider response not JSON" error
+  (Unicode BOM FAQ: BOM is only an encoding signature for
+  UTF-8, carrying no byte-order meaning). `parse_chat_
+  response` now strips exactly one leading U+FEFF before
+  parsing. Test `parse_chat_response_tolerates_leading_
+  bom`; suites 195 default / 204 http green. Dogfood
+  cycle 182 recorded: enneacosagonal pyramid calculator
+  CLI from scratch (tools 5, tok 27716+6241, cached
+  14904), external checker passed. Scorecard: 183/183
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
