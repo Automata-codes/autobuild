@@ -2579,6 +2579,22 @@
   calculator CLI from scratch (tools 5, tok 23296+6651,
   cached 18360), external checker passed. Scorecard:
   207/207 projects.
+- Official runner isolates per-instance failures: only
+  `TimeoutExpired` was caught inside `run_instance`; any
+  other exception (mkdir/write/OS errors, malformed
+  field types) propagated out of the main loop and killed
+  the cohort before the summary write — every record
+  collected so far lost. The loop now catches `Exception`
+  per instance, records `infra_fail`/`exception` with a
+  redacted tail (merge-valid shape), and continues.
+  Evidence: blocked-work-root fixture crashed pre-fix
+  with no output file; post-fix both instances record
+  `infra_fail` and the summary writes at exit 0. Suites
+  206 default / 217 http green (scripts-only change);
+  mock bench 0/2 documented. Dogfood cycle 207 recorded:
+  pentacontagonal prism calculator CLI from scratch
+  (tools 6, tok 28627+10287, cached 22572), external
+  checker passed. Scorecard: 208/208 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

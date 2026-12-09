@@ -2897,6 +2897,20 @@
       "cost_usd": 0,
       "commit": "55b74e5",
       "features": "dogfood recorder load refuses invalid JSON cleanly (named SystemExit instead of JSONDecodeError traceback; last unwrapped JSON parse in benchmark scripts); fresh-project build (pentacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 207,
+      "date": "2026-12-09",
+      "project": "Regular pentacontagonal prism calculator CLI (pentaconprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 30459,
+      "tools": 6,
+      "prompt_tokens": 28627,
+      "completion_tokens": 10287,
+      "cost_usd": 0,
+      "commit": "153eaad",
+      "features": "official runner isolates per-instance failures (unexpected exceptions record infra_fail/exception and the cohort continues instead of losing all records); fresh-project build (pentacontagonal prism calculator)"
     }
   ]
 }

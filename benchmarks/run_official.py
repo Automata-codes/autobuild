@@ -460,7 +460,22 @@ def main():
     records = []
     for inst in instances:
         print(f"== {inst['instance_id']} ({args.agent}) ==", flush=True)
-        rec = run_instance(inst, args)
+        try:
+            rec = run_instance(inst, args)
+        except Exception as e:
+            # Per-instance isolation: an unexpected failure in one
+            # instance (mkdir/write/OS errors, malformed fields)
+            # must record infra_fail and let the cohort continue -
+            # the summary writes only at the end, so an uncaught
+            # exception would lose every record collected so far.
+            rec = {
+                "instance_id": inst["instance_id"],
+                "agent": args.agent,
+                "trial": args.trial,
+                "status": "infra_fail",
+                "stage": "exception",
+                "tail": redact(f"{type(e).__name__}: {e}")[-1500:],
+            }
         records.append(rec)
         print(f"   -> {rec.get('status')} resolved={rec.get('resolved')} "
               f"agent={rec.get('agent_seconds')}s tools={rec.get('tool_calls')} "
