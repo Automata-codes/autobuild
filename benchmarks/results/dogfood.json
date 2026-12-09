@@ -1287,6 +1287,20 @@
       "cost_usd": 0,
       "commit": "6a0fb3e",
       "features": "top-level MCP id/method extraction (nested/quoted keys ignored); fresh-project build (combinatorics)"
+    },
+    {
+      "cycle": 92,
+      "date": "2026-12-08",
+      "project": "Radix converter CLI (radix.py, stdlib) from scratch",
+      "checker": "independent int-render recomputation over sampled big integers all base pairs, known values, digit/base validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 102685,
+      "tools": 7,
+      "prompt_tokens": 53875,
+      "completion_tokens": 39260,
+      "cost_usd": 0,
+      "commit": "fe1df18",
+      "features": "params-scoped MCP name/arguments extraction (nested/quoted fakes cannot misroute tools/call); fresh-project build (radix converter)"
     }
   ]
 }

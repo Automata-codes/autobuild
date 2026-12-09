@@ -1020,6 +1020,21 @@
   136 tests green. Dogfood cycle 91 recorded: combinatorics
   CLI from scratch (tools 6, tok 23764+5691, cached 19500),
   external checker passed. Scorecard: 92/92 projects.
+- Params-scoped MCP extraction: `tools/call` name and
+  arguments are now extracted from the `params` object's own
+  keys via the top-level value-range scanner (cycle 91),
+  instead of substring-searching the whole line. A nested
+  `arguments.name` serialized before `params.name` previously
+  misrouted a read call to the gated write tool (RED: denied
+  write instead of hello-world read); a nested fake
+  `arguments` object likewise won over the real one. Flat
+  legacy shapes without params still work via whole-line
+  fallback. Test
+  `tools_call_name_and_arguments_ignore_quoted_fakes`;
+  137 tests green. Dogfood cycle 92 recorded: radix
+  converter CLI from scratch (tools 7, tok 53875+39260,
+  cached 44760), external checker passed. Scorecard:
+  93/93 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

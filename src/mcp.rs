@@ -28,7 +28,51 @@ pub fn json_escape(s: &str) -> String {
 /// `"key"` text inside string values are never mistaken for the
 /// request's own keys. String values return the quoted token;
 /// scalars run to the next top-level comma/brace/whitespace.
-fn top_level_raw(line: &str, key: &str) -> Option<String> {
+/// End (exclusive) of the JSON value starting at `v`: quoted
+/// scalars end at their closing quote; composite values end at
+/// their balanced close; scalars at the next top-level comma or
+/// the enclosing closing bracket.
+fn scan_value_end(line: &str, v: usize) -> usize {
+    let mut depth: i32 = 0;
+    let mut in_str = false;
+    let mut esc = false;
+    let mut i = v;
+    while i < line.len() {
+        let c = match line[i..].chars().next() {
+            Some(c) => c,
+            None => break,
+        };
+        if in_str {
+            if esc {
+                esc = false;
+            } else if c == '\\' {
+                esc = true;
+            } else if c == '"' {
+                in_str = false;
+                if depth == 0 {
+                    return i + c.len_utf8();
+                }
+            }
+        } else {
+            match c {
+                '"' => in_str = true,
+                '{' | '[' => depth += 1,
+                '}' | ']' => {
+                    if depth == 0 {
+                        return i;
+                    }
+                    depth -= 1;
+                }
+                ',' if depth == 0 => return i,
+                _ => {}
+            }
+        }
+        i += c.len_utf8();
+    }
+    line.len()
+}
+
+fn top_level_value_range(line: &str, key: &str) -> Option<(usize, usize)> {
     let mut depth: i32 = 0;
     let mut in_str = false;
     let mut esc = false;
@@ -69,21 +113,14 @@ fn top_level_raw(line: &str, key: &str) -> Option<String> {
                                 } else if ch == '\\' {
                                     e2 = true;
                                 } else if ch == '"' {
-                                    return Some(line[v..=k].to_string());
+                                    return Some((v, k + 1));
                                 }
                                 k += ch.len_utf8();
                             }
                             return None;
                         }
-                        let end = line[v..]
-                            .find(|ch: char| ch == ',' || ch == '}' || ch.is_whitespace())
-                            .map(|p| v + p)
-                            .unwrap_or(line.len());
-                        let tok = line[v..end].to_string();
-                        if tok.is_empty() {
-                            return None;
-                        }
-                        return Some(tok);
+                        let _ = v;
+                        return Some((v, scan_value_end(line, v)));
                     }
                 }
             }
@@ -102,6 +139,16 @@ fn top_level_raw(line: &str, key: &str) -> Option<String> {
         i += clen;
     }
     None
+}
+
+fn top_level_raw(line: &str, key: &str) -> Option<String> {
+    let (s, e) = top_level_value_range(line, key)?;
+    let tok = line[s..e].trim_end().to_string();
+    if tok.is_empty() {
+        None
+    } else {
+        Some(tok)
+    }
 }
 
 fn extract_id(line: &str) -> String {
@@ -148,65 +195,40 @@ fn tools_list_json() -> String {
 /// Minimal JSON string extraction for `"key": "value"` (tool names
 /// and simple args in tools/call params).
 fn extract_named_string(line: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{key}\"");
-    let pos = line.find(&needle)? + needle.len();
-    let rest = &line[pos..];
-    let colon = rest.find(':')?;
-    let tail = rest[colon + 1..].trim_start().strip_prefix('"')?;
+    // Scope to the params object's own keys: a nested "name"
+    // inside arguments (serialized first) must not misroute the
+    // call. Falls back to the whole line for flat legacy shapes.
+    let scope: &str = match top_level_value_range(line, "params") {
+        Some((s, e)) => &line[s..e],
+        None => line,
+    };
+    let tok = top_level_raw(scope, key)?;
+    let inner = tok.strip_prefix('"')?.strip_suffix('"')?;
     let mut out = String::new();
-    let mut chars = tail.chars();
+    let mut chars = inner.chars();
     while let Some(c) = chars.next() {
         match c {
-            '"' => return Some(out),
             '\\' => out.push(chars.next().unwrap_or('\\')),
             c => out.push(c),
         }
     }
-    None
+    Some(out)
 }
 
-/// Extract the balanced `arguments` object substring (brace counting
-/// respecting strings/escapes), or `"{}"` when absent.
+/// Extract params' own balanced `arguments` object substring, or
+/// `"{}"` when absent/non-object.
 fn extract_arguments(line: &str) -> String {
-    let Some(pos) = line.find("\"arguments\"") else {
-        return "{}".to_string();
+    // Scope to params' own "arguments" key (balanced value range
+    // from the top-level scanner): a nested/quoted fake earlier
+    // in the line must not win over the real arguments object.
+    let scope: &str = match top_level_value_range(line, "params") {
+        Some((s, e)) => &line[s..e],
+        None => line,
     };
-    let rest = &line[pos..];
-    let Some(colon) = rest.find(':') else {
-        return "{}".to_string();
-    };
-    let start = rest[colon + 1..].find('{').map(|i| pos + colon + 1 + i);
-    let Some(start) = start else {
-        return "{}".to_string();
-    };
-    let bytes = line.as_bytes();
-    let mut depth = 0i32;
-    let mut in_str = false;
-    let mut esc = false;
-    for (i, &b) in bytes.iter().enumerate().skip(start) {
-        if in_str {
-            if esc {
-                esc = false;
-            } else if b == b'\\' {
-                esc = true;
-            } else if b == b'"' {
-                in_str = false;
-            }
-            continue;
-        }
-        match b {
-            b'"' => in_str = true,
-            b'{' => depth += 1,
-            b'}' => {
-                depth -= 1;
-                if depth == 0 {
-                    return line[start..=i].to_string();
-                }
-            }
-            _ => {}
-        }
+    match top_level_value_range(scope, "arguments") {
+        Some((s, e)) if scope[s..e].starts_with('{') => scope[s..e].to_string(),
+        _ => "{}".to_string(),
     }
-    "{}".to_string()
 }
 
 const KNOWN_TOOLS: [&str; 6] = [
@@ -488,6 +510,31 @@ pub fn serve(cfg: &crate::config::Config) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn tools_call_name_and_arguments_ignore_quoted_fakes() {
+        // extract_named_string/extract_arguments substring-searched
+        // for "name"/"arguments": a quoted fake inside an earlier
+        // string value (or arguments serialized before name) could
+        // misroute the tool call (read executed as write, wrong
+        // file read). Extraction must be scoped to params' own keys.
+        let dir = std::env::temp_dir().join(format!("ab-mcpfake-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello world\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        // arguments object serialized BEFORE name, carrying its
+        // own nested "name" key (valid JSON, unescaped).
+        let line = r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"arguments":{"name":"autobuild_write","path":"a.txt"},"name":"autobuild_read"}}"#;
+        let r = handle_line_with_config(line, &cfg).unwrap();
+        assert!(r.contains("hello world"), "misrouted away from read: {r}");
+        assert!(r.contains("\"isError\":false"), "write-gated instead of read: {r}");
+        // Nested "arguments" object before the real one.
+        let line = r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"meta":{"arguments":{"path":"evil.txt"}},"name":"autobuild_read","arguments":{"path":"a.txt"}}}"#;
+        let r = handle_line_with_config(line, &cfg).unwrap();
+        assert!(r.contains("hello world"), "fake arguments won: {r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn extract_id_and_method_ignore_nested_and_quoted_keys() {
