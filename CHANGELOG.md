@@ -2089,6 +2089,24 @@
   recorded: pentacosagonal prism calculator CLI from
   scratch (tools 7, tok 33519+7085, cached 28320), external
   checker passed. Scorecard: 176/176 projects.
+- Benchmark scripts pin UTF-8 file IO: every text open in
+  the five benchmark scripts relied on the locale default
+  encoding (io docs: locale-specific when UTF-8 mode is
+  off), so under a C/ASCII locale writing non-ASCII eval
+  output crashed with UnicodeEncodeError and reading
+  UTF-8 JSON/prompt/patch files crashed with
+  UnicodeDecodeError mid-cohort. All atomic writers now
+  open with `encoding="utf-8"`, as do the prompt read,
+  config/patch/test-patch writes, instances read, and the
+  JSON reads in the recorder/compare/merge scripts.
+  Evidence under `LC_ALL=C PYTHONUTF8=0`: write and read
+  of non-ASCII text crashed pre-fix, round-trip exact
+  post-fix; `py_compile` clean on all five. Suites 194
+  default / 202 http green (scripts-only change); mock
+  bench 0/2 documented. Dogfood cycle 176 recorded:
+  hexacosagonal pyramid calculator CLI from scratch
+  (tools 4, tok 17204+7006, cached 12868), external
+  checker passed. Scorecard: 177/177 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

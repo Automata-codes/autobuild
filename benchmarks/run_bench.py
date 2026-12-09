@@ -33,7 +33,7 @@ def write_atomic(path: Path, text: str) -> None:
     """Temp+fsync+rename: a crash at the end of a long run
     must not truncate the summary JSON it just produced."""
     tmp = path.with_name(path.name + ".tmp")
-    with tmp.open("w") as f:
+    with tmp.open("w", encoding="utf-8") as f:
         f.write(text)
         f.flush()
         os.fsync(f.fileno())
@@ -100,7 +100,7 @@ def parse_perf(agent_out: str) -> dict:
 
 def run_task(task_id: str, args) -> dict:
     task_dir = TASKS_DIR / task_id
-    prompt = (task_dir / "prompt.txt").read_text().strip()
+    prompt = (task_dir / "prompt.txt").read_text(encoding="utf-8").strip()
     work = Path(tempfile.mkdtemp(prefix=f"autobuild-bench-{task_id}-"))
     src = task_dir / "input"
     if src.is_dir():

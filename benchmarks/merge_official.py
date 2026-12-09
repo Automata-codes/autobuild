@@ -42,7 +42,7 @@ def write_atomic(path: Path, text: str) -> None:
     """Temp+fsync+rename: an interrupted merge never truncates
     official.json (the append-only source of truth)."""
     tmp = path.with_name(path.name + ".tmp")
-    with tmp.open("w") as f:
+    with tmp.open("w", encoding="utf-8") as f:
         f.write(text)
         f.flush()
         os.fsync(f.fileno())
@@ -52,7 +52,7 @@ def write_atomic(path: Path, text: str) -> None:
 def load_doc(path: Path) -> dict:
     if not path.exists():
         return {"records": []}
-    data = json.loads(path.read_text())
+    data = json.loads(path.read_text(encoding="utf-8"))
     if isinstance(data, list):
         return {"records": data}
     if not isinstance(data, dict) or not isinstance(data.get("records"), list):

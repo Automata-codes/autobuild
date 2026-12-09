@@ -40,7 +40,7 @@ def write_atomic(path: Path, text: str) -> None:
     """Temp+fsync+rename: a crash at the end of a long cohort
     must not truncate the summary JSON it just produced."""
     tmp = path.with_name(path.name + ".tmp")
-    with tmp.open("w") as f:
+    with tmp.open("w", encoding="utf-8") as f:
         f.write(text)
         f.flush()
         os.fsync(f.fileno())
@@ -193,7 +193,8 @@ def run_codex(repo, prompt, env, timeout, codex_home: Path):
         'env_key = "AUTOBUILD_API_KEY"\n'
         'wire_api = "responses"\n'
         '[sandbox]\n'
-        'mode = "danger-full-access"\n'
+        'mode = "danger-full-access"\n',
+        encoding="utf-8",
     )
     cmd = ["codex", "exec", "-s", "danger-full-access",
            "--dangerously-bypass-approvals-and-sandbox", prompt]
@@ -214,7 +215,7 @@ def resolve_bare_ids(repo: Path, ids):
             if "venv" in path.parts:
                 continue
             try:
-                if re.search(rf"^def {re.escape(tid)}\b", path.read_text(errors="ignore"), re.M):
+                if re.search(rf"^def {re.escape(tid)}\b", path.read_text(encoding="utf-8", errors="ignore"), re.M):
                     found = f"{path.relative_to(repo)}::{tid}"
                     break
             except OSError:
@@ -280,7 +281,7 @@ def run_instance(inst, args) -> dict:
         run(["git", "add", "-A", "--", ".", ":(exclude)*__pycache__*", ":(exclude)*.pyc"], cwd=repo)
         _, patch = run(["git", "diff", "--cached"], cwd=repo)
         patch_path = base / "agent.patch"
-        patch_path.write_text(patch)
+        patch_path.write_text(patch, encoding="utf-8")
         rec["patch_bytes"] = len(patch)
 
         # Eval: reset, apply patch, reset test files, apply official test patch.
@@ -309,7 +310,7 @@ def run_instance(inst, args) -> dict:
             if probe_rc != 0 and p.exists():
                 p.unlink()
         tp = base / "test_patch.diff"
-        tp.write_text(inst["test_patch"])
+        tp.write_text(inst["test_patch"], encoding="utf-8")
         rc, out = run(["git", "apply", "--whitespace=nowarn", str(tp)], cwd=repo, timeout=300)
         if rc != 0:
             rec.update(status="infra_fail", stage="test_patch_apply", tail=redact(out)[-1500:])
@@ -376,7 +377,7 @@ def main():
     ap.add_argument("--eval-timeout", type=int, default=900)
     args = ap.parse_args()
 
-    instances = json.loads(Path(args.data).read_text())
+    instances = json.loads(Path(args.data).read_text(encoding="utf-8"))
     if args.instances:
         instances = [i for i in instances if i["instance_id"] in args.instances]
     if args.agent == "autobuild" and not os.environ.get("AUTOBUILD_API_KEY"):

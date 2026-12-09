@@ -27,7 +27,7 @@ def write_atomic(path: Path, text: str) -> None:
     """Temp+fsync+rename: an interrupted regeneration never
     leaves a truncated comparison.md/.json behind."""
     tmp = path.with_name(path.name + ".tmp")
-    with tmp.open("w") as f:
+    with tmp.open("w", encoding="utf-8") as f:
         f.write(text)
         f.flush()
         os.fsync(f.fileno())
@@ -47,7 +47,7 @@ def wilson(k, n, z=1.96):
 
 def load(name):
     path = RESULTS / name
-    return json.loads(path.read_text()) if path.exists() else None
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
 
 
 def main():

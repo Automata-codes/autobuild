@@ -2463,6 +2463,20 @@
       "cost_usd": 0,
       "commit": "e0da207",
       "features": "task checkers decode lossily (errors=replace for subprocess output and read_text in terminal/rust/scaffold/readme checkers; a passing script emitting invalid bytes no longer false-FAILs); fresh-project build (pentacosagonal prism calculator)"
+    },
+    {
+      "cycle": 176,
+      "date": "2026-12-09",
+      "project": "Regular hexacosagonal pyramid calculator CLI (hexapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 17887,
+      "tools": 4,
+      "prompt_tokens": 17204,
+      "completion_tokens": 7006,
+      "cost_usd": 0,
+      "commit": "607df3e",
+      "features": "benchmark scripts pin encoding=utf-8 on all file IO (atomic writers, JSON reads, prompt/patch/config writes; C-locale runs no longer crash on non-ASCII content); fresh-project build (hexacosagonal pyramid calculator)"
     }
   ]
 }

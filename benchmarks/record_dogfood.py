@@ -40,7 +40,7 @@ def write_atomic(path: Path, text: str) -> None:
     the source-of-truth JSON (mirrors the agent's cycle-70
     atomic-write policy for product files)."""
     tmp = path.with_name(path.name + ".tmp")
-    with tmp.open("w") as f:
+    with tmp.open("w", encoding="utf-8") as f:
         f.write(text)
         f.flush()
         os.fsync(f.fileno())
@@ -48,7 +48,7 @@ def write_atomic(path: Path, text: str) -> None:
 
 
 def load() -> dict:
-    return json.loads(JSON_PATH.read_text()) if JSON_PATH.exists() else {"records": []}
+    return json.loads(JSON_PATH.read_text(encoding="utf-8")) if JSON_PATH.exists() else {"records": []}
 
 
 def validate(rec: dict) -> None:
