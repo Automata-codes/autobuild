@@ -3874,6 +3874,18 @@
   probability distribution tool from scratch (tools
   7, tok 40160+8487, cached 33312), external checker
   passed. Scorecard: 281/285 projects.
+- TUI status bar marks empty models: the bar
+  interpolated the raw model string, so a blank
+  model left an empty segment between separators
+  (doctor//model parity, cycles 270–271). It now
+  renders `(empty)` for trimmed-empty models.
+  Test `status_bar_marks_empty_model` pins blank,
+  whitespace, and normal shapes. Suites 223
+  default / 248 http green; release http build ok;
+  mock bench 0/2 documented. Dogfood cycle 285
+  recorded: anagram finder from scratch (tools 5,
+  tok 23095+7653, cached 11832), external checker
+  passed. Scorecard: 282/286 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

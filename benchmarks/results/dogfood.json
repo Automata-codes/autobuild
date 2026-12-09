@@ -3989,6 +3989,20 @@
       "cost_usd": 0,
       "commit": "46e3b33",
       "features": "bench prompt decoded utf-8-sig (BOM stripped) completing BOM tolerance across ingest paths; fresh-project build (dice probabilities)"
+    },
+    {
+      "cycle": 285,
+      "date": "2026-12-09",
+      "project": "Anagram finder CLI (anagram.py, stdlib) from scratch",
+      "checker": "independent Counter-based reference: classic pairs, self-exclusion, duplicates kept, 300 random word/list comparisons, CLI formats",
+      "result": "pass",
+      "perf_ms": 29220,
+      "tools": 5,
+      "prompt_tokens": 23095,
+      "completion_tokens": 7653,
+      "cost_usd": 0,
+      "commit": "d3d3732",
+      "features": "TUI status bar marks blank models as (empty) (doctor//model parity); fresh-project build (anagram finder)"
     }
   ]
 }

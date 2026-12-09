@@ -96,12 +96,24 @@ pub fn frame(title: &str, body: &str, status: &str, width: usize) -> String {
 }
 
 pub fn status_bar(provider: &str, model: &str, turns: usize) -> String {
+    // Blank models render "(empty)" (doctor//model parity,
+    // cycles 270-271) instead of an empty segment.
+    let model = if model.trim().is_empty() { "(empty)" } else { model };
     format!("autobuild · {provider} · {model} · turns {turns}")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn status_bar_marks_empty_model() {
+        // Doctor//model mark blank models "(empty)" (cycles
+        // 270-271); the TUI bar rendered a blank segment instead.
+        assert_eq!(status_bar("http", "", 3), "autobuild · http · (empty) · turns 3");
+        assert_eq!(status_bar("http", "   ", 0), "autobuild · http · (empty) · turns 0");
+        assert_eq!(status_bar("http", "some/model", 2), "autobuild · http · some/model · turns 2");
+    }
 
     #[test]
     fn frame_is_boxed_and_padded() {
