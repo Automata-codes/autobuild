@@ -2725,6 +2725,22 @@
   hectagonal pyramid calculator CLI from scratch (tools 5,
   tok 23410+7279, cached 5048), external checker passed.
   Scorecard: 216/216 projects.
+- Session reads share the symlink guard: append/clear
+  refused symlinked `.autobuild`/`sessions/` parents
+  (cycles 115/214) but count/load checked only the final
+  file component, so a symlinked `sessions/` dir fed an
+  outside transcript into startup counts and resume
+  seeding. All four operations now share one
+  `session_symlink_blocked` helper (base dir, sessions
+  dir, and file checks), so the policy cannot drift
+  between operations again. Test
+  `session_reads_refuse_symlinked_parents`; suites 209
+  default / 220 http green, plus live REPL splash smoke
+  (foreign transcript behind symlinked sessions/ counts
+  as 0). Dogfood cycle 216 recorded: hectagonal prism
+  calculator CLI from scratch (tools 4, tok 16103+5445,
+  cached 4804), external checker passed. Scorecard:
+  217/217 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

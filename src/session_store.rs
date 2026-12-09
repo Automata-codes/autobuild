@@ -17,6 +17,25 @@ fn is_symlink_path(path: &std::path::Path) -> bool {
         .unwrap_or(false)
 }
 
+/// Shared symlink guard for every session operation: the
+/// `.autobuild` base dir, the `sessions/` parent, and the
+/// session file itself must not be symlinks (a planted link
+/// would redirect reads/writes/deletes outside the
+/// workspace). Missing components are not symlinks.
+fn session_symlink_blocked(path: &std::path::Path) -> bool {
+    if let Some(parent) = path.parent() {
+        if let Some(base) = parent.parent() {
+            if is_symlink_path(base) {
+                return true;
+            }
+        }
+        if is_symlink_path(parent) {
+            return true;
+        }
+    }
+    is_symlink_path(path)
+}
+
 fn symlink_refused() -> std::io::Error {
     std::io::Error::new(
         std::io::ErrorKind::InvalidInput,
@@ -62,19 +81,11 @@ impl SessionStore {
         // (Residual TOCTOU between check and open is accepted
         // for a local single-user store; the check still stops
         // every pre-planted link.)
-        if let Some(parent) = self.path.parent() {
-            if let Some(base) = parent.parent() {
-                if is_symlink_path(base) {
-                    return Err(symlink_refused());
-                }
-            }
-            if is_symlink_path(parent) {
-                return Err(symlink_refused());
-            }
-            std::fs::create_dir_all(parent)?;
-        }
-        if is_symlink_path(&self.path) {
+        if session_symlink_blocked(&self.path) {
             return Err(symlink_refused());
+        }
+        if let Some(parent) = self.path.parent() {
+            std::fs::create_dir_all(parent)?;
         }
         if is_non_regular_path(&self.path) {
             return Err(non_regular_refused());
@@ -110,7 +121,7 @@ impl SessionStore {
     }
 
     fn count_inner(&self, max_bytes: u64) -> (usize, bool) {
-        if is_symlink_path(&self.path) || is_non_regular_path(&self.path) {
+        if session_symlink_blocked(&self.path) || is_non_regular_path(&self.path) {
             return (0, false);
         }
         // Stream lines instead of reading the whole transcript into
@@ -154,7 +165,7 @@ impl SessionStore {
     /// entries was pure startup waste).
     pub fn load_recent(&self, max_entries: usize) -> Vec<(String, String)> {
         use std::io::{Seek, SeekFrom};
-        if max_entries == 0 || is_symlink_path(&self.path) || is_non_regular_path(&self.path) {
+        if max_entries == 0 || session_symlink_blocked(&self.path) || is_non_regular_path(&self.path) {
             return Vec::new();
         }
         let Ok(mut file) = std::fs::File::open(&self.path) else {
@@ -217,17 +228,7 @@ impl SessionStore {
         // Mirror append()'s symlink refusals: a planted
         // symlinked .autobuild/ or sessions/ must not let
         // /clear delete a session.jsonl outside the workspace.
-        if let Some(parent) = self.path.parent() {
-            if let Some(base) = parent.parent() {
-                if is_symlink_path(base) {
-                    return Err(symlink_refused());
-                }
-            }
-            if is_symlink_path(parent) {
-                return Err(symlink_refused());
-            }
-        }
-        if is_symlink_path(&self.path) {
+        if session_symlink_blocked(&self.path) {
             return Err(symlink_refused());
         }
         match std::fs::remove_file(&self.path) {
@@ -545,6 +546,35 @@ mod tests {
         assert!(store3.path.exists());
         store3.clear().unwrap();
         assert!(!store3.path.exists(), "normal clear failed");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn session_reads_refuse_symlinked_parents() {
+        // append/clear refuse symlinked .autobuild/sessions
+        // parents, but count/load only checked the final file
+        // component: a symlinked sessions/ dir fed an outside
+        // transcript into resume/counts. All four operations
+        // must share the same path guard.
+        let base = std::env::temp_dir().join(format!("ab-sessparlink-{}", std::process::id()));
+        let outside_ws = base.join("outside");
+        let ws = base.join("ws");
+        std::fs::create_dir_all(ws.join(".autobuild")).unwrap();
+        let foreign = SessionStore::new(&outside_ws);
+        foreign.append("user", "foreign q").unwrap();
+        foreign.append("assistant", "foreign a").unwrap();
+        std::os::unix::fs::symlink(
+            outside_ws.join(".autobuild").join("sessions"),
+            ws.join(".autobuild").join("sessions"),
+        )
+        .unwrap();
+        let store = SessionStore::new(&ws);
+        assert_eq!(store.count(), 0, "count read through symlinked sessions/ dir");
+        assert!(
+            store.load_recent(12).is_empty(),
+            "load_recent read through symlinked sessions/ dir"
+        );
         let _ = std::fs::remove_dir_all(&base);
     }
 

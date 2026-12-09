@@ -3023,6 +3023,20 @@
       "cost_usd": 0,
       "commit": "7028c7e",
       "features": "init refuses a symlinked .autobuild directory (planted symlink cannot redirect the config template outside the workspace; symlinked workspace roots still work); fresh-project build (hectagonal pyramid calculator)"
+    },
+    {
+      "cycle": 216,
+      "date": "2026-12-09",
+      "project": "Regular hectagonal prism calculator CLI (hectaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 16666,
+      "tools": 4,
+      "prompt_tokens": 16103,
+      "completion_tokens": 5445,
+      "cost_usd": 0,
+      "commit": "cbb95ee",
+      "features": "session reads share the symlink guard with append/clear (count/load refuse symlinked .autobuild/sessions parents via one session_symlink_blocked helper); fresh-project build (hectagonal prism calculator)"
     }
   ]
 }
