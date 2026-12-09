@@ -1443,17 +1443,21 @@ fn value_start(json: &str, key: &str) -> Option<usize> {
                 in_str = false;
                 if depth == 1 && &json[str_start + 1..i] == key {
                     let mut j = i + 1;
-                    while j < json.len()
-                        && json[j..].chars().next().map(|c| c.is_whitespace()).unwrap_or(false)
-                    {
-                        j += 1;
+                    while j < json.len() {
+                        let c = json[j..].chars().next()?;
+                        if !c.is_whitespace() {
+                            break;
+                        }
+                        j += c.len_utf8();
                     }
                     if json[j..].starts_with(':') {
                         let mut v = j + 1;
-                        while v < json.len()
-                            && json[v..].chars().next().map(|c| c.is_whitespace()).unwrap_or(false)
-                        {
-                            v += 1;
+                        while v < json.len() {
+                            let c = json[v..].chars().next()?;
+                            if !c.is_whitespace() {
+                                break;
+                            }
+                            v += c.len_utf8();
                         }
                         return Some(v);
                     }
@@ -3581,5 +3585,18 @@ mod tests {
         assert_eq!(arg_string(j, "missing"), None);
         assert_eq!(arg_u64(r#"{"offset": 4096}"#, "offset"), Some(4096));
         assert_eq!(arg_u64(j, "offset"), None);
+    }
+
+    #[test]
+    fn arg_string_skips_multibyte_whitespace_after_colon() {
+        // Whitespace skipping advanced byte-wise (j += 1) while
+        // testing is_whitespace: multibyte spaces (NBSP, em
+        // space) landed mid-char and the next slice panicked.
+        let j = "{\"path\":\u{a0}\"a.txt\"}";
+        assert_eq!(arg_string(j, "path").unwrap(), "a.txt");
+        let j = "{\"path\":\u{2003}\"b.txt\"}";
+        assert_eq!(arg_string(j, "path").unwrap(), "b.txt");
+        let j = "{\"path\" \u{a0}: \"c.txt\"}";
+        assert_eq!(arg_string(j, "path").unwrap(), "c.txt");
     }
 }

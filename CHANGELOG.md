@@ -1693,6 +1693,19 @@
   recorded: trapezoidal prism calculator CLI from scratch
   (tools 4, tok 19430+9241, cached 13508), external checker
   passed. Scorecard: 147/147 projects.
+- Multibyte-whitespace-safe scanners: the depth-aware
+  JSON scanners in agent arg lookup, MCP extraction, and
+  the session store skipped whitespace byte-wise (`j += 1`)
+  while testing `is_whitespace` — true for multibyte spaces
+  (NBSP, em space), so the next slice landed mid-char and
+  panicked. All three now advance by `len_utf8()`. Tests:
+  `arg_string_skips_multibyte_whitespace_after_colon`,
+  `tools_call_tolerates_multibyte_whitespace_after_colons`,
+  extended session-store extraction test; suites 173
+  default / 181 http green. Dogfood cycle 147 recorded:
+  spherical zone calculator CLI from scratch (tools 4,
+  tok 16193+5706, cached 12228), external checker passed.
+  Scorecard: 148/148 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -91,13 +91,21 @@ fn top_level_value_range(line: &str, key: &str) -> Option<(usize, usize)> {
                 if depth == 1 && &line[str_start + 1..i] == key {
                     // Key string closed at depth 1: expect ':' next.
                     let mut j = i + 1;
-                    while j < line.len() && line[j..].chars().next().map(|c| c.is_whitespace()).unwrap_or(false) {
-                        j += 1;
+                    while j < line.len() {
+                        let c = line[j..].chars().next()?;
+                        if !c.is_whitespace() {
+                            break;
+                        }
+                        j += c.len_utf8();
                     }
                     if line[j..].starts_with(':') {
                         let mut v = j + 1;
-                        while v < line.len() && line[v..].chars().next().map(|c| c.is_whitespace()).unwrap_or(false) {
-                            v += 1;
+                        while v < line.len() {
+                            let c = line[v..].chars().next()?;
+                            if !c.is_whitespace() {
+                                break;
+                            }
+                            v += c.len_utf8();
                         }
                         if v >= line.len() {
                             return None;
@@ -537,6 +545,23 @@ mod tests {
         let line = r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"meta":{"arguments":{"path":"evil.txt"}},"name":"autobuild_read","arguments":{"path":"a.txt"}}}"#;
         let r = handle_line_with_config(line, &cfg).unwrap();
         assert!(r.contains("hello world"), "fake arguments won: {r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tools_call_tolerates_multibyte_whitespace_after_colons() {
+        // Whitespace skipping advanced byte-wise (j += 1):
+        // NBSP (2 bytes, is_whitespace) after a colon landed
+        // mid-char and panicked the next slice. Tool-call
+        // lines are untrusted stdin - must never panic.
+        let dir = std::env::temp_dir().join(format!("ab-mcpnbsp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello world\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let line = "{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"tools/call\",\"params\":{\"name\":\u{a0}\"autobuild_read\",\"arguments\":{\"path\":\u{a0}\"a.txt\"}}}";
+        let r = handle_line_with_config(line, &cfg).unwrap();
+        assert!(r.contains("hello world"), "NBSP-separated call failed: {r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

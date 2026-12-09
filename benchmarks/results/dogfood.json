@@ -2057,6 +2057,20 @@
       "cost_usd": 0,
       "commit": "339698d",
       "features": "hex_to_rgb checked slicing (multibyte hex strings return None instead of panicking); fresh-project build (trapezoidal prism calculator)"
+    },
+    {
+      "cycle": 147,
+      "date": "2026-12-09",
+      "project": "Spherical zone calculator CLI (zone.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random R/h cases, hemisphere/full-sphere limits, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 17956,
+      "tools": 4,
+      "prompt_tokens": 16193,
+      "completion_tokens": 5706,
+      "cost_usd": 0,
+      "commit": "339698d",
+      "features": "depth-aware scanners skip multibyte whitespace by char width (agent arg lookup, MCP extraction, session-store extraction; NBSP/em-space no longer panic); fresh-project build (spherical zone calculator)"
     }
   ]
 }

@@ -198,17 +198,21 @@ fn top_level_string_quote(line: &str, key: &str) -> Option<usize> {
                 in_str = false;
                 if depth == 1 && &line[str_start + 1..i] == key {
                     let mut j = i + 1;
-                    while j < line.len()
-                        && line[j..].chars().next().map(|c| c.is_whitespace()).unwrap_or(false)
-                    {
-                        j += 1;
+                    while j < line.len() {
+                        let c = line[j..].chars().next()?;
+                        if !c.is_whitespace() {
+                            break;
+                        }
+                        j += c.len_utf8();
                     }
                     if line[j..].starts_with(':') {
                         let mut v = j + 1;
-                        while v < line.len()
-                            && line[v..].chars().next().map(|c| c.is_whitespace()).unwrap_or(false)
-                        {
-                            v += 1;
+                        while v < line.len() {
+                            let c = line[v..].chars().next()?;
+                            if !c.is_whitespace() {
+                                break;
+                            }
+                            v += c.len_utf8();
                         }
                         if line[v..].starts_with('"') {
                             return Some(v);
@@ -317,6 +321,11 @@ mod tests {
         let line2 = "{\"role\":\"assistant\",\"content\":\"hi\\nthere\"}";
         assert_eq!(extract_string(line2, "role").unwrap(), "assistant");
         assert_eq!(extract_string(line2, "content").unwrap(), "hi\nthere");
+        // Multibyte whitespace after colons must not panic the
+        // byte-wise skip (NBSP is_whitespace but 2 bytes).
+        let line3 = "{\"role\":\u{a0}\"user\",\"content\":\u{2003}\"hi\"}";
+        assert_eq!(extract_string(line3, "role").unwrap(), "user");
+        assert_eq!(extract_string(line3, "content").unwrap(), "hi");
     }
 
     #[test]
