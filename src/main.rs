@@ -225,6 +225,29 @@ mod tests {
         );
     }
 
+    #[cfg(unix)]
+    #[test]
+    fn init_refuses_symlinked_autobuild_dir() {
+        // init create_dir_all + create_new followed a planted
+        // .autobuild symlink and wrote the template OUTSIDE the
+        // workspace (session/policy parity: never follow a
+        // symlinked .autobuild component).
+        let base = std::env::temp_dir().join(format!("ab-initsym-{}", std::process::id()));
+        let ws = base.join("ws");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(&ws).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::os::unix::fs::symlink(&outside, ws.join(".autobuild")).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = ws.clone();
+        assert!(init_project(&cfg).is_err(), "init followed .autobuild symlink");
+        assert!(
+            !outside.join("config").exists(),
+            "init wrote config outside the workspace"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn cli_writes_survive_broken_pipe() {
         // println!/eprintln! panic on EPIPE: `--help | head -1`
@@ -255,6 +278,20 @@ enum InitOutcome {
 
 fn init_project(cfg: &Config) -> std::io::Result<InitOutcome> {
     let dir = cfg.workspace.join(".autobuild");
+    // Never follow a planted .autobuild symlink: create_dir_all
+    // would happily write the template outside the workspace.
+    // (Only the final component is checked - a symlinked
+    // workspace path itself, e.g. /tmp on macOS, is normal.)
+    if dir
+        .symlink_metadata()
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            "refusing symlinked .autobuild path",
+        ));
+    }
     std::fs::create_dir_all(&dir)?;
     let file = dir.join("config");
     if file.exists() {

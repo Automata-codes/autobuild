@@ -2710,6 +2710,21 @@
   CLI from scratch (tools 9, tok 51688+12934, cached
   22280), external checker passed. Scorecard: 215/215
   projects.
+- Init refuses a symlinked `.autobuild` dir: `init_project`
+  created the config directory and template without
+  checking whether `.autobuild` itself was a planted
+  symlink — `create_dir_all` happily followed it and wrote
+  the config outside the workspace (session-policy parity,
+  cycle 115/214). Init now refuses with a named error when
+  the final `.autobuild` component is a symlink (a
+  symlinked workspace root, e.g. `/tmp` on macOS, is still
+  fine). Test `init_refuses_symlinked_autobuild_dir`;
+  suites 208 default / 219 http green, plus live smokes
+  (symlinked init refused with outside untouched; normal
+  init still creates). Dogfood cycle 215 recorded:
+  hectagonal pyramid calculator CLI from scratch (tools 5,
+  tok 23410+7279, cached 5048), external checker passed.
+  Scorecard: 216/216 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

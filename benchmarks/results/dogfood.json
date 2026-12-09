@@ -3009,6 +3009,20 @@
       "cost_usd": 0,
       "commit": "7e5b8e7",
       "features": "session clear() refuses symlinked paths like append/count/load (planted .autobuild symlink cannot delete an outside session.jsonl; /clear reports the refusal honestly); fresh-project build (enneacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 215,
+      "date": "2026-12-09",
+      "project": "Regular hectagonal pyramid calculator CLI (hectapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 22662,
+      "tools": 5,
+      "prompt_tokens": 23410,
+      "completion_tokens": 7279,
+      "cost_usd": 0,
+      "commit": "7028c7e",
+      "features": "init refuses a symlinked .autobuild directory (planted symlink cannot redirect the config template outside the workspace; symlinked workspace roots still work); fresh-project build (hectagonal pyramid calculator)"
     }
   ]
 }
