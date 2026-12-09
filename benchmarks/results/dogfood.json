@@ -3793,6 +3793,20 @@
       "cost_usd": 0,
       "commit": "e66d65c",
       "features": "doctor//model endpoint display marks empty endpoints as (empty) instead of a blank (unit-pinned; blank reachable only via direct Config construction since CLI/env blank handling keeps defaults); fresh-project build (Pomodoro planner)"
+    },
+    {
+      "cycle": 271,
+      "date": "2026-12-09",
+      "project": "Full text justifier CLI (justify.py, stdlib hand-rolled) from scratch",
+      "checker": "independent reference justifier: classic width-16 example exact, 400 random texts/widths vs reference with non-last-line length invariants, over-long words, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 27908,
+      "tools": 6,
+      "prompt_tokens": 35609,
+      "completion_tokens": 11191,
+      "cost_usd": 0,
+      "commit": "ecd48f9",
+      "features": "doctor and /model mark empty models as (empty) via shared model_display_for (was blank model= line); fresh-project build (text justifier)"
     }
   ]
 }

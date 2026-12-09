@@ -340,7 +340,7 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                     "  provider={} ({}) model={} endpoint={}",
                     provider_display,
                     clip_display_line(agent.provider_name(), 120),
-                    clip_display_line(&cfg.model, 120),
+                    model_display_for(&cfg.model),
                     endpoint_display
                 )
                 .is_err()
@@ -516,6 +516,16 @@ fn redact_url_credentials(url: &str) -> String {
 /// dialed is marked "(unused)"; one that IS dialed over
 /// cleartext http:// is marked "(plaintext)" because the
 /// API key travels unencrypted. Pure for testability.
+/// Model display for doctor//model: an empty/whitespace model
+/// renders as `(empty)` instead of a blank (endpoint parity).
+fn model_display_for(model: &str) -> String {
+    if model.trim().is_empty() {
+        "(empty)".to_string()
+    } else {
+        clip_display_line(model, 120)
+    }
+}
+
 fn endpoint_display_for(endpoint: &str, dialed: bool) -> String {
     // An empty/whitespace endpoint must not render as a blank
     // (indistinguishable from a rendering bug); mark it so the
@@ -628,7 +638,7 @@ pub fn doctor(cfg: &Config) -> String {
         "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s",
         clip_display_line(&cfg.workspace.display().to_string(), 120),
         provider,
-        clip_display_line(&cfg.model, 120),
+        model_display_for(&cfg.model),
         endpoint_display,
         cfg.max_turns,
         cfg.auto_approve,
@@ -1134,6 +1144,19 @@ mod tests {
         assert_eq!(endpoint_display_for("", true), "(empty)");
         assert_eq!(endpoint_display_for("   ", true), "(empty)");
         assert_eq!(endpoint_display_for("", false), "(empty) (unused)");
+    }
+
+    #[test]
+    fn doctor_marks_empty_model() {
+        // Same blank-render flaw as the endpoint (cycle 270):
+        // an empty model printed as `model=` with nothing after.
+        assert_eq!(model_display_for(""), "(empty)");
+        assert_eq!(model_display_for("   "), "(empty)");
+        assert_eq!(model_display_for("some/model"), "some/model");
+        let mut cfg = Config::default();
+        cfg.model = String::new();
+        let text = doctor(&cfg);
+        assert!(text.contains("model=(empty)"), "doctor model blank: {text}");
     }
 
     #[test]

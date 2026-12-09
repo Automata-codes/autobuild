@@ -3660,6 +3660,19 @@
   Pomodoro session planner from scratch (tools 5,
   tok 31240+7670, cached 8376), external checker
   passed. Scorecard: 267/271 projects.
+- Doctor marks empty models explicitly: the model
+  line had the same blank-render flaw as the
+  endpoint (cycle 270) — `model=` with nothing after
+  it. A shared `model_display_for` now renders
+  `(empty)` for blank models in both doctor and
+  `/model`, keeping the 120-char clip otherwise.
+  Test `doctor_marks_empty_model` pins the helper
+  and the doctor line. Suites 215 default / 240 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 271 recorded: full text
+  justifier from scratch (tools 6, tok 35609+11191,
+  cached 28588), external checker passed. Scorecard:
+  268/272 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
