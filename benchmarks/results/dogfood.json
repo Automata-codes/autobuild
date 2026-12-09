@@ -839,6 +839,20 @@
       "cost_usd": 0,
       "commit": "24fed5a",
       "features": "bounded REPL display lines (head+tail elision) + interactive resume via load_recent; fresh-project build (Markdown outline)"
+    },
+    {
+      "cycle": 60,
+      "date": "2026-12-08",
+      "project": "RGB<->HSL color CLI (color.py, hand-rolled stdlib) from scratch",
+      "checker": "colorsys recomputation over 300 random colors both directions, hue wrapping, round-trip within 1/channel, invalid component rejections, CLI formats",
+      "result": "pass",
+      "perf_ms": 48805,
+      "tools": 15,
+      "prompt_tokens": 107639,
+      "completion_tokens": 16633,
+      "cost_usd": 0,
+      "commit": "044ffe8",
+      "features": "bounded TUI frame body lines (24-line head+tail elision); fresh-project build (color conversion)"
     }
   ]
 }

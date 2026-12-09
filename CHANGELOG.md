@@ -658,6 +658,15 @@
   Dogfood cycle 59 recorded: Markdown outline CLI from
   scratch (tools 5, tok 21073+7895, cached 16440), external
   checker passed. Scorecard: 60/60 projects.
+- Bounded TUI frame body: `tui::frame` now elides body lines
+  past 24 (12 head + `… (N lines elided in display)` + 11
+  tail) — width was already clipped per line, but line count
+  was unbounded, so a long summary flooded the frame with
+  thousands of boxed lines. Splash/status small bodies
+  unchanged. Test `frame_body_lines_are_bounded`; 114 tests
+  green. Dogfood cycle 60 recorded: RGB↔HSL color CLI from
+  scratch (tools 15, tok 107639+16633, cached 84172), external
+  checker passed. Scorecard: 61/61 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

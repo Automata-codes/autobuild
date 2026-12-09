@@ -59,8 +59,26 @@ pub fn frame(title: &str, body: &str, status: &str, width: usize) -> String {
     let width = width.max(20);
     let bar = format!("+{}+", "-".repeat(width - 2));
     let mut out = vec![bar.clone(), fit(title, width), fit(&"-".repeat(width - 4), width)];
-    for line in body.lines() {
-        out.push(fit(line, width));
+    // Bound body lines (fit() bounds width only): head+tail kept,
+    // middle elided with a count marker — a long summary must not
+    // flood the frame with thousands of boxed lines.
+    const MAX_BODY: usize = 24;
+    let body_lines: Vec<&str> = body.lines().collect();
+    if body_lines.len() > MAX_BODY {
+        let head = MAX_BODY / 2;
+        let tail = MAX_BODY - head - 1;
+        let omitted = body_lines.len() - head - tail;
+        for line in &body_lines[..head] {
+            out.push(fit(line, width));
+        }
+        out.push(fit(&format!("… ({omitted} lines elided in display)"), width));
+        for line in &body_lines[body_lines.len() - tail..] {
+            out.push(fit(line, width));
+        }
+    } else {
+        for line in body.lines() {
+            out.push(fit(line, width));
+        }
     }
     if body.is_empty() {
         out.push(fit("", width));
@@ -102,6 +120,21 @@ mod tests {
         let line = f.lines().nth(3).unwrap();
         assert!(line.contains('…'), "long line clipped silently:\n{f}");
         assert!(f.lines().all(|l| l.chars().count() == 20), "{f}");
+    }
+
+    #[test]
+    fn frame_body_lines_are_bounded() {
+        // fit() clips line width, but frame() rendered every body
+        // line: a long summary flooded the TUI with boxed lines.
+        // Body must elide its middle (head+tail, count disclosed).
+        let body: Vec<String> = (0..100).map(|i| format!("line{i}")).collect();
+        let f = frame("T", &body.join("\n"), "ok", 72);
+        let lines: Vec<&str> = f.lines().collect();
+        assert!(lines.len() <= 30, "frame body unbounded: {} lines", lines.len());
+        assert!(f.contains("line0"), "body head lost:\n{f}");
+        assert!(f.contains("line99"), "body tail lost:\n{f}");
+        assert!(f.contains("lines elided"), "no elision marker:\n{f}");
+        assert!(!f.contains("line50"), "body middle not elided:\n{f}");
     }
 
     #[test]
