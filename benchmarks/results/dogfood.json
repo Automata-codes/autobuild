@@ -4003,6 +4003,20 @@
       "cost_usd": 0,
       "commit": "d3d3732",
       "features": "TUI status bar marks blank models as (empty) (doctor//model parity); fresh-project build (anagram finder)"
+    },
+    {
+      "cycle": 286,
+      "date": "2026-12-09",
+      "project": "Markdown heading extractor CLI (mdheads.py, stdlib) from scratch",
+      "checker": "independent reference implementation (own fence tracking/ATX/slug logic): hand document with fences/closed ATX/7-hashes/indented/empty headings, 200 random fragment documents vs reference, CLI formats",
+      "result": "pass",
+      "perf_ms": 44261,
+      "tools": 8,
+      "prompt_tokens": 46433,
+      "completion_tokens": 13295,
+      "cost_usd": 0,
+      "commit": "29498db",
+      "features": "research-only cycle for product code: audited remaining offset/slicing panic surfaces (lowercase-offset sites in tools.rs/agent.rs dispatch, config split_at ASCII delimiters, cli equals-form prefix slicing, session redact_url_credentials ASCII searches, edit_distance char-based) - all safe; TUI frame() clamps width internally; max_turns/shell_timeout clamps verified on all load paths; no product change"
     }
   ]
 }

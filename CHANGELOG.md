@@ -3886,6 +3886,24 @@
   recorded: anagram finder from scratch (tools 5,
   tok 23095+7653, cached 11832), external checker
   passed. Scorecard: 282/286 projects.
+- Research/dogfood cycle (no product change):
+  audited the remaining offset/slicing and display
+  surfaces for the cycle-262 defect class and the
+  blank-render class (270–275) — `to_lowercase`
+  offset reuse in tools.rs matching and agent
+  dispatch (word extraction only, no original-string
+  slicing), ASCII-delimiter `split_at` in config and
+  CLI equals-forms, ASCII searches in
+  `redact_url_credentials`, char-based
+  `edit_distance`, TUI `frame()` internal width
+  clamp [20, 1000], and `max_turns`/`shell_timeout`
+  clamps on every load path — all verified safe, so
+  no speculative change was made. Suites 223
+  default / 248 http green (unchanged); mock bench
+  0/2 documented. Dogfood cycle 286 recorded:
+  Markdown heading extractor from scratch (tools 8,
+  tok 46433+13295, cached 26132), external checker
+  passed. Scorecard: 283/287 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
