@@ -3261,6 +3261,20 @@
       "cost_usd": 0,
       "commit": "96dce74",
       "features": "rust-bugfix + terminal-fix-script checkers capture subprocess output via temp file with 64KiB tail readback (was capture_output: chatty script 200MB took checker to 608MB RSS); fresh-project build (file splitter)"
+    },
+    {
+      "cycle": 233,
+      "date": "2026-12-09",
+      "project": "JSONL log analyzer CLI (jsonlog.py, stdlib) from scratch",
+      "checker": "independent recomputation over 300 generated events (counts, error sequence, lexicographic time range), malformed-line positions incl. blank-line counting, empty-file behavior, CLI formats",
+      "result": "pass",
+      "perf_ms": 22705,
+      "tools": 6,
+      "prompt_tokens": 27921,
+      "completion_tokens": 7162,
+      "cost_usd": 0,
+      "commit": "f8eebe8",
+      "features": "run_official test-candidate walk bounded at 250k entries and done once for all ids (was unbounded rglob rescanned per bare id: 270k-entry fixture 1.0s for 2 ids, now 0.4s single capped walk); fresh-project build (JSONL log analyzer)"
     }
   ]
 }

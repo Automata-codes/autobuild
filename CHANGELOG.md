@@ -3030,6 +3030,28 @@
   ValueError for bool chunk_size; the agent's TypeError
   bool-as-non-int reading accepted, checker corrected).
   Scorecard: 233/233 projects.
+- Eval candidate walk bounded at 250k entries, done
+  once: `resolve_bare_ids` re-ran an unbounded `rglob`
+  over the agent-produced clone for every bare id
+  (cycle-228 bounded the reads, not the walk): a
+  270k-entry fixture tree took 1.0s for two missing ids
+  with a full rescan per id, and nothing structural
+  stopped a multi-million-entry tree from consuming
+  eval time in-process. Candidates are now collected by
+  a single `os.walk` (venv pruned, symlinked dirs not
+  followed) that examines at most 250,000 entries —
+  generous vs tens-of-thousands-entry real repos —
+  and reused for every id; trees past the cap yield
+  the candidates found so far, misses falling back to
+  bare ids as always. Evidence: 270k fixture resolves
+  two missing ids in 0.4s via one capped walk; small
+  repos, venv pruning, the cycle-228 `/dev/zero` skip,
+  and path-id passthrough all unchanged. Suites 210
+  default / 221 http green (scripts-only change); mock
+  bench 0/2 documented. Dogfood cycle 233 recorded:
+  JSONL log analyzer CLI from scratch (tools 6, tok
+  27921+7162, cached 17580), external checker passed.
+  Scorecard: 234/234 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -375,18 +375,41 @@ def run_codex(repo, prompt, env, timeout, codex_home: Path):
 # falls back to the bare id (previous behavior for misses).
 MAX_TEST_FILE_BYTES = 8 * 1024 * 1024
 
+# The candidate walk is likewise bounded (and done once for
+# all ids, not once per id): at most this many directory
+# entries are examined (real SWE-bench repos are tens of
+# thousands of entries; 250k is generous headroom). A tree
+# past the cap yields the candidates found so far and the
+# rest fall back to bare ids, as misses always have.
+MAX_WALK_ENTRIES = 250_000
+
+
+def _test_file_candidates(repo: Path):
+    out = []
+    seen = 0
+    for root, dirs, files in os.walk(repo):
+        dirs[:] = [d for d in dirs if d != "venv"]
+        seen += len(dirs) + len(files)
+        if seen > MAX_WALK_ENTRIES:
+            break
+        for name in files:
+            if name.startswith("test_") and name.endswith(".py"):
+                out.append(Path(root) / name)
+    return out
+
 
 def resolve_bare_ids(repo: Path, ids):
     """Some Lite ids are bare function names; locate defs in test files."""
+    candidates = None
     out = []
     for tid in ids:
         if "/" in tid or "::" in tid:
             out.append(tid)
             continue
+        if candidates is None:
+            candidates = _test_file_candidates(repo)
         found = None
-        for path in repo.rglob("test_*.py"):
-            if "venv" in path.parts:
-                continue
+        for path in candidates:
             try:
                 if not stat.S_ISREG(path.lstat().st_mode):
                     continue
