@@ -2692,6 +2692,24 @@
   calculator CLI from scratch (tools 4, tok 16437+7611,
   cached 7876), external checker passed. Scorecard:
   214/214 projects.
+- Session clear() refuses symlinked paths: append/count/
+  load already refused symlinked session paths (cycle
+  115), but `clear()` deleted blindly — a planted
+  symlinked `.autobuild/` let `/clear` delete a
+  `session.jsonl` outside the workspace (verified: the
+  outside victim was unlinked pre-fix). `clear()` now
+  mirrors the append guards (base dir, sessions dir, and
+  file symlink checks), and the `/clear` handler reports
+  refusal honestly instead of claiming disk cleared
+  (memory is still cleared; the message says the session
+  file could not be removed). Normal clear unchanged.
+  Tests `clear_refuses_symlinked_paths`; suites 207
+  default / 218 http green, plus live REPL smoke
+  (refusal message shown, outside file intact). Dogfood
+  cycle 214 recorded: enneacontagonal pyramid calculator
+  CLI from scratch (tools 9, tok 51688+12934, cached
+  22280), external checker passed. Scorecard: 215/215
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

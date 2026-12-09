@@ -292,8 +292,17 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
             }
             "/clear" => {
                 agent.clear();
-                let _ = store.clear();
-                if writeln!(out, "  Conversation cleared from memory and disk.").is_err() {
+                // Honest outcome: a refused disk clear (e.g.
+                // symlinked session path) must not claim the
+                // on-disk transcript is gone - it would
+                // resurrect on the next resume.
+                let msg = match store.clear() {
+                    Ok(()) => "  Conversation cleared from memory and disk.".to_string(),
+                    Err(e) => format!(
+                        "  Conversation cleared from memory; session file could not be removed ({e})."
+                    ),
+                };
+                if writeln!(out, "{}", strip_terminal_controls(&msg)).is_err() {
                     return;
                 }
             }

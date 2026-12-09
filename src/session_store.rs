@@ -214,6 +214,22 @@ impl SessionStore {
     }
 
     pub fn clear(&self) -> std::io::Result<()> {
+        // Mirror append()'s symlink refusals: a planted
+        // symlinked .autobuild/ or sessions/ must not let
+        // /clear delete a session.jsonl outside the workspace.
+        if let Some(parent) = self.path.parent() {
+            if let Some(base) = parent.parent() {
+                if is_symlink_path(base) {
+                    return Err(symlink_refused());
+                }
+            }
+            if is_symlink_path(parent) {
+                return Err(symlink_refused());
+            }
+        }
+        if is_symlink_path(&self.path) {
+            return Err(symlink_refused());
+        }
         match std::fs::remove_file(&self.path) {
             Ok(()) => Ok(()),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
@@ -494,6 +510,41 @@ mod tests {
             Ok(Err(e)) => assert!(e.contains("non-regular"), "{e}"),
             Err(_) => panic!("append blocked opening a FIFO session path"),
         }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn clear_refuses_symlinked_paths() {
+        // append/count/load refuse symlinked session paths, but
+        // clear() deleted blindly: a planted .autobuild symlink
+        // let /clear delete session.jsonl outside the workspace.
+        let base = std::env::temp_dir().join(format!("ab-sessclear-{}", std::process::id()));
+        let outside = base.join("outside");
+        std::fs::create_dir_all(outside.join("sessions")).unwrap();
+        let victim = outside.join("sessions").join("session.jsonl");
+        std::fs::write(&victim, "keep me\n").unwrap();
+        // 1. Symlinked .autobuild dir -> outside.
+        let ws1 = base.join("ws1");
+        std::fs::create_dir_all(&ws1).unwrap();
+        std::os::unix::fs::symlink(&outside, ws1.join(".autobuild")).unwrap();
+        let store1 = SessionStore::new(&ws1);
+        assert!(store1.clear().is_err(), "clear followed .autobuild symlink");
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep me\n");
+        // 2. Symlinked session file -> victim file.
+        let ws2 = base.join("ws2");
+        std::fs::create_dir_all(ws2.join(".autobuild").join("sessions")).unwrap();
+        std::os::unix::fs::symlink(&victim, ws2.join(".autobuild").join("sessions").join("session.jsonl")).unwrap();
+        let store2 = SessionStore::new(&ws2);
+        assert!(store2.clear().is_err(), "clear followed session-file symlink");
+        assert_eq!(std::fs::read_to_string(&victim).unwrap(), "keep me\n");
+        // 3. Normal clear still works.
+        let store3 = SessionStore::new(&ws2);
+        let _ = std::fs::remove_file(ws2.join(".autobuild").join("sessions").join("session.jsonl"));
+        store3.append("user", "hi").unwrap();
+        assert!(store3.path.exists());
+        store3.clear().unwrap();
+        assert!(!store3.path.exists(), "normal clear failed");
         let _ = std::fs::remove_dir_all(&base);
     }
 

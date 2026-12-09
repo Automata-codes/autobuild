@@ -2995,6 +2995,20 @@
       "cost_usd": 0,
       "commit": "bc23146",
       "features": "comparison fallback summary fields type-checked at load (passed/total ints, pass_rate in [0,1], finite non-negative means; wrong types refuse by name instead of ValueError crash); fresh-project build (octacontagonal prism calculator)"
+    },
+    {
+      "cycle": 214,
+      "date": "2026-12-09",
+      "project": "Regular enneacontagonal pyramid calculator CLI (enneaconpyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 35836,
+      "tools": 9,
+      "prompt_tokens": 51688,
+      "completion_tokens": 12934,
+      "cost_usd": 0,
+      "commit": "7e5b8e7",
+      "features": "session clear() refuses symlinked paths like append/count/load (planted .autobuild symlink cannot delete an outside session.jsonl; /clear reports the refusal honestly); fresh-project build (enneacontagonal pyramid calculator)"
     }
   ]
 }
