@@ -98,16 +98,67 @@ impl SessionStore {
 /// Extract a JSON string value after `"key":` in our own written
 /// format, tolerating whitespace after the colon (JSON written by
 /// other tools uses `{"role": "user"}` and must not be dropped).
-fn extract_string(line: &str, key: &str) -> Option<String> {
-    let needle = format!("\"{key}\"");
-    let kpos = line.find(&needle)? + needle.len();
-    let rest = &line[kpos..];
-    let colon = rest.find(':')?;
-    let after = rest[colon + 1..].trim_start();
-    if !after.starts_with('"') {
-        return None;
+/// Opening-quote index of the string value for a TOP-LEVEL key,
+/// via a depth/escape-aware scan: nested keys and key-like text
+/// inside string values never match (same rule as agent arg
+/// lookup and MCP extraction, cycles 91–93).
+fn top_level_string_quote(line: &str, key: &str) -> Option<usize> {
+    let mut depth: i32 = 0;
+    let mut in_str = false;
+    let mut esc = false;
+    let mut str_start = 0usize;
+    let mut i = 0usize;
+    while i < line.len() {
+        let c = line[i..].chars().next()?;
+        let clen = c.len_utf8();
+        if in_str {
+            if esc {
+                esc = false;
+            } else if c == '\\' {
+                esc = true;
+            } else if c == '"' {
+                in_str = false;
+                if depth == 1 && &line[str_start + 1..i] == key {
+                    let mut j = i + 1;
+                    while j < line.len()
+                        && line[j..].chars().next().map(|c| c.is_whitespace()).unwrap_or(false)
+                    {
+                        j += 1;
+                    }
+                    if line[j..].starts_with(':') {
+                        let mut v = j + 1;
+                        while v < line.len()
+                            && line[v..].chars().next().map(|c| c.is_whitespace()).unwrap_or(false)
+                        {
+                            v += 1;
+                        }
+                        if line[v..].starts_with('"') {
+                            return Some(v);
+                        }
+                        return None;
+                    }
+                }
+            }
+            i += clen;
+            continue;
+        }
+        match c {
+            '"' => {
+                in_str = true;
+                str_start = i;
+            }
+            '{' | '[' => depth += 1,
+            '}' | ']' => depth -= 1,
+            _ => {}
+        }
+        i += clen;
     }
-    let start = line.len() - after.len() + 1;
+    None
+}
+
+fn extract_string(line: &str, key: &str) -> Option<String> {
+    let quote_idx = top_level_string_quote(line, key)?;
+    let start = quote_idx + 1;
     let mut out = String::new();
     let mut chars = line[start..].chars();
     while let Some(c) = chars.next() {
@@ -173,6 +224,21 @@ mod tests {
         assert_eq!(recent[0], ("user".to_string(), "q94".to_string()));
         assert_eq!(recent[11], ("assistant".to_string(), "a99".to_string()));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extract_string_ignores_nested_same_name_keys() {
+        // extract_string substring-searched for "key" anywhere:
+        // a nested object carrying role/content before the real
+        // top-level keys hijacked the parsed entry (role=fake
+        // drops the turn in seed pairing; content=evil injects).
+        let line = r#"{"meta":{"role":"fake","content":"evil"},"role":"user","content":"real"}"#;
+        assert_eq!(extract_string(line, "role").unwrap(), "user");
+        assert_eq!(extract_string(line, "content").unwrap(), "real");
+        // Normal writer order still parses.
+        let line2 = "{\"role\":\"assistant\",\"content\":\"hi\\nthere\"}";
+        assert_eq!(extract_string(line2, "role").unwrap(), "assistant");
+        assert_eq!(extract_string(line2, "content").unwrap(), "hi\nthere");
     }
 
     #[test]

@@ -1048,6 +1048,18 @@
   Dogfood cycle 93 recorded: descriptive statistics CLI from
   scratch (tools 5, tok 21724+7579, cached 16696), external
   checker passed. Scorecard: 94/94 projects.
+- Depth-aware session-store extraction: `extract_string`
+  now finds keys with a depth/escape-aware scan (only depth-1
+  keys followed by ':'), instead of substring-searching the
+  whole line. A crafted session line with a nested
+  `{"role":"fake","content":"evil"}` object before the real
+  keys previously hijacked the parsed entry (fake role drops
+  the turn in seed pairing); writer-ordered lines parse
+  identically. Test
+  `extract_string_ignores_nested_same_name_keys`; 138 tests
+  green. Dogfood cycle 94 recorded: running pace calculator
+  CLI from scratch (tools 4, tok 15719+5471, cached 11844),
+  external checker passed. Scorecard: 95/95 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -1315,6 +1315,20 @@
       "cost_usd": 0,
       "commit": "6a0fb3e",
       "features": "depth-aware arg lookup (nested same-name keys cannot hijack path/offset/replace_all); fresh-project build (statistics)"
+    },
+    {
+      "cycle": 94,
+      "date": "2026-12-08",
+      "project": "Running pace calculator CLI (pace.py, stdlib) from scratch",
+      "checker": "independent pace/speed/finish recomputation over 300 random cases + round-trips, divisor guards, CLI formats",
+      "result": "pass",
+      "perf_ms": 13856,
+      "tools": 4,
+      "prompt_tokens": 15719,
+      "completion_tokens": 5471,
+      "cost_usd": 0,
+      "commit": "bc90929",
+      "features": "depth-aware session-store extraction (nested fake role/content keys ignored); fresh-project build (running pace)"
     }
   ]
 }
