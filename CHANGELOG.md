@@ -3437,6 +3437,20 @@
   age calculator from scratch (tools 6, tok
   43078+23031, cached 31276), external checker passed.
   Scorecard: 255/257 projects.
+- Whitespace model ids fail fast by name: model ids
+  never contain whitespace, but `"my model"` earned an
+  opaque provider 400 after all retries (RED measured
+  5.0s). The guard family (cycles 252–256) now also
+  refuses trimmed-internal-whitespace models at the
+  same seam with `malformed model: model ids contain
+  no whitespace ...`. Test
+  `spaced_model_fails_fast_with_named_error` pins
+  three shapes + <2s bound. Suites 212 default / 232
+  http green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 257 recorded: prime-number
+  toolkit from scratch (tools 7, tok 35198+7199,
+  cached 29728), external checker passed. Scorecard:
+  256/258 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

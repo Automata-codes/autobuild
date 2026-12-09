@@ -3597,6 +3597,20 @@
       "cost_usd": 0,
       "commit": "25693c6",
       "features": "endpoint host-part validation completes cycle 252-255 guard family (empty host before /?# refuses as malformed endpoint); fresh-project build (age calculator)"
+    },
+    {
+      "cycle": 257,
+      "date": "2026-12-09",
+      "project": "Prime-number toolkit CLI (primes.py, stdlib) from scratch",
+      "checker": "independent trial-division reference for all -10..100000, Miller-Rabin reference for large values incl. strong pseudoprimes and 2^61-1, next_prime minimality, sieve pi(100000)=9592, CLI formats",
+      "result": "pass",
+      "perf_ms": 25470,
+      "tools": 7,
+      "prompt_tokens": 35198,
+      "completion_tokens": 7199,
+      "cost_usd": 0,
+      "commit": "b5444d2",
+      "features": "whitespace-containing model ids fail fast (malformed model) at the same provider seam as cycles 252-256 guards; fresh-project build (prime toolkit)"
     }
   ]
 }

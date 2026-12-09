@@ -593,6 +593,13 @@ fn http_chat(
             "empty model: set AUTOBUILD_MODEL or --model to a provider model id".to_string(),
         );
     }
+    if p.model.trim().chars().any(char::is_whitespace) {
+        return Err(
+            "malformed model: model ids contain no whitespace \
+             (set AUTOBUILD_MODEL or --model to a provider model id)"
+                .to_string(),
+        );
+    }
     if p.api_key.trim().is_empty() {
         return Err("empty api key: set AUTOBUILD_API_KEY in the environment".to_string());
     }
@@ -1314,6 +1321,28 @@ mod tests {
             assert!(
                 started.elapsed() < std::time::Duration::from_secs(2),
                 "empty-host endpoint must fail fast, took {:?}",
+                started.elapsed()
+            );
+        }
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn spaced_model_fails_fast_with_named_error() {
+        // Model ids never contain whitespace; "my model" otherwise
+        // earns an opaque provider 400 after all retry attempts.
+        for model in ["my model", "model\tv2", "a b/c"] {
+            let p = HttpProvider {
+                endpoint: "https://example.invalid/v1/chat/completions".into(),
+                model: model.to_string(),
+                api_key: "test-key".into(),
+            };
+            let started = std::time::Instant::now();
+            let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+            assert!(err.contains("malformed model"), "model {model}: {err}");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(2),
+                "spaced model must fail fast, took {:?}",
                 started.elapsed()
             );
         }
