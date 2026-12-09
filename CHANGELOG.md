@@ -4535,6 +4535,33 @@
   passed (hidden quote-semantics cases, decoy
   file md5 unchanged). Scorecard: 310/314
   projects.
+- Mention floods cannot evict definitions:
+  mapped from ColBERT (Khattab & Zaharia,
+  arXiv:2004.12832, fetched this cycle) —
+  ranking quality is bounded by candidate
+  generation; a definition outside the pool
+  cannot be ranked at all. Pre-retrieval's flat
+  40-per-token cap had that eviction flaw: 40
+  filler mentions in walk-first files filled
+  the pool and the saturation break fired
+  before later files were scanned, so the true
+  definition never became a candidate. Plain
+  mentions now reserve out at 32/token;
+  definition-shaped lines may use the remaining
+  budget to 40; past mention-saturation the
+  scan continues for a bounded grace window of
+  32 further files (definitions only still
+  admitted), then stops with the existing
+  saturation disclosure. Tests:
+  `relevant_context_definition_survives_mention_flood`
+  (100 fillers, def in last file) plus the
+  existing saturation perf test still green.
+  Suites 246 default / 271 http green; release
+  http build ok; mock bench 0/2 documented.
+  Dogfood cycle 314 recorded: mention-flood
+  bugfix (60 filler mentions walk-first; tools
+  5, tok 10009+771, cached 5712), external
+  checker passed. Scorecard: 311/315 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

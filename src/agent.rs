@@ -1318,8 +1318,11 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     // Single pass over the workspace (the old per-token grep
     // re-walked and re-read every file once per token, and its
     // 12-hit per-token cap fixed the candidate pool in walk order
-    // before ranking ever ran). Per-token candidate cap is now 40;
-    // ranking then picks the best 12 lines overall.
+    // before ranking ever ran). Per-token candidate budget is 40:
+    // plain mentions reserve out at 32 so definitions still enter
+    // (and a bounded grace window of files past saturation keeps
+    // scanning for definitions only); ranking then picks the
+    // best 12 lines overall.
     let mut per_token: Vec<usize> = vec![0; tokens.len()];
     let mut scored: Vec<(String, usize)> = Vec::new();
     let mut skipped_large = 0usize;
@@ -1329,6 +1332,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     let mut skipped_unreadable = 0usize;
     let (entries, walk_truncated, unreadable_dirs) = tools::walk_files_capped(ws, 4096);
     let mut saturated = false;
+    let mut files_since_saturation = 0usize;
     'outer: for path in entries {
         if !path.is_file() {
             // Parity with grep: directories stay silent, but
@@ -1355,6 +1359,18 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
             skipped_large += 1;
             continue;
         }
+        // Post-saturation grace window: once every token hit its
+        // mention reserve (32), keep scanning a bounded number of
+        // further files admitting only definitions (total cap 40)
+        // - a mention flood in early walk files must not evict a
+        // later definition from the candidate pool entirely.
+        if per_token.iter().all(|&c| c >= 32) {
+            files_since_saturation += 1;
+            if files_since_saturation > 32 {
+                saturated = true;
+                break 'outer;
+            }
+        }
         let Ok(bytes) = std::fs::read(&path) else {
             skipped_unreadable += 1;
             continue;
@@ -1365,18 +1381,20 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
         }
         let text = String::from_utf8_lossy(&bytes);
         for (idx, line) in text.lines().enumerate() {
-            // Once every token hit its candidate cap, no later line
-            // can change the ranked result — stop scanning instead
-            // of reading the rest of the workspace.
-            if per_token.iter().all(|&c| c >= 40) {
-                saturated = true;
-                break 'outer;
-            }
             if !tokens.iter().any(|t| line.contains(t.as_str())) {
                 continue;
             }
             for (ti, tok) in tokens.iter().enumerate() {
-                if per_token[ti] >= 40 || !line.contains(tok.as_str()) {
+                if !line.contains(tok.as_str()) {
+                    continue;
+                }
+                // Mention reserve: plain mentions stop at 32 per
+                // token; definition-shaped lines may use the
+                // remaining budget up to 40, so a definition after
+                // a mention flood still enters the pool.
+                let bonus = definition_bonus(line, tok);
+                let cap = if bonus > 0 { 40 } else { 32 };
+                if per_token[ti] >= cap {
                     continue;
                 }
                 per_token[ti] += 1;
@@ -1386,7 +1404,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
                     idx + 1,
                     tools::bounded_line_content(line.trim())
                 );
-                let w = weight(tok) + definition_bonus(line, tok);
+                let w = weight(tok) + bonus;
                 if let Some(entry) = scored.iter_mut().find(|(l, _)| l == &hit) {
                     entry.1 += w;
                 } else {
@@ -3884,6 +3902,28 @@ mod tests {
         let ctx = relevant_context(&dir, "fix target_token bug");
         assert!(ctx.contains("zzz.py"), "definition outside candidate pool:\n{ctx}");
         let def = ctx.find("def target_token").expect("definition line");
+        let filler_at = ctx.find("filler").expect("filler line");
+        assert!(def < filler_at, "definition should outrank filler:\n{ctx}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevant_context_definition_survives_mention_flood() {
+        // Candidate-cap eviction: 100 filler mentions in the
+        // walk-first file saturated the per-token cap (40) and
+        // the early-stop break fired before zzz.py was scanned,
+        // so the actual definition never entered the pool -
+        // ranking cannot rescue a line that was never admitted.
+        // Mentions reserve out at 32; definitions may use the
+        // remaining budget, and a bounded grace window of files
+        // past mention-saturation is still scanned for them.
+        let dir = std::env::temp_dir().join(format!("ab-relflood-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let filler: Vec<String> = (0..100).map(|i| format!("target_token filler {i}")).collect();
+        std::fs::write(dir.join("aaa.py"), filler.join("\n")).unwrap();
+        std::fs::write(dir.join("zzz.py"), "def target_token():\n    pass\n").unwrap();
+        let ctx = relevant_context(&dir, "fix target_token bug");
+        let def = ctx.find("def target_token").expect("definition evicted by mention flood");
         let filler_at = ctx.find("filler").expect("filler line");
         assert!(def < filler_at, "definition should outrank filler:\n{ctx}");
         let _ = std::fs::remove_dir_all(&dir);

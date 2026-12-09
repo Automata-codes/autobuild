@@ -4395,6 +4395,20 @@
       "cost_usd": 0,
       "commit": "c65b219",
       "features": "pre-retrieval definition bonus is boundary-aware (def token vs tokenizer, thread: vs read no longer false-positive); fresh-project build (decoy-rich synthetic bugfix)"
+    },
+    {
+      "cycle": 314,
+      "date": "2026-12-09",
+      "project": "Mention-flood bugfix: compute_total discount in synthetic repo (60 filler mentions walk-first)",
+      "checker": "visible unittest suite + hidden discount/rounding cases vs independent reference, filler file md5 unchanged, app.py exact output",
+      "result": "pass",
+      "perf_ms": 5231,
+      "tools": 5,
+      "prompt_tokens": 10009,
+      "completion_tokens": 771,
+      "cost_usd": 0,
+      "commit": "ceba0cb",
+      "features": "pre-retrieval mention reserve (32/token) + definition budget (40) + bounded grace window past saturation so mention floods cannot evict later definitions from the candidate pool; fresh-project build (mention-flood bugfix)"
     }
   ]
 }
