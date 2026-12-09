@@ -3583,6 +3583,20 @@
       "cost_usd": 0,
       "commit": "187dd02",
       "features": "hostless or whitespace-containing provider endpoints fail fast (malformed endpoint) at the same seam as cycles 252-254 guards; fresh-project build (grade converter)"
+    },
+    {
+      "cycle": 256,
+      "date": "2026-12-09",
+      "project": "Exact age calculator CLI (age.py, stdlib) from scratch",
+      "checker": "hand-computed literal calendar cases (Feb-29 clamping, month-end, borrows, century spans) + independent greedy reference over 300 random date pairs, strict date grammar, CLI formats",
+      "result": "pass",
+      "perf_ms": 61719,
+      "tools": 6,
+      "prompt_tokens": 43078,
+      "completion_tokens": 23031,
+      "cost_usd": 0,
+      "commit": "25693c6",
+      "features": "endpoint host-part validation completes cycle 252-255 guard family (empty host before /?# refuses as malformed endpoint); fresh-project build (age calculator)"
     }
   ]
 }

@@ -577,7 +577,11 @@ fn http_chat(
         .split_once("://")
         .map(|(_, rest)| rest)
         .unwrap_or("");
-    if after_scheme.is_empty() || p.endpoint.trim().chars().any(char::is_whitespace) {
+    let host_part = after_scheme
+        .split(|c| c == '/' || c == '?' || c == '#')
+        .next()
+        .unwrap_or("");
+    if host_part.is_empty() || p.endpoint.trim().chars().any(char::is_whitespace) {
         return Err(
             "malformed endpoint: expected http:// or https:// followed by a host \
              (set AUTOBUILD_ENDPOINT or --endpoint)"
@@ -1287,6 +1291,29 @@ mod tests {
             assert!(
                 started.elapsed() < std::time::Duration::from_secs(2),
                 "malformed endpoint must fail fast, took {:?}",
+                started.elapsed()
+            );
+        }
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn empty_host_endpoint_fails_fast() {
+        // Scheme and non-empty rest are not enough: "http:///path"
+        // and "http://?q" have an empty host part and earn opaque
+        // ureq URL errors after all retries.
+        for endpoint in ["http:///path", "http://?q=1", "https://#frag"] {
+            let p = HttpProvider {
+                endpoint: endpoint.to_string(),
+                model: "some-model".into(),
+                api_key: "test-key".into(),
+            };
+            let started = std::time::Instant::now();
+            let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+            assert!(err.contains("malformed endpoint"), "endpoint {endpoint}: {err}");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(2),
+                "empty-host endpoint must fail fast, took {:?}",
                 started.elapsed()
             );
         }

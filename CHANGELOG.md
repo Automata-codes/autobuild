@@ -3423,6 +3423,20 @@
   converter CLI from scratch (tools 6, tok
   33510+17747, cached 25644), external checker passed.
   Scorecard: 254/256 projects.
+- Endpoint host-part validation completes the guard
+  family: cycle 255 checked that something follows
+  the scheme, but `http:///path` and `http://?q=1`
+  still passed with an empty host part (RED measured
+  5.0s of opaque retries). The guard now extracts
+  the host part (up to the first `/`, `?`, or `#`)
+  and refuses empty hosts as malformed endpoints at
+  the same seam. Test `empty_host_endpoint_fails_fast`
+  pins three shapes + <2s bound. Suites 212 default /
+  231 http green; release http build ok; mock bench
+  0/2 documented. Dogfood cycle 256 recorded: exact
+  age calculator from scratch (tools 6, tok
+  43078+23031, cached 31276), external checker passed.
+  Scorecard: 255/257 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
