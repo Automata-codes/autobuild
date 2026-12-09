@@ -1861,6 +1861,20 @@
       "cost_usd": 0,
       "commit": "1ed19fc",
       "features": "REPL known-command stray-argument errors (SLASH_COMMANDS shared const; takes-no-arguments message precedes suggestions); fresh-project build (cylinder sector calculator)"
+    },
+    {
+      "cycle": 133,
+      "date": "2026-12-08",
+      "project": "Spherical lune calculator CLI (lune.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random R/theta cases, sphere-fraction identities, full-sphere limit, both inverses round-trip, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 46950,
+      "tools": 8,
+      "prompt_tokens": 45176,
+      "completion_tokens": 17325,
+      "cost_usd": 0,
+      "commit": "415185d",
+      "features": "bare help/version dispatch only as sole bare word (help me fix bug stays a prompt; flags still immediate); fresh-project build (spherical lune calculator)"
     }
   ]
 }

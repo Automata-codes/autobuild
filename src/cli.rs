@@ -156,14 +156,9 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             // Subcommand words fold case (Doctor, MCP-SERVE);
             // flags above stay exact, and prompt words keep
             // their original casing in the fallthrough below.
-            x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("help") => {
-                out.action = Action::Help;
-                return Ok(out);
-            }
-            x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("version") => {
-                out.action = Action::Version;
-                return Ok(out);
-            }
+            // Bare help/version fall through to prompt_parts
+            // here and dispatch post-loop only when sole word,
+            // so `help me fix bug` stays a task prompt.
             x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("doctor") => out.action = Action::Doctor,
             x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("init") => out.action = Action::Init,
             x if prompt_parts.is_empty()
@@ -182,6 +177,16 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             "unexpected arguments: {}",
             prompt_parts.join(" ")
         ));
+    }
+    // Bare help/version dispatch only as the sole bare word
+    // (flags around them are fine, like doctor --model x).
+    if out.action == Action::Interactive && prompt_parts.len() == 1 {
+        let only = &prompt_parts[0];
+        if only.eq_ignore_ascii_case("help") {
+            out.action = Action::Help;
+        } else if only.eq_ignore_ascii_case("version") {
+            out.action = Action::Version;
+        }
     }
     if !prompt_parts.is_empty() && out.action == Action::Interactive {
         out.action = Action::Once(prompt_parts.join(" "));
@@ -231,6 +236,22 @@ mod tests {
         );
         // Trailing-word rejection still applies in any case.
         assert!(parse_args(&v(&["Doctor", "please"])).is_err());
+        // Bare help/version dispatch only when sole bare word:
+        // `help me fix the bug` is a task prompt, not the help
+        // action (early return used to swallow the task).
+        assert_eq!(
+            parse_args(&v(&["help", "me", "fix", "bug"])).unwrap().action,
+            Action::Once("help me fix bug".into())
+        );
+        assert_eq!(
+            parse_args(&v(&["version", "extra"])).unwrap().action,
+            Action::Once("version extra".into())
+        );
+        assert_eq!(parse_args(&v(&["help"])).unwrap().action, Action::Help);
+        assert_eq!(parse_args(&v(&["version"])).unwrap().action, Action::Version);
+        let a = parse_args(&v(&["help", "--yes"])).unwrap();
+        assert_eq!(a.action, Action::Help);
+        assert!(a.approved);
     }
 
     #[test]

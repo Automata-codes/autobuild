@@ -1525,6 +1525,18 @@
   recorded: cylinder sector calculator CLI from scratch
   (tools 5, tok 27271+6638, cached 20920), external checker
   passed. Scorecard: 133/133 projects.
+- Bare help/version only as sole word: `autobuild help me
+  fix the bug` previously early-returned the Help action
+  and silently discarded the task. Bare `help`/`version`
+  now fall through to prompt_parts and dispatch post-loop
+  only when they are the sole bare word (flags around them
+  still fine, like `doctor --model x`); `--help`/`--version`
+  flags remain immediate. Test extended
+  `subcommand_words_are_case_insensitive_prompt_case_preserved`;
+  suites 169 default / 176 http green. Dogfood cycle 133
+  recorded: spherical lune calculator CLI from scratch
+  (tools 8, tok 45176+17325, cached 38664), external checker
+  passed. Scorecard: 134/134 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
