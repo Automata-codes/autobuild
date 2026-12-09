@@ -262,6 +262,24 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             ));
         }
     }
+    // Gate flags (--allow-shell/--unattended) have consumers in
+    // run actions, doctor (displayed cfg), and mcp-serve
+    // (mutation gates) - but init (hardcoded template) and
+    // sole-word help/version never read them.
+    let gate_flag = if out.allow_shell {
+        Some("--allow-shell")
+    } else if out.unattended {
+        Some("--unattended")
+    } else {
+        None
+    };
+    if let Some(flag) = gate_flag {
+        if matches!(out.action, Action::Init | Action::Help | Action::Version) {
+            return Err(format!(
+                "{flag} only applies to interactive, one-shot, doctor, and mcp-serve runs (drop it here)"
+            ));
+        }
+    }
     Ok(out)
 }
 
@@ -459,6 +477,35 @@ mod tests {
             parse_args(&v(&["--max-turns", "5"])).unwrap().action,
             Action::Interactive
         );
+    }
+
+    #[test]
+    fn gate_flags_require_consumer_actions() {
+        // --allow-shell/--unattended gate consumers are the
+        // agent loop (interactive/once), doctor (displays the
+        // resulting cfg), and mcp-serve (gates mutations).
+        // Init writes a hardcoded template and sole-word
+        // help/version only print text: both ignored them.
+        assert!(parse_args(&v(&["init", "--allow-shell"])).is_err());
+        assert!(parse_args(&v(&["--unattended", "init"])).is_err());
+        assert!(parse_args(&v(&["--allow-shell", "help"])).is_err());
+        assert!(parse_args(&v(&["--unattended", "version"])).is_err());
+        // Consumers unaffected.
+        assert_eq!(
+            parse_args(&v(&["mcp-serve", "--allow-shell"])).unwrap().action,
+            Action::McpServe
+        );
+        assert_eq!(
+            parse_args(&v(&["mcp-serve", "--unattended"])).unwrap().action,
+            Action::McpServe
+        );
+        assert_eq!(
+            parse_args(&v(&["doctor", "--allow-shell"])).unwrap().action,
+            Action::Doctor
+        );
+        let a = parse_args(&v(&["--unattended", "fix", "bug"])).unwrap();
+        assert_eq!(a.action, Action::Once("fix bug".into()));
+        assert!(a.unattended);
     }
 
     #[test]

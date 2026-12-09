@@ -2225,6 +2225,20 @@
       "cost_usd": 0,
       "commit": "3ebbf31",
       "features": "config flags (--model/--provider/--endpoint/--max-turns) rejected for init/mcp-serve/help/version; fresh-project build (heptadecagonal pyramid calculator)"
+    },
+    {
+      "cycle": 159,
+      "date": "2026-12-09",
+      "project": "Regular octadecagonal prism calculator CLI (octadecprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18394,
+      "tools": 5,
+      "prompt_tokens": 21732,
+      "completion_tokens": 6089,
+      "cost_usd": 0,
+      "commit": "24033c4",
+      "features": "--allow-shell/--unattended rejected for init/help/version (effective for doctor/mcp-serve/runs); fresh-project build (octadecagonal prism calculator)"
     }
   ]
 }

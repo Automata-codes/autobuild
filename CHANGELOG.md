@@ -1831,6 +1831,20 @@
   pyramid calculator CLI from scratch (tools 5,
   tok 21931+6024, cached 15672), external checker passed.
   Scorecard: 159/159 projects.
+- Gate flags require consumer actions: `--allow-shell`
+  and `--unattended` are now rejected for `init` and
+  sole-word `help`/`version`, where they were silently
+  ignored (init writes a hardcoded template; help/version
+  only print text). They remain allowed where effective:
+  interactive/one-shot runs, doctor (displayed cfg), and
+  mcp-serve (mutation gates). Completes the flag/action
+  matrix from cycles 155–158. Test
+  `gate_flags_require_consumer_actions`; suites 180
+  default / 188 http green, plus live smokes both ways.
+  Dogfood cycle 159 recorded: octadecagonal prism
+  calculator CLI from scratch (tools 5, tok 21732+6089,
+  cached 16312), external checker passed. Scorecard:
+  160/160 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
