@@ -1151,6 +1151,18 @@
   torus calculator CLI from scratch (tools 9,
   tok 61940+38612, cached 52184), external checker passed.
   Scorecard: 103/103 projects.
+- Shared boolean config parsing: new `config_bool_enabled`
+  (trimmed, case-insensitive `1/true/yes/on`) now backs both
+  `Config::set` (allow_shell/auto_approve/unattended) and the
+  untrusted-workspace privilege guard in `merge_file`, so
+  `" TRUE "` from env enables as intended while a repo config
+  saying `allow_shell=TRUE` is still blocked from granting
+  shell. Test
+  `boolean_values_are_trimmed_and_case_insensitive` covers
+  both sides; suites 146 default / 153 http green. Dogfood
+  cycle 103 recorded: cone frustum calculator CLI from
+  scratch (tools 7, tok 72587+52521, cached 55604), external
+  checker passed. Scorecard: 104/104 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

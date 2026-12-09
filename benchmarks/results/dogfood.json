@@ -1441,6 +1441,20 @@
       "cost_usd": 0,
       "commit": "3673c67",
       "features": "verify/lessons config values trimmed in Config::set (env/CLI padding forgiven, blank keeps off semantics); fresh-project build (torus calculator)"
+    },
+    {
+      "cycle": 103,
+      "date": "2026-12-08",
+      "project": "Cone frustum calculator CLI (frustum.py, stdlib) from scratch",
+      "checker": "independent formula recomputation over 300 random R/r/h cases, cylinder/cone consistency, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 130908,
+      "tools": 7,
+      "prompt_tokens": 72587,
+      "completion_tokens": 52521,
+      "cost_usd": 0,
+      "commit": "a82d3e9",
+      "features": "shared config_bool_enabled (trimmed, case-insensitive booleans) in set() and the untrusted-workspace privilege guard; fresh-project build (cone frustum calculator)"
     }
   ]
 }

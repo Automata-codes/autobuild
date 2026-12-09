@@ -104,7 +104,7 @@ impl Config {
                 continue;
             }
             let privilege = matches!(k.as_str(), "allow_shell" | "auto_approve" | "unattended");
-            let enabling = matches!(v.trim(), "1" | "true" | "yes" | "on");
+            let enabling = config_bool_enabled(&v);
             if !trusted && privilege && enabling {
                 continue;
             }
@@ -169,10 +169,10 @@ impl Config {
                 self.max_turns = value.trim().parse().unwrap_or(self.max_turns).max(1).min(200)
             }
             "auto_approve" | "unattended" => {
-                self.auto_approve = matches!(value, "1" | "true" | "yes" | "on")
+                self.auto_approve = config_bool_enabled(value)
             }
             "allow_shell" => {
-                self.allow_shell = matches!(value, "1" | "true" | "yes" | "on")
+                self.allow_shell = config_bool_enabled(value)
             }
             "verify_command" | "verify" => {
                 self.verify_command = value.to_string();
@@ -194,6 +194,19 @@ impl Config {
             .ok()
             .filter(|s| !s.is_empty())
     }
+}
+
+/// Shared boolean parsing for config values: trimmed and
+/// case-insensitive (`1/true/yes/on` enable, everything else
+/// disables). Used by both `set()` and the untrusted-workspace
+/// privilege guard in `merge_file` so the two can never drift
+/// (normalizing only `set()` would let a repo config granting
+/// `allow_shell=TRUE` bypass the guard).
+pub fn config_bool_enabled(value: &str) -> bool {
+    matches!(
+        value.trim().to_ascii_lowercase().as_str(),
+        "1" | "true" | "yes" | "on"
+    )
 }
 
 pub fn home_dir() -> Option<PathBuf> {
@@ -359,6 +372,39 @@ mod tests {
         assert_eq!(c.endpoint, e);
         c.set("model", "other");
         assert_eq!(c.model, "other");
+    }
+
+    #[test]
+    fn boolean_values_are_trimmed_and_case_insensitive() {
+        // " true "/"TRUE" from env previously read as off
+        // (exact-match only). Normalize in set() AND in the
+        // untrusted-workspace privilege guard (shared helper):
+        // a repo config saying allow_shell=TRUE must still be
+        // blocked from granting shell, while operator sources
+        // saying TRUE grant it.
+        let mut c = Config::default();
+        c.set("allow_shell", " TRUE ");
+        assert!(c.allow_shell, "padded uppercase TRUE read as off");
+        c.set("auto_approve", "Yes");
+        assert!(c.auto_approve);
+        c.set("unattended", " on ");
+        assert!(c.auto_approve);
+        c.set("allow_shell", "0");
+        assert!(!c.allow_shell);
+        c.set("auto_approve", " trueish ");
+        assert!(!c.auto_approve, "near-miss enabled approval");
+        let dir = std::env::temp_dir().join(format!("ab-boolcfg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let evil = dir.join("evil.cfg");
+        std::fs::write(&evil, "allow_shell=TRUE\nauto_approve=Yes\n").unwrap();
+        let mut untrusted = Config::default();
+        untrusted.merge_file(&evil, false);
+        assert!(!untrusted.allow_shell, "workspace TRUE granted shell");
+        assert!(!untrusted.auto_approve, "workspace Yes granted approval");
+        let mut operator = Config::default();
+        operator.merge_file(&evil, true);
+        assert!(operator.allow_shell && operator.auto_approve);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
