@@ -4165,6 +4165,29 @@
   passed (source md5 unchanged, exact signatures,
   no invented functions). Scorecard: 295/299
   projects.
+- Direct grammar ignores sentence articles:
+  mapped from Anthropic's routing workflow
+  (https://www.anthropic.com/engineering/building-effective-agents,
+  fetched this cycle) — classification must be
+  accurate or downstream handling suffers.
+  Sentence-initial articles captured direct
+  grammar: "grep the logs for errors" direct-
+  grepped the literal phrase (near-guaranteed zero
+  hits, no model loop), and "read the
+  config.yaml" direct-read a file literally
+  named "the config.yaml". `sentence_article`
+  now excludes article-led multi-word rests from
+  the grep/search and read direct paths, falling
+  through to the model loop; single-token forms
+  ("grep the") stay direct. Test
+  `direct_grammar_ignores_sentence_articles`
+  pins both sides. Suites 232 default / 257 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 299 recorded: Rust
+  word-frequency CLI from scratch (tools 15, tok
+  89087+17602, cached 38476), external checker
+  passed vs an independent Python reference.
+  Scorecard: 296/300 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

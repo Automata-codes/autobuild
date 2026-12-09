@@ -4185,6 +4185,20 @@
       "cost_usd": 0,
       "commit": "1802e9d",
       "features": "consent-denied verify labelled VERIFICATION NOT RUN with operator remedy instead of mislabelled test failure + pointless edit guidance; fresh-project build (README from code)"
+    },
+    {
+      "cycle": 299,
+      "date": "2026-12-09",
+      "project": "Rust CLI word-frequency tool (wordfreq, std-only Cargo project) from scratch",
+      "checker": "independent Python reference (own byte tokenizer + Counter): empty/order/ties/case-folding/apostrophes/punctuation/--top/file-vs-stdin equivalence, error exits; duplicate --top is last-wins (spec-silent, exit 0)",
+      "result": "pass",
+      "perf_ms": 64255,
+      "tools": 15,
+      "prompt_tokens": 89087,
+      "completion_tokens": 17602,
+      "cost_usd": 0,
+      "commit": "0528cc2",
+      "features": "direct grammar ignores sentence-initial articles (grep the logs..., read the config.yaml fall through to model loop; bare grep hello / grep the stay direct); fresh-project build (Rust word-frequency CLI)"
     }
   ]
 }

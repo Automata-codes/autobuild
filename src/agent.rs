@@ -195,7 +195,13 @@ impl<'a> Agent<'a> {
             && !second_word.is_empty()
             && second_word != "for"
         {
-            extract_after_ci(prompt, "grep ").or_else(|| extract_after_ci(prompt, "search "))
+            // Sentence-initial articles ("grep the logs for
+            // errors") are natural requests, not literal needles:
+            // fall through to the model loop. A single-token
+            // "grep the" still searches directly.
+            extract_after_ci(prompt, "grep ")
+                .or_else(|| extract_after_ci(prompt, "search "))
+                .filter(|rest| !sentence_article(second_word, rest))
         } else {
             None
         };
@@ -212,8 +218,9 @@ impl<'a> Agent<'a> {
             // more words still fall through to the model loop.
             extract_after_ci(prompt, "read ").filter(|rest| {
                 let r = rest.trim();
-                looks_like_path(second_word)
-                    || (r.split_whitespace().count() <= 3 && looks_like_path(r))
+                (looks_like_path(second_word)
+                    || (r.split_whitespace().count() <= 3 && looks_like_path(r)))
+                    && !sentence_article(second_word, r)
             })
         } else {
             None
@@ -1809,6 +1816,14 @@ fn extract_after_ci<'b>(haystack: &'b str, needle_lower: &str) -> Option<&'b str
 /// Filename-like token: has an extension/slash, or is an ALL-CAPS name
 /// like README. Used to keep natural-language prompts out of the direct
 /// one-shot grammar.
+/// True when a direct-grammar rest starts with a sentence article
+/// ("the logs...", "the config.yaml"): a natural request for the
+/// model loop, not a literal needle/path. Single-token rests
+/// ("grep the") stay direct.
+fn sentence_article(second: &str, rest: &str) -> bool {
+    matches!(second, "the" | "a" | "an") && rest.split_whitespace().count() > 1
+}
+
 fn looks_like_path(token: &str) -> bool {
     let t = token.trim_matches(|c| c == '"' || c == '\'' || c == '`' || c == ':');
     if t.is_empty() {
@@ -1998,6 +2013,52 @@ mod tests {
         assert!(r.summary.contains("Edited"), "{}", r.summary);
         let excerpt = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true).unwrap();
         assert_eq!(excerpt.matches("direct_failed").count(), 1, "{excerpt}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grammar_ignores_sentence_articles() {
+        // Routing accuracy (Anthropic, "Building effective
+        // agents"): misclassification hurts. Sentence-initial
+        // articles captured direct grammar - "grep the logs
+        // for errors" direct-grepped the literal phrase, and
+        // "read the config.yaml" direct-read a file named
+        // "the config.yaml". Article-led multi-word requests
+        // must fall through to the model loop; bare forms
+        // ("grep hello") stay direct.
+        let dir = std::env::temp_dir().join(format!("ab-article-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello logs\n").unwrap();
+        std::fs::write(dir.join("config.yaml"), "key: value\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        // No API key in cfg: factory falls back to the mock
+        // provider, whose loop summary is recognisable.
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("grep the logs for errors", true);
+        assert!(
+            r.summary.contains("mock"),
+            "article-led grep captured by direct grammar: {}",
+            r.summary
+        );
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("read the config.yaml", true);
+        assert!(
+            r.summary.contains("mock"),
+            "article-led read captured by direct grammar: {}",
+            r.summary
+        );
+        // Bare direct forms still take the direct path.
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("grep hello", true);
+        assert!(r.summary.contains("match(es)"), "bare grep no longer direct: {}", r.summary);
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("grep the", true);
+        assert!(
+            r.summary.contains("match(es)"),
+            "single-token grep the no longer direct: {}",
+            r.summary
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 
