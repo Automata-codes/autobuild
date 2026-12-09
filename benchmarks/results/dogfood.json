@@ -2715,6 +2715,20 @@
       "cost_usd": 0,
       "commit": "82f5342",
       "features": "CLI equals-form flags enforce the same value rules as space forms (whitespace-only and ---prefixed values rejected for model/provider/endpoint/verify/lessons); fresh-project build (tetratriacontagonal prism calculator)"
+    },
+    {
+      "cycle": 194,
+      "date": "2026-12-09",
+      "project": "Regular pentatriacontagonal pyramid calculator CLI (pentatriapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 30012,
+      "tools": 5,
+      "prompt_tokens": 24960,
+      "completion_tokens": 8420,
+      "cost_usd": 0,
+      "commit": "4d315ab",
+      "features": "terminal rendering strips control characters from untrusted text (prompt/plan/preview/tool output/summary and clipped metadata; ESC/OSC/BEL/CR removed, text preserved); fresh-project build (pentatriacontagonal pyramid calculator)"
     }
   ]
 }

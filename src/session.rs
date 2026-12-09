@@ -14,8 +14,12 @@ use std::io::Write;
 /// deliberately not clipped this way — it is the requested
 /// answer, not metadata.
 pub fn clip_display_line(s: &str, max_chars: usize) -> String {
+    // Display-bound metadata (doctor values, /model, prompt
+    // echo): strip terminal controls first so crafted config
+    // values cannot inject escape sequences either.
+    let s = strip_terminal_controls(s);
     if s.chars().count() <= max_chars {
-        s.to_string()
+        s
     } else {
         let kept: String = s.chars().take(max_chars).collect();
         format!("{kept}…")
@@ -42,6 +46,16 @@ pub fn bounded_display_lines(text: &str, max: usize) -> Vec<String> {
     out
 }
 
+/// Strip terminal control characters (ESC, OSC/C1 controls,
+/// CR, BEL; keeping \n and \t) from untrusted text before it
+/// reaches the terminal: file/shell/model content must never
+/// execute as escape sequences (CWE-150).
+fn strip_terminal_controls(s: &str) -> String {
+    s.chars()
+        .filter(|c| !c.is_control() || *c == '\n' || *c == '\t')
+        .collect()
+}
+
 /// Render one turn to any writer (checked writes: a broken pipe
 /// returns Err instead of panicking via println!).
 pub fn render_turn_to<W: std::io::Write>(
@@ -52,20 +66,24 @@ pub fn render_turn_to<W: std::io::Write>(
     writeln!(
         writer,
         "{}",
-        theme::paint(theme::TEXT_DIM, &format!("› {}", clip_display_line(prompt, 200)))
+        theme::paint(
+            theme::TEXT_DIM,
+            &format!("› {}", clip_display_line(&strip_terminal_controls(prompt), 200)),
+        )
     )?;
     for (i, step) in result.plan.iter().enumerate() {
         writeln!(
             writer,
             "  {} {}",
             theme::paint(theme::ACCENT, &format!("[{}/{}]", i + 1, result.plan.len())),
-            clip_display_line(step, 200)
+            clip_display_line(&strip_terminal_controls(step), 200)
         )?;
     }
     if let Some(preview) = &result.preview {
         writeln!(writer, "  {}", theme::paint(theme::ACCENT, "diff preview:"))?;
         for line in bounded_display_lines(preview, 40) {
-            let line = line.as_str();
+            let cleaned = strip_terminal_controls(&line);
+            let line = cleaned.as_str();
             let hex = if line.starts_with('+') {
                 theme::OK
             } else if line.starts_with('-') {
@@ -78,10 +96,14 @@ pub fn render_turn_to<W: std::io::Write>(
     }
     if let Some(out) = &result.tool_output {
         for line in bounded_display_lines(out, 40) {
-            writeln!(writer, "    {}", line)?;
+            writeln!(writer, "    {}", strip_terminal_controls(&line))?;
         }
     }
-    writeln!(writer, "  {}", theme::paint(theme::ACCENT_STRONG, &result.summary))?;
+    writeln!(
+        writer,
+        "  {}",
+        theme::paint(theme::ACCENT_STRONG, &strip_terminal_controls(&result.summary))
+    )?;
     writeln!(
         writer,
         "  {}",
@@ -607,6 +629,38 @@ pub fn doctor(cfg: &Config) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn render_turn_strips_terminal_escape_sequences() {
+        // File/shell content flows into tool_output/preview
+        // verbatim; raw ESC/control bytes would execute as
+        // terminal commands (clear screen, fake prompts, OSC
+        // hyperlinks — CWE-150). Rendering must strip control
+        // chars (keeping \n and \t) from every untrusted field.
+        let result = crate::agent::TurnResult {
+            plan: vec!["step \u{1b}[2Jone".to_string()],
+            summary: "done\u{1b}[31mred".to_string(),
+            tool_output: Some("output \u{1b}]8;;http://evil\u{7}link\n".to_string()),
+            preview: Some("+ added\u{1b}[2Jline\n".to_string()),
+            elapsed_ms: 3,
+            tool_calls: 1,
+            provider_name: "mock".to_string(),
+            prompt_tokens: 10,
+            completion_tokens: 5,
+            cached_tokens: 0,
+            cost_usd: 0.0,
+        };
+        let mut buf: Vec<u8> = Vec::new();
+        render_turn_to(&mut buf, "prompt\u{1b}[2Jx", &result).unwrap();
+        assert!(
+            !buf.contains(&0x1b),
+            "raw ESC reached the terminal: {:?}",
+            String::from_utf8_lossy(&buf)
+        );
+        assert!(!buf.contains(&0x07), "BEL reached the terminal");
+        let text = String::from_utf8_lossy(&buf);
+        assert!(text.contains("evil") && text.contains("link"), "text content lost: {text}");
+    }
 
     #[test]
     fn render_turn_to_survives_broken_writer() {

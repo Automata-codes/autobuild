@@ -2375,6 +2375,25 @@
   prism calculator CLI from scratch (tools 4, tok
   16900+6928, cached 12484), external checker passed.
   Scorecard: 194/194 projects.
+- Terminal rendering strips control sequences: file/shell
+  content flows into tool output and diff previews
+  verbatim, and the REPL/one-shot renderer printed it raw
+  — ESC/OSC/BEL/CR bytes from a crafted workspace file
+  would execute as terminal commands (clear screen, fake
+  prompts, hyperlinks; CWE-150, whose LLM-output guidance
+  is to neutralize escape codes before rendering).
+  `render_turn_to` now strips control chars (keeping
+  `\n`/`\t`) from prompt echo, plan steps, preview lines,
+  tool output, and summary; `clip_display_line` strips
+  too, covering doctor/`/model` metadata values. Theme
+  paint codes are added after sanitization and are
+  unaffected. Test `render_turn_strips_terminal_escape_
+  sequences`; suites 205 default / 216 http green, plus
+  live smoke (ESC-laden file read renders with zero ESC/
+  BEL bytes, text preserved). Dogfood cycle 194 recorded:
+  pentatriacontagonal pyramid calculator CLI from scratch
+  (tools 5, tok 24960+8420, cached 19512), external
+  checker passed. Scorecard: 195/195 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
