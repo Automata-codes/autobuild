@@ -237,7 +237,16 @@ pub fn parse_kv(text: &str) -> Vec<(String, String)> {
         if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
             continue;
         }
-        if let Some((k, v)) = line.split_once('=') {
+        // Delimiters are '=' or ':' (configparser parity); the
+        // FIRST occurring one splits, so values may contain the
+        // other (URLs, "x=y" after a colon).
+        let delim = [line.find('='), line.find(':')]
+            .into_iter()
+            .flatten()
+            .min();
+        if let Some(pos) = delim {
+            let (k, v) = line.split_at(pos);
+            let v = &v[1..];
             out.push((k.trim().to_ascii_lowercase(), v.trim().to_string()));
         }
     }
@@ -491,6 +500,25 @@ mod tests {
         assert_eq!(v[0], ("model".to_string(), "x-1".to_string()));
         assert_eq!(v[1], ("provider".to_string(), "mock".to_string()));
         assert_eq!(v[2], ("verify_command".to_string(), "a;b".to_string()));
+    }
+
+    #[test]
+    fn colon_delimiter_parses_like_equals() {
+        // configparser delimiters are '=' or ':'; the FIRST
+        // occurring delimiter splits key from value, so values
+        // may contain the other delimiter (URLs with '://',
+        // 'x=y' after a colon). Only '=' split before, so
+        // "model: x-1" lines were silently dropped.
+        let v = parse_kv("model: x-1\nprovider=mock\nendpoint=https://example.invalid/v1\nmodel2: a=b\nequation=x:y\nbad line\n");
+        assert_eq!(v.len(), 5, "colon-delimited lines dropped: {v:?}");
+        assert_eq!(v[0], ("model".to_string(), "x-1".to_string()));
+        assert_eq!(v[1], ("provider".to_string(), "mock".to_string()));
+        assert_eq!(
+            v[2],
+            ("endpoint".to_string(), "https://example.invalid/v1".to_string())
+        );
+        assert_eq!(v[3], ("model2".to_string(), "a=b".to_string()));
+        assert_eq!(v[4], ("equation".to_string(), "x:y".to_string()));
     }
 
     #[test]

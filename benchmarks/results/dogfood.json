@@ -1511,6 +1511,20 @@
       "cost_usd": 0,
       "commit": "e449bd6",
       "features": "parse_kv skips semicolon whole-line comments (configparser default comment prefixes # and ;), inline semicolons in values preserved; fresh-project build (triangular prism calculator)"
+    },
+    {
+      "cycle": 108,
+      "date": "2026-12-08",
+      "project": "Annulus calculator CLI (annulus.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random R/r cases, disk/thin-ring edges, area additivity, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 39268,
+      "tools": 11,
+      "prompt_tokens": 62113,
+      "completion_tokens": 14907,
+      "cost_usd": 0,
+      "commit": "8a50628",
+      "features": "parse_kv splits at first = or : delimiter (configparser parity; values may contain the other delimiter); fresh-project build (annulus calculator)"
     }
   ]
 }

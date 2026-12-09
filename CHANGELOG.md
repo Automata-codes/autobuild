@@ -1213,6 +1213,18 @@
   prism calculator CLI from scratch (tools 5,
   tok 21952+5729, cached 17464), external checker passed.
   Scorecard: 108/108 projects.
+- Colon config delimiter: `parse_kv` now splits a line at
+  the first occurring `=` **or** `:` (configparser parity),
+  so `model: x-1` lines apply instead of being silently
+  dropped, and `model2: a=b` parses with the value intact
+  instead of mis-splitting at the later `=`. Values may
+  contain either delimiter after the first (`https://…`
+  endpoints unaffected); trust guards see the parsed key
+  form as before. Test `colon_delimiter_parses_like_equals`;
+  suites 151 default / 158 http green. Dogfood cycle 108
+  recorded: annulus calculator CLI from scratch (tools 11,
+  tok 62113+14907, cached 30880), external checker passed.
+  Scorecard: 109/109 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
