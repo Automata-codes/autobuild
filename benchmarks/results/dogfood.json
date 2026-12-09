@@ -1679,6 +1679,20 @@
       "cost_usd": 0,
       "commit": "841b5d4",
       "features": "session store reads lossily (byte-split + from_utf8_lossy in count/load_recent; invalid-UTF8 entries load with replacement chars instead of dropping); fresh-project build (spherical sector calculator)"
+    },
+    {
+      "cycle": 120,
+      "date": "2026-12-08",
+      "project": "Circular segment prism calculator CLI (segment.py, stdlib) from scratch",
+      "checker": "independent pi/trig recomputation over 300 random R/theta/h cases, half-disk/full-circle limits, half-cylinder identity, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 29189,
+      "tools": 6,
+      "prompt_tokens": 27502,
+      "completion_tokens": 12300,
+      "cost_usd": 0,
+      "commit": "9442231",
+      "features": "load_recent bounded adaptive tail window (256KiB start, x4 expansion to full scan; characterization-tested equivalence on multi-MB transcripts); fresh-project build (circular segment prism calculator)"
     }
   ]
 }

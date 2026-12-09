@@ -1369,6 +1369,21 @@
   sector calculator CLI from scratch (tools 11,
   tok 63402+30814, cached 54360), external checker passed.
   Scorecard: 120/120 projects.
+- Bounded session tail reads: `load_recent` now seeks to a
+  256KiB tail window and quadruples it until `max_entries`
+  parseable entries are found or the whole file was scanned,
+  instead of streaming the entire append-only transcript on
+  every startup. Early exit only when at least `max_entries`
+  parsed (deque then holds exactly the last ones); the
+  full-window pass is the old scan, so semantics are
+  equivalence-preserved — pinned by characterization test
+  `load_recent_tail_matches_full_load_on_huge_transcript`
+  over multi-MB transcripts (huge-head/small-tail and
+  huge-tail cases). Suites 161 default / 168 http green.
+  Dogfood cycle 120 recorded: circular segment prism
+  calculator CLI from scratch (tools 6, tok 27502+12300,
+  cached 22060), external checker passed. Scorecard:
+  121/121 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

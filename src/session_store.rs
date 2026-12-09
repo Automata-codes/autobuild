@@ -104,30 +104,64 @@ impl SessionStore {
     /// turns; materializing a months-long transcript to keep 12
     /// entries was pure startup waste).
     pub fn load_recent(&self, max_entries: usize) -> Vec<(String, String)> {
+        use std::io::{Seek, SeekFrom};
         if max_entries == 0 || is_symlink_path(&self.path) {
             return Vec::new();
         }
-        let Ok(file) = std::fs::File::open(&self.path) else {
+        let Ok(mut file) = std::fs::File::open(&self.path) else {
             return Vec::new();
         };
-        let mut out: VecDeque<(String, String)> = VecDeque::new();
-        // Byte-split + lossy decode (not .lines()): one invalid
-        // UTF-8 byte (foreign transcripts) must not drop the
-        // whole entry; it loads with replacement chars instead.
-        for raw in std::io::BufReader::new(file).split(b'\n') {
-            let Ok(raw) = raw else { continue };
-            let line = String::from_utf8_lossy(&raw).into_owned();
-            let (Some(role), Some(content)) =
-                (extract_string(&line, "role"), extract_string(&line, "content"))
-            else {
+        let len = file.metadata().map(|m| m.len()).unwrap_or(0);
+        // Bounded tail window with adaptive expansion: resume
+        // needs only the last entries, but the transcript grows
+        // append-only forever, so scanning it whole on every
+        // startup is O(file) waste. Start with a 256KiB tail;
+        // while fewer than max_entries parseable entries were
+        // found there (huge entries, or start landed mid-line),
+        // quadruple the window. Correctness: stopping early
+        // only when >= max entries parsed means the deque holds
+        // exactly the last max_entries; the window==len pass is
+        // the old full scan.
+        let mut window = len.min(256 * 1024);
+        loop {
+            let start = len - window;
+            let mut out: VecDeque<(String, String)> = VecDeque::new();
+            if file.seek(SeekFrom::Start(start)).is_err() && start > 0 {
+                window = len;
                 continue;
-            };
-            out.push_back((role, content));
-            while out.len() > max_entries {
-                out.pop_front();
+            }
+            let mut reader = std::io::BufReader::new(&mut file);
+            if start > 0 {
+                // Discard the partial first line (or, if the seek
+                // landed exactly on a boundary, one complete line;
+                // the adaptive growth above absorbs either case).
+                let mut discard = Vec::new();
+                let _ = reader.read_until(b'\n', &mut discard);
+            }
+            // Byte-split + lossy decode (not .lines()): one invalid
+            // UTF-8 byte (foreign transcripts) must not drop the
+            // whole entry; it loads with replacement chars instead.
+            for raw in reader.split(b'\n') {
+                let Ok(raw) = raw else { continue };
+                let line = String::from_utf8_lossy(&raw).into_owned();
+                let (Some(role), Some(content)) =
+                    (extract_string(&line, "role"), extract_string(&line, "content"))
+                else {
+                    continue;
+                };
+                out.push_back((role, content));
+                while out.len() > max_entries {
+                    out.pop_front();
+                }
+            }
+            if out.len() >= max_entries || start == 0 {
+                return out.into_iter().collect();
+            }
+            window = window.saturating_mul(4).min(len);
+            if window == 0 {
+                return out.into_iter().collect();
             }
         }
-        out.into_iter().collect()
     }
 
     pub fn clear(&self) -> std::io::Result<()> {
@@ -351,6 +385,43 @@ mod tests {
         assert!(loaded[1].1.contains('\u{FFFD}'), "lossy replacement missing: {:?}", loaded[1].1);
         assert!(loaded[1].1.contains("prompt"), "content mangled: {:?}", loaded[1].1);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn load_recent_tail_matches_full_load_on_huge_transcript() {
+        // Characterization for bounded tail reads: load_recent(12)
+        // must return exactly the last 12 entries even when they
+        // are individually huge (multi-MB tail) and when huge
+        // entries precede a small tail. This held under the old
+        // full-file scan; the tail-window implementation must
+        // preserve it while reading less on the common path.
+        let dir = std::env::temp_dir().join(format!("ab-sesstail-{}", std::process::id()));
+        let store = SessionStore::new(&dir);
+        let big = "x".repeat(300_000);
+        for i in 0..5 {
+            store.append("user", &format!("huge-{i}-{big}")).unwrap();
+        }
+        for i in 0..20 {
+            store.append(if i % 2 == 0 { "user" } else { "assistant" }, &format!("small-{i}")).unwrap();
+        }
+        let recent = store.load_recent(12);
+        let all = store.load();
+        assert_eq!(recent.len(), 12);
+        assert_eq!(recent, all[all.len() - 12..].to_vec());
+        // Huge-tail case: 12 entries of ~300KB each at the end.
+        let dir2 = std::env::temp_dir().join(format!("ab-sesstail2-{}", std::process::id()));
+        let store2 = SessionStore::new(&dir2);
+        store2.append("user", "tiny first").unwrap();
+        for i in 0..12 {
+            let role = if i % 2 == 0 { "user" } else { "assistant" };
+            store2.append(role, &format!("tail-{i}-{big}")).unwrap();
+        }
+        let recent2 = store2.load_recent(12);
+        assert_eq!(recent2.len(), 12, "huge tail entries lost: {}", recent2.len());
+        assert!(recent2[0].1.starts_with("tail-0-"), "wrong tail start: {:.20}", recent2[0].1);
+        assert!(recent2[11].1.starts_with("tail-11-"));
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
     }
 
     #[test]
