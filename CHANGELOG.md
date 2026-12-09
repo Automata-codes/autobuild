@@ -2910,6 +2910,25 @@
   float contract — and carried a wrong hand expectation;
   corrected, the agent's pricing matched its docstrings
   exactly). Scorecard: 227/227 projects.
+- Task prompt read bounded at 256KiB: `run_bench` read
+  each task's `prompt.txt` whole (cycles 223–226 pattern
+  reached the last benchmark-harness read): a 5MiB prompt
+  fixture was read fully into memory, then the spawn died
+  with a misleading E2BIG instead of a named per-task
+  refusal. `run_task` now reads at most cap+1 bytes and
+  raises a named ValueError past 256KiB (real prompts are
+  a few KB), which the cycle-208 per-task isolation
+  records as that task's FAIL while the cohort continues.
+  Evidence: huge fixture refused by name pre-spawn;
+  small prompt runs the normal path; mock bench
+  unaffected. Suites 210 default / 221 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 227 recorded: terminal diagnosis of a
+  broken deploy script (tools 12, tok 28034+2377, cached
+  22804), external checker passed — all three seeded
+  bugs fixed (script cwd, cwd-relative data path,
+  string threshold hidden behind the first traceback).
+  Scorecard: 228/228 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

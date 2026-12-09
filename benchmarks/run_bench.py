@@ -138,9 +138,22 @@ def parse_perf(agent_out: str) -> dict:
     }
 
 
+# Bounded ingest (cycles 223-226 pattern): task prompts are
+# a few KB; cap the read so a corrupt/huge prompt.txt fails
+# this task by name instead of being read whole and dying
+# at spawn with a misleading E2BIG.
+MAX_PROMPT_BYTES = 256 * 1024
+
+
 def run_task(task_id: str, args) -> dict:
     task_dir = TASKS_DIR / task_id
-    prompt = (task_dir / "prompt.txt").read_text(encoding="utf-8").strip()
+    with (task_dir / "prompt.txt").open("rb") as f:
+        raw_prompt = f.read(MAX_PROMPT_BYTES + 1)
+    if len(raw_prompt) > MAX_PROMPT_BYTES:
+        raise ValueError(
+            f"task {task_id}: prompt.txt exceeds {MAX_PROMPT_BYTES} bytes; refusing unbounded read"
+        )
+    prompt = raw_prompt.decode("utf-8").strip()
     work = Path(tempfile.mkdtemp(prefix=f"autobuild-bench-{task_id}-"))
     src = task_dir / "input"
     if src.is_dir():
