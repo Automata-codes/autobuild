@@ -28,6 +28,10 @@ pub struct AssistantReply {
     pub completion_tokens: u64,
     pub cached_tokens: u64,
     pub cost_usd: f64,
+    /// Provider finish reason ("stop"/"length"/"tool_calls"/...),
+    /// when the payload carries one. `length` + empty content is
+    /// how reasoning-budget exhaustion surfaces (cycle 238).
+    pub finish_reason: Option<String>,
 }
 
 impl AssistantReply {
@@ -39,6 +43,7 @@ impl AssistantReply {
             completion_tokens: 0,
             cached_tokens: 0,
             cost_usd: 0.0,
+            finish_reason: None,
         }
     }
 }
@@ -513,6 +518,9 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
         completion_tokens: usage_u64_opt(&value["usage"]["completion_tokens"]).unwrap_or(0),
         cached_tokens: cached_tokens_from_usage(&value["usage"]),
         cost_usd: usage_f64(&value["usage"]["cost"]),
+        finish_reason: value["choices"][0]["finish_reason"]
+            .as_str()
+            .map(|s| s.to_string()),
     })
 }
 
@@ -626,20 +634,30 @@ fn http_chat(
     // finish=length, reasoning=4094/4096, empty reply), so
     // reasoning-max models get a larger max_tokens headroom.
     let effort_max = reasoning_effort_for(&p.model) == "max";
-    let mut body = serde_json::json!({
-        "model": p.model,
-        "messages": msgs,
-        "tools": tools_json,
-        "tool_choice": "auto",
-        "temperature": 0.2,
-        "max_tokens": if effort_max { 16384 } else { 4096 },
-    });
-    if effort_max {
-        body.as_object_mut()
-            .unwrap()
-            .insert("reasoning".into(), serde_json::json!({"effort": "max"}));
-    }
-    let body = body.to_string();
+    // Body is rebuilt for the length-retry below (same payload
+    // minus the reasoning request), hence a small closure.
+    let build_body = |with_reasoning: bool| -> String {
+        let mut body = serde_json::json!({
+            "model": p.model,
+            "messages": msgs.clone(),
+            "tools": tools_json.clone(),
+            "tool_choice": "auto",
+            "temperature": 0.2,
+            "max_tokens": if effort_max { 16384 } else { 4096 },
+        });
+        if with_reasoning && effort_max {
+            body.as_object_mut()
+                .unwrap()
+                .insert("reasoning".into(), serde_json::json!({"effort": "max"}));
+        }
+        body.to_string()
+    };
+    let mut body = build_body(true);
+    let mut sent_with_reasoning = effort_max;
+    let mut length_retried = false;
+    // Usage spent on a length-exhausted first attempt is added
+    // back into the retry's reply so accounting stays honest.
+    let mut spent = (0u64, 0u64, 0u64, 0.0f64);
 
     // Retry transient failures with backoff (3 attempts total).
     let mut last_err = String::new();
@@ -657,7 +675,57 @@ fn http_chat(
                 let parsed = read_bounded_response(resp, MAX_PROVIDER_RESPONSE_BYTES)
                     .and_then(|text| parse_chat_response(&text));
                 match parsed {
-                    Ok(reply) => return Ok(reply),
+                    Ok(mut reply) => {
+                        // Reasoning-budget exhaustion: finish=length
+                        // with no visible content/tool calls means
+                        // thinking ate the completion budget
+                        // (cycle 238 probe). Retry once WITHOUT the
+                        // reasoning request - visible progress over
+                        // silent thinking - and keep both attempts'
+                        // usage in the returned accounting.
+                        let exhausted = sent_with_reasoning
+                            && !length_retried
+                            && reply.content.trim().is_empty()
+                            && reply.tool_calls.is_empty()
+                            && reply.finish_reason.as_deref() == Some("length");
+                        if exhausted {
+                            length_retried = true;
+                            sent_with_reasoning = false;
+                            spent.0 = spent.0.saturating_add(reply.prompt_tokens);
+                            spent.1 = spent.1.saturating_add(reply.completion_tokens);
+                            spent.2 = spent.2.saturating_add(reply.cached_tokens);
+                            spent.3 = if spent.3.is_finite() && reply.cost_usd.is_finite() {
+                                spent.3 + reply.cost_usd
+                            } else {
+                                f64::MAX
+                            };
+                            body = build_body(false);
+                            last_err = format!(
+                                "provider request failed (attempt {}): reasoning budget exhausted (finish=length, empty reply)",
+                                attempt + 1
+                            );
+                            match retry_delay_ms(None, attempt, None) {
+                                Some(ms) => {
+                                    std::thread::sleep(std::time::Duration::from_millis(ms));
+                                    continue;
+                                }
+                                None => break,
+                            }
+                        }
+                        if spent != (0, 0, 0, 0.0) {
+                            reply.prompt_tokens = reply.prompt_tokens.saturating_add(spent.0);
+                            reply.completion_tokens =
+                                reply.completion_tokens.saturating_add(spent.1);
+                            reply.cached_tokens = reply.cached_tokens.saturating_add(spent.2);
+                            reply.cost_usd =
+                                if reply.cost_usd.is_finite() && spent.3.is_finite() {
+                                    reply.cost_usd + spent.3
+                                } else {
+                                    f64::MAX
+                                };
+                        }
+                        return Ok(reply);
+                    }
                     Err(e) => {
                         last_err =
                             format!("provider request failed (attempt {}): {e}", attempt + 1);
@@ -946,6 +1014,140 @@ mod tests {
         let other = capture_body("stealth/tinsel-alpha");
         assert_eq!(other["max_tokens"], 4096, "non-reasoning model payload changed");
         assert!(other.get("reasoning").is_none());
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn parse_captures_finish_reason() {
+        let r = parse_chat_response(
+            r#"{"choices":[{"message":{"content":"","tool_calls":[]},"finish_reason":"length"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(r.finish_reason.as_deref(), Some("length"));
+        let r2 = parse_chat_response(
+            r#"{"choices":[{"message":{"content":"hi","tool_calls":[]}}]}"#,
+        )
+        .unwrap();
+        assert_eq!(r2.finish_reason, None);
+        assert_eq!(AssistantReply::text("x").finish_reason, None);
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn length_exhausted_empty_retries_without_reasoning() {
+        // Cycle 238 probe: reasoning-max can still exhaust even a
+        // large budget (finish=length, empty content). The provider
+        // must retry once WITHOUT the reasoning request (visible
+        // content over silent thinking) and keep usage accounting
+        // honest across both attempts. Non-reasoning models never
+        // retry this way (their payload/behavior is unchanged).
+        use std::io::{Read as _, Write as _};
+        fn serve(responses: Vec<String>) -> (u16, std::sync::mpsc::Receiver<Vec<Vec<u8>>>) {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let (tx, rx) = std::sync::mpsc::channel();
+            let total = responses.len();
+            std::thread::spawn(move || {
+                listener
+                    .set_nonblocking(false)
+                    .ok();
+                let mut bodies = Vec::new();
+                for resp_body in &responses {
+                    let _ = listener.set_nonblocking(true);
+                    let mut sock = loop {
+                        match listener.accept() {
+                            Ok((s, _)) => break s,
+                            Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                                std::thread::sleep(std::time::Duration::from_millis(50));
+                                continue;
+                            }
+                            Err(_) => return,
+                        }
+                    };
+                    let _ = sock.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+                    let mut raw = Vec::new();
+                    let mut buf = [0u8; 8192];
+                    let header_end = loop {
+                        match sock.read(&mut buf) {
+                            Ok(0) | Err(_) => break None,
+                            Ok(n) => {
+                                raw.extend_from_slice(&buf[..n]);
+                                if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                                    break Some(pos + 4);
+                                }
+                            }
+                        }
+                    };
+                    if let Some(hend) = header_end {
+                        let head = String::from_utf8_lossy(&raw[..hend]).to_lowercase();
+                        let clen: usize = head
+                            .lines()
+                            .find_map(|l| l.strip_prefix("content-length:"))
+                            .and_then(|v| v.trim().parse().ok())
+                            .unwrap_or(0);
+                        while raw.len() < hend + clen {
+                            match sock.read(&mut buf) {
+                                Ok(0) | Err(_) => break,
+                                Ok(n) => raw.extend_from_slice(&buf[..n]),
+                            }
+                        }
+                        bodies.push(raw[hend..hend + clen].to_vec());
+                    }
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n{}",
+                        resp_body.len(),
+                        resp_body
+                    );
+                    let _ = sock.write_all(resp.as_bytes());
+                    let _ = sock.flush();
+                }
+                let _ = tx.send(bodies);
+                let _ = total;
+            });
+            (port, rx)
+        }
+        let length_empty = r#"{"choices":[{"message":{"content":"","tool_calls":[]},"finish_reason":"length"}],"usage":{"prompt_tokens":100,"completion_tokens":16000,"total_tokens":16100}}"#.to_string();
+        let recovered = r#"{"choices":[{"message":{"content":"recovered","tool_calls":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":5,"total_tokens":105}}"#.to_string();
+
+        // Reasoning-max model: first reply length+empty -> retry
+        // without reasoning -> recovered content, summed usage.
+        let (port, rx) = serve(vec![length_empty.clone(), recovered.clone()]);
+        let provider = HttpProvider {
+            endpoint: format!("http://127.0.0.1:{port}/chat"),
+            model: "meta/muse-ember-1.1:free".to_string(),
+            api_key: "test-key".to_string(),
+        };
+        let reply = provider
+            .chat(&[Message::user("hi")], &[])
+            .expect("retry must recover");
+        assert_eq!(reply.content, "recovered");
+        assert_eq!(reply.finish_reason.as_deref(), Some("stop"));
+        assert_eq!(reply.completion_tokens, 16005, "usage must sum both attempts");
+        let bodies = rx
+            .recv_timeout(std::time::Duration::from_secs(15))
+            .expect("server must report captured bodies");
+        assert_eq!(bodies.len(), 2, "expected exactly 2 attempts");
+        let first: serde_json::Value = serde_json::from_slice(&bodies[0]).unwrap();
+        let second: serde_json::Value = serde_json::from_slice(&bodies[1]).unwrap();
+        assert_eq!(first["reasoning"]["effort"], "max");
+        assert!(second.get("reasoning").is_none(), "retry must drop reasoning: {second}");
+
+        // Non-reasoning model: length+empty returned as-is, no retry.
+        let (port, rx) = serve(vec![length_empty]);
+        let provider = HttpProvider {
+            endpoint: format!("http://127.0.0.1:{port}/chat"),
+            model: "stealth/tinsel-alpha".to_string(),
+            api_key: "test-key".to_string(),
+        };
+        let reply = provider
+            .chat(&[Message::user("hi")], &[])
+            .expect("non-reasoning length reply must pass through");
+        assert_eq!(reply.content, "");
+        assert_eq!(reply.finish_reason.as_deref(), Some("length"));
+        let bodies = rx
+            .recv_timeout(std::time::Duration::from_secs(15))
+            .expect("server must report captured bodies");
+        assert_eq!(bodies.len(), 1, "non-reasoning model must not retry");
     }
 
     #[cfg(feature = "http")]

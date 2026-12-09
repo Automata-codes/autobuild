@@ -3150,6 +3150,24 @@
   binary (tools 9, tok 56847+20420, cached 49416) —
   the same prompt that failed twice now builds clean.
   Scorecard: 237/239 projects.
+- Finish-reason-aware length retry: `AssistantReply`
+  now carries the provider's `finish_reason` (was
+  dropped in parsing), and `HttpProvider` detects the
+  exhaustion signature — reasoning-max request,
+  finish=length, empty content, no tool calls — and
+  retries once WITHOUT the reasoning request (visible
+  progress over silent thinking), summing both
+  attempts' usage into the returned accounting.
+  Non-reasoning models never take this path (payload
+  and behavior unchanged, pinned by test). Tests
+  `parse_captures_finish_reason` and
+  `length_exhausted_empty_retries_without_reasoning`
+  (local-server scripted replies asserting the second
+  body drops `reasoning` and usage sums). Suites 212
+  default / 226 http green. Dogfood cycle 239
+  recorded: word-frequency CLI from scratch (tools 7,
+  tok 44848+14259, cached 36000), external checker
+  passed. Scorecard: 238/240 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

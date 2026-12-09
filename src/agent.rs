@@ -1818,7 +1818,7 @@ mod tests {
                     prompt_tokens: 0,
                     completion_tokens: 0,
                     cached_tokens: 0,
-                    cost_usd: 0.0,
+                    cost_usd: 0.0, finish_reason: None,
                 })
             } else {
                 Ok(crate::provider::AssistantReply::text("done"))
@@ -1873,7 +1873,7 @@ mod tests {
                 prompt_tokens: 0,
                 completion_tokens: 0,
                 cached_tokens: 0,
-                cost_usd: 0.0,
+                cost_usd: 0.0, finish_reason: None,
             })
         }
     }
@@ -1925,7 +1925,7 @@ mod tests {
                 prompt_tokens: 0,
                 completion_tokens: 0,
                 cached_tokens: 0,
-                cost_usd: 0.0,
+                cost_usd: 0.0, finish_reason: None,
             })
         }
     }
@@ -2015,7 +2015,7 @@ mod tests {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
-            cost_usd: 0.0,
+            cost_usd: 0.0, finish_reason: None,
         }
     }
 
@@ -2030,7 +2030,7 @@ mod tests {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
-            cost_usd: 0.0,
+            cost_usd: 0.0, finish_reason: None,
         }
     }
 
@@ -2780,7 +2780,7 @@ mod tests {
                     prompt_tokens: 0,
                     completion_tokens: 0,
                     cached_tokens: 0,
-                    cost_usd: 0.0,
+                    cost_usd: 0.0, finish_reason: None,
                 },
                 crate::provider::AssistantReply::text("Done."),
             ])),
@@ -2872,7 +2872,7 @@ mod tests {
                     prompt_tokens: 10,
                     completion_tokens: 2,
                     cached_tokens: 42,
-                    cost_usd: 0.0,
+                    cost_usd: 0.0, finish_reason: None,
                 },
             ])),
             seen: seen.clone(),
@@ -2926,7 +2926,7 @@ mod tests {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
-            cost_usd: 0.0,
+            cost_usd: 0.0, finish_reason: None,
         };
         let msgs = run_script(vec![
             read_reply(),
@@ -2952,7 +2952,7 @@ mod tests {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
-            cost_usd: 0.0,
+            cost_usd: 0.0, finish_reason: None,
         };
         let msgs = run_script(vec![
             read_reply(),
@@ -3525,7 +3525,7 @@ mod tests {
             prompt_tokens: u64::MAX,
             completion_tokens: u64::MAX,
             cached_tokens: u64::MAX,
-            cost_usd: 1e308,
+            cost_usd: 1e308, finish_reason: None,
         };
         let mut second = huge();
         second.content = "Done.".to_string();
