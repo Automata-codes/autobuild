@@ -192,6 +192,29 @@ fn suggest_command(command_key: &str) -> Option<&'static str> {
 /// closed stdout (EPIPE) ends the session gracefully instead of
 /// panicking via println!/print! (cycle 75 fixed render_turn;
 /// this covers the loop's own splash/prompt/slash/frame prints).
+/// Splash-frame tool summary generated from the canonical
+/// tool definitions (single source of truth): a hardcoded
+/// string here previously enumerated the surface by hand and
+/// would silently drift when a tool is added or renamed.
+fn splash_tools_line() -> String {
+    let short = |name: &str| -> String {
+        match name {
+            "list_files" => "list".to_string(),
+            "read_file" => "read".to_string(),
+            "write_file" => "write".to_string(),
+            "edit_file" => "edit".to_string(),
+            "grep" => "grep".to_string(),
+            "run_shell" => "run".to_string(),
+            other => other.to_string(),
+        }
+    };
+    let names: Vec<String> = crate::provider::tool_definitions()
+        .iter()
+        .map(|d| short(d.name))
+        .collect();
+    format!("tools: {}", names.join(" · "))
+}
+
 fn run_session_io<R: std::io::BufRead, W: Write>(
     input_reader: &mut R,
     out: &mut W,
@@ -240,8 +263,8 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
             "{}",
             tui::frame(
                 "AUTOBUILD — Automata",
-                "splash above · type below\ntools: list · read · grep · edit · write · run",
-                &tui::status_bar(agent.provider_name(), &cfg.model, 0),
+                &format!("splash above · type below\n{}", splash_tools_line()),
+                &tui::status_bar(agent.provider_name(), &cfg.model, agent.history.len()),
                 width,
             )
         )
@@ -899,6 +922,20 @@ mod tests {
             "unknown provider unmarked in /model: {text}"
         );
         let _ = std::fs::remove_dir_all(&cfg.workspace);
+    }
+
+    #[test]
+    fn splash_tools_line_covers_canonical_surface() {
+        // The splash tools line was a hardcoded string: adding
+        // or renaming a canonical tool would silently drift it.
+        // Generated from tool_definitions, every tool's short
+        // name must appear exactly once.
+        let line = splash_tools_line();
+        assert!(line.starts_with("tools: "), "{line}");
+        for short in ["list", "read", "grep", "edit", "write", "run"] {
+            assert!(line.contains(short), "missing {short}: {line}");
+        }
+        assert_eq!(line.matches(" · ").count(), 5, "{line}");
     }
 
     #[test]

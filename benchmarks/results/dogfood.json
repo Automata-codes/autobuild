@@ -4465,6 +4465,20 @@
       "cost_usd": 0,
       "commit": "49f7073",
       "features": "deep compaction keeps everything through the task message (no longer a fixed [..2] prefix that dropped the task in seeded/lessons layouts); fresh-project build (safe arithmetic evaluator)"
+    },
+    {
+      "cycle": 319,
+      "date": "2026-12-09",
+      "project": "TUI splash probe (splashprobe.py, stdlib) against live --tui session",
+      "checker": "agent script rerun green (14 PASS) plus independent probe: init scaffolds NOTES.md+config, splash tools line byte-matches canonical-definition order (list/read/write/edit/grep/run), turns 0 at splash and turns 1 after one completed turn",
+      "result": "pass",
+      "perf_ms": 21396,
+      "tools": 5,
+      "prompt_tokens": 18123,
+      "completion_tokens": 4725,
+      "cost_usd": 0,
+      "commit": "3e3967f",
+      "features": "splash tools line generated from canonical tool_definitions (no hand-drift) and splash status bar reports real history length instead of hardcoded turns 0 after seeding; fresh-project build (live TUI splash probe)"
     }
   ]
 }

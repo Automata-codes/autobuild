@@ -4663,6 +4663,32 @@
   scratch (tools 5, tok 29035+15237, cached
   22200), external checker passed. Scorecard:
   315/319 projects.
+- Splash tools line generated, turns honest:
+  mapped from the MCP stdio specification
+  (https://modelcontextprotocol.io/specification/2026-07-28/basic/transports/stdio,
+  fetched this cycle) — interfaces should not
+  hand-enumerate a surface that has a canonical
+  source. The TUI splash hardcoded
+  "tools: list · read · grep · edit · write ·
+  run" as a literal (drift-prone vs
+  tool_definitions) and passed turns=0 to the
+  status bar even after seeding resumed
+  history (contradicting the "resumed N turn(s)"
+  line printed just above and the per-turn
+  frames' history.len()). The tools line is now
+  generated from provider::tool_definitions via
+  a short-name map (definition order), and the
+  splash status bar reports agent.history.len()
+  like per-turn frames do. Test
+  `splash_tools_line_covers_canonical_surface`
+  pins coverage + separator count. Suites 251
+  default / 276 http green; release http build
+  ok; mock bench 0/2 documented. Dogfood cycle
+  319 recorded: TUI splash probe built and
+  driven live (tools 5, tok 18123+4725, cached
+  14648); agent script rerun green (14 PASS)
+  plus an independent probe passed. Scorecard:
+  316/320 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
