@@ -6053,6 +6053,28 @@
   oracle (150 random sequences, seq/overdraft
   rejections, interest flooring). Scorecard:
   374/380 projects.
+- Strict boolean tool arguments: mapped from
+  OpenAI's latest-model guidance
+  (developers.openai.com/api/docs/guides/latest-model,
+  fetched this cycle) — prefix edits and
+  malformed inputs should fail closed, never
+  silently coerce. arg_bool used starts_with,
+  so a bare `truex` token read as true — for
+  replace_all the dangerous direction (silent
+  mass replace on garbage). It now requires
+  the full token (bare or quoted "true",
+  both forms models emit) terminated by a
+  JSON delimiter; missing/garbage stays false
+  (safe direction preserved). Test
+  `arg_bool_rejects_true_prefix_garbage`.
+  Suites 285 default / 311 http green (zero
+  warnings); release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 380
+  recorded: live MCP boolean probe (tools 6,
+  errors 0, tok 34825+10791, cached 27948);
+  agent script rerun green (3 PASS) plus
+  independent probes passed. Scorecard:
+  375/381 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

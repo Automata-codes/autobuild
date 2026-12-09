@@ -2106,7 +2106,19 @@ pub fn arg_bool(json: &str, key: &str) -> bool {
         return false;
     };
     let v = json[start..].trim_start();
-    v.starts_with("true") || v.starts_with("\"true\"")
+    // Full-token match only: bare `truex` must not read as
+    // true (starts_with accepted it - the dangerous direction
+    // for replace_all). Quoted "true" stays accepted (models
+    // occasionally stringify booleans); both forms must end
+    // at a JSON delimiter or input end.
+    let tok_ok = |tok: &str| match v.strip_prefix(tok) {
+        Some(rest) => match rest.chars().next() {
+            None => true,
+            Some(c) => c.is_whitespace() || matches!(c, ',' | '}' | ']'),
+        },
+        None => false,
+    };
+    tok_ok("true") || tok_ok("\"true\"")
 }
 
 fn value_start(json: &str, key: &str) -> Option<usize> {
@@ -5970,6 +5982,22 @@ mod tests {
         assert_eq!(arg_u64(r#"{"offset":25}"#, "offset"), Some(25));
         assert_eq!(arg_u64(r#"{"offset":25,"x":1}"#, "offset"), Some(25));
         assert_eq!(arg_u64(r#"{"offset": 25 }"#, "offset"), Some(25));
+    }
+
+    #[test]
+    fn arg_bool_rejects_true_prefix_garbage() {
+        // starts_with("true") accepted bare `truex` as true -
+        // for replace_all that is the dangerous direction
+        // (silent mass replace on a malformed token). Require
+        // the full token (bare or quoted) at a delimiter.
+        assert!(arg_bool(r#"{"replace_all":true}"#, "replace_all"));
+        assert!(arg_bool(r#"{"replace_all":true,"x":1}"#, "replace_all"));
+        assert!(arg_bool(r#"{"replace_all":"true"}"#, "replace_all"));
+        assert!(!arg_bool(r#"{"replace_all":truex}"#, "replace_all"));
+        assert!(!arg_bool(r#"{"replace_all":tru}"#, "replace_all"));
+        assert!(!arg_bool(r#"{"replace_all":false}"#, "replace_all"));
+        assert!(!arg_bool(r#"{"replace_all":"false"}"#, "replace_all"));
+        assert!(!arg_bool(r#"{"replace_all":1}"#, "replace_all"));
     }
 
     #[test]

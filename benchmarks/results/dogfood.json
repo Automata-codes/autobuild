@@ -5328,6 +5328,21 @@
       "cost_usd": 0,
       "commit": "9d97ceb",
       "features": "research-only streaming audit (no product change): buffered bounded reads retained over streaming (byte caps are safety invariants; streaming would weaken exactly-once truncation accounting); fresh-project build (event ledger)"
+    },
+    {
+      "cycle": 380,
+      "date": "2026-12-09",
+      "project": "Boolean-strictness MCP probe (boolprobe.py, stdlib) against live mcp-serve",
+      "checker": "agent script rerun green (3 PASS) plus independent probes: replace_all truex treated as false (multiple-occurrences refusal, file unchanged), bare true and quoted true both honored with full replacement",
+      "result": "pass",
+      "perf_ms": 31240,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 34825,
+      "completion_tokens": 10791,
+      "cost_usd": 0,
+      "commit": "15c0bb2",
+      "features": "arg_bool requires full token at JSON delimiter (bare or quoted true): truex prefix garbage no longer reads as true for replace_all (dangerous-direction leniency), safe-direction defaults preserved; latest-model guide audit noted (prefix-edit reasoning drops covered by cycles 358-359 markers); fresh-project build (live MCP bool probe)"
     }
   ]
 }
