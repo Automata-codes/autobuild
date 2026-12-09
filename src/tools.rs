@@ -399,9 +399,18 @@ pub fn edit_replace(
     }
     // Whole-file edit bound: read+rewrite of an unbounded target
     // costs unbounded memory/time. Refuse loudly past 16MiB (far
-    // above source-file scale) with the file untouched.
-    if let Ok(meta) = std::fs::metadata(&path) {
-        if meta.len() > 16 * 1024 * 1024 {
+    // above source-file scale) with the file untouched. The bound
+    // is enforced by the read itself (take cap+1), not only by a
+    // prior metadata stat: a stat error or a file growing between
+    // stat and read must not reopen the unbounded read. Opening
+    // goes through open_regular_file so a FIFO target is refused
+    // by metadata instead of blocking in open/read_to_string
+    // (fifo(7): opening a FIFO blocks until the other end opens,
+    // and reads carry no timeout).
+    const EDIT_CAP: u64 = 16 * 1024 * 1024;
+    let file = open_regular_file(&path)?;
+    if let Ok(meta) = file.metadata() {
+        if meta.len() > EDIT_CAP {
             return Err(ToolError::Denied(format!(
                 "edit refused: {} is {} bytes, over the 16MiB edit cap (whole-file edits are bounded; read_range to inspect, or rewrite the file in parts with write_file)",
                 path.display(),
@@ -409,7 +418,17 @@ pub fn edit_replace(
             )));
         }
     }
-    let text = std::fs::read_to_string(&path).map_err(ToolError::Io)?;
+    use std::io::Read as _;
+    let mut text = String::new();
+    file.take(EDIT_CAP + 1)
+        .read_to_string(&mut text)
+        .map_err(ToolError::Io)?;
+    if text.len() as u64 > EDIT_CAP {
+        return Err(ToolError::Denied(format!(
+            "edit refused: {} is over the 16MiB edit cap (whole-file edits are bounded; read_range to inspect, or rewrite the file in parts with write_file)",
+            path.display()
+        )));
+    }
     let count = text.matches(find).count();
     if count == 0 {
         return Err(ToolError::PatternNotFound(pattern_not_found_message(
@@ -1258,6 +1277,41 @@ mod tests {
         assert_eq!(path, dir.join("stem.out.1"), "followed pre-planted symlink");
         assert_eq!(std::fs::read_to_string(&victim).unwrap(), "victim");
         assert!(path.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn edit_refuses_fifo_without_blocking() {
+        // edit_replace checked exists + metadata size (FIFO len
+        // is 0, so it passed) then read_to_string opened the
+        // FIFO - which blocks until a writer appears (fifo(7)),
+        // with no read timeout to recover. Non-regular targets
+        // must be refused by metadata before any open/read.
+        let dir = std::env::temp_dir().join(format!("ab-editfifo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fifo = dir.join("pipe.txt");
+        let st = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .expect("mkfifo available");
+        assert!(st.success(), "mkfifo failed");
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let (tx, rx) = mpsc::channel();
+        let d = dir.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(
+                edit_replace(&d, "pipe.txt", "a", "b", true, false)
+                    .map(|(p, n)| format!("{}:{}", p.display(), n))
+                    .map_err(|e| e.to_string()),
+            );
+        });
+        match rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(Ok(s)) => panic!("fifo edit returned success: {s}"),
+            Ok(Err(e)) => assert!(e.contains("not a regular file"), "{e}"),
+            Err(_) => panic!("edit_replace blocked opening a FIFO (no writer)"),
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

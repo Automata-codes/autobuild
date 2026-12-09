@@ -2337,6 +2337,20 @@
       "cost_usd": 0,
       "commit": "192afad",
       "features": "readers refuse non-regular files by metadata before open (FIFO/device/socket/dir prompt denial instead of unbounded block at open/read; regular-file streaming unchanged); fresh-project build (heneicosagonal pyramid calculator)"
+    },
+    {
+      "cycle": 167,
+      "date": "2026-12-09",
+      "project": "Regular heneicosagonal prism calculator CLI (heneiprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 13864,
+      "tools": 4,
+      "prompt_tokens": 16803,
+      "completion_tokens": 5830,
+      "cost_usd": 0,
+      "commit": "61de99b",
+      "features": "edit_replace refuses non-regular targets before opening and bounds its read by construction (take cap+1; stat-error/growth races cannot reopen unbounded read_to_string); fresh-project build (heneicosagonal prism calculator)"
     }
   ]
 }

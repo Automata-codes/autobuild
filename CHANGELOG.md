@@ -1938,6 +1938,23 @@
   heneicosagonal pyramid calculator CLI from scratch
   (tools 6, tok 29142+6457, cached 24108), external checker
   passed. Scorecard: 167/167 projects.
+- `edit_replace` refuses non-regular targets and bounds
+  its read by construction: it previously checked exists +
+  metadata size (a FIFO reports length 0 and passed) then
+  `read_to_string` opened the target — blocking forever on
+  a writerless FIFO (fifo(7) semantics, no read timeout to
+  recover), and a metadata failure silently skipped the
+  size guard before an unbounded read. It now opens via
+  `open_regular_file` (cycle 166), keeps the exact oversized
+  message from the opened file's metadata, and reads through
+  `take(16MiB+1)` so stat/growth races cannot reopen the
+  unbounded read; strict UTF-8 errors are preserved. Test
+  `edit_refuses_fifo_without_blocking` (thread +
+  recv-timeout); suites 188 default / 196 http green, plus
+  live direct-edit-on-FIFO smoke (instant refusal). Dogfood
+  cycle 167 recorded: heneicosagonal prism calculator CLI
+  from scratch (tools 4, tok 16803+5830, cached 12484),
+  external checker passed. Scorecard: 168/168 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
