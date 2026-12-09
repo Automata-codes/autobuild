@@ -3091,6 +3091,26 @@
   conversion CLI from scratch (tools 6, tok
   29253+12287, cached 23212), external checker passed.
   Scorecard: 236/236 projects.
+- Bench workspaces cleaned after each task: `run_bench`
+  created a fresh temp workspace per task and never
+  removed it — 856 had accumulated in /tmp (every mock
+  run adds two), with no registry and no reuse value
+  (unlike the official runner's per-instance clones).
+  Workspaces are now removed in a `finally` after the
+  checker runs; `AUTOBUILD_BENCH_KEEP_WORKSPACE=1`
+  retains them for debugging, and the recorded
+  `workspace` field is empty exactly when cleaned.
+  Evidence: mock runs no longer grow the pile (856
+  before/after), keep-env retains and records the path;
+  the accumulated pile was removed. Suites 210 default
+  / 221 http green (scripts-only change); mock bench
+  0/2 documented. Dogfood cycle 236 recorded as the
+  first honest FAIL (scorecard 236/237): the INI-parser
+  build fell into the empty-reply loop — repeated
+  compaction + nudges and `list_files` calls for 51
+  turns, zero files written, budget exhausted. That
+  failure mode is now the top recovery-hardening
+  target. Scorecard: 236/237 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -184,6 +184,19 @@ def run_task(task_id: str, args) -> dict:
         )
     prompt = raw_prompt.decode("utf-8").strip()
     work = Path(tempfile.mkdtemp(prefix=f"autobuild-bench-{task_id}-"))
+    # Workspace lifecycle: per-task temp dirs used to leak
+    # forever (854 accumulated before this fix). Remove after
+    # the checker ran; AUTOBUILD_BENCH_KEEP_WORKSPACE=1 keeps
+    # them for debugging.
+    keep_workspace = bool(os.environ.get("AUTOBUILD_BENCH_KEEP_WORKSPACE"))
+    try:
+        return _run_task_body(task_id, args, task_dir, work, prompt, keep_workspace)
+    finally:
+        if not keep_workspace:
+            shutil.rmtree(work, ignore_errors=True)
+
+
+def _run_task_body(task_id, args, task_dir, work, prompt, keep_workspace):
     src = task_dir / "input"
     if src.is_dir():
         shutil.copytree(src, work, dirs_exist_ok=True)
@@ -232,7 +245,7 @@ def run_task(task_id: str, args) -> dict:
         "agent_exit": agent_rc,
         "checker": redact(check_out.strip())[-1500:],
         "agent_tail": redact(agent_out.strip())[-3000:],
-        "workspace": str(work),
+        "workspace": str(work) if keep_workspace else "",
     }
     return result
 

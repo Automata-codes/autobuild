@@ -3303,6 +3303,20 @@
       "cost_usd": 0,
       "commit": "68f2ec5",
       "features": "run_official summary persisted incrementally per instance (was end-only: KeyboardInterrupt mid-cohort lost completed records - reproduced with stubbed interrupt; now each record survives); fresh-project build (unit converter)"
+    },
+    {
+      "cycle": 236,
+      "date": "2026-12-09",
+      "project": "INI config parser CLI (ini.py, stdlib hand-rolled) from scratch",
+      "checker": "independent spec checker (defaults merge, interpolation chains/cycles, malformed-line positions, CLI tokens) - could not run: agent produced no files",
+      "result": "fail",
+      "perf_ms": 488676,
+      "tools": 8,
+      "prompt_tokens": 114160,
+      "completion_tokens": 173309,
+      "cost_usd": 0,
+      "commit": "ddc0afe",
+      "features": "run_bench per-task workspaces cleaned after checker (was leaking forever: 856 accumulated, +2 per mock run; AUTOBUILD_BENCH_KEEP_WORKSPACE=1 retains for debugging; existing pile removed); dogfood FAILED honestly: agent fell into empty-reply loop (repeated compact+nudge, list_files only) and exhausted turns writing nothing - first recorded dogfood failure, evidence for empty-reply recovery hardening"
     }
   ]
 }
