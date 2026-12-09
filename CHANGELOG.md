@@ -4807,6 +4807,30 @@
   40480), external checker passed vs an
   independent reference parser. Scorecard:
   320/325 projects.
+- Research-only provider-construction audit
+  (no product change): mapped from Anthropic's
+  tool-use overview (fetched this cycle) —
+  tool_choice defaults to auto and governs
+  whether calls happen at all. Audited
+  http_chat body assembly end to end and found
+  it sound: explicit tool_choice auto,
+  temperature 0.2 pinned, max_tokens split
+  deliberate (16384 reasoning-max with the
+  cycle-238 length-exhaustion evidence, 4096
+  otherwise for benchmark comparability),
+  reasoning effort max only for muse-ember
+  models, length-exhaustion retry drops the
+  reasoning request once and sums usage across
+  attempts sat­uratingly, transient retries
+  bounded at 3 attempts with parsed Retry-After
+  capped at 30s. Empty-tools payloads never
+  occur live (loop always passes 6 definitions).
+  No evidenced gap, so no churn edits. Dogfood
+  cycle 325 recorded: HTTP health-check CLI from
+  scratch (tools 6, tok 30151+10263, cached
+  24748), external checker passed against a live
+  local server fixture. Scorecard: 321/326
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
