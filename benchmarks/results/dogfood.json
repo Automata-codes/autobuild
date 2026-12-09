@@ -2085,6 +2085,20 @@
       "cost_usd": 0,
       "commit": "f471743",
       "features": "benchmark runners kill agent process groups on timeout (run_group in run_bench/run_official, killpg SIGKILL); fresh-project build (rectangular frustum calculator)"
+    },
+    {
+      "cycle": 149,
+      "date": "2026-12-09",
+      "project": "Annular sector calculator CLI (annsector.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random R/r/theta/h cases, full-annulus/disk limits, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 78829,
+      "tools": 9,
+      "prompt_tokens": 57947,
+      "completion_tokens": 24766,
+      "cost_usd": 0,
+      "commit": "76bf290",
+      "features": "run_official generic run() group-kills on timeout (git/pytest/eval subprocesses via run_group); fresh-project build (annular sector calculator)"
     }
   ]
 }

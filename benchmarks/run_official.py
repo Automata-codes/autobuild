@@ -80,9 +80,9 @@ def redact(text: str) -> str:
 
 
 def run(cmd, cwd=None, env=None, timeout=600):
-    proc = subprocess.run(cmd, cwd=cwd, env=env, capture_output=True,
-                          text=True, timeout=timeout)
-    return proc.returncode, proc.stdout + proc.stderr
+    # Group-kill on timeout (cycle 148 helper): eval/git
+    # grandchildren must not linger into the next instance.
+    return run_group(cmd, timeout=timeout, cwd=cwd, env=env)
 
 
 def _repair_imports(py: str, repo: Path, install_prefix: list, timeout: int) -> str:

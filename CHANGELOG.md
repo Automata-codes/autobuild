@@ -1719,6 +1719,16 @@
   recorded: rectangular frustum calculator CLI from
   scratch (tools 5, tok 24050+10368, cached 18104),
   external checker passed. Scorecard: 149/149 projects.
+- Group-kill for generic eval subprocesses: `run_official`'s
+  generic `run()` helper (git/pytest/eval commands) now
+  delegates to `run_group`, so a timed-out eval kills its
+  whole process group instead of leaving pytest workers
+  lingering in the worktree. TimeoutExpired semantics
+  preserved for callers. Probe harness extended: generic
+  `run()` grandchild marker never written after timeout.
+  Dogfood cycle 149 recorded: annular sector calculator
+  CLI from scratch (tools 9, tok 57947+24766, cached 42224),
+  external checker passed. Scorecard: 150/150 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
