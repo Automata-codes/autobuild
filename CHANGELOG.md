@@ -1384,6 +1384,19 @@
   calculator CLI from scratch (tools 6, tok 27502+12300,
   cached 22060), external checker passed. Scorecard:
   121/121 projects.
+- Doctor marks unknown providers: `doctor` now appends
+  `(unknown: expected http or mock)` after a provider name
+  the factory would reject with `ErrorProvider` (cycle 97),
+  instead of printing it verbatim like a working
+  configuration until the first chat failed. Detection
+  shares the new `normalize_provider_name` helper with the
+  factory (trim + lowercase), so `HTTP`/` Mock ` spellings
+  stay unmarked and the two can never drift. Test
+  `doctor_marks_unknown_provider`; suites 162 default /
+  169 http green, plus live `--provider htpt doctor` smoke.
+  Dogfood cycle 121 recorded: hexagonal prism calculator
+  CLI from scratch (tools 5, tok 23079+6365, cached 18360),
+  external checker passed. Scorecard: 122/122 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

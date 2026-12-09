@@ -699,11 +699,18 @@ impl Provider for ErrorProvider {
     }
 }
 
+/// Canonical provider-name form (trimmed + lowercased),
+/// shared by the factory and doctor's unknown-provider mark
+/// so the two can never disagree on what is a known provider.
+pub fn normalize_provider_name(name: &str) -> String {
+    name.trim().to_ascii_lowercase()
+}
+
 pub fn provider_from_config(cfg: &Config) -> Box<dyn Provider> {
     // Normalize case/whitespace (previously-working spellings
     // like "HTTP" must not become errors after cycle 97);
     // the error message keeps the user's original spelling.
-    let normalized = cfg.provider.trim().to_ascii_lowercase();
+    let normalized = normalize_provider_name(&cfg.provider);
     match (normalized.as_str(), cfg.api_key()) {
         ("mock", _) | ("http" | "", None) => Box::new(MockProvider {
             model: cfg.model.clone(),

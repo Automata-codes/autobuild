@@ -372,10 +372,21 @@ pub fn doctor(cfg: &Config) -> String {
             None => format!("{} (missing) ({})", lessons_path, lessons_trust),
         }
     };
+    // Unknown providers (factory ErrorProvider since cycle 97)
+    // must be marked here, not discovered at first chat.
+    let provider_display = clip_display_line(&cfg.provider, 120);
+    let provider = if matches!(
+        crate::provider::normalize_provider_name(&cfg.provider).as_str(),
+        "http" | "mock" | ""
+    ) {
+        provider_display
+    } else {
+        format!("{provider_display} (unknown: expected http or mock)")
+    };
     format!(
         "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s",
         clip_display_line(&cfg.workspace.display().to_string(), 120),
-        clip_display_line(&cfg.provider, 120),
+        provider,
         clip_display_line(&cfg.model, 120),
         clip_display_line(&cfg.endpoint, 120),
         cfg.max_turns,
@@ -640,6 +651,31 @@ mod tests {
         assert!(line.contains("lessons=.autobuild/lessons.md"), "{line}");
         cfg.model = "other/model".to_string();
         assert!(doctor(&cfg).contains("effort=default"), "non-muse effort");
+    }
+
+    #[test]
+    fn doctor_marks_unknown_provider() {
+        // Doctor printed provider verbatim: a typo'd provider
+        // (factory ErrorProvider since cycle 97) looked like a
+        // working configuration until the first chat failed.
+        // The transparency surface must mark it, using the same
+        // normalization the factory applies (case/whitespace
+        // variants of http/mock stay unmarked).
+        let mut cfg = Config::default();
+        cfg.provider = "htpt".to_string();
+        let line = doctor(&cfg);
+        assert!(
+            line.contains("provider=htpt (unknown: expected http or mock)"),
+            "unknown provider unmarked: {line}"
+        );
+        for known in ["http", "HTTP", " Mock ", "mock"] {
+            cfg.provider = known.to_string();
+            let line = doctor(&cfg);
+            assert!(
+                !line.contains("unknown: expected"),
+                "known provider {known:?} falsely marked: {line}"
+            );
+        }
     }
 }
 

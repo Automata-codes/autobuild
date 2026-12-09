@@ -1693,6 +1693,20 @@
       "cost_usd": 0,
       "commit": "9442231",
       "features": "load_recent bounded adaptive tail window (256KiB start, x4 expansion to full scan; characterization-tested equivalence on multi-MB transcripts); fresh-project build (circular segment prism calculator)"
+    },
+    {
+      "cycle": 121,
+      "date": "2026-12-08",
+      "project": "Regular hexagonal prism calculator CLI (hexprism.py, stdlib) from scratch",
+      "checker": "independent sqrt(3)-formula recomputation over 300 random s/h cases, six-triangle tiling identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 16711,
+      "tools": 5,
+      "prompt_tokens": 23079,
+      "completion_tokens": 6365,
+      "cost_usd": 0,
+      "commit": "261e5ec",
+      "features": "doctor marks unknown provider (shared normalize_provider_name with factory; live --provider htpt doctor smoke); fresh-project build (hexagonal prism calculator)"
     }
   ]
 }
