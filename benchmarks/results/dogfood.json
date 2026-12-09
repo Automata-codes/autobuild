@@ -3751,6 +3751,20 @@
       "cost_usd": 0,
       "commit": "14f0d43",
       "features": "run_bench refuses empty task files at startup (whitespace-only prompt.txt, zero-byte check.py which vacuously PASSed any agent - measured 1/1 PASS pre-fix); fresh-project build (word-length histogram)"
+    },
+    {
+      "cycle": 268,
+      "date": "2026-12-09",
+      "project": "Greedy text wrapper CLI (wrap.py, stdlib hand-rolled) from scratch",
+      "checker": "independent greedy reference over 300 random texts/widths plus hand cases (exact-fit, over-long words, whitespace collapsing), line-length invariant, CLI formats and width-before-file ordering",
+      "result": "pass",
+      "perf_ms": 25951,
+      "tools": 6,
+      "prompt_tokens": 24447,
+      "completion_tokens": 5345,
+      "cost_usd": 0,
+      "commit": "f7d86e1",
+      "features": "checker outer timeout raised 120s -> 660s so it exceeds every inner checker timeout (rust cargo 600s, terminal 120s): a legitimate 125s checker was killed and recorded FAIL pre-fix (measured); fresh-project build (greedy text wrapper)"
     }
   ]
 }

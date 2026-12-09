@@ -3617,6 +3617,18 @@
   recorded: word-length histogram CLI from scratch
   (tools 6, tok 28369+10922, cached 23212), external
   checker passed. Scorecard: 265/268 projects.
+- Checker outer timeout exceeds inner timeouts:
+  `run_bench` killed checkers at a hardcoded 120s,
+  but the rust-bugfix checker allows its inner
+  `cargo test` 600s (and terminal's 120s raced the
+  outer cap exactly) — a legitimate 125s checker was
+  killed and recorded FAIL (measured). The outer cap
+  is now 660s, above every inner checker timeout.
+  Suites 213 default / 237 http green (scripts-only
+  change); mock bench 0/2 documented. Dogfood cycle
+  268 recorded: greedy text wrapper from scratch
+  (tools 6, tok 24447+5345, cached 13612), external
+  checker passed. Scorecard: 266/269 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

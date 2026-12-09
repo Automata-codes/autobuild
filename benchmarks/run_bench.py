@@ -224,10 +224,14 @@ def _run_task_body(task_id, args, task_dir, work, prompt, keep_workspace):
     # of the whole suite (previously TimeoutExpired escaped
     # run_task and no summary was ever written). Group-kill via
     # run_group so checker grandchildren cannot linger either.
+    # The outer cap must exceed every inner checker timeout (the
+    # rust checker's cargo test allows 600s; terminal's 120s):
+    # at 120s a slow-but-legitimate 125s checker was killed and
+    # recorded FAIL (measured cycle 268).
     try:
         check_rc, check_out = run_group(
             [sys.executable, str(task_dir / "check.py")],
-            timeout=120, cwd=work, env=check_env,
+            timeout=660, cwd=work, env=check_env,
         )
     except subprocess.TimeoutExpired as e:
         check_rc, check_out = "timeout", (e.stdout or "")
