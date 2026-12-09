@@ -3359,6 +3359,20 @@
       "cost_usd": 0,
       "commit": "9aec350",
       "features": "finish_reason surfaced on AssistantReply; reasoning-max requests retry once without reasoning when finish=length+empty (budget exhaustion), usage summed across attempts, other models unchanged; fresh-project build (word-frequency CLI)"
+    },
+    {
+      "cycle": 240,
+      "date": "2026-12-09",
+      "project": "Markdown table formatter CLI (mdtable.py, stdlib) from scratch",
+      "checker": "independent reference formatter: hand-computed exact renders (alignment padding incl. center split), escaped pipes, optional outer pipes, ragged/malformed rows with line numbers, CLI formats",
+      "result": "pass",
+      "perf_ms": 51802,
+      "tools": 7,
+      "prompt_tokens": 40310,
+      "completion_tokens": 19326,
+      "cost_usd": 0,
+      "commit": "020a4ec",
+      "features": "run_official --prune-work flag removes each instance work dir after its record persists (opt-in; default retains for trial reuse) - measured 41G/177 clones retained with no reclaim path; fresh-project build (markdown table formatter)"
     }
   ]
 }

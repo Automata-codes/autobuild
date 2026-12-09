@@ -3168,6 +3168,23 @@
   recorded: word-frequency CLI from scratch (tools 7,
   tok 44848+14259, cached 36000), external checker
   passed. Scorecard: 238/240 projects.
+- Official runner gains `--prune-work`: instance work
+  dirs (clone + venv per instance) were retained
+  forever — measured 41G across 177 dirs in
+  `benchmarks/official-work`, with no reclaim path
+  short of hand-deleting (disk at 66% when measured).
+  With the flag, each instance's work dir is removed
+  after its record is persisted (incremental write
+  first, so pruning can never lose results); default
+  remains retain-for-trial-reuse. Evidence (stubbed
+  instance run): flag refuses as unrecognized pre-fix;
+  post-fix the dir is gone with the flag and retained
+  without it. Suites 212 default / 226 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 240 recorded: markdown table formatter
+  from scratch (tools 7, tok 40310+19326, cached
+  23584), external checker passed. Scorecard: 239/241
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

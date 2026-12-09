@@ -576,6 +576,8 @@ def main():
     ap.add_argument("--timeout", type=_positive_int, default=1800)
     ap.add_argument("--setup-timeout", type=_positive_int, default=900)
     ap.add_argument("--eval-timeout", type=_positive_int, default=900)
+    ap.add_argument("--prune-work", action="store_true",
+                    help="remove each instance's work dir (clone + venv) after its record is persisted; repeat trials then re-clone. Default off: dirs are retained for trial reuse.")
     args = ap.parse_args()
 
     instances = load_instances(args.data)
@@ -638,6 +640,13 @@ def main():
         # instances take minutes each; an interrupt must keep
         # every completed record, not lose the whole cohort.
         write_atomic(out, json.dumps(build_summary(), indent=2))
+        if args.prune_work:
+            # Opt-in disk reclaim: clones+venvs are the big
+            # retained state (41G measured at cycle 240). The
+            # record above is already persisted, so pruning
+            # here can never lose cohort results.
+            shutil.rmtree(args.work_root / inst["instance_id"], ignore_errors=True)
+            print("   pruned work dir", flush=True)
 
     summary = build_summary()
     write_atomic(out, json.dumps(summary, indent=2))
