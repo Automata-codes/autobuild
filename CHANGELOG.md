@@ -5507,6 +5507,27 @@
   both headlines + compare.py formula parity)
   plus independent harness passed. Scorecard:
   349/355 projects.
+- Docs prose headlines gain Wilson CIs:
+  completing the cycles 353-354 honesty arc —
+  every rate surface now carries its interval:
+  generated comparison (compare.py), dogfood
+  header, both runner consoles, and now the
+  prose in OFFICIAL.md (58/176 26%-40%, 58/175
+  27%-40%, shared 52/160 vs 51/160 at 26%-40%
+  vs 25%-39%) and benchmarks/README. Values
+  verified against the generated comparison.md
+  they summarize. Also audited this cycle
+  (OpenAI prompt-caching guide, fetched):
+  Autobuild already keeps a stable system/tools
+  prefix and reports cached tokens per run —
+  no structural gap on this provider. Docs-only
+  change; suites unchanged 271 default / 297
+  http; mock bench 0/2 (with CI) documented.
+  Dogfood cycle 355 recorded: docs-CI probe
+  (tools 9, tok 51848+7015, cached 34452);
+  agent script rerun green (4 PASS) plus
+  independent recomputation passed. Scorecard:
+  350/356 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

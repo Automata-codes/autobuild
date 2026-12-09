@@ -30,13 +30,13 @@ listed at $0 pricing — recorded cost $0.00, token counts are real).
 
 ## Results (records in `benchmarks/results/official.json`, regenerated into `comparison.md`)
 
-Autobuild: **58/176 resolved** (15,334.5s, ~20.33M tokens, $0;
+Autobuild: **58/176 resolved** (95% Wilson CI 26%-40%; 15,334.5s, ~20.33M tokens, $0;
 177 trial-1 records, sphinx-7686's superseded 600s timeout excluded
 from the rate by compare.py's (agent, instance) dedupe, last record
 winning; 3 setup infra-fails on C-extension repos needing Python.h).
-Codex (same model): **58/175 resolved** on shared instances (10,244.6s,
+Codex (same model): **58/175 resolved** (95% Wilson CI 27%-40%) on shared instances (10,244.6s,
 ~78.84M tokens by its own counter — accounting differs, see below).
-Shared 160: **Autobuild 52/160 vs Codex 51/160**. By cohort:
+Shared 160: **Autobuild 52/160 vs Codex 51/160** (95% Wilson CIs 26%-40% vs 25%-39%). By cohort:
 original nine parity 3/9 each; fresh-eleven Autobuild 6/11 vs
 Codex 4/11; cohort-2 parity 5/10 each; cohort-3 parity 3/10 each;
 cohort-4 Autobuild 2/12 vs Codex 3/12 scored (3 shared infra-fails);

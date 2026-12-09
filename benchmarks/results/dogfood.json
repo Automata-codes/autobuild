@@ -4969,6 +4969,20 @@
       "cost_usd": 0,
       "commit": "6fd154f",
       "features": "run_bench pass@1 and run_official resolved console headlines now carry 95% Wilson CI beside the rate (same formula as compare.py/record_dogfood), summary JSON shapes unchanged; fresh-project build (headline CI probe)"
+    },
+    {
+      "cycle": 355,
+      "date": "2026-12-09",
+      "project": "Docs-CI consistency probe (docci.py, stdlib) across OFFICIAL.md/README/comparison.md",
+      "checker": "agent script rerun green (4 PASS) plus independent recomputation before dispatch: 58/176 26%-40%, 58/175 27%-40%, shared 52/160 26%-40% vs 51/160 25%-39%, all matching generated comparison.md",
+      "result": "pass",
+      "perf_ms": 31836,
+      "tools": 9,
+      "prompt_tokens": 51848,
+      "completion_tokens": 7015,
+      "cost_usd": 0,
+      "commit": "99ba607",
+      "features": "docs prose headlines carry Wilson CIs (OFFICIAL.md Autobuild/Codex/shared, benchmarks README) completing cycles 353-354 honesty arc across every rate surface; prompt-caching audit: stable system prefix + perf cached-token accounting already aligned, no change; fresh-project build (docs CI probe)"
     }
   ]
 }

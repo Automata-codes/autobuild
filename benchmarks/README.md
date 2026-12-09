@@ -41,9 +41,9 @@ head-to-head where possible): `benchmarks/run_official.py` →
 `benchmarks/results/official.json` (`--strict` there too: exit 1
 unless all selected instances resolved); protocol, probe and analysis in
 [`docs/OFFICIAL.md`](../docs/OFFICIAL.md). Current official score:
-Autobuild 58/176 resolved (52/160 shared; 177 trial-1 records, one
+Autobuild 58/176 resolved (95% Wilson CI 26%-40%; 52/160 shared; 177 trial-1 records, one
 superseded duplicate excluded from the rate — see OFFICIAL.md);
-Codex 58/175 on the shared
+Codex 58/175 (95% Wilson CI 27%-40%) on the shared
 160 (cohorts: parity, 6/11 vs 4/11, 5/10, 3/10, 2/12 vs 3/12 scored,
 2/15 vs 3/15, 4/15 vs 4/15, 4/15 vs 7/15, 5/15 vs 4/15, 6/15 vs 4/15,
 7/15 vs 5/15, cohort-11 5/15 vs 6/15, cohort-12 6/15 vs 7/15).
