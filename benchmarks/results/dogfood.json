@@ -4871,6 +4871,20 @@
       "cost_usd": 0,
       "commit": "a6c0b28",
       "features": "run_official gains --strict (exit 1 unless all instances resolved), mirroring run_bench so CI/scripts can gate a cohort without parsing JSON; default behavior unchanged (exit 0); fresh-project build (strict harness probe)"
+    },
+    {
+      "cycle": 348,
+      "date": "2026-12-09",
+      "project": "Docs-consistency probe (docprobe.py, stdlib): run_official --strict documented in help + protocol docs",
+      "checker": "agent script rerun green (4 PASS; agent noted docs word it exits-1 variant) plus independent probes: OFFICIAL.md protocol sentence, README two --strict mentions with exit-1 near run_official, source condition present",
+      "result": "pass",
+      "perf_ms": 16648,
+      "tools": 5,
+      "prompt_tokens": 23632,
+      "completion_tokens": 4298,
+      "cost_usd": 0,
+      "commit": "9fdbf4e",
+      "features": "document run_official --strict in docs/OFFICIAL.md protocol and benchmarks/README (cycle-347 flag was help-only); suites unchanged 268/294 (docs-only); fresh-project build (docs consistency probe)"
     }
   ]
 }

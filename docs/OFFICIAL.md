@@ -20,6 +20,9 @@ pylint 2.15) → agent sees **problem_statement only** → capture
 `git diff` patch → eval resets repo, applies agent patch, resets
 test-patch files to base, applies official `test_patch`, runs
 FAIL_TO_PASS, then sampled PASS_TO_PASS (≤10). Resolved = F2P ∧ P2P.
+`--strict` exits 1 unless every selected instance resolved
+(default: exit 0); records are persisted incrementally either way,
+so an interrupted strict run keeps completed instances.
 Instances selected from the official Lite parquet, Python-3.10-era,
 small F2P sets, one+ per light repo (pytest / sympy / pylint).
 Model for both agents: `stealth/tinsel-alpha` (OpenRouter; currently

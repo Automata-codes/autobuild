@@ -5346,6 +5346,23 @@
   tok 73733+15633, cached 46320); agent script
   rerun green plus an independent harness
   passed. Scorecard: 343/348 projects.
+- Document run_official --strict: mapped from
+  OpenAI's evaluation best practices
+  (developers.openai.com/api/docs/guides/evaluation-best-practices,
+  fetched this cycle) — automated scoring only
+  works when success criteria are stated where
+  operators look. Cycle 347's --strict existed
+  in --help only; the protocol doc
+  (docs/OFFICIAL.md) and benchmarks README now
+  state its exit semantics (exit 1 unless every
+  selected instance resolved; incremental
+  persistence either way). Docs-only change;
+  suites unchanged 268 default / 294 http;
+  mock bench 0/2 documented. Dogfood cycle 348
+  recorded: docs-consistency probe (tools 5,
+  tok 23632+4298, cached 17604); agent script
+  rerun green (4 PASS) plus an independent
+  probe passed. Scorecard: 344/349 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
