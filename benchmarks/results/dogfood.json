@@ -4507,6 +4507,20 @@
       "cost_usd": 0,
       "commit": "757f966",
       "features": "stale discovery-only MCP descriptions corrected across --help, lib.rs docs, README diagram, ARCHITECTURE.md (gated tools/call), outdated test counts/sizes removed; fresh-project build (architecture-doc checker)"
+    },
+    {
+      "cycle": 322,
+      "date": "2026-12-09",
+      "project": "CSV-to-JSON converter CLI (csv2json.py, stdlib) from scratch",
+      "checker": "independent reference implementation: int/float/null/string typing, quoted commas/quotes, duplicate headers, ragged line numbers, BOM, unicode unescaped, header-only [], error exits",
+      "result": "pass",
+      "perf_ms": 55231,
+      "tools": 7,
+      "prompt_tokens": 36847,
+      "completion_tokens": 19750,
+      "cost_usd": 0,
+      "commit": "3dc715a",
+      "features": "research-only docs audit: docs/DESIGN.md and RECON.md verified as honest historical v0.1-scoped records (no stale current-state claims), OFFICIAL.md headline matches corrected trial-1 record, benchmarks README clean; no product change this cycle; fresh-project build (CSV-to-JSON converter)"
     }
   ]
 }

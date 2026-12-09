@@ -4737,6 +4737,27 @@
   cached 19512); agent script green on the real
   repo plus mutation checks passed. Scorecard:
   318/322 projects.
+- Research-only docs audit (no product change):
+  mapped from the MCP intro documentation
+  (fetched this cycle) — docs should describe
+  the real, current surface. Swept the remaining
+  docs for the stale-claim classes fixed in
+  cycles 308/309/321 (discovery-only MCP,
+  volatile counts, v0.2 framing): DESIGN.md and
+  RECON.md are honest historical records
+  (v0.1-scoped decisions, attributed recon) with
+  no incorrect current-state claims; OFFICIAL.md
+  headline (58/176 vs 58/175 trial-1) matches
+  the corrected record; benchmarks README clean.
+  No evidenced gap found, so no product or doc
+  edits this cycle (deliberately no empty
+  churn commits). Suites unchanged 252 default
+  (235 lib + 17 bin/other) green. Dogfood cycle
+  322 recorded: CSV-to-JSON converter from
+  scratch (tools 7, tok 36847+19750, cached
+  30752), external checker passed vs an
+  independent reference implementation.
+  Scorecard: 319/323 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
