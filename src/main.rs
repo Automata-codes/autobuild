@@ -52,8 +52,18 @@ fn out_str<W: std::io::Write>(w: &mut W, text: &str) -> bool {
     w.write_all(text.as_bytes()).is_ok()
 }
 
+/// Collect CLI arguments lossily: `env::args()` panics during
+/// iteration on any non-UTF-8 argument (std docs, Panics
+/// section), so a stray invalid byte in a prompt or path
+/// crashed the process (exit 101) before parsing even ran.
+/// `args_os` + lossy conversion degrades those bytes to
+/// U+FFFD instead - mangled text beats a panic.
+fn collect_cli_args<I: Iterator<Item = std::ffi::OsString>>(it: I) -> Vec<String> {
+    it.map(|a| a.to_string_lossy().into_owned()).collect()
+}
+
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<String> = collect_cli_args(std::env::args_os().skip(1));
     let parsed = match parse_args(&args) {
         Ok(p) => p,
         Err(e) => {
@@ -189,6 +199,30 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn cli_args_lossy_instead_of_panic_on_non_utf8() {
+        // env::args() panics on non-UTF-8 argv (verified live:
+        // exit 101 on b"\xff\xfe prompt"). args_os + lossy must
+        // degrade invalid bytes to U+FFFD and keep valid args
+        // byte-identical.
+        use std::os::unix::ffi::OsStringExt as _;
+        let raw = vec![
+            std::ffi::OsString::from_vec(vec![0xff, 0xfe]),
+            std::ffi::OsString::from("plain"),
+            std::ffi::OsString::from_vec("--model".bytes().collect()),
+        ];
+        let got = collect_cli_args(raw.into_iter());
+        assert_eq!(
+            got,
+            vec![
+                "\u{fffd}\u{fffd}".to_string(),
+                "plain".to_string(),
+                "--model".to_string()
+            ]
+        );
     }
 
     #[test]

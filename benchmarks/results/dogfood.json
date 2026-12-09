@@ -2421,6 +2421,20 @@
       "cost_usd": 0,
       "commit": "aefbcf5",
       "features": "brand sweep fails closed on non-regular entries (FIFO/device/socket/dangling link reported INCOMPLETE instead of silent skip to CLEAN) and bounds its read by construction (rb read cap+1); fresh-project build (tetracosagonal pyramid calculator)"
+    },
+    {
+      "cycle": 173,
+      "date": "2026-12-09",
+      "project": "Regular tetracosagonal prism calculator CLI (tetraprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 14297,
+      "tools": 4,
+      "prompt_tokens": 16178,
+      "completion_tokens": 5354,
+      "cost_usd": 0,
+      "commit": "6543558",
+      "features": "CLI argv collected lossily via args_os (non-UTF-8 argument no longer panics exit 101 before parsing; invalid bytes degrade to U+FFFD); fresh-project build (tetracosagonal prism calculator)"
     }
   ]
 }

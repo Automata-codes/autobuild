@@ -2042,6 +2042,21 @@
   passed (first checker run used a wrong hardcoded decimal;
   corrected to the formula value — the agent was exact).
   Scorecard: 173/173 projects.
+- Lossy CLI argv collection: `main` used `env::args()`,
+  which panics during iteration on any non-UTF-8 argument
+  (std docs, Panics section) — verified live: a prompt
+  beginning with invalid bytes crashed with exit 101
+  before parsing, against the no-panic policy for product
+  paths. Arguments are now collected via `args_os` +
+  lossy conversion (`collect_cli_args`): invalid bytes
+  degrade to U+FFFD and valid arguments are unchanged.
+  Test `cli_args_lossy_instead_of_panic_on_non_utf8`;
+  suites 194 default / 202 http green, plus live re-smoke
+  (same non-UTF-8 argv now runs to completion, exit 0).
+  Dogfood cycle 173 recorded: tetracosagonal prism
+  calculator CLI from scratch (tools 4, tok 16178+5354,
+  cached 12228), external checker passed. Scorecard:
+  174/174 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
