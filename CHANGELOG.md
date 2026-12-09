@@ -1118,6 +1118,18 @@
   calculator CLI from scratch (tools 9, tok 43853+10766,
   cached 37128), external checker passed. Scorecard:
   100/100 projects.
+- Blank identity config values: `Config::set` ignores
+  empty/whitespace model/provider/endpoint values (keeping
+  the current working value instead of failing obscurely at
+  the provider), and the CLI rejects blank space-form flag
+  values (`--model ""`, `--endpoint "  "`) like the `=` forms
+  from cycle 81. Blank verify/lessons keep their "off"
+  meaning. Tests `blank_identity_values_keep_current` +
+  `empty_space_form_values_rejected`; 143 tests green.
+  Dogfood cycle 100 recorded honestly: growth-rate CLI —
+  attempt 1 used exit 2 for invalid values (spec: 1; usage
+  stays 2), correction run fixed exit codes; totals summed
+  (tools 9, tok 36070+16413). Scorecard: 101/101 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

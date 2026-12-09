@@ -70,7 +70,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             "--model" => {
                 i += 1;
                 let v = args.get(i).cloned().ok_or("--model needs a value")?;
-                if v.starts_with("--") {
+                if v.trim().is_empty() || v.starts_with("--") {
                     return Err("--model needs a value".into());
                 }
                 out.model = Some(v);
@@ -78,7 +78,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             "--provider" => {
                 i += 1;
                 let v = args.get(i).cloned().ok_or("--provider needs a value")?;
-                if v.starts_with("--") {
+                if v.trim().is_empty() || v.starts_with("--") {
                     return Err("--provider needs a value".into());
                 }
                 out.provider = Some(v);
@@ -91,7 +91,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             "--endpoint" => {
                 i += 1;
                 let v = args.get(i).cloned().ok_or("--endpoint needs a value")?;
-                if v.starts_with("--") {
+                if v.trim().is_empty() || v.starts_with("--") {
                     return Err("--endpoint needs a value".into());
                 }
                 out.endpoint = Some(v);
@@ -99,7 +99,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             "--verify" => {
                 i += 1;
                 let v = args.get(i).cloned().ok_or("--verify needs a value")?;
-                if v.starts_with("--") {
+                if v.trim().is_empty() || v.starts_with("--") {
                     return Err("--verify needs a value".into());
                 }
                 out.verify_command = Some(v);
@@ -107,7 +107,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             "--lessons" => {
                 i += 1;
                 let v = args.get(i).cloned().ok_or("--lessons needs a value")?;
-                if v.starts_with("--") {
+                if v.trim().is_empty() || v.starts_with("--") {
                     return Err("--lessons needs a value".into());
                 }
                 out.lessons_file = Some(v);
@@ -221,6 +221,18 @@ mod tests {
             parse_args(&v(&["fix", "doctor", "bug"])).unwrap().action,
             Action::Once("fix doctor bug".into())
         );
+    }
+
+    #[test]
+    fn empty_space_form_values_rejected() {
+        // --flag= empty forms error (cycle 81); the space form
+        // --model "" slipped through with an empty model that
+        // only failed later at the provider.
+        assert!(parse_args(&v(&["--model", ""])).is_err());
+        assert!(parse_args(&v(&["--provider", ""])).is_err());
+        assert!(parse_args(&v(&["--endpoint", "  "])).is_err());
+        assert!(parse_args(&v(&["--verify", ""])).is_err());
+        assert!(parse_args(&v(&["--lessons", ""])).is_err());
     }
 
     #[test]

@@ -1399,6 +1399,20 @@
       "cost_usd": 0,
       "commit": "e3dbc26",
       "features": "case-insensitive muse-ember effort detection; fresh-project build (cone calculator)"
+    },
+    {
+      "cycle": 100,
+      "date": "2026-12-08",
+      "project": "Growth-rate CLI (growthrate.py, stdlib) from scratch",
+      "checker": "independent percent-change/CAGR recomputation over 300 random cases, known values, domain validation, CLI exit-code contract",
+      "result": "pass",
+      "perf_ms": 47042,
+      "tools": 9,
+      "prompt_tokens": 36070,
+      "completion_tokens": 16413,
+      "cost_usd": 0,
+      "commit": "5c2d508",
+      "features": "blank identity config values ignored (model/provider/endpoint) + blank CLI space-form values rejected; pass after correction (attempt 1 used exit 2 for invalid values instead of 1); totals summed"
     }
   ]
 }

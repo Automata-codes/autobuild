@@ -142,6 +142,12 @@ impl Config {
     }
 
     pub fn set(&mut self, key: &str, value: &str) {
+        // Blank identity values (empty env/config entries) keep
+        // the current working value instead of failing obscurely
+        // at the provider on first request.
+        if matches!(key, "model" | "provider" | "endpoint") && value.trim().is_empty() {
+            return;
+        }
         self.values.insert(key.to_string(), value.to_string());
         match key {
             "model" => self.model = value.to_string(),
@@ -288,6 +294,23 @@ mod tests {
         assert_eq!(c.shell_timeout, 1);
         c.set("max_turns", "bogus");
         assert_eq!(c.max_turns, 1, "unparseable keeps current value");
+    }
+
+    #[test]
+    fn blank_identity_values_keep_current() {
+        // Empty/whitespace model/provider/endpoint from env or
+        // config files must not replace working defaults with
+        // values that only fail later at the provider.
+        let mut c = Config::default();
+        let (m, p, e) = (c.model.clone(), c.provider.clone(), c.endpoint.clone());
+        c.set("model", "");
+        c.set("provider", "  ");
+        c.set("endpoint", "");
+        assert_eq!(c.model, m);
+        assert_eq!(c.provider, p);
+        assert_eq!(c.endpoint, e);
+        c.set("model", "other");
+        assert_eq!(c.model, "other");
     }
 
     #[test]
