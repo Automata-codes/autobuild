@@ -2249,6 +2249,22 @@
   cycle 185 recorded: triacontagonal prism calculator CLI
   from scratch (tools 4, tok 16391+5835, cached 6212),
   external checker passed. Scorecard: 186/186 projects.
+- Provider errors scrub the API key on every path: the
+  HTTP-status branch already redacted the key from error
+  bodies, but the 200-parse-failure branch embedded the
+  provider's error payload verbatim and transport errors
+  were unscrubbed — a proxy echoing the Authorization
+  value would land the credential in the transcript
+  (OWASP error-handling guidance: errors must not leak
+  secrets). The final returned error now replaces the
+  configured key with `***` at the single return point
+  (empty-key guarded), covering all three paths. Test
+  `provider_errors_redact_api_key_echo` (TCP stub serving
+  a key-echoing error payload); suites 200 default / 210
+  http green. Dogfood cycle 186 recorded: hentriacontagonal
+  pyramid calculator CLI from scratch (tools 4, tok
+  17497+6424, cached 3024), external checker passed.
+  Scorecard: 187/187 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

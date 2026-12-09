@@ -700,7 +700,15 @@ fn http_chat(
             }
         }
     }
-    Err(last_err)
+    // Defense in depth: no error path (status body, 200 error
+    // payload echo, transport error) may surface the configured
+    // key verbatim into transcripts/logs. The status branch
+    // already redacts its body; scrub the final string too.
+    Err(if p.api_key.is_empty() {
+        last_err
+    } else {
+        last_err.replace(&p.api_key, "***")
+    })
 }
 
 /// Mock unless a hosted provider is configured *and* a key exists.
@@ -939,6 +947,46 @@ mod tests {
         let port = serve_once(b"hello bounded world".to_vec());
         let resp = ureq::get(&format!("http://127.0.0.1:{port}/x")).call().unwrap();
         assert_eq!(read_bounded_response(resp, 1024).unwrap(), "hello bounded world");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn provider_errors_redact_api_key_echo() {
+        // Error-status bodies already redact the key, but the
+        // 200-parse-failure path embedded the provider's error
+        // payload verbatim: a proxy echoing the Authorization
+        // value would land the credential in the transcript.
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for _ in 0..3 {
+                let Ok((mut sock, _)) = listener.accept() else { return };
+                let mut buf = [0u8; 8192];
+                let _ = sock.read(&mut buf);
+                let body = r#"{"error":{"message":"echo test-key back"}}"#;
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(head.as_bytes());
+                let _ = sock.write_all(body.as_bytes());
+                let _ = sock.flush();
+            }
+        });
+        let provider = HttpProvider {
+            endpoint: format!("http://127.0.0.1:{port}/chat"),
+            model: "test-model".to_string(),
+            api_key: "test-key".to_string(),
+        };
+        let err = provider
+            .chat(&[Message::user("hi")], &[])
+            .expect_err("error body must error");
+        assert!(
+            !err.contains("test-key"),
+            "api key leaked into provider error: {err}"
+        );
+        assert!(err.contains("***"), "redaction marker lost: {err}");
     }
 
     #[cfg(feature = "http")]

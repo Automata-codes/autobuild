@@ -2603,6 +2603,20 @@
       "cost_usd": 0,
       "commit": "36a3f73",
       "features": "doctor and /model redact URL credentials in the endpoint display (userinfo password and sensitive query values masked; dialed endpoint itself unchanged); fresh-project build (triacontagonal prism calculator)"
+    },
+    {
+      "cycle": 186,
+      "date": "2026-12-09",
+      "project": "Regular hentriacontagonal pyramid calculator CLI (hentriapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 24284,
+      "tools": 4,
+      "prompt_tokens": 17497,
+      "completion_tokens": 6424,
+      "cost_usd": 0,
+      "commit": "9111156",
+      "features": "provider errors scrub the configured API key at the single return point (200-error-payload echo and transport errors covered, status bodies already redacted); fresh-project build (hentriacontagonal pyramid calculator)"
     }
   ]
 }
