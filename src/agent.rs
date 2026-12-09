@@ -477,6 +477,13 @@ impl<'a> Agent<'a> {
     ) -> (String, Option<String>, usize, (u64, u64, f64, u64)) {
         let ws = self.cfg.workspace.clone();
         let system = SYSTEM_PROMPT_TEMPLATE.replace("{workspace}", &ws.display().to_string());
+        // End-of-session notes hygiene (cycle 304): when NOTES.md
+        // was resumed into context, a mutating run that never
+        // updates it leaves the next session reading stale state.
+        // Track presence/touched/nudged for the one-time defer.
+        let mut notes_resume_present = false;
+        let mut notes_touched = false;
+        let mut notes_nudged = false;
         let mut messages: Vec<Message> = vec![Message::system(system)];
         // Provenance: history seeded from the on-disk session store
         // is workspace-file data (in a cloned repo it can be planted);
@@ -525,6 +532,7 @@ impl<'a> Agent<'a> {
         // present. Workspace-file data (plantable in clones), so
         // labelled untrusted data - notes are state, not orders.
         if let Some(notes) = load_notes_excerpt(&self.cfg.workspace) {
+            notes_resume_present = true;
             plan.push(format!(
                 "Progress notes resumed: NOTES.md ({} chars)",
                 notes.chars().count()
@@ -708,6 +716,22 @@ impl<'a> Agent<'a> {
                 // failure is fed back as ground truth and the loop
                 // continues. SWE-bench-style evaluation: executed
                 // tests, not model claims, decide resolution.
+                // End-of-session clean state: if NOTES.md was
+                // resumed into context and this run mutated files
+                // without updating it, the next session would
+                // resume from stale notes. Defer the first finish
+                // once with an update reminder (never re-nudged;
+                // notes-free workspaces never trigger this).
+                if notes_resume_present && mutations > 0 && !notes_touched && !notes_nudged {
+                    notes_nudged = true;
+                    messages.push(Message::system(
+                        "Before finishing: this run changed files but has not updated NOTES.md. Update the progress notes (status / remaining work) so the next session resumes from accurate state, then finish again.",
+                    ));
+                    plan.push(
+                        "Progress notes stale: finish deferred for NOTES.md update".to_string(),
+                    );
+                    continue;
+                }
                 let mut verified = false;
                 if !self.cfg.verify_command.is_empty()
                     && (mutations > 0 || shell_mutations > 0)
@@ -910,6 +934,14 @@ impl<'a> Agent<'a> {
                     && !result.starts_with("ERROR")
                 {
                     mutations += 1;
+                }
+                if (call.name == "write_file" || call.name == "edit_file")
+                    && !result.starts_with("ERROR")
+                    && arg_string(&call.arguments, "path")
+                        .map(|p| p.trim_start_matches("./") == "NOTES.md")
+                        .unwrap_or(false)
+                {
+                    notes_touched = true;
                 }
                 if call.name == "run_shell" && !readonly && !result.starts_with("ERROR") {
                     shell_mutations += 1;
@@ -2917,6 +2949,52 @@ mod tests {
             "notes excerpt unbounded: {}",
             hit.chars().count()
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn finish_nudges_notes_update_when_stale() {
+        // End-of-session clean state (Anthropic harness post):
+        // a run that mutated files but never updated the resumed
+        // NOTES.md leaves the next session reading stale state.
+        // Defer the first finish once with an update reminder;
+        // never re-nudge, and never nudge projects with no notes.
+        let dir = std::env::temp_dir().join(format!("ab-notesnudge-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let run_once = |with_notes: bool| {
+            std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+            if with_notes {
+                std::fs::write(dir.join("NOTES.md"), "# NOTES\n\n## Status\nold state\n").unwrap();
+            } else {
+                let _ = std::fs::remove_file(dir.join("NOTES.md"));
+            }
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let provider = SequencedProvider {
+                replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                    edit_reply("hello", "goodbye"),
+                    crate::provider::AssistantReply::text("Done."),
+                    crate::provider::AssistantReply::text("Done."),
+                ])),
+                seen: seen.clone(),
+            };
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+            let r = agent.run("change a.txt", true);
+            let lock = seen.lock().unwrap();
+            let nudges = lock
+                .iter()
+                .filter(|m| m.content.contains("has not updated NOTES.md"))
+                .count();
+            drop(lock);
+            (r, nudges)
+        };
+        let (r, nudges) = run_once(true);
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        assert_eq!(nudges, 1, "stale-notes finish must nudge exactly once");
+        let (r, nudges) = run_once(false);
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        assert_eq!(nudges, 0, "notes-free workspace must never nudge");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

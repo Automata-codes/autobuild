@@ -4284,6 +4284,34 @@
   33800), external checker passed; init+doctor
   notes thread verified live before the build.
   Scorecard: 300/304 projects.
+- Finish deferred for stale progress notes:
+  mapped from Anthropic's MCP code-execution
+  post (https://www.anthropic.com/engineering/code-execution-with-mcp,
+  fetched this cycle) — agents persist state to
+  files so later executions resume accurately —
+  and the harness guidance (cycle 302) to end
+  sessions in a clean state. Cycles 295/301/
+  303 invite, resume, and scaffold NOTES.md,
+  but a run could mutate files all session and
+  finish without ever updating it, leaving the
+  next session reading stale state. When
+  NOTES.md was resumed into context and the run
+  mutated files without a successful NOTES.md
+  write/edit, the first finish is now deferred
+  once with an update reminder (plan entry
+  "Progress notes stale: finish deferred");
+  never re-nudged, never triggered in
+  notes-free workspaces. Test
+  `finish_nudges_notes_update_when_stale` pins
+  exactly-once + absent-silent. Suites 237
+  default / 262 http green; release http build
+  ok; mock bench 0/2 documented. Dogfood cycle
+  304 recorded: pomodoro CLI in an
+  init-scaffolded workspace (tools 7, tok
+  38336+12494, cached 32288) — the deferral
+  fired live in the transcript and the agent
+  updated NOTES.md before finishing; external
+  checker passed. Scorecard: 301/305 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

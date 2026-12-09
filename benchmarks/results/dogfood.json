@@ -4255,6 +4255,20 @@
       "cost_usd": 0,
       "commit": "00bbffe",
       "features": "init seeds NOTES.md progress scaffold via create_new when absent (never overwrites; config outcome semantics unchanged), completing init->doctor->resume thread; fresh-project build (unit converter)"
+    },
+    {
+      "cycle": 304,
+      "date": "2026-12-09",
+      "project": "Pomodoro CLI (pomodoro.py, stdlib) in an init-scaffolded workspace",
+      "checker": "crafted state files: start/status/cancel flows, 30s-remaining (1s tolerance), past-duration done, cancel-removes-file, corrupt/wrong-shape state, invalid minutes tokens, usage exits",
+      "result": "pass",
+      "perf_ms": 37041,
+      "tools": 7,
+      "prompt_tokens": 38336,
+      "completion_tokens": 12494,
+      "cost_usd": 0,
+      "commit": "9b665c7",
+      "features": "finish deferred once when a mutating run leaves resumed NOTES.md stale (end-of-session clean state): fired live ([9/10] Progress notes stale) and the agent updated NOTES.md before finishing; notes-free workspaces never nudge; fresh-project build (pomodoro CLI)"
     }
   ]
 }
