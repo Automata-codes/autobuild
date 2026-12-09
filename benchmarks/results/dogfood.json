@@ -5151,6 +5151,20 @@
       "cost_usd": 0,
       "commit": "4fe5dae",
       "features": "research-only orchestration audit (no product change): SDK guidance start-with-one-agent/add-specialists-only-when-contract-changes confirms Autobuild single-agent no-routing posture (routing only on eval evidence); fresh-project build (cron next-fire)"
+    },
+    {
+      "cycle": 368,
+      "date": "2026-12-09",
+      "project": "URL shortener CLI (shortener.py, stdlib) from scratch",
+      "checker": "scripted sequence simulation with own base36: 40 adds across 9->a and z->10 boundaries matches store after every step, duplicate allocation, remove monotonicity, list numeric order, invalid URL classes, corrupt/wrong-shape stores byte-identical and refused on all subcommands",
+      "result": "pass",
+      "perf_ms": 78383,
+      "tools": 9,
+      "prompt_tokens": 87124,
+      "completion_tokens": 17159,
+      "cost_usd": 0,
+      "commit": "27e7298",
+      "features": "research-only agent-definition audit (no product change): static instructions + runtime-only secrets boundary already matches guidance (API key never enters model context, workspace substitution only); fresh-project build (URL shortener)"
     }
   ]
 }

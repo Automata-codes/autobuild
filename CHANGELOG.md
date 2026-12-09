@@ -5799,6 +5799,25 @@
   classes; first checker draft had its own
   OR-clause bug, corrected — agent was right).
   Scorecard: 362/368 projects.
+- Research-only agent-definition audit (no
+  product change): mapped from the Agents SDK
+  define-agents guide
+  (developers.openai.com/api/docs/guides/agents/define-agents,
+  fetched this cycle) — instructions are static
+  with dynamic context passed separately, and
+  local (runtime) context stays out of model
+  context. Autobuild already matches: the
+  system prompt is a static template varying
+  only by workspace substitution, and the API
+  key lives only in Config/provider headers,
+  never in messages (audited since cycles
+  185-191). No evidenced gap. Dogfood cycle
+  368 recorded: URL shortener CLI from scratch
+  (tools 9, tok 87124+17159, cached 52488) —
+  PASS vs a scripted-sequence simulation with
+  independent base36 (boundaries, monotonic
+  counter, corrupt-store byte-identity).
+  Scorecard: 363/369 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
