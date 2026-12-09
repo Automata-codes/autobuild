@@ -784,6 +784,17 @@
   text justification CLI from scratch (tools 5,
   tok 21022+6500, cached 16568), external checker passed.
   Scorecard: 71/71 projects.
+- Benchmark perf parsing integrity: `run_bench.parse_perf`
+  now takes the LAST perf-line match (the genuine line
+  `render_turn` prints after all agent content) instead of
+  summing every regex match in agent output — agent-produced
+  content quoting a perf-shaped line previously inflated
+  tool/token/cost accounting. No-match yields zeros as before.
+  Checker: fabricated perf line mid-output ignored, genuine
+  trailing line parsed; mock bench 0/2 unchanged (tools 0).
+  Dogfood cycle 71 recorded: age calculator CLI from scratch
+  (tools 4, tok 16428+4974, cached 11972), external checker
+  passed. Scorecard: 72/72 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

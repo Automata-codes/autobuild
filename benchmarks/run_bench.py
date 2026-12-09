@@ -33,6 +33,32 @@ def redact(text: str) -> str:
     return text.replace(key, "***") if key else text
 
 
+PERF_RE = re.compile(
+    r"perf (\d+)ms · tools (\d+) · provider (\S+)(?: · tok (\d+)\+(\d+) \$([0-9.]+))?"
+)
+
+
+def parse_perf(agent_out: str) -> dict:
+    """Metrics from the LAST perf line in agent output.
+
+    render_turn prints exactly one perf line, after all agent
+    content — so the last match is the genuine accounting.
+    Summing every match (the old behaviour) let agent-produced
+    content quoting a perf-shaped line inflate tool/token counts.
+    """
+    matches = PERF_RE.findall(agent_out)
+    if not matches:
+        return {"tool_calls": 0, "prompt_tokens": 0,
+                "completion_tokens": 0, "cost_usd": 0.0}
+    t = matches[-1]
+    return {
+        "tool_calls": int(t[1]),
+        "prompt_tokens": int(t[3]) if t[3] else 0,
+        "completion_tokens": int(t[4]) if t[4] else 0,
+        "cost_usd": round(float(t[5]), 6) if t[5] else 0.0,
+    }
+
+
 def run_task(task_id: str, args) -> dict:
     task_dir = TASKS_DIR / task_id
     prompt = (task_dir / "prompt.txt").read_text().strip()
@@ -65,18 +91,15 @@ def run_task(task_id: str, args) -> dict:
     check = subprocess.run([sys.executable, str(task_dir / "check.py")], cwd=work,
                            env=check_env, capture_output=True, text=True, timeout=120)
     passed = check.returncode == 0
-    perf = re.findall(
-        r"perf (\d+)ms · tools (\d+) · provider (\S+)(?: · tok (\d+)\+(\d+) \$([0-9.]+))?",
-        agent_out,
-    )
+    perf = parse_perf(agent_out)
     result = {
         "task": task_id,
         "pass": passed,
         "seconds": elapsed,
-        "tool_calls": sum(int(t[1]) for t in perf),
-        "prompt_tokens": sum(int(t[3]) for t in perf if t[3]),
-        "completion_tokens": sum(int(t[4]) for t in perf if t[4]),
-        "cost_usd": round(sum(float(t[5]) for t in perf if t[5]), 6),
+        "tool_calls": perf["tool_calls"],
+        "prompt_tokens": perf["prompt_tokens"],
+        "completion_tokens": perf["completion_tokens"],
+        "cost_usd": perf["cost_usd"],
         "tool_errors": agent_out.count("ERROR:"),
         "agent_exit": agent_rc,
         "checker": redact((check.stdout + check.stderr).strip())[-1500:],
