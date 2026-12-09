@@ -1985,6 +1985,26 @@
   cycle 169 recorded: docosagonal prism calculator CLI
   from scratch (tools 5, tok 21680+6133, cached 17208),
   external checker passed. Scorecard: 170/170 projects.
+- Lessons IO refuses non-regular paths: the excerpt fast
+  path stat'd the file (a FIFO reports length 0 and passed
+  the <=64KiB check) then `fs::read` opened it — blocking
+  every turn that injects lessons — and `append_lesson`
+  blocked the same way on append-open; the fast path also
+  slurped unboundedly if the file grew between stat and
+  read. Loading now requires a regular file (metadata
+  follows links, so trusted symlinks to regular files still
+  load) and reads through `take(64KiB+1)`, falling through
+  to the bounded slow path when the file grew past the cap;
+  appends to non-regular existing targets are no-ops while
+  missing paths still create. Test
+  `lessons_fifo_refused_without_blocking` (thread +
+  recv-timeout for load and append; regular lessons
+  load/append unchanged); suites 191 default / 199 http
+  green, plus live one-shot smoke with a FIFO lessons file
+  (instant completion). Dogfood cycle 170 recorded:
+  tricosagonal pyramid calculator CLI from scratch (tools
+  5, tok 21544+5406, cached 17208), external checker
+  passed. Scorecard: 171/171 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -1323,13 +1323,31 @@ pub fn load_lessons_excerpt(
 ) -> Option<String> {
     use std::io::{Read as _, Seek, SeekFrom};
     let path = resolve_lessons_path(workspace, lessons_file, trusted)?;
-    let len = std::fs::metadata(&path).ok()?.len();
+    // Regular files only (metadata follows links, so a trusted
+    // symlink to a regular file still loads): a FIFO/device at
+    // the lessons path would block on open (fifo(7)) with no
+    // read timeout to recover - and lessons load every turn.
+    let meta = std::fs::metadata(&path).ok()?;
+    if !meta.is_file() {
+        return None;
+    }
+    let mut len = meta.len();
     // Fast path (<=64 KiB): exact legacy excerpt semantics, but
     // lossy UTF-8 — one invalid byte used to discard every lesson.
     if len <= 64 * 1024 {
-        let bytes = std::fs::read(&path).ok()?;
-        let text = String::from_utf8_lossy(&bytes);
-        return lessons_excerpt_from_trimmed(text.trim());
+        let f = std::fs::File::open(&path).ok()?;
+        let grown_len = f.metadata().map(|m| m.len()).unwrap_or(0);
+        let mut bytes = Vec::new();
+        // Bounded by the read itself, not the prior stat: a file
+        // growing past the cap between stat and read must not
+        // reopen the unbounded slurp - fall through to the
+        // bounded slow path with a refreshed length instead.
+        f.take(64 * 1024 + 1).read_to_end(&mut bytes).ok()?;
+        if (bytes.len() as u64) <= 64 * 1024 {
+            let text = String::from_utf8_lossy(&bytes);
+            return lessons_excerpt_from_trimmed(text.trim());
+        }
+        len = grown_len.max(bytes.len() as u64);
     }
     // Slow path: the append-only lessons file grows without bound,
     // so excerpt head+tail with bounded reads instead of slurping
@@ -1405,6 +1423,14 @@ fn append_lesson(
     let Some(path) = resolve_lessons_path(workspace, lessons_file, trusted) else {
         return;
     };
+    // Refuse non-regular existing targets: append-open on a
+    // FIFO blocks until a reader appears (fifo(7)). A missing
+    // path still creates normally below.
+    if let Ok(meta) = std::fs::metadata(&path) {
+        if !meta.is_file() {
+            return;
+        }
+    }
     if let Some(parent) = path.parent() {
         let _ = std::fs::create_dir_all(parent);
     }
@@ -2974,6 +3000,55 @@ mod tests {
         let def = ctx.find("def target_token").expect("definition line");
         let filler_at = ctx.find("filler").expect("filler line");
         assert!(def < filler_at, "definition should outrank filler:\n{ctx}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn lessons_fifo_refused_without_blocking() {
+        // The excerpt fast path stat'd the file (FIFO len 0
+        // passed the <=64KiB check) then fs::read opened it -
+        // blocking until a writer appears, on every turn that
+        // injects lessons. append_lesson blocked the same way
+        // on append-open. Non-regular lessons paths must be
+        // refused by metadata: load as absent, append as no-op.
+        let dir = std::env::temp_dir().join(format!("ab-lessonsfifo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fifo = dir.join("lessons.md");
+        let st = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .expect("mkfifo available");
+        assert!(st.success(), "mkfifo failed");
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let (tx, rx) = mpsc::channel();
+        let d = dir.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(load_lessons_excerpt(&d, "lessons.md", true).is_some());
+        });
+        match rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(false) => {}
+            Ok(true) => panic!("FIFO lessons file yielded an excerpt"),
+            Err(_) => panic!("load_lessons_excerpt blocked opening a FIFO"),
+        }
+        let (tx, rx) = mpsc::channel();
+        let d = dir.clone();
+        std::thread::spawn(move || {
+            append_lesson(&d, "lessons.md", true, "completed", "task", "detail");
+            let _ = tx.send(());
+        });
+        match rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(()) => {}
+            Err(_) => panic!("append_lesson blocked opening a FIFO"),
+        }
+        // Regular lessons still load and append exactly as before.
+        std::fs::write(dir.join("regular.md"), "LESSON-ALPHA\n").unwrap();
+        let got = load_lessons_excerpt(&dir, "regular.md", true).expect("regular lessons lost");
+        assert!(got.contains("LESSON-ALPHA"), "{got}");
+        append_lesson(&dir, "regular.md", true, "completed", "task2", "detail");
+        let all = std::fs::read_to_string(dir.join("regular.md")).unwrap();
+        assert!(all.contains("LESSON-ALPHA") && all.contains("task2"), "{all}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
