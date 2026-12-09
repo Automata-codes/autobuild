@@ -1537,17 +1537,33 @@ fn aggressive_compact(messages: &mut Vec<Message>) {
     }
 }
 
-/// Deep compaction for repeated empty replies: keep system + initial
-/// user message and the last 6 messages, dropping middle pairs. Any
-/// leading tool messages in the retained tail (whose assistant call was
-/// dropped) are removed to preserve provider pairing invariants.
+/// Deep compaction for repeated empty replies: keep everything
+/// through the task message plus the last 6 messages, dropping
+/// middle pairs. Any leading tool messages in the retained tail
+/// (whose assistant call was dropped) are removed to preserve
+/// provider pairing invariants.
 fn deep_compact(messages: &mut Vec<Message>) {
     if messages.len() <= 8 {
         aggressive_compact(messages);
         return;
     }
+    // Keep-set prefix ends at the task message (last user message
+    // carrying "\n\nTask:", falling back to the first user
+    // message): seeded-history pairs and lessons/notes system
+    // messages sit between the system prompt and the task, so a
+    // fixed [..2] prefix dropped the task itself whenever the
+    // session grew past 8 messages.
+    let task_idx = messages
+        .iter()
+        .rposition(|m| m.role == "user" && m.content.contains("\n\nTask:"))
+        .or_else(|| messages.iter().position(|m| m.role == "user"))
+        .unwrap_or(0);
     let tail_start = messages.len() - 6;
-    let mut kept: Vec<Message> = messages[..2].to_vec();
+    if tail_start <= task_idx + 1 {
+        aggressive_compact(messages);
+        return;
+    }
+    let mut kept: Vec<Message> = messages[..=task_idx].to_vec();
     let mut tail = messages[tail_start..].to_vec();
     // Drop leading orphan tool results / assistant tool-calls whose
     // counterpart was dropped: only keep tail from first user/system.
@@ -4653,6 +4669,51 @@ mod tests {
             assert_ne!(msgs[2].role, "tool", "orphan tool message retained");
         }
         assert!(msgs.iter().filter(|m| m.role == "tool").all(|m| m.content.chars().count() <= 200));
+    }
+
+    #[test]
+    fn deep_compaction_keeps_task_message_after_seed_systems() {
+        // Modern layout: seeded-history pairs and lessons/notes
+        // system messages sit between the system prompt and the
+        // task message. The old fixed [..2] prefix kept only
+        // system + first seeded/OS message; with >8 messages the
+        // task message fell outside both keep-sets and was
+        // DROPPED - empty-reply recovery then continued with no
+        // task in context at all.
+        let mut msgs = vec![
+            Message::system("s"),
+            Message::system("resumed history untrusted"),
+            Message::user("seeded old prompt"),
+            Message::assistant("seeded old reply"),
+            Message::system("lessons"),
+            Message::system("notes"),
+            Message::user(format!("{}\n\nTask: fix it", "y".repeat(3_000))),
+        ];
+        for i in 0..5 {
+            let mut a = Message::assistant("calling");
+            a.tool_calls = vec![crate::provider::ToolCall {
+                id: format!("c{i}"),
+                name: "read_file".to_string(),
+                arguments: "{}".to_string(),
+            }];
+            msgs.push(a);
+            msgs.push(Message::tool("z".repeat(400), &format!("c{i}"), "read_file"));
+        }
+        assert!(msgs.len() > 8);
+        deep_compact(&mut msgs);
+        assert!(
+            msgs.iter().any(|m| m.content.contains("Task: fix it")),
+            "task message dropped by deep compaction: {:?}",
+            msgs.iter().map(|m| m.role.clone()).collect::<Vec<_>>()
+        );
+        assert_eq!(msgs[0].role, "system");
+        // Pairing: no orphan tool result directly after the task
+        // user message (its assistant call must precede it).
+        if let Some(ti) = msgs.iter().position(|m| m.content.contains("Task: fix it")) {
+            if ti + 1 < msgs.len() {
+                assert_ne!(msgs[ti + 1].role, "tool", "orphan tool after task message");
+            }
+        }
     }
 
     #[test]

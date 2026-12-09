@@ -4636,6 +4636,33 @@
   recorded: statistics CLI from scratch (tools
   5, tok 28721+6163, cached 21048), external
   checker passed. Scorecard: 314/318 projects.
+- Deep compaction keeps the task message:
+  mapped from Anthropic's context-engineering
+  guidance on compaction (fetched this cycle) —
+  maximal recall first; losing critical context
+  is the failure to avoid. `deep_compact` kept
+  a fixed [system, first] prefix plus the last
+  6 messages. With seeded history and
+  lessons/notes system messages now sitting
+  between the system prompt and the task
+  message, the task fell outside both keep-sets
+  whenever the session exceeded 8 messages -
+  empty-reply recovery then continued with no
+  task in context at all. The prefix now runs
+  through the task message (last user message
+  carrying "\n\nTask:", falling back to the
+  first user message), and when the prefix
+  already covers the tail start nothing is
+  dropped. Test
+  `deep_compaction_keeps_task_message_after_seed_systems`
+  pins task retention + pairing; the existing
+  pairing test stays green. Suites 250 default
+  / 275 http green; release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 318
+  recorded: safe arithmetic evaluator from
+  scratch (tools 5, tok 29035+15237, cached
+  22200), external checker passed. Scorecard:
+  315/319 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

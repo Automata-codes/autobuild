@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -4451,6 +4451,20 @@
       "cost_usd": 0,
       "commit": "e7d3144",
       "features": "emergency compaction targets the actual task message (last Task: carrier) not the first seeded user turn, with quantified elision marker; fresh-project build (statistics CLI)"
+    },
+    {
+      "cycle": 318,
+      "date": "2026-12-09",
+      "project": "Safe arithmetic evaluator CLI (evalcalc.py, stdlib recursive descent, no eval)",
+      "checker": "expectations via Python eval in checker (controlled inputs): precedence/power associativity/unary-vs-power, floor-div/mod signs, %g-style formatting rule, 18 error expressions exact stderr+exit; AST scan confirms no eval/exec/compile calls; leading-zero 007 accepted as 7 (spec-silent)",
+      "result": "pass",
+      "perf_ms": 54745,
+      "tools": 5,
+      "prompt_tokens": 29035,
+      "completion_tokens": 15237,
+      "cost_usd": 0,
+      "commit": "49f7073",
+      "features": "deep compaction keeps everything through the task message (no longer a fixed [..2] prefix that dropped the task in seeded/lessons layouts); fresh-project build (safe arithmetic evaluator)"
     }
   ]
 }
