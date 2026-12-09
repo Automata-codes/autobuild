@@ -297,6 +297,18 @@ pub fn edit_replace(
     if !path.exists() {
         return Err(ToolError::NotFound(path));
     }
+    // Whole-file edit bound: read+rewrite of an unbounded target
+    // costs unbounded memory/time. Refuse loudly past 16MiB (far
+    // above source-file scale) with the file untouched.
+    if let Ok(meta) = std::fs::metadata(&path) {
+        if meta.len() > 16 * 1024 * 1024 {
+            return Err(ToolError::Denied(format!(
+                "edit refused: {} is {} bytes, over the 16MiB edit cap (whole-file edits are bounded; read_range to inspect, or rewrite the file in parts with write_file)",
+                path.display(),
+                meta.len()
+            )));
+        }
+    }
     let text = std::fs::read_to_string(&path).map_err(ToolError::Io)?;
     let count = text.matches(find).count();
     if count == 0 {
@@ -772,6 +784,30 @@ mod tests {
         assert_eq!(path, dir.join("stem.out.1"), "followed pre-planted symlink");
         assert_eq!(std::fs::read_to_string(&victim).unwrap(), "victim");
         assert!(path.exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn edit_refuses_oversized_file() {
+        // edit_replace reads+writes the whole file: unbounded, a
+        // giant target (log, binary-ish blob) costs unbounded
+        // memory/time per edit. Past 16MiB it must refuse loudly
+        // with an actionable error and leave the file untouched.
+        use std::io::{Seek, SeekFrom, Write as _};
+        let dir = std::env::temp_dir().join(format!("ab-editbig-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let big = dir.join("big.txt");
+        {
+            let mut f = std::fs::File::create(&big).unwrap();
+            f.set_len(17 * 1024 * 1024).unwrap();
+            f.seek(SeekFrom::Start(0)).unwrap();
+            f.write_all(b"hello\n").unwrap();
+        }
+        let err = edit_replace(&dir, "big.txt", "hello", "bye", true, false)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("16MiB"), "no size-cap refusal: {err}");
+        assert_eq!(read_file(&dir, "big.txt", 6).unwrap(), "hello\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

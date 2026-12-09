@@ -783,6 +783,20 @@
       "cost_usd": 0,
       "commit": "38dad2a",
       "features": "read paging disclosure (read_range_capped one-char probe + markers in model/MCP/direct reads); fresh-project build (JSONL filter)"
+    },
+    {
+      "cycle": 56,
+      "date": "2026-12-08",
+      "project": "UUID codec CLI (uuidtool.py, hand-rolled stdlib) from scratch",
+      "checker": "stdlib uuid recomputation over 300 random values, make_v4 bit-forcing vs reference, malformed rejections, CLI format/parse/check",
+      "result": "pass",
+      "perf_ms": 29415,
+      "tools": 6,
+      "prompt_tokens": 27088,
+      "completion_tokens": 11978,
+      "cost_usd": 0,
+      "commit": "37788fa",
+      "features": "16MiB edit size guard (loud refusal, file untouched); fresh-project build (UUID tool)"
     }
   ]
 }

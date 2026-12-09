@@ -614,6 +614,16 @@
   Dogfood cycle 55 recorded: JSONL filter CLI from scratch
   (tools 4, tok 17835+10618, cached 13624), external checker
   passed. Scorecard: 56/56 projects.
+- Edit size guard: `edit_replace` refuses files over 16 MiB
+  with an actionable error (file untouched) instead of
+  read+rewrite whole-file loads of unbounded size — the last
+  unbounded whole-file load in the tool layer. The cap sits
+  far above source-file scale; `read_range`/`write_file`
+  remain available for oversized targets. Test
+  `edit_refuses_oversized_file` (17 MiB sparse target); 110
+  tests green. Dogfood cycle 56 recorded: UUID codec CLI
+  from scratch (tools 6, tok 27088+11978, cached 21036),
+  external checker passed. Scorecard: 57/57 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
