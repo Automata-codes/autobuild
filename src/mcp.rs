@@ -386,10 +386,27 @@ fn handle_line_inner(line: &str, cfg: Option<&crate::config::Config>) -> Option<
     }
     let id = extract_id(line);
     let result = match method.as_str() {
-        "initialize" => format!(
-            r#"{{"protocolVersion":"2024-11-05","capabilities":{{"tools":{{}}}},"serverInfo":{{"name":"Autobuild","version":"{}"}}}}"#,
-            crate::theme::VERSION
-        ),
+        "initialize" => {
+            // Version negotiation (MCP lifecycle spec): echo a
+            // supported requested version verbatim; a present but
+            // unsupported version gets the latest supported; an
+            // absent one keeps the legacy 2024-11-05 default.
+            // Supported set matches the implemented surface
+            // (initialize/tools/list/tools/call/ping/errors).
+            let requested = extract_named_string(line, "protocolVersion")
+                .map(|v| v.trim().to_string())
+                .filter(|v| !v.is_empty() && v.len() <= 64);
+            let version = match requested.as_deref() {
+                Some(v @ ("2025-06-18" | "2024-11-05")) => v.to_string(),
+                Some(_) => "2025-06-18".to_string(),
+                None => "2024-11-05".to_string(),
+            };
+            format!(
+                r#"{{"protocolVersion":"{}","capabilities":{{"tools":{{}}}},"serverInfo":{{"name":"Autobuild","version":"{}"}}}}"#,
+                json_escape(&version),
+                crate::theme::VERSION
+            )
+        }
         "ping" => "{}".to_string(),
         "tools/list" => format!("{{\"tools\":{}}}", tools_list_json()),
         "tools/call" => {
@@ -687,6 +704,31 @@ mod tests {
         assert_eq!(r.matches("\"title\":\"").count(), 6, "missing titles:\n{r}");
         assert!(r.contains("\"title\":\"Read File\""), "{r}");
         assert!(r.contains("\"title\":\"Run Shell Command\""), "{r}");
+    }
+
+    #[test]
+    fn initialize_negotiates_protocol_version() {
+        // MCP lifecycle spec: if the server supports the
+        // requested protocol version it MUST respond with the
+        // same version; otherwise another supported version
+        // (latest preferred). Autobuild hardcoded 2024-11-05,
+        // so a 2025-06-18 client got a version it may reject.
+        let init = |params: &str| {
+            handle_line(&format!(
+                r#"{{"id":1,"method":"initialize","params":{params}}}"#
+            ))
+            .unwrap()
+        };
+        let r = init(r#"{"protocolVersion":"2025-06-18"}"#);
+        assert!(r.contains("\"protocolVersion\":\"2025-06-18\""), "{r}");
+        let r = init(r#"{"protocolVersion":"2024-11-05"}"#);
+        assert!(r.contains("\"protocolVersion\":\"2024-11-05\""), "{r}");
+        // Absent/legacy clients keep the historic default.
+        let r = init("{}");
+        assert!(r.contains("\"protocolVersion\":\"2024-11-05\""), "{r}");
+        // Unknown requested version: latest supported instead.
+        let r = init(r#"{"protocolVersion":"1999-01-01"}"#);
+        assert!(r.contains("\"protocolVersion\":\"2025-06-18\""), "{r}");
     }
 
     #[test]

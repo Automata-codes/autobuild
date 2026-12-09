@@ -4363,6 +4363,30 @@
   green plus an independent probe (exact titles
   for all 6 tools, read/grep content) passed.
   Scorecard: 303/307 projects.
+- MCP initialize negotiates protocol version:
+  mapped from the MCP lifecycle specification
+  (https://modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle,
+  fetched this cycle) — if the server supports
+  the requested version it MUST respond with the
+  same version, otherwise another supported one
+  (latest preferred). Autobuild hardcoded
+  "2024-11-05", so a 2025-06-18 client got a
+  version it may not support. Initialize now
+  reads params.protocolVersion (scoped, bounded
+  64 chars): echoes 2025-06-18 or 2024-11-05
+  when supported, substitutes latest supported
+  (2025-06-18) for present-but-unknown values,
+  and keeps the legacy 2024-11-05 default when
+  absent. Test
+  `initialize_negotiates_protocol_version`
+  pins all four cases. Suites 240 default /
+  265 http green; release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 307
+  recorded: MCP negotiation checker built and
+  driven live (tools 4, tok 20450+6693, cached
+  13636); agent script rerun green (8 PASS) plus
+  an independent probe passed. Scorecard:
+  304/308 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

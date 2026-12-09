@@ -4297,6 +4297,20 @@
       "cost_usd": 0,
       "commit": "ffa57b1",
       "features": "MCP tools/list carries spec human-readable titles (List Files/Read File/Write File/Edit File/Search Workspace/Run Shell Command) for client display; fresh-project build (live MCP tool browser)"
+    },
+    {
+      "cycle": 307,
+      "date": "2026-12-09",
+      "project": "MCP protocol-negotiation checker (mcpnegotiate.py, stdlib) against live mcp-serve",
+      "checker": "agent script rerun green (8 PASS) plus independent probe: 2025-06-18 echoed, 2024-11-05 echoed, unknown 1999-01-01 -> latest 2025-06-18, absent -> legacy 2024-11-05, ping {}, unknown method -32601, read still works post-negotiation",
+      "result": "pass",
+      "perf_ms": 18447,
+      "tools": 4,
+      "prompt_tokens": 20450,
+      "completion_tokens": 6693,
+      "cost_usd": 0,
+      "commit": "8eca40e",
+      "features": "MCP initialize negotiates protocol version per lifecycle spec (echo supported 2025-06-18/2024-11-05, latest-supported substitute for unknown, legacy default when absent) instead of hardcoding 2024-11-05; fresh-project build (live MCP negotiation checker)"
     }
   ]
 }
