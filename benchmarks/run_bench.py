@@ -298,6 +298,18 @@ def main() -> int:
     ]
     if incomplete:
         raise SystemExit(f"task file(s) missing: {incomplete}")
+    # Empty files are worse than missing ones: an empty check.py
+    # exits 0 in Python (every agent vacuously PASSes) and a
+    # whitespace-only prompt.txt gives the agent nothing to do.
+    empty = []
+    for t in task_ids:
+        with open(TASKS_DIR / t / "prompt.txt", "rb") as f:
+            if not f.read(MAX_PROMPT_BYTES + 1).strip():
+                empty.append(f"{t}/prompt.txt")
+        if (TASKS_DIR / t / "check.py").stat().st_size == 0:
+            empty.append(f"{t}/check.py")
+    if empty:
+        raise SystemExit(f"task file(s) empty: {empty}")
     # Fail fast on a missing/non-executable agent binary: without
     # this, every task records an identical runner-exception FAIL
     # and the cohort exits 0 with a bogus 0/N summary (measured).

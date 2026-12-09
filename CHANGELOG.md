@@ -3601,6 +3601,22 @@
   tok 42031+10627, cached 24468), external checker
   passed (exhaustive 3^9 comparison). Scorecard:
   264/267 projects.
+- Bench refuses empty task files at startup: cycle
+  266 checked existence, but a zero-byte `check.py`
+  exits 0 in Python — every agent vacuously PASSes
+  (measured: whitespace-only prompt + empty checker
+  scored 1/1 PASS pre-fix) — and a whitespace-only
+  `prompt.txt` gives the agent nothing to do. Startup
+  now also refuses empty prompts (bounded read,
+  stripped-empty) and zero-size checkers by name,
+  listing exactly which files. Evidence: both-empty,
+  prompt-only, and checker-only fixtures each refuse
+  post-fix; a complete stub task still runs. Suites
+  213 default / 237 http green (scripts-only change);
+  mock bench 0/2 documented. Dogfood cycle 267
+  recorded: word-length histogram CLI from scratch
+  (tools 6, tok 28369+10922, cached 23212), external
+  checker passed. Scorecard: 265/268 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
