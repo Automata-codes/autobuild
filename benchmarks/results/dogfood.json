@@ -2519,6 +2519,20 @@
       "cost_usd": 0,
       "commit": "da6ad6a",
       "features": "brand sweep reconfigures stdout/stderr to UTF-8/replace (C-locale runs print their verdict instead of crashing on the em-dash); fresh-project build (heptacosagonal prism calculator)"
+    },
+    {
+      "cycle": 180,
+      "date": "2026-12-09",
+      "project": "Regular octacosagonal pyramid calculator CLI (octapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 34219,
+      "tools": 5,
+      "prompt_tokens": 25527,
+      "completion_tokens": 11702,
+      "cost_usd": 0,
+      "commit": "1b362fa",
+      "features": "config parser strips a leading UTF-8 BOM (Windows-editor configs no longer silently lose their first setting); fresh-project build (octacosagonal pyramid calculator)"
     }
   ]
 }

@@ -238,6 +238,11 @@ pub fn home_dir() -> Option<PathBuf> {
 }
 
 pub fn parse_kv(text: &str) -> Vec<(String, String)> {
+    // A leading UTF-8 BOM (U+FEFF, written by Windows editors)
+    // is not whitespace: left in place it renames the first
+    // key to "\u{feff}model" and the setting is silently
+    // ignored. Strip exactly one at the very start.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
     let mut out = Vec::new();
     for line in text.lines() {
         let line = line.trim();
@@ -269,6 +274,19 @@ mod tests {
         let v = parse_kv("# hi\nmodel = x-1\n\nprovider=mock\nbad line\n");
         assert_eq!(v.len(), 2);
         assert_eq!(v[0], ("model".to_string(), "x-1".to_string()));
+    }
+
+    #[test]
+    fn parse_kv_strips_leading_bom() {
+        // Windows editors prefix UTF-8 files with a BOM
+        // (U+FEFF). It is not whitespace, so the first key
+        // silently became "\u{feff}model" and the setting was
+        // ignored (Unicode BOM FAQ: a BOM interferes with
+        // formats expecting specific leading characters).
+        let v = parse_kv("\u{feff}model = x-1\nprovider=mock\n");
+        assert_eq!(v.len(), 2);
+        assert_eq!(v[0], ("model".to_string(), "x-1".to_string()));
+        assert_eq!(v[1], ("provider".to_string(), "mock".to_string()));
     }
 
     #[test]

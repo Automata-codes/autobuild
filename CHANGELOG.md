@@ -2158,6 +2158,20 @@
   prism calculator CLI from scratch (tools 5, tok
   20783+6672, cached 16568), external checker passed.
   Scorecard: 180/180 projects.
+- Config parser strips a leading UTF-8 BOM: editors on
+  Windows prefix config files with U+FEFF, which is not
+  whitespace — the first key silently became
+  `"\u{feff}model"` and the setting was ignored with no
+  signal (the Unicode BOM FAQ warns a BOM interferes with
+  formats expecting specific leading characters).
+  `parse_kv` now strips exactly one leading U+FEFF.
+  Test `parse_kv_strips_leading_bom`; suites 195 default
+  / 203 http green, plus live doctor smoke against a
+  BOM-prefixed home config (`model=bom-model-xyz`
+  honored). Dogfood cycle 180 recorded: octacosagonal
+  pyramid calculator CLI from scratch (tools 5, tok
+  25527+11702, cached 20396), external checker passed.
+  Scorecard: 181/181 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
