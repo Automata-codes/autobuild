@@ -1217,6 +1217,20 @@
       "cost_usd": 0,
       "commit": "62ad75b",
       "features": "parse_json_string surrogate probe O(1) clone (47.5s -> 0.02s on 20k lone surrogates); fresh-project build (polygon calculator)"
+    },
+    {
+      "cycle": 87,
+      "date": "2026-12-08",
+      "project": "Resistor color-code CLI (resistor.py, stdlib) from scratch",
+      "checker": "independent band-table recomputation over 300 random 4/5-band resistors, known values, position validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 63659,
+      "tools": 8,
+      "prompt_tokens": 50111,
+      "completion_tokens": 22387,
+      "cost_usd": 0,
+      "commit": "b8c9e2c",
+      "features": "relevant_context saturation early-exit (token caps filled -> stop scan, marker noted); fresh-project build (resistor decoder)"
     }
   ]
 }

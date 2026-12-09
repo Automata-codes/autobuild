@@ -964,6 +964,17 @@
   area/perimeter CLI from scratch (tools 6, tok 25987+12318,
   cached 20652), external checker passed. Scorecard:
   87/87 projects.
+- Retrieval saturation early-exit: `relevant_context` stops
+  scanning once every salient token has reached its 40-candidate
+  cap (later lines cannot change the ranked result), instead of
+  reading the rest of the workspace; the head marker notes the
+  saturation stop alongside existing skip accounting. Timed
+  RED→GREEN on a 400-file/360MB filler workspace: 1.15s → well
+  under the 500ms bound with identical ranked context. Test
+  `relevant_context_stops_when_token_caps_saturate`; 134 tests
+  green. Dogfood cycle 87 recorded: resistor color-code CLI
+  from scratch (tools 8, tok 50111+22387, cached 39804),
+  external checker passed. Scorecard: 88/88 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

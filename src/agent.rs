@@ -994,7 +994,8 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     let mut scored: Vec<(String, usize)> = Vec::new();
     let mut skipped_large = 0usize;
     let (entries, walk_truncated) = tools::walk_files_capped(ws, 4096);
-    for path in entries {
+    let mut saturated = false;
+    'outer: for path in entries {
         if !path.is_file() {
             continue;
         }
@@ -1018,6 +1019,13 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
         }
         let text = String::from_utf8_lossy(&bytes);
         for (idx, line) in text.lines().enumerate() {
+            // Once every token hit its candidate cap, no later line
+            // can change the ranked result — stop scanning instead
+            // of reading the rest of the workspace.
+            if per_token.iter().all(|&c| c >= 40) {
+                saturated = true;
+                break 'outer;
+            }
             if !tokens.iter().any(|t| line.contains(t.as_str())) {
                 continue;
             }
@@ -1051,6 +1059,9 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     }
     if walk_truncated {
         skip_parts.push("search stopped at the 4096-entry walk cap".to_string());
+    }
+    if saturated {
+        skip_parts.push("search stopped once token candidate caps saturated".to_string());
     }
     let marker = if skip_parts.is_empty() {
         String::new()
@@ -3226,6 +3237,34 @@ mod tests {
             last_tools.iter().all(|m| m.content.chars().count() <= 220),
             "tool outputs not compacted: {:?}",
             last_tools.iter().map(|m| m.content.len()).collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevant_context_stops_when_token_caps_saturate() {
+        // Per-token candidate cap is 40: once every salient token
+        // has 40 candidates, later files cannot change the ranked
+        // result, yet the scan kept reading every remaining file.
+        // Saturating early must return the same context fast.
+        let dir = std::env::temp_dir().join(format!("ab-relsat-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a_token.py"),
+            "zeta_token\n".repeat(100),
+        )
+        .unwrap();
+        let filler = "x".repeat(900_000);
+        for i in 0..400 {
+            std::fs::write(dir.join(format!("f{i:03}.txt")), &filler).unwrap();
+        }
+        let started = std::time::Instant::now();
+        let ctx = relevant_context(&dir, "fix zeta_token bug");
+        let elapsed = started.elapsed();
+        assert!(ctx.contains("a_token.py"), "token hit lost:\n{ctx}");
+        assert!(
+            elapsed < std::time::Duration::from_millis(500),
+            "retrieval scanned past saturation: {elapsed:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
