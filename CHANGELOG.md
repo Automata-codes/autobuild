@@ -677,6 +677,17 @@
   amortization CLI from scratch (tools 17, tok 179733+78096,
   cached 160792), external checker passed. Scorecard:
   62/62 projects.
+- Bounded doctor values: `doctor()` clips workspace/provider/
+  model/endpoint/lessons-path values at 120 chars (marked `…`)
+  via `clip_display_line`, and the verify command's existing
+  60-char clip is now marked instead of silent; `/model`
+  output clipped the same way. Env-supplied values are not
+  size-capped at input (config files are, cycle 46), so a
+  megabyte `AUTOBUILD_MODEL` previously produced a 25k-char
+  doctor line. Test `doctor_bounds_config_values`; 116 tests
+  green. Dogfood cycle 62 recorded: tip calculator CLI from
+  scratch (tools 7, tok 41906+19942, cached 34312), external
+  checker passed. Scorecard: 63/63 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

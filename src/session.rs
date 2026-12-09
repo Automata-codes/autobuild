@@ -165,10 +165,10 @@ fn run_session(cfg: &Config, tui_mode: bool) {
             }
             "/model" => println!(
                 "  provider={} ({}) model={} endpoint={}",
-                cfg.provider,
-                agent.provider_name(),
-                cfg.model,
-                cfg.endpoint
+                clip_display_line(&cfg.provider, 120),
+                clip_display_line(agent.provider_name(), 120),
+                clip_display_line(&cfg.model, 120),
+                clip_display_line(&cfg.endpoint, 120)
             ),
             "/tools" => println!(
                 "  list (read) · read <path> · grep <term> ·\n  \
@@ -240,31 +240,34 @@ pub fn doctor(cfg: &Config) -> String {
     let verify = if cfg.verify_command.is_empty() {
         "off".to_string()
     } else {
-        let cmd: String = cfg.verify_command.chars().take(60).collect();
+        // Marked clip (was a silent 60-char take): transparency
+        // values must not flood one line, nor hide truncation.
+        let cmd = clip_display_line(&cfg.verify_command, 60);
         if cfg.verify_trusted {
             format!("{cmd} (trusted)")
         } else {
             format!("{cmd} (needs shell consent)")
         }
     };
+    let lessons_path = clip_display_line(&cfg.lessons_file, 120);
     let lessons = if cfg.lessons_file.is_empty() {
         "off".to_string()
     } else {
         match crate::agent::load_lessons_excerpt(&cfg.workspace, &cfg.lessons_file, cfg.lessons_trusted) {
             Some(ex) => format!(
                 "{} ({} chars loaded)",
-                cfg.lessons_file,
+                lessons_path,
                 ex.chars().count()
             ),
-            None => format!("{} (missing)", cfg.lessons_file),
+            None => format!("{} (missing)", lessons_path),
         }
     };
     format!(
         "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s",
-        cfg.workspace.display(),
-        cfg.provider,
-        cfg.model,
-        cfg.endpoint,
+        clip_display_line(&cfg.workspace.display().to_string(), 120),
+        clip_display_line(&cfg.provider, 120),
+        clip_display_line(&cfg.model, 120),
+        clip_display_line(&cfg.endpoint, 120),
         cfg.max_turns,
         cfg.auto_approve,
         if cfg.allow_shell { "allowed" } else { "disabled" },
@@ -360,6 +363,32 @@ mod tests {
         assert_eq!(
             strip_yes_token("write a.txt: --yes --yes"),
             ("write a.txt: --yes".to_string(), true)
+        );
+    }
+
+    #[test]
+    fn doctor_bounds_config_values() {
+        // Doctor is the transparency surface: oversized config
+        // values (env-supplied, unbounded) must clip with a mark,
+        // not flood one line; the verify command's 60-char clip
+        // must likewise be marked (it was silent).
+        let mut cfg = Config::default();
+        cfg.model = "m".repeat(5_000);
+        cfg.endpoint = "e".repeat(5_000);
+        cfg.provider = "p".repeat(5_000);
+        cfg.workspace = std::path::PathBuf::from(format!("/tmp/{}", "w".repeat(5_000)));
+        cfg.lessons_file = "L".repeat(5_000);
+        cfg.verify_command = "v".repeat(5_000);
+        let line = doctor(&cfg);
+        assert!(
+            line.chars().count() <= 1_200,
+            "doctor line unbounded: {} chars",
+            line.chars().count()
+        );
+        assert!(
+            line.matches('…').count() >= 5,
+            "clipped doctor values unmarked: {}",
+            line.chars().take(300).collect::<String>()
         );
     }
 

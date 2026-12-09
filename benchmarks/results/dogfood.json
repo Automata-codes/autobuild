@@ -867,6 +867,20 @@
       "cost_usd": 0,
       "commit": "82b7e19",
       "features": "clip_display_line for prompt/plan metadata in render_turn; fresh-project build (amortization)"
+    },
+    {
+      "cycle": 62,
+      "date": "2026-12-08",
+      "project": "Tip calculator CLI (tip.py, integer cents) from scratch",
+      "checker": "independent half-up recomputation incl $10.50@15% -> 158c rounding edge, splits, validation, CLI 4-line format/errors",
+      "result": "pass",
+      "perf_ms": 48390,
+      "tools": 7,
+      "prompt_tokens": 41906,
+      "completion_tokens": 19942,
+      "cost_usd": 0,
+      "commit": "2dcdbef",
+      "features": "doctor config values clipped marked (120 chars) + marked verify clip; /model clipped; fresh-project build (tip calculator)"
     }
   ]
 }
