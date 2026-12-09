@@ -5343,6 +5343,21 @@
       "cost_usd": 0,
       "commit": "15c0bb2",
       "features": "arg_bool requires full token at JSON delimiter (bare or quoted true): truex prefix garbage no longer reads as true for replace_all (dangerous-direction leniency), safe-direction defaults preserved; latest-model guide audit noted (prefix-edit reasoning drops covered by cycles 358-359 markers); fresh-project build (live MCP bool probe)"
+    },
+    {
+      "cycle": 381,
+      "date": "2026-12-09",
+      "project": "Countdown numbers solver CLI (countdown.py, stdlib) from scratch",
+      "checker": "independent ast-validated Fraction evaluator + brute-force enumerator: hand cases incl fraction-required solution, 60 random small cases cross-checked solvable/none agreement, sub-multiset literal usage, invalid tokens per position, usage exits (first checker draft mislabelled 25*4=100 as none, corrected)",
+      "result": "pass",
+      "perf_ms": 141439,
+      "tools": 13,
+      "tool_errors": 0,
+      "prompt_tokens": 104347,
+      "completion_tokens": 27227,
+      "cost_usd": 0,
+      "commit": "368f645",
+      "features": "research-only transport audit (no product change): Responses-API-first guidance noted, but Chat Completions via OpenRouter remains the live-probed transport behind the provider seam (transport swap contained to http_chat if ever evidenced); fresh-project build (countdown solver)"
     }
   ]
 }

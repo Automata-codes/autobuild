@@ -6075,6 +6075,26 @@
   agent script rerun green (3 PASS) plus
   independent probes passed. Scorecard:
   375/381 projects.
+- Research-only transport audit (no product
+  change): mapped from OpenAI's Responses
+  migration guide
+  (developers.openai.com/api/docs/guides/migrate-to-responses,
+  fetched this cycle) — Responses is
+  recommended for new projects, with reasoning
+  carried via encrypted items and store:false
+  for stateless ZDR flows. Autobuild's Chat
+  Completions transport via OpenRouter is the
+  live-probed path (hundreds of runs, reasoning
+  budgets validated cycles 238-239/360) and
+  the provider seam contains any future swap
+  to http_chat alone; no evidenced win forces
+  migration now. Dogfood cycle 381 recorded:
+  countdown numbers solver from scratch (tools
+  13, errors 0, tok 104347+27227, cached
+  64984) — PASS vs an independent ast/Fraction
+  validator plus brute-force completeness
+  cross-check (60 random small cases agree on
+  solvable/none). Scorecard: 376/382 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
