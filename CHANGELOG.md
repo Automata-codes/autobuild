@@ -997,6 +997,18 @@
   recorded: weekday calculator CLI from scratch (tools 5,
   tok 23118+6328, cached 17976), external checker passed.
   Scorecard: 90/90 projects.
+- Tool-call id dedupe at parse: `parse_chat_response` makes
+  ids unique within a reply (first occurrence kept, later
+  duplicates suffixed `_2`, `_3`, …) — some providers repeat
+  one id for every call, and duplicate ids break
+  tool_call/result pairing when history is re-sent (send-side
+  sanitize only filled *empty* ids). Empty ids unchanged
+  (still synthetic-filled at send). Test
+  `parse_chat_response_dedupes_tool_call_ids` (http-gated);
+  suites 135 default / 140 http green. Dogfood cycle 90
+  recorded: interval-merge CLI from scratch (tools 4,
+  tok 15060+6097, cached 11332), external checker passed.
+  Scorecard: 91/91 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

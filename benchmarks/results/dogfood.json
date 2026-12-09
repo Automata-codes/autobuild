@@ -1259,6 +1259,20 @@
       "cost_usd": 0,
       "commit": "da0c4b7",
       "features": "parse_chat_response drops nameless tool calls at parse; fresh-project build (weekday calculator)"
+    },
+    {
+      "cycle": 90,
+      "date": "2026-12-08",
+      "project": "Interval merge CLI (intervals.py, stdlib) from scratch",
+      "checker": "independent merge recomputation over 300 random interval sets, touching/nested edges, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 14655,
+      "tools": 4,
+      "prompt_tokens": 15060,
+      "completion_tokens": 6097,
+      "cost_usd": 0,
+      "commit": "da0c4b7",
+      "features": "parse_chat_response dedupes tool-call ids within a reply (first wins); fresh-project build (interval merge)"
     }
   ]
 }

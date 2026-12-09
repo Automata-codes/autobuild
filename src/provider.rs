@@ -307,6 +307,7 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
     };
     let mut calls = Vec::new();
     if let Some(arr) = msg["tool_calls"].as_array() {
+        let mut seen_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
         for c in arr {
             // Drop nameless calls at parse: execution would only
             // yield unknown-tool errors (send-side sanitize
@@ -320,8 +321,24 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
                 serde_json::Value::Null => "{}".to_string(),
                 other => other.to_string(),
             };
+            // Dedupe non-empty ids within the reply (some providers
+            // repeat one id for every call): duplicates break
+            // tool_call/result pairing when history is re-sent.
+            let mut id = c["id"].as_str().unwrap_or("").to_string();
+            if !id.is_empty() && !seen_ids.insert(id.clone()) {
+                let base = id.clone();
+                let mut n = 2usize;
+                loop {
+                    let cand = format!("{base}_{n}");
+                    if seen_ids.insert(cand.clone()) {
+                        id = cand;
+                        break;
+                    }
+                    n += 1;
+                }
+            }
             calls.push(ToolCall {
-                id: c["id"].as_str().unwrap_or("").to_string(),
+                id,
                 name: name.to_string(),
                 arguments: args,
             });
@@ -639,6 +656,38 @@ mod tests {
         assert_eq!(r.prompt_tokens, 10);
         assert_eq!(r.cached_tokens, 7);
         assert_eq!(r.cost_usd, 0.5);
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn parse_chat_response_dedupes_tool_call_ids() {
+        // Some providers repeat the same id for every call in a
+        // reply (or emit none). Duplicate non-empty ids break
+        // tool_call/result pairing when history is re-sent
+        // (send-side sanitize only fills EMPTY ids). Parse must
+        // make ids unique within the reply, first occurrence kept.
+        let body = serde_json::json!({
+            "choices": [{
+                "message": {
+                    "content": "",
+                    "tool_calls": [
+                        {"id": "dup", "function": {"name": "read_file", "arguments": "{\"path\":\"a.txt\"}"}},
+                        {"id": "dup", "function": {"name": "read_file", "arguments": "{\"path\":\"b.txt\"}"}},
+                        {"id": "dup", "function": {"name": "read_file", "arguments": "{\"path\":\"c.txt\"}"}},
+                        {"id": "uniq", "function": {"name": "read_file", "arguments": "{\"path\":\"d.txt\"}"}}
+                    ]
+                }
+            }],
+            "usage": {}
+        })
+        .to_string();
+        let r = parse_chat_response(&body).unwrap();
+        assert_eq!(r.tool_calls.len(), 4);
+        let ids: Vec<&str> = r.tool_calls.iter().map(|c| c.id.as_str()).collect();
+        assert_eq!(ids[0], "dup");
+        let unique: std::collections::HashSet<&str> = ids.iter().cloned().collect();
+        assert_eq!(unique.len(), 4, "ids not unique: {ids:?}");
+        assert!(ids.contains(&"uniq"));
     }
 
     #[cfg(feature = "http")]
