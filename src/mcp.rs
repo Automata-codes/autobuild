@@ -173,7 +173,16 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_read" => {
             let path = arg_string(args, "path").ok_or("missing arg: path")?;
             let offset = arg_u64(args, "offset").unwrap_or(0) as usize;
-            crate::tools::read_range(ws, &path, offset, 8192).map_err(|e| e.to_string())
+            crate::tools::read_range_capped(ws, &path, offset, 8192)
+                .map(|(text, has_more)| {
+                    if has_more {
+                        let shown = text.chars().count();
+                        format!("{}\n{}", text, crate::tools::read_page_marker(shown, offset))
+                    } else {
+                        text
+                    }
+                })
+                .map_err(|e| e.to_string())
         }
         "autobuild_grep" => {
             let pattern = arg_string(args, "pattern").ok_or("missing arg: pattern")?;

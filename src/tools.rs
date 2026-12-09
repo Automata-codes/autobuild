@@ -119,6 +119,28 @@ pub fn read_range(
     offset: usize,
     max_chars: usize,
 ) -> Result<String, ToolError> {
+    read_range_capped(workspace, rel, offset, max_chars).map(|(s, _)| s)
+}
+
+/// Disclosure marker for a partial page: shown-char count plus
+/// the exact offset to continue from.
+pub fn read_page_marker(shown_chars: usize, offset: usize) -> String {
+    format!(
+        "[… {shown_chars} chars shown; more available — read again with offset={} …]",
+        offset.saturating_add(shown_chars)
+    )
+}
+
+/// Like `read_range`, but also reports whether more characters
+/// exist past the page (one-char probe: decode continues until
+/// one char past `offset+max_chars` or EOF — still bounded, and
+/// an exactly-one-page file correctly reports no more).
+pub fn read_range_capped(
+    workspace: &Path,
+    rel: &str,
+    offset: usize,
+    max_chars: usize,
+) -> Result<(String, bool), ToolError> {
     use std::io::Read as _;
     let path = resolve_inside(workspace, rel)?;
     if !path.exists() {
@@ -132,7 +154,7 @@ pub fn read_range(
     let mut buf: Vec<u8> = Vec::new();
     let mut pos: usize = 0;
     let mut eof = false;
-    while seen < target {
+    while seen <= target {
         if pos >= buf.len() {
             if eof {
                 break;
@@ -162,9 +184,10 @@ pub fn read_range(
         if pos + expected > buf.len() {
             if eof {
                 // Incomplete trailing sequence: one replacement char.
-                if seen >= offset {
+                if seen >= offset && seen < target {
                     out.push('\u{FFFD}');
                 }
+                seen += 1;
                 break;
             }
             // Character straddles the chunk boundary: keep the tail
@@ -186,12 +209,12 @@ pub fn read_range(
             Err(_) => ('\u{FFFD}', 1),
         };
         pos += consumed;
-        if seen >= offset {
+        if seen >= offset && seen < target {
             out.push(ch);
         }
         seen += 1;
     }
-    Ok(out)
+    Ok((out, seen > target))
 }
 
 /// Write is only for callers that recorded explicit user approval.

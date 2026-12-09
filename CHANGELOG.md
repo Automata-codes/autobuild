@@ -602,6 +602,18 @@
   green. Dogfood cycle 54 recorded: ISBN-10/13 CLI from
   scratch (tools 4, tok 15402+5108, cached 11844), external
   checker passed. Scorecard: 55/55 projects.
+- Read paging disclosure: `read_range_capped` probes one char
+  past the page so reads report has-more exactly (an
+  exactly-one-page file reports none). Model and MCP reads
+  append `[… N chars shown; more available — read again with
+  offset=M …]` (cached with the page, survives ingestion
+  compaction in the tail); the direct `read` command appends
+  `[… truncated: showing first 16384 bytes …]` when the file
+  exceeds its byte cap. Test
+  `read_pages_disclose_more_available`; 109 tests green.
+  Dogfood cycle 55 recorded: JSONL filter CLI from scratch
+  (tools 4, tok 17835+10618, cached 13624), external checker
+  passed. Scorecard: 56/56 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

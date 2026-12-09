@@ -769,6 +769,20 @@
       "cost_usd": 0,
       "commit": "f1e9c6d",
       "features": "exact grep cap markers via grep_capped one-more-match probe; fresh-project build (ISBN tool)"
+    },
+    {
+      "cycle": 55,
+      "date": "2026-12-08",
+      "project": "JSONL filter CLI (jfilter.py, stdlib) from scratch",
+      "checker": "independent filter recomputation (ops, missing fields, incomparable types, nested eq, unicode), parse line numbers, buffered CLI errors",
+      "result": "pass",
+      "perf_ms": 25579,
+      "tools": 4,
+      "prompt_tokens": 17835,
+      "completion_tokens": 10618,
+      "cost_usd": 0,
+      "commit": "38dad2a",
+      "features": "read paging disclosure (read_range_capped one-char probe + markers in model/MCP/direct reads); fresh-project build (JSONL filter)"
     }
   ]
 }

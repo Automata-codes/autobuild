@@ -255,7 +255,18 @@ impl<'a> Agent<'a> {
             plan.push(format!("Read {target} (bounded, inside workspace)"));
             tool_calls = 1;
             match tools::read_file(ws, &target, 16_384) {
-                Ok(text) => (format!("Read {target} ({} bytes shown).", text.len()), Some(text)),
+                Ok(text) => {
+                    let shown = text.len();
+                    let truncated = std::fs::metadata(ws.join(&target))
+                        .map(|m| m.len() > 16_384)
+                        .unwrap_or(false);
+                    let text = if truncated {
+                        format!("{text}\n[… truncated: showing first 16384 bytes …]")
+                    } else {
+                        text
+                    };
+                    (format!("Read {target} ({shown} bytes shown)."), Some(text))
+                }
                 Err(e) => (format!("Read failed: {e}"), None),
             }
         } else if let Some(rest) = write_rest {
@@ -712,8 +723,14 @@ impl<'a> Agent<'a> {
                             return Ok(hit.clone());
                         }
                     }
-                    let text = tools::read_range(ws, &path, offset, 8_192)
+                    let (text, has_more) = tools::read_range_capped(ws, &path, offset, 8_192)
                         .map_err(|e| e.to_string())?;
+                    let text = if has_more {
+                        let shown = text.chars().count();
+                        format!("{}\n{}", text, tools::read_page_marker(shown, offset))
+                    } else {
+                        text
+                    };
                     cache.insert(cache_key, text.clone());
                     Ok(text)
                 }
@@ -2466,6 +2483,47 @@ mod tests {
             "trusted append did not land"
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn read_pages_disclose_more_available() {
+        // A full 8192-char page silently looks like a complete
+        // file: the model cannot tell whether to page further.
+        // Pages must disclose has-more (with the next offset),
+        // and an exactly-one-page file must not claim more.
+        // The direct `read` command (16384 bytes) must likewise
+        // disclose byte truncation.
+        let dir = std::env::temp_dir().join(format!("ab-readpage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("big.txt"), "a".repeat(20_000)).unwrap();
+        std::fs::write(dir.join("exact.txt"), "b".repeat(8_192)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |name: &str, path: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: name.to_string(),
+            arguments: format!(r#"{{"path":"{path}"}}"#),
+        };
+        let out = agent.execute_tool(&call("read_file", "big.txt"), true, &mut cache);
+        assert!(out.contains("more available"), "page-more not disclosed:\n{}", &out[out.len().saturating_sub(200)..]);
+        assert!(out.contains("offset=8192"), "next offset missing:\n{out}");
+        let out2 = agent.execute_tool(&call("read_file", "exact.txt"), true, &mut cache);
+        assert!(!out2.contains("more available"), "exact page falsely claims more:\n{out2}");
+        let r = agent.run("read big.txt", true);
+        let dout = r.tool_output.clone().unwrap_or_default();
+        assert!(
+            dout.contains("[… truncated: showing first 16384 bytes"),
+            "direct read truncation not disclosed (tail): {}",
+            &dout[dout.len().saturating_sub(120)..]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
