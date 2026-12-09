@@ -2870,6 +2870,25 @@
   server from scratch (tools 7, tok 42042+8054, cached
   33440), external checker passed. Scorecard: 225/225
   projects.
+- Compare loader read bounded at 256MiB: `compare.py`'s
+  results loader was the last operator-facing whole-file
+  `read_text` (cycles 223–224 pattern): a ~300MiB fixture
+  loaded fully in 1.7s before shape validation, and
+  non-UTF-8 input raised a raw `UnicodeDecodeError`
+  traceback (the cycle-199+ named-refusal arc missed the
+  decode step). The loader now uses the same capped
+  binary read (256MiB; results files are MB-scale) and
+  maps OSError/UnicodeDecodeError to clean named
+  refusals. Missing-file (None) and valid-file behavior
+  unchanged; `compare.py` reruns clean on the real
+  results with byte-identical outputs. Evidence: huge
+  fixture refused in 0.18s post-fix; bad-UTF-8 refuses
+  cleanly. Suites 210 default / 221 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 225 recorded: markdown static-site
+  generator from scratch (tools 6, tok 48972+44292,
+  cached 29132), external checker passed. Scorecard:
+  226/226 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

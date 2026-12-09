@@ -3149,6 +3149,20 @@
       "cost_usd": 0,
       "commit": "c734f82",
       "features": "merge_official load_doc read bounded at 256MiB with clean refusals for oversized/non-UTF-8 files (was whole-file read_text; 300MiB fixture loaded in 1.7s, bad UTF-8 tracebacked); fresh-project build (HTTP JSON API server)"
+    },
+    {
+      "cycle": 225,
+      "date": "2026-12-09",
+      "project": "Markdown static-site generator CLI (mdsite.py, stdlib) from scratch",
+      "checker": "independent expected-HTML comparison per spec (headings, paragraph join, lists, inline markup, escaping, code-span non-formatting, title derivation, index ordering, CLI exit codes)",
+      "result": "pass",
+      "perf_ms": 126350,
+      "tools": 6,
+      "prompt_tokens": 48972,
+      "completion_tokens": 44292,
+      "cost_usd": 0,
+      "commit": "6cb4c4e",
+      "features": "compare.py results loader read bounded at 256MiB with clean refusals for oversized/non-UTF-8 files (was whole-file read_text; 300MiB fixture loaded in 1.7s, bad UTF-8 tracebacked); fresh-project build (markdown static-site generator)"
     }
   ]
 }

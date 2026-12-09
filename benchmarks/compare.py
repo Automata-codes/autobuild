@@ -54,12 +54,31 @@ def wilson(k, n, z=1.96):
     return (max(0.0, centre - half), min(1.0, centre + half))
 
 
+# Bounded ingest (cycles 223-224 pattern): results files
+# are MB-scale; cap the read so a corrupt/hand-edited
+# giant cannot exhaust memory before shape validation.
+MAX_RESULTS_BYTES = 256 * 1024 * 1024
+
+
 def load(name):
     path = RESULTS / name
     if not path.exists():
         return None
     try:
-        data = json.loads(path.read_text(encoding="utf-8"))
+        with path.open("rb") as f:
+            raw = f.read(MAX_RESULTS_BYTES + 1)
+    except OSError as e:
+        raise SystemExit(f"{path}: cannot read file: {e}")
+    if len(raw) > MAX_RESULTS_BYTES:
+        raise SystemExit(
+            f"{path}: file exceeds {MAX_RESULTS_BYTES} bytes; refusing unbounded read"
+        )
+    try:
+        text = raw.decode("utf-8")
+    except UnicodeDecodeError as e:
+        raise SystemExit(f"{path}: invalid UTF-8: {e}")
+    try:
+        data = json.loads(text)
     except json.JSONDecodeError as e:
         raise SystemExit(f"{path}: invalid JSON: {e}")
     # Shape-check what main() dereferences, with named refusals
