@@ -3346,6 +3346,22 @@
   UUIDv4 tool from scratch (tools 5, tok 20548+6464,
   cached 14648), external checker passed. Scorecard:
   249/251 projects.
+- Recorder writes refuse by name on OSError: both
+  `record_dogfood` writes (scorecard JSON and the
+  regenerated DOGFOOD.md) raised raw tracebacks naming
+  a `.tmp` sibling when unwritable (measured via
+  monkeypatched paths). A `write_named` wrapper now
+  refuses with `cannot write <path>: <err>` for both
+  (cycles 241–250 pattern). Evidence: bad JSON and
+  bad MD paths each refuse cleanly post-fix (JSON
+  write still precedes the MD write, as before);
+  normal `--add` unaffected (real scorecard untouched
+  during verification). Suites 212 default / 226 http
+  green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 251 recorded: Hamming(7,4)
+  codec from scratch (tools 11, tok 68575+50313,
+  cached 58352), external checker passed. Scorecard:
+  250/252 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

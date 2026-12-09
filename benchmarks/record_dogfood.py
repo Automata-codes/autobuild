@@ -185,6 +185,13 @@ def render(records: list) -> str:
     return "\n".join(lines)
 
 
+def write_named(path: Path, text: str) -> None:
+    try:
+        write_atomic(path, text)
+    except OSError as e:
+        raise SystemExit(f"cannot write {path}: {e}")
+
+
 def main() -> int:
     data = load()
     records = data.get("records", [])
@@ -200,9 +207,9 @@ def main() -> int:
         if any(r["cycle"] == rec["cycle"] for r in records):
             raise SystemExit(f"duplicate cycle {rec['cycle']} (cycles are unique ids)")
         records.append(rec)
-        write_atomic(JSON_PATH, json.dumps({"records": records}, indent=2) + "\n")
+        write_named(JSON_PATH, json.dumps({"records": records}, indent=2) + "\n")
         print(f"appended cycle {rec['cycle']}: {rec['project']}")
-    write_atomic(MD_PATH, render(records))
+    write_named(MD_PATH, render(records))
     print(f"wrote {MD_PATH.relative_to(ROOT)} ({len(records)} records)")
     return 0
 

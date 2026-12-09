@@ -3513,6 +3513,20 @@
       "cost_usd": 0,
       "commit": "4eeaeff",
       "features": "compare.py output writes refuse by name on OSError (cannot write comparison outputs in <dir>) instead of raw traceback mid-pair; fresh-project build (UUIDv4 tool)"
+    },
+    {
+      "cycle": 251,
+      "date": "2026-12-09",
+      "project": "Hamming(7,4) codec CLI (hamming.py, stdlib) from scratch",
+      "checker": "independent per-position reference encoder: exhaustive nibble round-trip + all single-bit flips corrected, exact packed-byte expectations, stream bit-flip recovery, CLI formats",
+      "result": "pass",
+      "perf_ms": 111068,
+      "tools": 11,
+      "prompt_tokens": 68575,
+      "completion_tokens": 50313,
+      "cost_usd": 0,
+      "commit": "4279c42",
+      "features": "record_dogfood writes refuse by name on OSError (cannot write <path>) for both scorecard and DOGFOOD.md writes (was raw traceback); fresh-project build (Hamming codec)"
     }
   ]
 }
