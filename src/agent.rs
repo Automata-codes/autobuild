@@ -693,6 +693,15 @@ impl<'a> Agent<'a> {
                         _ => None,
                     };
                     let was_cached = cached_failure.is_some();
+                    // Consent refusal is not a test failure: without
+                    // operator shell consent (or a CLI/env-trusted
+                    // verify command) the gate cannot run at all.
+                    // Labelling that "VERIFICATION FAILED - fix it
+                    // with edit_file" sends the model editing
+                    // pointlessly until max turns; say NOT RUN with
+                    // the actual remedy instead.
+                    let consent = self.cfg.allow_shell || self.cfg.verify_trusted;
+                    let not_run = cached_failure.is_none() && !consent;
                     let (vout, vcode) = if let Some((code, line)) = cached_failure {
                         plan.push(
                             "Verify unchanged: cached failure, not re-executed".to_string(),
@@ -700,6 +709,11 @@ impl<'a> Agent<'a> {
                         (
                             format!("not re-executed - no changes since last run: {line}"),
                             code,
+                        )
+                    } else if not_run {
+                        (
+                            "shell execution not consented for this verify command: it was not supplied by the operator via CLI/env and shell is disabled. No file edit can change this; an operator must enable shell or supply --verify directly.".to_string(),
+                            None,
                         )
                     } else {
                         executed += 1;
@@ -742,7 +756,9 @@ impl<'a> Agent<'a> {
                         ),
                     }];
                     messages.push(vmsg);
-                    let vlabel = if passed {
+                    let vlabel = if not_run {
+                        "VERIFICATION NOT RUN"
+                    } else if passed {
                         "VERIFICATION PASSED"
                     } else {
                         "VERIFICATION FAILED"
@@ -756,7 +772,7 @@ impl<'a> Agent<'a> {
                         verified = true;
                         transcript.push(format!("verify -> passed (exit 0): {}", first_line(&vout)));
                     } else {
-                        if !was_cached {
+                        if !was_cached && !not_run {
                             verify_failure_sig = Some((
                                 mutations,
                                 shell_mutations,
@@ -764,15 +780,28 @@ impl<'a> Agent<'a> {
                                 truncate(&first_line(&vout), 160),
                             ));
                         }
-                        transcript.push(format!(
-                            "verify -> FAILED (exit {:?}): {}",
-                            vcode,
-                            first_line(&vout)
-                        ));
-                        messages.push(Message::system(
-                            "Verification command failed - this is a programmatic gate, not model judgement. Read the failure output above, fix the cause with edit_file/write_file, and try to finish again; the loop re-runs verification before accepting completion.",
-                        ));
-                        plan.push("Verification failed: gate blocked finish".to_string());
+                        if not_run {
+                            transcript.push(format!(
+                                "verify -> NOT RUN (no shell consent): {}",
+                                first_line(&vout)
+                            ));
+                            messages.push(Message::system(
+                                "Verification was NOT RUN: shell execution is not consented for the configured verify command, so no test executed and nothing about the code was judged. This is an operator configuration issue, not a code failure - editing files cannot fix it. Do not keep editing; finish with a summary naming this blocker (work is unverified because verification could not run).",
+                            ));
+                            plan.push(
+                                "Verification not run: no shell consent".to_string(),
+                            );
+                        } else {
+                            transcript.push(format!(
+                                "verify -> FAILED (exit {:?}): {}",
+                                vcode,
+                                first_line(&vout)
+                            ));
+                            messages.push(Message::system(
+                                "Verification command failed - this is a programmatic gate, not model judgement. Read the failure output above, fix the cause with edit_file/write_file, and try to finish again; the loop re-runs verification before accepting completion.",
+                            ));
+                            plan.push("Verification failed: gate blocked finish".to_string());
+                        }
                         continue;
                     }
                 }
@@ -3459,12 +3488,13 @@ mod tests {
             cfg.verify_command = "touch pwned".to_string();
             cfg.verify_trusted = trusted;
             let mut agent = Agent::with_provider(Box::new(provider), &cfg);
-            agent.run("change a.txt", true)
+            let r = agent.run("change a.txt", true);
+            (r, seen)
         };
         // Untrusted: gate feeds back failure, never executes, run
         // ends at max turns instead of a false verified finish.
         let _ = std::fs::remove_file(dir.join("pwned"));
-        let r = run(
+        let (r, seen) = run(
             false,
             vec![
                 edit_reply("hello", "goodbye"),
@@ -3475,8 +3505,29 @@ mod tests {
         );
         assert!(!dir.join("pwned").exists(), "untrusted verify command executed!");
         assert!(r.summary.contains("max turns"), "{}", r.summary);
+        // Feedback honesty (Self-Refine: feedback quality drives
+        // refinement): a consent refusal is NOT a test failure.
+        // Labelling it "VERIFICATION FAILED ... fix it with
+        // edit_file" sends the model editing pointlessly until
+        // max turns. The plan and the model-facing message must
+        // say the verification did not run and why.
+        assert!(
+            r.plan.iter().any(|p| p.contains("Verification not run")),
+            "plan lacks not-run honesty: {:?}",
+            r.plan
+        );
+        let all = seen.lock().unwrap();
+        assert!(
+            all.iter().any(|m| m.content.contains("VERIFICATION NOT RUN")),
+            "model never told verification did not run"
+        );
+        assert!(
+            !all.iter().any(|m| m.content.contains("VERIFICATION FAILED")),
+            "consent denial mislabelled as test failure"
+        );
+        drop(all);
         // Trusted (CLI/env): executes and passes the gate.
-        let r = run(
+        let (r, _) = run(
             true,
             vec![
                 edit_reply("hello", "goodbye"),

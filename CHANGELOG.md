@@ -4138,6 +4138,33 @@
   (broken run.sh + buggy helpers, 3-layer failure;
   tools 6, tok 13977+1460, cached 11960), external
   checker passed. Scorecard: 294/298 projects.
+- Consent-denied verify labelled NOT RUN: mapped
+  from Self-Refine (Madaan et al.,
+  arXiv:2303.17651, fetched this cycle) — refinement
+  gains depend on feedback quality. When the gate
+  lacked shell consent (untrusted verify command,
+  shell off), it fed back "VERIFICATION FAILED"
+  with "fix the cause with edit_file/write_file"
+  guidance — unactionable for a permissions
+  problem no edit can fix, burning turns until
+  max_turns. The gate now pre-checks consent and
+  labels the outcome "VERIFICATION NOT RUN" with
+  the operator remedy (enable shell or supply
+  --verify via CLI/env), a distinct transcript
+  entry ("verify -> NOT RUN (no shell consent)"),
+  plan entry, and nudge that tells the model to
+  stop editing and name the blocker. Blocking
+  semantics and trust provenance unchanged. Test
+  `verify_gate_requires_shell_consent_or_trusted_source`
+  extended to pin the label and forbid the FAILED
+  mislabel. Suites 231 default / 256 http green;
+  release http build ok; mock bench 0/2
+  documented. Dogfood cycle 298 recorded: README
+  generated from existing source (tools 6, tok
+  22809+5561, cached 17720), external checker
+  passed (source md5 unchanged, exact signatures,
+  no invented functions). Scorecard: 295/299
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
