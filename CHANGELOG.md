@@ -5553,6 +5553,29 @@
   11588); agent script rerun green (3 PASS)
   plus an independent probe passed. Scorecard:
   351/357 projects.
+- Research-only remedy/MCP audit (no product
+  change): mapped from the MCP tools spec
+  (modelcontextprotocol.io/specification/2025-06-18/server/tools,
+  fetched this cycle) — tool errors split into
+  protocol errors and execution errors, and
+  validation belongs at the tool boundary.
+  Extending cycle 356's remedy sweep: shell
+  and MCP denial messages all name real
+  remedies (AUTOBUILD_ALLOW_SHELL / allow_shell
+  config, auto_approve launch config — verified
+  against config.rs). MCP spec audit: tools
+  capability declared, listChanged honestly
+  omitted (static list never changes), unknown
+  tool is a -32602 protocol error naming the
+  tool, execution failures use isError results.
+  No gaps found, so no churn edits. Dogfood
+  cycle 357 recorded: strict Base64 codec CLI
+  from scratch (tools 5, tok 28488+8587,
+  cached 21688) — PASS vs an independent
+  base64-module oracle (lengths 0..1024,
+  all-byte-value file, canonical-form
+  rejections, mode alphabets). Scorecard:
+  352/358 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

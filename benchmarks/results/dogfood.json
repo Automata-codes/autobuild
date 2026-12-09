@@ -4997,6 +4997,20 @@
       "cost_usd": 0,
       "commit": "baaf1f4",
       "features": "tool approval errors name only real remedies: removed phantom interactive confirm (no per-call confirm flow exists; approval is run-level) from write/edit Denied messages, matching MCP variants honesty; fresh-project build (live approval probe)"
+    },
+    {
+      "cycle": 357,
+      "date": "2026-12-09",
+      "project": "Strict Base64 codec CLI (b64cli.py, stdlib hand-rolled) from scratch",
+      "checker": "independent base64-module oracle: encode/encode-url byte-exact over lengths 0..64+1024 and all byte values, decode round-trips with LF/CRLF/none suffixes, 16 std + 3 url invalid classes (padding placement, whitespace, wrong alphabet, non-canonical trailing bits QR==), missing file, usage exits",
+      "result": "pass",
+      "perf_ms": 41402,
+      "tools": 5,
+      "prompt_tokens": 28488,
+      "completion_tokens": 8587,
+      "cost_usd": 0,
+      "commit": "00ce894",
+      "features": "research-only audits (no product change): remedy-honesty sweep extension (shell/MCP denial remedies all real), MCP tools-spec audit (capability declared, listChanged honestly omitted for static list, unknown tool is -32602 protocol error); fresh-project build (strict base64 codec)"
     }
   ]
 }
