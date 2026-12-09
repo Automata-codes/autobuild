@@ -797,6 +797,20 @@
       "cost_usd": 0,
       "commit": "37788fa",
       "features": "16MiB edit size guard (loud refusal, file untouched); fresh-project build (UUID tool)"
+    },
+    {
+      "cycle": 57,
+      "date": "2026-12-08",
+      "project": "Money parse/format CLI (money.py, integer cents) from scratch",
+      "checker": "canonical formatting recomputation over 500 random cent values, grammar rejections (grouping/leading zeros/spaces), huge values, CLI errors",
+      "result": "pass",
+      "perf_ms": 65131,
+      "tools": 11,
+      "prompt_tokens": 58028,
+      "completion_tokens": 23993,
+      "cost_usd": 0,
+      "commit": "d530a98",
+      "features": "honest diff previews (skip oversized existing files at edit/write preview sites); fresh-project build (money tool)"
     }
   ]
 }

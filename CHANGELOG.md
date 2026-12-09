@@ -624,6 +624,17 @@
   tests green. Dogfood cycle 56 recorded: UUID codec CLI
   from scratch (tools 6, tok 27088+11978, cached 21036),
   external checker passed. Scorecard: 57/57 projects.
+- Honest diff previews: direct edit/write previews are now
+  skipped entirely for existing files over 1 MiB (metadata
+  gate) instead of diffing against the truncated 1 MiB prefix
+  `read_file` returns — a find past the prefix previously
+  previewed as "no change", and write previews fabricated
+  phantom deletions for the unseen remainder. Small-file and
+  new-file previews unchanged. Test
+  `previews_skip_oversized_existing_files`; 111 tests green.
+  Dogfood cycle 57 recorded: money parse/format CLI from
+  scratch (tools 11, tok 58028+23993, cached 51672), external
+  checker passed. Scorecard: 58/58 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

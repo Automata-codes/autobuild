@@ -225,11 +225,20 @@ impl<'a> Agent<'a> {
                     plan.push(format!("Edit {path}: {find:?} -> {repl:?}"));
                     if approved_eff {
                         tool_calls = 1;
-                        if let Ok(old) = tools::read_file(ws, &path, 1_048_576) {
-                            preview = Some(crate::diff::render_diff(
-                                &old,
-                                &old.replace(&find, &repl),
-                            ));
+                        // Preview honesty: read_file caps at 1MiB, so
+                        // for oversized files the diff would be
+                        // computed on a truncated prefix (a find past
+                        // the prefix shows no change). Skip instead.
+                        let oversized = std::fs::metadata(ws.join(&path))
+                            .map(|m| m.len() > 1_048_576)
+                            .unwrap_or(false);
+                        if !oversized {
+                            if let Ok(old) = tools::read_file(ws, &path, 1_048_576) {
+                                preview = Some(crate::diff::render_diff(
+                                    &old,
+                                    &old.replace(&find, &repl),
+                                ));
+                            }
                         }
                     }
                     match tools::edit_replace(ws, &path, &find, &repl, approved_eff, false) {
@@ -285,8 +294,16 @@ impl<'a> Agent<'a> {
             plan.push(format!("Write {path} ({} bytes)", content.len()));
             if approved_eff {
                 tool_calls = 1;
-                let old = tools::read_file(ws, &path, 1_048_576).unwrap_or_default();
-                preview = Some(crate::diff::render_diff(&old, &content));
+                // Same honesty gate as edit previews: an oversized
+                // existing file would diff against a 1MiB prefix and
+                // fabricate phantom deletions for the rest.
+                let oversized = std::fs::metadata(ws.join(&path))
+                    .map(|m| m.len() > 1_048_576)
+                    .unwrap_or(false);
+                if !oversized {
+                    let old = tools::read_file(ws, &path, 1_048_576).unwrap_or_default();
+                    preview = Some(crate::diff::render_diff(&old, &content));
+                }
             }
             match tools::write_file(ws, &path, &content, approved_eff) {
                 Ok(p) => (format!("Wrote {}.", p.display()), Some("approval recorded".into())),
@@ -2549,6 +2566,44 @@ mod tests {
             r2.summary.contains("Local provider (mock"),
             "sentence hijacked by direct grammar: {}",
             r2.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn previews_skip_oversized_existing_files() {
+        // Direct edit/write previews diff against read_file(..,
+        // 1MiB): for an oversized existing file the "old" text is
+        // a truncated prefix — the rendered diff silently lies
+        // (find beyond the prefix shows no change; write preview
+        // shows phantom deletions). Oversized => no preview.
+        let dir = std::env::temp_dir().join(format!("ab-previewbig-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("small.txt"), "hello\n").unwrap();
+        let mut big = "x".repeat(1_100_000);
+        big.push_str("\nhello\n");
+        std::fs::write(dir.join("big.txt"), big).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("edit small.txt: hello => bye", true);
+        assert!(r.preview.is_some(), "small edit preview lost");
+        let r = agent.run("edit big.txt: hello => bye", true);
+        assert!(
+            r.preview.is_none(),
+            "oversized edit preview fabricated from prefix: {:?}",
+            r.preview.map(|p| p.chars().take(120).collect::<String>())
+        );
+        let r = agent.run("write big.txt: newcontent", true);
+        assert!(
+            r.preview.is_none(),
+            "oversized write preview fabricated from prefix: {:?}",
+            r.preview.map(|p| p.chars().take(120).collect::<String>())
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
