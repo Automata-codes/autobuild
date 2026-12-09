@@ -4610,6 +4610,32 @@
   prompt, no backticked/snake identifiers; tools
   5, tok 10269+888, cached 8016), external
   checker passed. Scorecard: 313/317 projects.
+- Emergency compaction targets the task
+  message: mapped from Anthropic's long-running
+  harness guidance (fetched this cycle) —
+  compaction must preserve the current task
+  faithfully, not just shrink tokens.
+  `aggressive_compact` found the FIRST user
+  message and compacted it if >2000 chars;
+  with seeded history that is an old seeded
+  turn (<=2000 by construction), so the
+  function no-oped and the actual task message
+  (repo map + relevance + task - the big one)
+  survived emergency compaction untouched
+  precisely in resumed sessions. It now targets
+  the LAST user message carrying "\n\nTask:",
+  compacts its head to 500 chars, and quantifies
+  elision precisely ("[context compacted: N
+  chars elided]") instead of the previous
+  double unquantified marker. Tests:
+  `aggressive_compaction_targets_task_message_not_seeded_history`
+  plus the existing shrink test updated for
+  the quantified marker. Suites 249 default /
+  274 http green; release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 317
+  recorded: statistics CLI from scratch (tools
+  5, tok 28721+6163, cached 21048), external
+  checker passed. Scorecard: 314/318 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -1511,16 +1511,27 @@ fn aggressive_compact(messages: &mut Vec<Message>) {
             m.content = compact_head_tail(&m.content, 160);
         }
     }
-    // The big initial user message carries repo map + task; keep both ends.
-    if let Some(first_user) = messages.iter_mut().find(|m| m.role == "user") {
-        if first_user.content.chars().count() > 2_000 {
-            if let Some(idx) = first_user.content.rfind("\n\nTask:") {
-                let (head, tail) = first_user.content.split_at(idx);
-                first_user.content = format!(
-                    "{}…[context compacted]{}",
-                    truncate(head, 500),
-                    tail
-                );
+    // The big task message carries repo map + relevance + task;
+    // keep both ends. It is the LAST user message carrying the
+    // "\n\nTask:" separator - seeded history user turns precede
+    // it and finding the first user message would compact (or
+    // no-op on) the wrong message precisely in resumed sessions.
+    // Elision is quantified like compact_head_tail markers.
+    if let Some(idx) = messages
+        .iter()
+        .rposition(|m| m.role == "user" && m.content.contains("\n\nTask:"))
+    {
+        let msg = &mut messages[idx];
+        if msg.content.chars().count() > 2_000 {
+            if let Some(sep) = msg.content.rfind("\n\nTask:") {
+                let head_count = msg.content[..sep].chars().count();
+                if head_count > 500 {
+                    let tail = msg.content[sep..].to_string();
+                    let kept: String = msg.content[..sep].chars().take(500).collect();
+                    let elided = head_count - 500;
+                    msg.content =
+                        format!("{kept}…[context compacted: {elided} chars elided]{tail}");
+                }
             }
         }
     }
@@ -4586,8 +4597,38 @@ mod tests {
         aggressive_compact(&mut msgs);
         assert_eq!(msgs.len(), 3);
         assert!(msgs[1].content.contains("Task: fix it"));
-        assert!(msgs[1].content.contains("[context compacted]"));
+        assert!(msgs[1].content.contains("[context compacted:"));
+        assert!(msgs[1].content.contains("chars elided]"));
         assert!(msgs[2].content.chars().count() <= 200, "{}", msgs[2].content.len());
+    }
+
+    #[test]
+    fn aggressive_compaction_targets_task_message_not_seeded_history() {
+        // With seeded history, the FIRST user message is an old
+        // seeded turn (<=2000 chars by construction), so the old
+        // find-first-user logic no-oped and the actual task
+        // message (repo map + relevance + task, the big one)
+        // survived emergency compaction untouched. Target the
+        // LAST user message carrying "\n\nTask:" instead, and
+        // quantify the elision.
+        let seeded = format!("old prompt {}", "s".repeat(100));
+        let task = format!("{}\n\nTask: fix it", "y".repeat(5_000));
+        let mut msgs = vec![
+            Message::system("s"),
+            Message::user(seeded.clone()),
+            Message::assistant("old reply"),
+            Message::system("lessons"),
+            Message::user(task),
+            Message::tool("z".repeat(5_000), "c1", "read_file"),
+        ];
+        aggressive_compact(&mut msgs);
+        assert_eq!(msgs[1].content, seeded, "seeded history must be untouched");
+        assert!(
+            msgs[4].content.contains("[context compacted: 4500 chars elided]"),
+            "task message not compacted: {}",
+            msgs[4].content.chars().count()
+        );
+        assert!(msgs[4].content.contains("Task: fix it"));
     }
 
     #[test]
