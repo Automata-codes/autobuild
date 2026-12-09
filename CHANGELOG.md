@@ -4785,6 +4785,28 @@
   instead of adapting. Product behavior
   verified independently (bogus marked, HTTP
   normalized). Scorecard: 319/324 projects.
+- Research-only session-store audit (no product
+  change): mapped from Reflexion (Shinn et al.,
+  arXiv:2303.11366, fetched this cycle) —
+  episodic memory must preserve coherent trial
+  structure. Audited the resume path end to end
+  and found it sound: seed_history pairing
+  (orphan replies dropped via take-both flush,
+  same-role accumulation bounded 4000, pairs
+  compacted 2000, capped at 6 pairs),
+  count_capped honesty (lower bound + truncated
+  flag; final over-cap line counted), load_recent
+  adaptive tail window (partial-first-line
+  discard absorbed by growth, terminates at
+  start==0), /model doctor parity, and
+  render_turn_to caps (200-char metadata clips,
+  40-line bounded previews with quantified
+  elision). No evidenced gap, so no churn edits.
+  Dogfood cycle 324 recorded: dotenv parser CLI
+  from scratch (tools 7, tok 49260+12570, cached
+  40480), external checker passed vs an
+  independent reference parser. Scorecard:
+  320/325 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
