@@ -1627,11 +1627,12 @@ fn call_brief(call: &ToolCall) -> String {
 }
 
 pub fn truncate(s: &str, max_chars: usize) -> String {
-    if s.chars().count() <= max_chars {
+    let count = s.chars().count();
+    if count <= max_chars {
         return s.to_string();
     }
     let kept: String = s.chars().take(max_chars).collect();
-    format!("{kept}\n…[truncated]")
+    format!("{kept}\n…[truncated: +{} chars]", count - max_chars)
 }
 
 /// Episodic lessons: resolve the configured lessons path (absolute,
@@ -5163,6 +5164,18 @@ mod tests {
         let toks = salient_tokens("Fix `Prefix` handling in QuantityWatt");
         assert!(toks.iter().any(|t| t.contains("Prefix")), "{toks:?}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn truncate_quantifies_elision() {
+        // House cap-marker policy: bare "[truncated]" hid how
+        // much was dropped (lesson first-lines, repo context,
+        // retrieval body all flow through here).
+        let out = truncate(&"x".repeat(500), 200);
+        assert!(out.contains("[truncated: +300 chars]"), "{out}");
+        assert!(out.starts_with(&"x".repeat(200)), "kept prefix wrong");
+        assert_eq!(truncate("short", 200), "short");
+        assert_eq!(truncate(&"y".repeat(200), 200).chars().count(), 200);
     }
 
     #[test]

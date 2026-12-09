@@ -18,11 +18,12 @@ pub fn clip_display_line(s: &str, max_chars: usize) -> String {
     // echo): strip terminal controls first so crafted config
     // values cannot inject escape sequences either.
     let s = strip_terminal_controls(s);
-    if s.chars().count() <= max_chars {
+    let count = s.chars().count();
+    if count <= max_chars {
         s
     } else {
         let kept: String = s.chars().take(max_chars).collect();
-        format!("{kept}…")
+        format!("{kept}… (+{} chars)", count - max_chars)
     }
 }
 
@@ -1057,11 +1058,13 @@ mod tests {
         // the summary (the requested answer) is NOT clipped here.
         let long = "x".repeat(500);
         let clipped = clip_display_line(&long, 200);
-        assert_eq!(clipped.chars().count(), 201, "clip bound wrong: {clipped}");
-        assert!(clipped.ends_with('…'));
+        // Elision quantified exactly (house cap-marker policy):
+        // kept 200 + ellipsis + "(+300 chars)" accounting.
+        assert!(clipped.contains("(+300 chars)"), "clip elision unquantified: {clipped}");
+        assert!(clipped.starts_with(&"x".repeat(200)), "kept prefix wrong: {clipped}");
         assert_eq!(clip_display_line("short", 200), "short");
         let uni = clip_display_line(&"é".repeat(300), 200);
-        assert_eq!(uni.chars().count(), 201, "clip must count chars, not bytes");
+        assert!(uni.contains("(+100 chars)"), "clip must count chars, not bytes: {uni}");
     }
 
     #[test]

@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -4619,6 +4619,20 @@
       "cost_usd": 0,
       "commit": "b72a72f",
       "features": "render_diff elisions quantified exactly (per-line (+N chars) clips and global (N further change lines elided) remainder via emitted-line tracking); fresh-project build (unified-diff patch applier)"
+    },
+    {
+      "cycle": 330,
+      "date": "2026-12-09",
+      "project": "Display-clip probe (clipprobe.py, stdlib) against live doctor + REPL",
+      "checker": "agent script rerun green (4 PASS) plus independent probe: doctor 300-char model clips with (+180 chars), short model unmarked, 600-char REPL prompt echoes (+400 chars), short prompt unmarked",
+      "result": "pass",
+      "perf_ms": 24411,
+      "tools": 6,
+      "prompt_tokens": 27762,
+      "completion_tokens": 6616,
+      "cost_usd": 0,
+      "commit": "60f05d2",
+      "features": "display clippers quantify elision exactly (clip_display_line (+N chars); agent truncate [truncated: +N chars]) completing the exact-marker policy across render paths; fresh-project build (live display-clip probe)"
     }
   ]
 }

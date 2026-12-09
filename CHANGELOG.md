@@ -4923,6 +4923,28 @@
   from scratch (tools 5, tok 35823+53696, cached
   28832), external checker passed. Scorecard:
   325/330 projects.
+- Quantify display-clip elisions: mapped from
+  Anthropic's "Building effective agents"
+  (fetched this cycle) — prioritize transparency
+  by explicitly showing the agent's working
+  state. The last two bare-ellipsis clippers
+  now quantify exactly: session.rs
+  clip_display_line renders "(+N chars)" beyond
+  the kept prefix (doctor values, /model, prompt
+  echo, plan steps), and agent.rs truncate()
+  renders "[truncated: +N chars]" (lesson first
+  lines, repo context, retrieval body). Bounds
+  unchanged (same kept counts); only accounting
+  added. Tests:
+  display_line_clips_long_metadata_lines
+  (updated pins (+300)/(+100)) and
+  truncate_quantifies_elision. Suites 256
+  default / 281 http green; release http build
+  ok; mock bench 0/2 documented. Dogfood cycle
+  330 recorded: live display-clip probe (tools
+  6, tok 27762+6616, cached 22316); agent script
+  rerun green plus an independent probe passed.
+  Scorecard: 326/331 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
