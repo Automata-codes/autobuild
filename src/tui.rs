@@ -32,6 +32,11 @@ fn fit(s: &str, width: usize) -> String {
     let mut used = 0usize;
     let mut truncated = false;
     for c in s.chars() {
+        // Never let content execute as terminal commands
+        // inside the frame (CWE-150): drop control chars.
+        if c.is_control() {
+            continue;
+        }
         let cw = char_width(c);
         if used + cw > inner {
             truncated = true;
@@ -104,6 +109,23 @@ mod tests {
         let lines: Vec<&str> = f.lines().collect();
         assert!(lines[0].starts_with('+') && lines[0].ends_with('+'));
         assert!(lines.iter().all(|l| l.chars().count() == 20), "{f}");
+    }
+
+    #[test]
+    fn frame_strips_terminal_control_sequences() {
+        // Body/title/status text comes from file/shell/model
+        // content: raw ESC/BEL bytes would execute as terminal
+        // commands inside the frame (CWE-150). fit() must drop
+        // control chars while keeping the printable text.
+        let f = frame(
+            "ti\u{1b}[2Jtle",
+            "evil\u{1b}]8;;http://x\u{7}text",
+            "st\u{1b}[31matus",
+            40,
+        );
+        assert!(!f.contains('\u{1b}'), "ESC reached frame:\n{f}");
+        assert!(!f.contains('\u{7}'), "BEL reached frame:\n{f}");
+        assert!(f.contains("evil") && f.contains("text"), "printable text lost:\n{f}");
     }
 
     #[test]

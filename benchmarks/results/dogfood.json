@@ -2729,6 +2729,20 @@
       "cost_usd": 0,
       "commit": "4d315ab",
       "features": "terminal rendering strips control characters from untrusted text (prompt/plan/preview/tool output/summary and clipped metadata; ESC/OSC/BEL/CR removed, text preserved); fresh-project build (pentatriacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 195,
+      "date": "2026-12-09",
+      "project": "Regular pentatriacontagonal prism calculator CLI (pentatriaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 17000,
+      "tools": 4,
+      "prompt_tokens": 16610,
+      "completion_tokens": 6047,
+      "cost_usd": 0,
+      "commit": "d9c5d64",
+      "features": "TUI frame rendering strips terminal control characters from title/body/status text (fit drops controls; printable text and width accounting preserved); fresh-project build (pentatriacontagonal prism calculator)"
     }
   ]
 }

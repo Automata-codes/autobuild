@@ -2394,6 +2394,20 @@
   pentatriacontagonal pyramid calculator CLI from scratch
   (tools 5, tok 24960+8420, cached 19512), external
   checker passed. Scorecard: 195/195 projects.
+- TUI frame strips terminal controls: cycle 194 sanitized
+  the REPL/one-shot renderer, but the TUI frame composer
+  (`tui::fit`, used for title/body/status) copied ESC and
+  other control bytes verbatim into the boxed frame — the
+  same CWE-150 injection through the alternate rendering
+  path. `fit` now drops control chars before width
+  accounting (printable text and padding preserved).
+  Test `frame_strips_terminal_control_sequences`; suites
+  206 default / 217 http green, plus live pty smoke
+  (ESC[2J and OSC-8 sequences from file content absent,
+  text kept). Dogfood cycle 195 recorded: pentatriacontagonal
+  prism calculator CLI from scratch (tools 4, tok
+  16610+6047, cached 12484), external checker passed.
+  Scorecard: 196/196 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
