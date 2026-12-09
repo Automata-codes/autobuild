@@ -944,6 +944,15 @@
   Dogfood cycle 84 recorded: Ohm's law calculator CLI from
   scratch (tools 6, tok 21984+7413, cached 17080), external
   checker passed. Scorecard: 85/85 projects.
+- Transcript first-line cap: `first_line` now caps at 200
+  chars (ellipsis-marked, char-counted) — transcript entries
+  previously embedded a whole single-line tool result (up to
+  the 6,000-char ingestion cap) per call, bloating the
+  display summary multiplied by every executed call. Short
+  lines unchanged. Test `first_line_caps_long_lines`;
+  132 tests green. Dogfood cycle 85 recorded: ideal-gas-law
+  CLI from scratch (tools 11, tok 80970+34936, cached 68696),
+  external checker passed. Scorecard: 86/86 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
