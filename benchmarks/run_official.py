@@ -152,6 +152,17 @@ def load_instances(path) -> list:
             raise SystemExit(
                 f"{path}: instance {i} instance_id must be a single path component, got {iid!r}"
             )
+        # repo/base_commit flow into a clone URL and git checkout
+        # args: require owner/name shape and a hex commit-ish so
+        # crafted data cannot traverse the URL or inject git flags.
+        repo_parts = inst["repo"].split("/")
+        if len(repo_parts) != 2 or any(
+            not p or p in (".", "..") or p.startswith("-") or not re.fullmatch(r"[A-Za-z0-9_.-]+", p)
+            for p in repo_parts
+        ):
+            raise SystemExit(f"{path}: instance {i} 'repo' must be an owner/name slug, got {inst['repo']!r}")
+        if not re.fullmatch(r"[0-9a-fA-F]{7,64}", inst["base_commit"]):
+            raise SystemExit(f"{path}: instance {i} 'base_commit' must be a hex commit id, got {inst['base_commit']!r}")
         # Duplicate ids would run the same instance twice in one
         # cohort (wasted runs, duplicate record keys downstream).
         if inst["instance_id"] in seen_ids:

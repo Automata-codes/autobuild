@@ -2783,6 +2783,23 @@
   calculator CLI from scratch (tools 6, tok 26330+5407,
   cached 20140), external checker passed. Scorecard:
   220/220 projects.
+- Instances `repo`/`base_commit` shape-checked at load:
+  key presence/types were validated (cycles 200/210), but
+  values flowed into a clone URL (`github.com/<repo>.git`)
+  and git checkout arguments unchecked — `../evil`,
+  `-upload-pack=…`, `--detach`, and `../HEAD` were all
+  accepted (reproduced pre-fix). `repo` must now be an
+  owner/name slug (no leading-dash or dot segments) and
+  `base_commit` a 7–64 char hex id, refusing by name.
+  Evidence: all four crafted values refused post-fix;
+  hyphenated real shapes (scikit-learn/, 40-hex) load.
+  Suites 210 default / 221 http green (scripts-only
+  change); mock bench 0/2 documented. Dogfood cycle 220
+  recorded: base64url codec CLI from scratch (tools 7, tok
+  32304+10219, cached 26400), external checker passed
+  (first checker draft wrongly flagged correct padding;
+  corrected — the agent was right). Scorecard: 221/221
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

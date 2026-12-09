@@ -3079,6 +3079,20 @@
       "cost_usd": 0,
       "commit": "4f2410a",
       "features": "instances instance_id must be a single path component (crafted ../ ids cannot escape the work root when the runner clones/evaluates); fresh-project build (hectacontagonal prism calculator)"
+    },
+    {
+      "cycle": 220,
+      "date": "2026-12-09",
+      "project": "Base64url codec CLI (b64url.py, stdlib) from scratch",
+      "checker": "stdlib base64 reference cross-check over random binary inputs (lengths 0-69), padded/unpadded variants, invalid alphabet/padding/length cases, TypeError cases, CLI formats (first checker draft wrongly flagged correct padding aGVsbG8= as invalid; corrected)",
+      "result": "pass",
+      "perf_ms": 31402,
+      "tools": 7,
+      "prompt_tokens": 32304,
+      "completion_tokens": 10219,
+      "cost_usd": 0,
+      "commit": "bd56626",
+      "features": "instances repo must be owner/name slug and base_commit a hex id (git clone/checkout arguments cannot traverse or inject flags); fresh-project build (base64url codec CLI)"
     }
   ]
 }
