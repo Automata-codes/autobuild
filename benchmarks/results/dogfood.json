@@ -4731,6 +4731,20 @@
       "cost_usd": 0,
       "commit": "7dbe2c3",
       "features": "windowed (>512KiB) lessons excerpt marker quantified with exact file byte size from metadata instead of bare middle-truncated; stale 6050 bound in large-file test updated to 6100 for longer marker; fresh-project build (live lessons-marker probe)"
+    },
+    {
+      "cycle": 338,
+      "date": "2026-12-09",
+      "project": "TUI frame elision probe (tuiprobe.py, stdlib) against live --tui splash",
+      "checker": "agent script rerun green twice plus independent probe: 100-char model in status bar shows 43 m chars + (+67) == 110 dropped (100 model + 10-char turns tail), every first-frame line exactly 72 chars, short model has no (+ marker",
+      "result": "pass",
+      "perf_ms": 45538,
+      "tools": 9,
+      "prompt_tokens": 41344,
+      "completion_tokens": 13758,
+      "cost_usd": 0,
+      "commit": "f4fa3fd",
+      "features": "TUI fit() quantified: truncated frame lines show exact dropped-char count as (+N) suffix funded by popping kept chars within the same cell budget (bare ellipsis only when suffix cannot fit); wide-char cell invariant preserved; fresh-project build (live TUI probe)"
     }
   ]
 }

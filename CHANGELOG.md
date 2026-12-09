@@ -5099,6 +5099,32 @@
   PASS twice plus an independent rerun PASS
   (marker copied verbatim with 606021-byte
   total). Scorecard: 333/338 projects.
+- Quantify TUI frame line clips: mapped from
+  Anthropic's context-engineering guidance
+  (anthropic.com/engineering/effective-context-engineering-for-ai-agents,
+  fetched this cycle) — bounded displays spend
+  a finite budget and must maximize signal.
+  fit() was the last documented bare clip: a
+  lone ellipsis said "some dropped" for 1 char
+  or 10,000 alike. Truncated lines now carry an
+  exact "(+N)" dropped-char suffix funded by
+  popping kept chars within the same cell
+  budget (bare ellipsis only when the suffix
+  cannot fit a degenerate inner width); the
+  wide-char cell invariant is preserved (pops
+  tracked in cells, drops counted in chars,
+  control chars excluded from the count). Test
+  `frame_quantifies_truncated_line_elision`
+  pins "| xxxxxxxxxx…(+30) |" at width 20 and
+  the CJK case at exactly 20 cells. Suites 261
+  default / 287 http green (zero warnings);
+  release http build ok; mock bench 0/2
+  documented. Dogfood cycle 338 recorded: live
+  TUI probe (tools 9, tok 41344+13758, cached
+  25736); agent script green twice plus an
+  independent probe (43 shown + (+67) == 110,
+  all frame lines 72 chars). Scorecard:
+  334/339 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

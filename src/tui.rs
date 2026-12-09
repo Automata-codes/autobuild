@@ -30,6 +30,7 @@ fn fit(s: &str, width: usize) -> String {
     let inner = width.saturating_sub(4); // "| " + " |"
     let mut clipped = String::new();
     let mut used = 0usize;
+    let mut kept = 0usize; // non-control chars pushed
     let mut truncated = false;
     for c in s.chars() {
         // Never let content execute as terminal commands
@@ -43,18 +44,44 @@ fn fit(s: &str, width: usize) -> String {
             break;
         }
         clipped.push(c);
+        kept += 1;
         used += cw;
     }
     if truncated {
-        // Mark the clip visibly within the same display budget.
-        while used > inner.saturating_sub(1) {
+        // Quantify the clip within the same display budget
+        // (house cap-marker policy): "…(+N)" states exactly
+        // how many non-control chars were dropped, popping
+        // kept chars to fund the suffix. If even the shortest
+        // suffix cannot fit (degenerate inner width), fall
+        // back to the bare ellipsis.
+        let total = s.chars().filter(|c| !c.is_control()).count();
+        let mut dropped = total - kept;
+        let mut suffix = format!("…(+{dropped})");
+        let suffix_w = |sfx: &str| sfx.chars().map(char_width).sum::<usize>();
+        while used + suffix_w(&suffix) > inner {
             match clipped.pop() {
-                Some(last) => used -= char_width(last),
+                Some(last) => {
+                    used -= char_width(last);
+                    dropped += 1;
+                    suffix = format!("…(+{dropped})");
+                }
                 None => break,
             }
         }
-        clipped.push('…');
-        used += 1;
+        let sw = suffix_w(&suffix);
+        if used + sw <= inner {
+            clipped.push_str(&suffix);
+            used += sw;
+        } else {
+            while used > inner.saturating_sub(1) {
+                match clipped.pop() {
+                    Some(last) => used -= char_width(last),
+                    None => break,
+                }
+            }
+            clipped.push('…');
+            used += 1;
+        }
     }
     let pad = inner.saturating_sub(used);
     format!("| {clipped}{} |", " ".repeat(pad))
@@ -168,6 +195,26 @@ mod tests {
         let line = f.lines().nth(3).unwrap();
         assert!(line.contains('…'), "long line clipped silently:\n{f}");
         assert!(f.lines().all(|l| l.chars().count() == 20), "{f}");
+    }
+
+    #[test]
+    fn frame_quantifies_truncated_line_elision() {
+        // The bare ellipsis (cycle 345 predecessor) said "some
+        // dropped" for both 1 char and 10,000. Quantify within
+        // the same cell budget: 40 x's at width 20 (inner 16):
+        // suffix "…(+30)" takes 6 cells, leaving 10 x's shown
+        // and exactly 30 dropped.
+        let f = frame("T", &"x".repeat(40), "ok", 20);
+        let line = f.lines().nth(3).unwrap();
+        assert_eq!(line, "| xxxxxxxxxx…(+30) |", "{f}");
+        assert!(f.lines().all(|l| l.chars().count() == 20), "{f}");
+        // Wide chars: popping for the suffix must keep the
+        // cell-width invariant (chars != cells there).
+        let f = frame("T", &"你".repeat(20), "ok", 20);
+        let line = f.lines().nth(3).unwrap();
+        assert!(line.contains("…(+15)"), "wide-char elision unquantified:\n{f}");
+        let cells: usize = line.chars().map(char_width).sum();
+        assert_eq!(cells, 20, "frame line cell width drifted:\n{f}");
     }
 
     #[test]
