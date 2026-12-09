@@ -213,7 +213,12 @@ def main() -> int:
     # Refuse unknown task ids up front: a typo otherwise crashes
     # run_task on the missing prompt.txt mid-cohort, losing every
     # earlier task's in-memory results (summary writes at end).
-    unknown = [t for t in task_ids if not (TASKS_DIR / t).is_dir()]
+    # Task ids must be single path components: ".." / "a/b" would
+    # escape TASKS_DIR (prompt/check.py resolved outside it).
+    unknown = [
+        t for t in task_ids
+        if Path(t).name != t or t in ("", ".", "..") or not (TASKS_DIR / t).is_dir()
+    ]
     if unknown:
         available = sorted(p.name for p in TASKS_DIR.iterdir() if p.is_dir())
         raise SystemExit(f"unknown task id(s): {unknown} (available: {available})")

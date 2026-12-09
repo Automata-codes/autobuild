@@ -2755,6 +2755,20 @@
   CLI from scratch (tools 4, tok 16364+6455, cached
   12100), external checker passed. Scorecard: 218/218
   projects.
+- Runner task ids must be single path components: the
+  cycle-203 unknown-id check tested only
+  `(TASKS_DIR / tid).is_dir()`, so `--tasks ../results`
+  passed validation, escaped the tasks root, and read its
+  prompt (and would run its `check.py`) from a sibling
+  directory — recorded as a bogus FAIL at exit 0. Task ids
+  now also require `Path(t).name == t` and not be
+  `""`/`"."`/`".."`, refusing traversal selectors by name
+  up front. Suites 210 default / 221 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 218 recorded: hectacontagonal pyramid
+  calculator CLI from scratch (tools 5, tok 24060+11410,
+  cached 19500), external checker passed. Scorecard:
+  219/219 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

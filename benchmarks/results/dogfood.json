@@ -3051,6 +3051,20 @@
       "cost_usd": 0,
       "commit": "298841a",
       "features": "shell capture temp files cleaned by RAII guard on every exit path (spawn/wait errors no longer leak autobuild-shell-* temps); fresh-project build (enneacontagonal prism calculator)"
+    },
+    {
+      "cycle": 218,
+      "date": "2026-12-09",
+      "project": "Regular hectacontagonal pyramid calculator CLI (hectaconpyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 33821,
+      "tools": 5,
+      "prompt_tokens": 24060,
+      "completion_tokens": 11410,
+      "cost_usd": 0,
+      "commit": "8fe1363",
+      "features": "run_bench task ids must be single path components (../ and nested ids refused by name instead of escaping the tasks root); fresh-project build (hectacontagonal pyramid calculator)"
     }
   ]
 }
