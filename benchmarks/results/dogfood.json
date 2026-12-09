@@ -3611,6 +3611,20 @@
       "cost_usd": 0,
       "commit": "b5444d2",
       "features": "whitespace-containing model ids fail fast (malformed model) at the same provider seam as cycles 252-256 guards; fresh-project build (prime toolkit)"
+    },
+    {
+      "cycle": 258,
+      "date": "2026-12-09",
+      "project": "BMI calculator CLI (bmi.py, stdlib) from scratch",
+      "checker": "independent arithmetic reference: exact boundary BMIs at dyadic heights (18.5/25/30 and nextafter below), healthy-range round-trips at dyadic heights, 500 random cases, validation errors, CLI formats (first checker draft asserted exact-boundary category at non-dyadic heights where float rounding lands 1ulp below; restricted to dyadic heights)",
+      "result": "pass",
+      "perf_ms": 46002,
+      "tools": 5,
+      "prompt_tokens": 24439,
+      "completion_tokens": 15641,
+      "cost_usd": 0,
+      "commit": "df4e069",
+      "features": "whitespace-containing API keys fail fast (malformed api key) at the provider seam, completing the config guard family (endpoint empty/scheme/host/whitespace, model empty/whitespace, key empty/whitespace); fresh-project build (BMI calculator)"
     }
   ]
 }

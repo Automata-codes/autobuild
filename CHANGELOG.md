@@ -3451,6 +3451,21 @@
   toolkit from scratch (tools 7, tok 35198+7199,
   cached 29728), external checker passed. Scorecard:
   256/258 projects.
+- Whitespace API keys fail fast by name: the guard
+  family (cycles 252–257) completes — a key with
+  interior whitespace passes `clean_api_key` (ends
+  trimmed, interior verbatim) and otherwise earns an
+  opaque 401 after all retries (RED measured 5.0s).
+  `http_chat` now refuses trimmed keys containing
+  whitespace (`malformed api key: contains
+  whitespace ...`) at the same seam. Test
+  `spaced_api_key_fails_fast_with_named_error` pins
+  three shapes + <2s bound. Suites 212 default / 233
+  http green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 258 recorded: BMI
+  calculator from scratch (tools 5, tok 24439+15641,
+  cached 19000), external checker passed. Scorecard:
+  257/259 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

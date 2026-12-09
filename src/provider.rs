@@ -603,6 +603,13 @@ fn http_chat(
     if p.api_key.trim().is_empty() {
         return Err("empty api key: set AUTOBUILD_API_KEY in the environment".to_string());
     }
+    if p.api_key.trim().chars().any(char::is_whitespace) {
+        return Err(
+            "malformed api key: contains whitespace \
+             (set AUTOBUILD_API_KEY in the environment)"
+                .to_string(),
+        );
+    }
     // Sanitise history before re-sending: a malformed tool call from the
     // model (empty id, non-JSON arguments) otherwise poisons every later
     // request with HTTP 400 (live-found on pylint-7114).
@@ -1343,6 +1350,29 @@ mod tests {
             assert!(
                 started.elapsed() < std::time::Duration::from_secs(2),
                 "spaced model must fail fast, took {:?}",
+                started.elapsed()
+            );
+        }
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn spaced_api_key_fails_fast_with_named_error() {
+        // clean_api_key trims ends but keeps interior whitespace
+        // verbatim; such a key otherwise earns an opaque 401
+        // after all retry attempts.
+        for key in ["test key", "key\tv2", "a b c"] {
+            let p = HttpProvider {
+                endpoint: "https://example.invalid/v1/chat/completions".into(),
+                model: "some-model".into(),
+                api_key: key.to_string(),
+            };
+            let started = std::time::Instant::now();
+            let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+            assert!(err.contains("malformed api key"), "key {key}: {err}");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(2),
+                "spaced key must fail fast, took {:?}",
                 started.elapsed()
             );
         }
