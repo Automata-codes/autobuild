@@ -2741,6 +2741,20 @@
   calculator CLI from scratch (tools 4, tok 16103+5445,
   cached 4804), external checker passed. Scorecard:
   217/217 projects.
+- Shell capture temps cleaned by RAII guard: `run_shell`
+  removed its `autobuild-shell-*` capture files only on
+  the success/timeout paths; spawn and `try_wait` error
+  returns (and a failed second temp creation) leaked
+  them in the shared temp dir. A `TempFiles` drop guard,
+  armed from the first created file, now removes both on
+  every exit path; the success/timeout behavior is
+  unchanged. Test `temp_files_guard_removes_on_drop`;
+  suites 210 default / 221 http green, plus live smoke
+  (temp count unchanged across direct runs). Dogfood
+  cycle 217 recorded: enneacontagonal prism calculator
+  CLI from scratch (tools 4, tok 16364+6455, cached
+  12100), external checker passed. Scorecard: 218/218
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

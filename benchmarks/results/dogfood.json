@@ -3037,6 +3037,20 @@
       "cost_usd": 0,
       "commit": "cbb95ee",
       "features": "session reads share the symlink guard with append/clear (count/load refuse symlinked .autobuild/sessions parents via one session_symlink_blocked helper); fresh-project build (hectagonal prism calculator)"
+    },
+    {
+      "cycle": 217,
+      "date": "2026-12-09",
+      "project": "Regular enneacontagonal prism calculator CLI (enneaconprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 20192,
+      "tools": 4,
+      "prompt_tokens": 16364,
+      "completion_tokens": 6455,
+      "cost_usd": 0,
+      "commit": "298841a",
+      "features": "shell capture temp files cleaned by RAII guard on every exit path (spawn/wait errors no longer leak autobuild-shell-* temps); fresh-project build (enneacontagonal prism calculator)"
     }
   ]
 }

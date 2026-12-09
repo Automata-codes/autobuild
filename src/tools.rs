@@ -683,6 +683,19 @@ fn build_shell_command(
     cmd
 }
 
+/// RAII cleanup for shell capture temp files: removed on every
+/// exit path (success, timeout, spawn/wait errors) instead of
+/// only on the paths that reach the explicit removal.
+struct TempFiles(Vec<std::path::PathBuf>);
+
+impl Drop for TempFiles {
+    fn drop(&mut self) {
+        for p in &self.0 {
+            let _ = std::fs::remove_file(p);
+        }
+    }
+}
+
 /// Shell stays off unless the user set allow_shell. Commands are
 /// killed when they exceed `timeout_secs`, so a hung command
 /// returns partial output instead of blocking the agent forever.
@@ -730,7 +743,11 @@ pub fn run_shell_status(
     );
     let tmp_dir = std::env::temp_dir();
     let (out_path, out_file) = create_exclusive_temp(&tmp_dir, &format!("{uniq}.out"))?;
+    // Guard from the first file on, so a failed second create
+    // (or any later early return) cannot leak either temp.
+    let mut cleanup = TempFiles(vec![out_path.clone()]);
     let (err_path, err_file) = create_exclusive_temp(&tmp_dir, &format!("{uniq}.err"))?;
+    cleanup.0.push(err_path.clone());
     let mut shell_cmd = build_shell_command(
         command,
         workspace,
@@ -771,8 +788,7 @@ pub fn run_shell_status(
     }
     let mut s = read_bounded_capture(&out_path);
     let err = read_bounded_capture(&err_path);
-    let _ = std::fs::remove_file(&out_path);
-    let _ = std::fs::remove_file(&err_path);
+    // TempFiles guard removes both captures on drop (all paths).
     if !err.is_empty() {
         s.push_str(&err);
     }
@@ -785,6 +801,23 @@ pub fn run_shell_status(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn temp_files_guard_removes_on_drop() {
+        // Shell capture temps were removed only on the success/
+        // timeout paths; spawn/try_wait error returns leaked
+        // them. The RAII guard must remove on every exit path.
+        let dir = std::env::temp_dir();
+        let p1 = dir.join(format!("autobuild-guardtest-{}-a.out", std::process::id()));
+        let p2 = dir.join(format!("autobuild-guardtest-{}-b.err", std::process::id()));
+        std::fs::write(&p1, "x").unwrap();
+        std::fs::write(&p2, "y").unwrap();
+        {
+            let _guard = TempFiles(vec![p1.clone(), p2.clone()]);
+            assert!(p1.exists() && p2.exists());
+        }
+        assert!(!p1.exists() && !p2.exists(), "guard did not clean up on drop");
+    }
 
     #[test]
     fn rejects_escapes() {
