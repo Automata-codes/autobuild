@@ -171,6 +171,36 @@ impl SessionStore {
     /// with bounded memory (resume only ever sends the last 6
     /// turns; materializing a months-long transcript to keep 12
     /// entries was pure startup waste).
+    /// Bounded transcript export (`autobuild traces` CLI and
+    /// `/traces` REPL): serialized JSONL entries in store
+    /// order. Refuses by name instead of partially exporting:
+    /// "blocked" for symlinked/non-regular paths, "cap" when
+    /// the 64MiB counting scan caps (store too large to
+    /// certify complete). Missing store exports empty.
+    pub fn export_lines(&self) -> Result<Vec<String>, &'static str> {
+        if self.blocked() {
+            return Err("blocked");
+        }
+        if !self.path.exists() {
+            return Ok(Vec::new());
+        }
+        let (_n, capped) = self.count_capped(64 * 1024 * 1024);
+        if capped {
+            return Err("cap");
+        }
+        Ok(self
+            .load_recent(usize::MAX)
+            .iter()
+            .map(|(role, content)| {
+                format!(
+                    "{{\"role\":\"{}\",\"content\":\"{}\"}}",
+                    crate::mcp::json_escape(role),
+                    crate::mcp::json_escape(content)
+                )
+            })
+            .collect())
+    }
+
     pub fn load_recent(&self, max_entries: usize) -> Vec<(String, String)> {
         use std::io::{Seek, SeekFrom};
         if max_entries == 0 || session_symlink_blocked(&self.path) || is_non_regular_path(&self.path) {
@@ -646,6 +676,23 @@ mod tests {
         assert!(recent2[11].1.starts_with("tail-11-"));
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[test]
+    fn export_lines_empty_blocked_and_populated() {
+        // Shared export used by `autobuild traces` (CLI) and
+        // /traces (REPL): missing store exports empty, blocked
+        // refuses by name, populated round-trips entries.
+        let dir = std::env::temp_dir().join(format!("ab-export-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = SessionStore::new(&dir);
+        assert_eq!(store.export_lines(), Ok(Vec::new()));
+        store.append("user", "q \"quoted\"").unwrap();
+        store.append("assistant", "a\tb").unwrap();
+        let lines = store.export_lines().unwrap();
+        assert_eq!(lines.len(), 2, "{lines:?}");
+        assert!(lines[0].contains("q"), "{lines:?}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -6200,6 +6200,31 @@
   22615+6478, cached 17336); agent script
   rerun green (4 PASS) plus independent
   probes passed. Scorecard: 381/387 projects.
+- /traces slash command parity: the tracing
+  guide (fetched previous cycle) lists
+  inspect/export as first-class session
+  surfaces; doctor already existed as both
+  subcommand and slash command, traces only
+  as a subcommand. /traces now exports in-
+  session through the same shared
+  SessionStore::export_lines helper (blocked
+  and cap refusals named identically), the
+  slash registry and /help grew the command
+  under the cycle-345 parity guard, and the
+  /help Try line gained the append example
+  (cycle 375). Tests:
+  `export_lines_empty_blocked_and_populated`,
+  `slash_traces_exports_store`. Suites 293
+  default / 319 http green (zero warnings);
+  release http build ok; mock bench 0/2
+  documented. Dogfood cycle 387 recorded:
+  live /traces probe (tools 11, errors 0, tok
+  73569+14519, cached 43248); agent script
+  rerun green (4 PASS — agent caught and
+  corrected a flaw in my check-4 spec: /TRACE
+  is a typo that correctly suggests /traces)
+  plus independent probes passed. Scorecard:
+  382/388 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -157,8 +157,8 @@ fn run_session(cfg: &Config, tui_mode: bool) {
 /// (already lowercased) first token, for "Did you mean …?"
 /// recovery on typos. Bounded: tokens over 32 chars never
 /// suggest (a pasted blob starting with '/' must stay cheap).
-const SLASH_COMMANDS: [&str; 9] = [
-    "/help", "/model", "/tools", "/doctor", "/theme", "/clear", "/exit", "/quit", "/q",
+const SLASH_COMMANDS: [&str; 10] = [
+    "/help", "/model", "/tools", "/doctor", "/traces", "/theme", "/clear", "/exit", "/quit", "/q",
 ];
 
 fn suggest_command(command_key: &str) -> Option<&'static str> {
@@ -421,6 +421,40 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
             "/doctor" => {
                 if writeln!(out, "  {}", doctor(cfg)).is_err() {
                     return;
+                }
+            }
+            "/traces" => {
+                // Same bounded export as `autobuild traces`
+                // (cycle 386), via the shared store helper:
+                // refusals are named, never partial exports.
+                match store.export_lines() {
+                    Ok(lines) => {
+                        for line in &lines {
+                            if writeln!(out, "  {line}").is_err() {
+                                return;
+                            }
+                        }
+                    }
+                    Err("blocked") => {
+                        if writeln!(
+                            out,
+                            "  traces: session store blocked (symlinked or non-regular path); nothing exported"
+                        )
+                        .is_err()
+                        {
+                            return;
+                        }
+                    }
+                    Err(_) => {
+                        if writeln!(
+                            out,
+                            "  traces: session store exceeds the 64MiB export cap; nothing exported"
+                        )
+                        .is_err()
+                        {
+                            return;
+                        }
+                    }
                 }
             }
             _ if input.starts_with('/') => {
@@ -1192,6 +1226,29 @@ mod tests {
     }
 
     #[test]
+    fn slash_traces_exports_store() {
+        // /traces parity with the `autobuild traces` subcommand
+        // (cycle 386): same bounded export, in-session.
+        let dir = std::env::temp_dir().join(format!("ab-slashtraces-{}", std::process::id()));
+        let sessions = dir.join(".autobuild").join("sessions");
+        std::fs::create_dir_all(&sessions).unwrap();
+        std::fs::write(
+            sessions.join("session.jsonl"),
+            "{\"role\":\"user\",\"content\":\"hello-q\"}\n{\"role\":\"assistant\",\"content\":\"hello-a\"}\n",
+        )
+        .unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut input = std::io::Cursor::new(b"/traces\n/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("hello-q"), "trace export missing user entry:\n{text}");
+        assert!(text.contains("hello-a"), "trace export missing assistant entry:\n{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn display_line_clips_long_metadata_lines() {
         // Prompt echoes and plan steps are metadata, printed raw:
         // a paste-sized prompt or a heredoc command in a plan
@@ -1749,9 +1806,10 @@ pub fn help_text() -> &'static str {
      /model   show provider + model + endpoint\n  \
      /tools   show agent tool syntax\n  \
      /doctor  workspace + config health\n  \
+     /traces  export session transcript as JSONL\n  \
      /theme   show Automata brand palette\n  \
      /clear   remove this conversation from memory and disk\n  \
      /exit    quit (aliases /quit, /q)\n\
      Try:  list files  ·  read README.md  ·  grep autobuild\n      \
-     write notes.txt: hello --yes  ·  edit notes.txt: hello => hi --yes"
+     write notes.txt: hello --yes  ·  edit notes.txt: hello => hi --yes  ·  append notes.txt: more --yes"
 }

@@ -442,31 +442,28 @@ fn seed_notes_scaffold(workspace: &std::path::Path) {
 /// nothing and succeeds (empty trace).
 fn export_traces(cfg: &Config) -> ExitCode {
     let store = autobuild_lib::session_store::SessionStore::new(&cfg.workspace);
-    if store.blocked() {
-        let mut err = std::io::stderr().lock();
-        out_line(
-            &mut err,
-            "traces: session store blocked (symlinked or non-regular path); nothing exported",
-        );
-        return ExitCode::FAILURE;
-    }
-    let (_n, capped) = store.count_capped(64 * 1024 * 1024);
-    if capped {
-        let mut err = std::io::stderr().lock();
-        out_line(
-            &mut err,
-            "traces: session store exceeds the 64MiB export cap; nothing exported",
-        );
-        return ExitCode::FAILURE;
-    }
+    let lines = match store.export_lines() {
+        Ok(lines) => lines,
+        Err("blocked") => {
+            let mut err = std::io::stderr().lock();
+            out_line(
+                &mut err,
+                "traces: session store blocked (symlinked or non-regular path); nothing exported",
+            );
+            return ExitCode::FAILURE;
+        }
+        Err(_) => {
+            let mut err = std::io::stderr().lock();
+            out_line(
+                &mut err,
+                "traces: session store exceeds the 64MiB export cap; nothing exported",
+            );
+            return ExitCode::FAILURE;
+        }
+    };
     let mut out = std::io::stdout().lock();
-    for (role, content) in store.load_recent(usize::MAX) {
-        let line = format!(
-            "{{\"role\":\"{}\",\"content\":\"{}\"}}",
-            mcp::json_escape(&role),
-            mcp::json_escape(&content)
-        );
-        if !out_line(&mut out, &line) {
+    for line in &lines {
+        if !out_line(&mut out, line) {
             return ExitCode::FAILURE;
         }
     }

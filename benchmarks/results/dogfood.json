@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -5433,6 +5433,21 @@
       "cost_usd": 0,
       "commit": "b43ddcd",
       "features": "autobuild traces subcommand exports the session transcript as JSONL (bounded: blocked refused, 64MiB counting cap, strict flag compatibility like init); traces are inspectable/exportable locally mirroring dashboard trace export; fresh-project build (live traces probe)"
+    },
+    {
+      "cycle": 387,
+      "date": "2026-12-09",
+      "project": "Slash-traces parity probe (slashtrace.py, stdlib) against live REPL + CLI",
+      "checker": "agent script rerun green (4 PASS; agent caught prompt check-4 flaw: /TRACE is a typo correctly suggesting /traces, adapted to assert suggestion + /TRACES case dispatch) plus independent probes: REPL export contains all entries, CLI JSONL parsed-equal, help lists /traces + append example",
+      "result": "pass",
+      "perf_ms": 56322,
+      "tools": 11,
+      "tool_errors": 0,
+      "prompt_tokens": 73569,
+      "completion_tokens": 14519,
+      "cost_usd": 0,
+      "commit": "fcd195d",
+      "features": "/traces slash command exports session transcript in-session via shared SessionStore::export_lines (blocked/cap refusals named, CLI and REPL byte-identical entries); SLASH_COMMANDS + help updated under parity guard, Try line gains append example; fresh-project build (/traces parity probe)"
     }
   ]
 }
