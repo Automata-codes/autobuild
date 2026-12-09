@@ -2925,6 +2925,20 @@
       "cost_usd": 0,
       "commit": "9cd6994",
       "features": "run_bench isolates per-task failures (unexpected exceptions record a FAIL result and the cohort continues instead of losing all results); fresh-project build (hexacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 209,
+      "date": "2026-12-09",
+      "project": "Regular hexacontagonal prism calculator CLI (hexaconprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 19128,
+      "tools": 6,
+      "prompt_tokens": 26874,
+      "completion_tokens": 6232,
+      "cost_usd": 0,
+      "commit": "e1fb6f2",
+      "features": "comparison generator type-checks results/records at load (bool pass, finite non-negative seconds, string ids, int trial; wrong-typed fields refuse by name instead of miscounting or crashing); fresh-project build (hexacontagonal prism calculator)"
     }
   ]
 }

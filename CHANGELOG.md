@@ -2612,6 +2612,22 @@
   recorded: hexacontagonal pyramid calculator CLI from
   scratch (tools 6, tok 25758+9220, cached 11948), external
   checker passed. Scorecard: 209/209 projects.
+- Comparison load type-checks fields: cycle 199 validated
+  shapes/keys, but wrong types still slipped through —
+  a string `"false"` pass counted as a pass by truthiness,
+  a string `seconds` crashed the aggregate sum with a
+  traceback, and a string `trial` raised `TypeError` in
+  the headline-rate comparison. `load()` now also requires
+  `task`/`agent`/`instance_id` strings, `pass` a real bool,
+  `seconds` a finite number >= 0, and `trial` an int >= 1,
+  refusing by name before any aggregation. Evidence:
+  typed fixtures refused cleanly post-fix; real
+  regeneration byte-identical. Suites 206 default / 217
+  http green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 209 recorded: hexacontagonal
+  prism calculator CLI from scratch (tools 6, tok
+  26874+6232, cached 22316), external checker passed.
+  Scorecard: 210/210 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

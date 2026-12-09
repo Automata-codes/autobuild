@@ -10,6 +10,7 @@ The self-hosted comparison is full-loop vs loop-off ablation vs
 no-model baseline on identical tasks, plus the official subset.
 """
 import json
+import math
 import os
 import sys
 from pathlib import Path
@@ -75,6 +76,16 @@ def load(name):
             for k in ("task", "pass", "seconds"):
                 if k not in r:
                     raise SystemExit(f"{path}: result record missing {k!r}")
+            # Types matter to the aggregates: a string "false"
+            # pass would count as a pass (truthiness), and a
+            # string seconds crashed sum() with a traceback.
+            if not isinstance(r["task"], str):
+                raise SystemExit(f"{path}: result task must be a string")
+            if not isinstance(r["pass"], bool):
+                raise SystemExit(f"{path}: result pass must be a bool, got {r['pass']!r}")
+            secs = r["seconds"]
+            if isinstance(secs, bool) or not isinstance(secs, (int, float)) or not math.isfinite(secs) or secs < 0:
+                raise SystemExit(f"{path}: result seconds must be a finite number >= 0, got {secs!r}")
     records = data.get("records")
     if records is not None:
         if not isinstance(records, list) or any(not isinstance(r, dict) for r in records):
@@ -83,6 +94,11 @@ def load(name):
             for k in ("agent", "instance_id"):
                 if k not in r:
                     raise SystemExit(f"{path}: record missing {k!r}")
+                if not isinstance(r[k], str):
+                    raise SystemExit(f"{path}: record {k} must be a string")
+            trial = r.get("trial", 1)
+            if isinstance(trial, bool) or not isinstance(trial, int) or trial < 1:
+                raise SystemExit(f"{path}: record trial must be an int >= 1, got {trial!r}")
     return data
 
 
