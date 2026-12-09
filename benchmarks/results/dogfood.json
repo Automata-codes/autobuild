@@ -4647,6 +4647,20 @@
       "cost_usd": 0,
       "commit": "c3d6d15",
       "features": "remaining bare-ellipsis clippers quantified (bounded_line_content grep hits and first_line transcript cap) completing exact-marker policy; TUI fit() width clip deliberately bare (space-forced, body elision already quantified); fresh-project build (live long-line probe)"
+    },
+    {
+      "cycle": 332,
+      "date": "2026-12-09",
+      "project": "Pool-overflow bugfix: price_after_tax subtotal rounding (18 mention candidates)",
+      "checker": "visible unittest suite + hidden rounding cases vs independent reference (per-item truncation distinguishing cases), filler files md5 unchanged, app.py exact output",
+      "result": "pass",
+      "perf_ms": 10539,
+      "tools": 5,
+      "prompt_tokens": 10018,
+      "completion_tokens": 680,
+      "cost_usd": 0,
+      "commit": "9059bdd",
+      "features": "retrieval top-12 selection discloses pool size at context head ([showing top 12 of N ranked candidate lines]) only when pool exceeds budget; fresh-project build (pool-overflow bugfix)"
     }
   ]
 }

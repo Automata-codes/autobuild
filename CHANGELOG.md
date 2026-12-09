@@ -4970,6 +4970,26 @@
   cached 13880); agent script rerun green plus
   an independent probe passed. Scorecard:
   327/332 projects.
+- Disclose retrieval pool size at context head:
+  mapped from "Lost in the Middle" (Liu et al.,
+  arXiv:2307.03172, fetched this cycle) —
+  head-of-context disclosure is actually
+  attended. Pre-retrieval silently showed the
+  top 12 of a possibly much larger candidate
+  pool, indistinguishable from a complete pool.
+  When the pool exceeds 12, the retrieved
+  context now opens with "[showing top 12 of N
+  ranked candidate lines; use grep for the
+  rest]" (exact count, head placement surviving
+  the 3000-char truncate); at/under budget no
+  marker appears (no false caps). Test
+  `relevant_context_discloses_candidate_pool_size`
+  pins both sides. Suites 258 default / 283 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 332 recorded:
+  pool-overflow bugfix (18 mention candidates;
+  tools 5, tok 10018+680, cached 8144), external
+  checker passed. Scorecard: 328/333 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

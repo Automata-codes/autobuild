@@ -1504,8 +1504,17 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
         return marker;
     }
     scored.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    // Exact-cap disclosure: top-12 selection over a larger pool
+    // must not look complete (head position - best attended, and
+    // truncate() below keeps the head).
+    let pool_total = scored.len();
     let lines: Vec<String> = scored.into_iter().take(12).map(|(line, _)| line).collect();
     let body = lines.join("\n");
+    let body = if pool_total > 12 {
+        format!("[showing top 12 of {pool_total} ranked candidate lines; use grep for the rest]\n{body}")
+    } else {
+        body
+    };
     if marker.is_empty() {
         truncate(&body, 3_000)
     } else {
@@ -5035,6 +5044,31 @@ mod tests {
         assert!(
             ctx.contains("18 entr(ies) unscanned"),
             "unscanned count not exact in marker:\n{ctx}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevant_context_discloses_candidate_pool_size() {
+        // Top-12 selection was silent: with 20 ranked candidates
+        // the model saw 12 lines indistinguishable from a
+        // complete pool. Exact-cap policy: when the pool exceeds
+        // the display budget, disclose "top 12 of N" at the head;
+        // at or under budget, no false marker.
+        let dir = std::env::temp_dir().join(format!("ab-relpool-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let lines: Vec<String> = (0..20).map(|i| format!("target_token filler {i}")).collect();
+        std::fs::write(dir.join("many.py"), lines.join("\n")).unwrap();
+        let ctx = relevant_context(&dir, "fix target_token bug");
+        assert!(
+            ctx.contains("top 12 of 20 ranked candidate lines"),
+            "pool size undisclosed:\n{ctx}"
+        );
+        std::fs::write(dir.join("many.py"), "target_token one\ntarget_token two\n").unwrap();
+        let ctx = relevant_context(&dir, "fix target_token bug");
+        assert!(
+            !ctx.contains("ranked candidate"),
+            "false pool marker at/under budget:\n{ctx}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
