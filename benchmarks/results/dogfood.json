@@ -2351,6 +2351,20 @@
       "cost_usd": 0,
       "commit": "61de99b",
       "features": "edit_replace refuses non-regular targets before opening and bounds its read by construction (take cap+1; stat-error/growth races cannot reopen unbounded read_to_string); fresh-project build (heneicosagonal prism calculator)"
+    },
+    {
+      "cycle": 168,
+      "date": "2026-12-09",
+      "project": "Regular docosagonal pyramid calculator CLI (docopyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 24738,
+      "tools": 5,
+      "prompt_tokens": 24399,
+      "completion_tokens": 9635,
+      "cost_usd": 0,
+      "commit": "6279ff4",
+      "features": "approved direct edit/write failures no longer prescribe the no-op Re-run with --yes remedy (hint only when approval withheld); fresh-project build (docosagonal pyramid calculator)"
     }
   ]
 }

@@ -301,10 +301,14 @@ impl<'a> Agent<'a> {
                             format!("Edited {} ({count} replacement(s)).", p.display()),
                             Some("approval recorded".into()),
                         ),
-                        Err(e) => (
-                            format!("Not edited: {e}. Re-run with --yes to approve."),
-                            None,
-                        ),
+                        Err(e) => {
+                            let hint = if approved_eff {
+                                ""
+                            } else {
+                                ". Re-run with --yes to approve."
+                            };
+                            (format!("Not edited: {e}{hint}"), None)
+                        }
                     }
                 }
                 None => ("Edit syntax: edit <path>: <find> => <repl>".to_string(), None),
@@ -358,10 +362,14 @@ impl<'a> Agent<'a> {
             }
             match tools::write_file(ws, &path, &content, approved_eff) {
                 Ok(p) => (format!("Wrote {}.", p.display()), Some("approval recorded".into())),
-                Err(e) => (
-                    format!("Not written: {e}. Re-run with --yes to approve."),
-                    None,
-                ),
+                Err(e) => {
+                    let hint = if approved_eff {
+                        ""
+                    } else {
+                        ". Re-run with --yes to approve."
+                    };
+                    (format!("Not written: {e}{hint}"), None)
+                }
             }
         } else if let Some(rest) = run_rest {
             plan.push("Run shell command (opt-in only)".into());
@@ -3108,6 +3116,48 @@ mod tests {
         assert!(
             out2.contains("[… truncated: showing first 16384 bytes"),
             "over-cap truncation not disclosed"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn approved_mutation_failures_omit_rerun_hint() {
+        // Every direct edit/write error appended "Re-run with
+        // --yes to approve." - including failures that already
+        // ran approved (missing file, unwritable target), where
+        // the prescribed remedy is a no-op loop. The hint must
+        // appear only when approval was actually withheld.
+        let dir = std::env::temp_dir().join(format!("ab-rerunhint-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("file.txt"), "hello\n").unwrap();
+        std::fs::create_dir_all(dir.join("somedir.txt")).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("edit missing.txt: hello => bye", true);
+        assert!(r.summary.contains("Not edited"), "summary: {}", r.summary);
+        assert!(
+            !r.summary.contains("Re-run with --yes"),
+            "approved edit failure prescribed --yes remedy: {}",
+            r.summary
+        );
+        let r = agent.run("write somedir.txt: content", true);
+        assert!(r.summary.contains("Not written"), "summary: {}", r.summary);
+        assert!(
+            !r.summary.contains("Re-run with --yes"),
+            "approved write failure prescribed --yes remedy: {}",
+            r.summary
+        );
+        let r = agent.run("edit file.txt: hello => bye", false);
+        assert!(
+            r.summary.contains("Re-run with --yes"),
+            "unapproved failure lost its remedy hint: {}",
+            r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

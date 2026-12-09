@@ -1955,6 +1955,20 @@
   cycle 167 recorded: heneicosagonal prism calculator CLI
   from scratch (tools 4, tok 16803+5830, cached 12484),
   external checker passed. Scorecard: 168/168 projects.
+- No no-op remedy in mutation failures: every direct
+  edit/write error appended "Re-run with --yes to approve."
+  — including failures that already ran approved (missing
+  file, non-regular target, unwritable path), where the
+  prescribed remedy changes nothing and loops the user.
+  The hint now appears only when approval was withheld;
+  the underlying error is unchanged. Test
+  `approved_mutation_failures_omit_rerun_hint` (approved
+  edit/write failures omit it, unapproved keeps it); suites
+  189 default / 197 http green, plus live smokes both ways.
+  Dogfood cycle 168 recorded: docosagonal pyramid
+  calculator CLI from scratch (tools 5, tok 24399+9635,
+  cached 17976), external checker passed. Scorecard:
+  169/169 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
