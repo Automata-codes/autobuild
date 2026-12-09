@@ -1155,6 +1155,29 @@ mod tests {
     }
 
     #[test]
+    fn help_lists_exactly_the_slash_commands() {
+        // Help/dispatch drift was fixed by hand three times
+        // (cycles 308/319-321): pin both directions token-wise
+        // so adding a command without updating /help (or
+        // advertising a phantom one) fails here, not in a
+        // user's terminal. Aliases group on the /exit line.
+        let tokens: Vec<&str> = help_text()
+            .split_whitespace()
+            .map(|t| t.trim_matches(|c| matches!(c, '(' | ')' | ',')))
+            .filter(|t| t.starts_with('/'))
+            .collect();
+        for cmd in SLASH_COMMANDS {
+            assert!(tokens.contains(&cmd), "help omits {cmd}: tokens={tokens:?}");
+        }
+        for tok in &tokens {
+            assert!(
+                SLASH_COMMANDS.contains(tok),
+                "help advertises unknown command {tok}: tokens={tokens:?}"
+            );
+        }
+    }
+
+    #[test]
     fn display_line_clips_long_metadata_lines() {
         // Prompt echoes and plan steps are metadata, printed raw:
         // a paste-sized prompt or a heredoc command in a plan

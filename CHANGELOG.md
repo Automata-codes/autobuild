@@ -5277,6 +5277,32 @@
   20905+3687, cached 17708); agent script
   rerun green (3 PASS) plus an independent
   probe passed. Scorecard: 340/345 projects.
+- Pin slash-help/dispatch parity by test:
+  mapped from OpenAI's agents guidance
+  (developers.openai.com/api/docs/guides/agents,
+  fetched this cycle) — runtime surfaces must
+  state/manage what they actually execute.
+  This cycle's audit found /help and the
+  dispatch table in exact agreement (all nine
+  commands incl. /quit and /q aliases listed;
+  CLI --help likewise accurate), but parity
+  rested on spot assertions while drift had
+  already needed manual fixes three times
+  (cycles 308/319-321). New token-wise guard
+  `help_lists_exactly_the_slash_commands`
+  checks both directions (every dispatched
+  command listed; every listed token a real
+  command), proven effective by a temporary
+  mutation (help text renamed /theme ->
+  named failure "help omits /theme", restored
+  green). No product behavior change. Suites
+  267 default / 293 http green; release http
+  build ok; mock bench 0/2 documented. Dogfood
+  cycle 345 recorded: live help-parity probe
+  (tools 5, tok 21509+6215, cached 16824);
+  agent script rerun green (4 PASS) plus an
+  independent probe passed. Scorecard:
+  341/346 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
