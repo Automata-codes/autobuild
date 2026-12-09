@@ -1107,6 +1107,17 @@
   cylinder calculator CLI from scratch (tools 5,
   tok 19713+5174, cached 15800), external checker passed.
   Scorecard: 99/99 projects.
+- Case-insensitive effort detection: `reasoning_effort_for`
+  lowercases the model name before the muse-ember substring
+  check, so `META/MUSE-EMBER-1.1:FREE` and mixed-case spellings
+  get max effort (and doctor agrees, sharing the predicate)
+  instead of silently falling back to default. Non-muse models
+  unchanged in any case. Test extended
+  `reasoning_effort_only_max_for_muse_ember`; suites 141
+  default / 148 http green. Dogfood cycle 99 recorded: cone
+  calculator CLI from scratch (tools 9, tok 43853+10766,
+  cached 37128), external checker passed. Scorecard:
+  100/100 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

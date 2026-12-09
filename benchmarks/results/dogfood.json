@@ -1385,6 +1385,20 @@
       "cost_usd": 0,
       "commit": "5c2d508",
       "features": "provider name case/whitespace normalization (HTTP/Mock spellings restored, unknowns still error); fresh-project build (cylinder calculator)"
+    },
+    {
+      "cycle": 99,
+      "date": "2026-12-08",
+      "project": "Cone calculator CLI (cone.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random r/h cases, 3-4-5 cone exacts, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 29464,
+      "tools": 9,
+      "prompt_tokens": 43853,
+      "completion_tokens": 10766,
+      "cost_usd": 0,
+      "commit": "e3dbc26",
+      "features": "case-insensitive muse-ember effort detection; fresh-project build (cone calculator)"
     }
   ]
 }

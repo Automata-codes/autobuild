@@ -242,7 +242,7 @@ pub fn retry_delay_ms(
 /// Ember accepts (and we ask for) the maximum; every other model
 /// keeps the provider default and the historical payload.
 pub fn reasoning_effort_for(model: &str) -> &'static str {
-    if model.contains("muse-ember") {
+    if model.to_ascii_lowercase().contains("muse-ember") {
         "max"
     } else {
         "default"
@@ -904,6 +904,11 @@ mod tests {
     fn reasoning_effort_only_max_for_muse_ember() {
         assert_eq!(reasoning_effort_for("meta/muse-ember-1.1:free"), "max");
         assert_eq!(reasoning_effort_for("stealth/tinsel-alpha"), "default");
+        // Case-insensitive (provider spellings vary by source);
+        // doctor and the request builder share this predicate.
+        assert_eq!(reasoning_effort_for("META/MUSE-EMBER-1.1:FREE"), "max");
+        assert_eq!(reasoning_effort_for("Meta/Muse-Ember-2"), "max");
+        assert_eq!(reasoning_effort_for("STEALTH/TINSEL-ALPHA"), "default");
     }
 
     #[test]
