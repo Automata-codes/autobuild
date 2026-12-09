@@ -3749,6 +3749,23 @@
   recorded: Mastermind scorer from scratch (tools 5,
   tok 20393+5647, cached 16056), external checker
   passed. Scorecard: 273/277 projects.
+- Doctor effort claim requires a sendable key:
+  cycle 276 mirrored model/endpoint guards, but a
+  whitespace/control-containing key passes
+  `clean_api_key` (doctor: has_key=true) while
+  `http_chat` refuses it pre-send (cycles 258/269),
+  so doctor could still claim effort sent. A shared
+  `api_key_sendable` predicate (trimmed non-empty,
+  no whitespace/control) now gates the claim beside
+  the model/endpoint checks. Test
+  `api_key_sendable_matches_chat_guards` pins the
+  predicate against every guarded shape. Suites 220
+  default / 245 http green; release http build ok;
+  mock bench 0/2 documented. Dogfood cycle 277
+  recorded: periodic-table element lookup from
+  scratch (tools 5, tok 23123+6695, cached 18232),
+  external checker passed. Scorecard: 274/278
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -3877,6 +3877,20 @@
       "cost_usd": 0,
       "commit": "aa2f69f",
       "features": "doctor effort claim mirrors http_chat guards via shared endpoint_sendable plus blank-model check (was: effort could claim sent for configurations the chat seam refuses pre-send); fresh-project build (Mastermind scorer)"
+    },
+    {
+      "cycle": 277,
+      "date": "2026-12-09",
+      "project": "Periodic-table element lookup CLI (elements.py, stdlib) from scratch",
+      "checker": "independent literal 20-row table: all by_symbol/by_number/by_name round-trips, case normalization variants, rejections, CLI symbol/number/name paths",
+      "result": "pass",
+      "perf_ms": 33089,
+      "tools": 5,
+      "prompt_tokens": 23123,
+      "completion_tokens": 6695,
+      "cost_usd": 0,
+      "commit": "4822a95",
+      "features": "doctor effort claim requires a sendable API key via shared api_key_sendable (whitespace/control keys no longer claim sent; predicate unit-pinned, doctor wiring compile+suite covered); fresh-project build (element lookup)"
     }
   ]
 }

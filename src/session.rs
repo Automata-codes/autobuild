@@ -650,11 +650,15 @@ pub fn doctor(cfg: &Config) -> String {
     // fallback, unknown provider, and feature-less builds
     // never send it; don't claim it.
     let effort = crate::provider::reasoning_effort_for(&cfg.model);
-    // Mirror http_chat's pre-send guards: a blank model or an
-    // unsendable endpoint refuses before any request, so the
-    // effort cannot claim to be sent in those configurations.
+    // Mirror http_chat's pre-send guards: a blank model, an
+    // unsendable endpoint, or an unsendable key refuses before
+    // any request, so the effort cannot claim to be sent in
+    // those configurations.
     let effort_sent = effective_http
-        && has_key
+        && cfg
+            .api_key()
+            .map(|k| crate::provider::api_key_sendable(&k))
+            .unwrap_or(false)
         && !cfg.model.trim().is_empty()
         && crate::provider::endpoint_sendable(&cfg.endpoint);
     let effort_display = if effort_sent {

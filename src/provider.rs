@@ -549,6 +549,18 @@ fn read_bounded_response(resp: ureq::Response, max_bytes: usize) -> Result<Strin
     String::from_utf8(buf).map_err(|e| format!("provider response is not valid UTF-8: {e}"))
 }
 
+/// Whether an API key would survive `http_chat`'s pre-send
+/// guards (cycles 253/258/269): trimmed non-empty with no
+/// whitespace or control characters anywhere after trimming.
+/// Doctor's effort claim uses this same predicate.
+pub fn api_key_sendable(key: &str) -> bool {
+    let trimmed = key.trim();
+    !trimmed.is_empty()
+        && !trimmed
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control())
+}
+
 /// Whether an endpoint string would survive `http_chat`'s
 /// fail-fast guards (cycles 252–261): non-empty, http(s) scheme,
 /// non-empty host sub-part (userinfo stripped, bracketed IPv6
@@ -1608,6 +1620,20 @@ mod tests {
         ] {
             assert!(!endpoint_sendable(bad), "should refuse: {bad:?}");
         }
+    }
+
+    #[test]
+    fn api_key_sendable_matches_chat_guards() {
+        // Shared predicate (doctor effort claim mirrors http_chat):
+        // trimmed non-empty with no whitespace/control anywhere.
+        for good in ["test-key", "test-key-abc123", "a"] {
+            assert!(api_key_sendable(good), "should send: {good}");
+        }
+        for bad in ["", "   ", "test key", "key\tv2", "te\u{7}st", "a b c"] {
+            assert!(!api_key_sendable(bad), "should refuse: {bad:?}");
+        }
+        // End-trimmed keys (the clean_api_key shape) send.
+        assert!(api_key_sendable("  padded-key  "));
     }
 
     #[cfg(feature = "http")]
