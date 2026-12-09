@@ -1919,6 +1919,25 @@
   recorded: icosagonal prism calculator CLI from scratch
   (tools 5, tok 19612+4706, cached 15800), external checker
   passed. Scorecard: 166/166 projects.
+- Readers refuse non-regular files before opening:
+  `read_file_probe`/`read_range_capped` checked existence
+  then `File::open` — on a FIFO the open blocks until a
+  writer appears, and reads carry no timeout, so one pipe
+  in a workspace hung the turn forever (a trickling writer
+  could stall even a successful open indefinitely). Both
+  readers now share `open_regular_file` (symlink-metadata
+  `is_file` check): FIFOs/devices/sockets/directories get a
+  prompt "not a regular file" denial; regular-file bounded
+  streaming is unchanged. Two prior FIFO-streaming tests
+  were repurposed to pin prompt refusal even with a live
+  writer. Tests
+  `reads_refuse_non_regular_files_without_blocking`,
+  `read_file_refuses_live_fifo_promptly`,
+  `read_range_refuses_live_fifo_promptly`; suites 187
+  default / 195 http green. Dogfood cycle 166 recorded:
+  heneicosagonal pyramid calculator CLI from scratch
+  (tools 6, tok 29142+6457, cached 24108), external checker
+  passed. Scorecard: 167/167 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

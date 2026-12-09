@@ -109,6 +109,26 @@ pub fn read_file(workspace: &Path, rel: &str, max_bytes: usize) -> Result<String
 /// the file afterwards to decide truncation or bytes shown —
 /// that races concurrent writes and miscounts lossy expansion
 /// (invalid bytes decode to 3-byte replacement chars).
+/// Open a resolved path for reading, refusing non-regular
+/// files first: `File::open` on a FIFO blocks until a writer
+/// appears (and reads carry no timeout), so a pipe/device in
+/// the workspace would hang the turn before any byte bound
+/// could apply. Directories/devices/sockets get the same
+/// prompt refusal instead of a platform read error.
+fn open_regular_file(path: &Path) -> Result<std::fs::File, ToolError> {
+    match std::fs::symlink_metadata(path) {
+        Ok(m) if m.file_type().is_file() => {}
+        Ok(_) => {
+            return Err(ToolError::Denied(format!(
+                "not a regular file: {}",
+                path.display()
+            )))
+        }
+        Err(e) => return Err(ToolError::Io(e)),
+    }
+    std::fs::File::open(path).map_err(ToolError::Io)
+}
+
 pub fn read_file_probe(
     workspace: &Path,
     rel: &str,
@@ -119,7 +139,7 @@ pub fn read_file_probe(
     if !path.exists() {
         return Err(ToolError::NotFound(path));
     }
-    let file = std::fs::File::open(&path).map_err(ToolError::Io)?;
+    let file = open_regular_file(&path)?;
     let limit = u64::try_from(max_bytes).unwrap_or(u64::MAX);
     let mut bytes = Vec::new();
     file.take(limit.saturating_add(1))
@@ -177,7 +197,7 @@ pub fn read_range_capped(
     if !path.exists() {
         return Err(ToolError::NotFound(path));
     }
-    let file = std::fs::File::open(&path).map_err(ToolError::Io)?;
+    let file = open_regular_file(&path)?;
     let mut reader = std::io::BufReader::with_capacity(8192, file);
     let target = offset.saturating_add(max_chars);
     let mut out = String::new();
@@ -763,10 +783,12 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn read_range_stops_without_reading_to_eof() {
-        // Paging must stream: asking for 3 chars must not require
-        // consuming the whole input. A FIFO whose writer stays
-        // open for 3s exposes whole-file reads as a hang-until-EOF.
+    fn read_range_refuses_live_fifo_promptly() {
+        // Paging a FIFO streamed until the bounded page filled,
+        // but a writer that trickles or never closes stalls it
+        // forever (no read timeout exists). Non-regular files
+        // are refused by metadata instead - prompt even with a
+        // live writer holding the pipe open.
         use std::io::Write as _;
         let dir = std::env::temp_dir().join(format!("ab-rangefifo-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -785,11 +807,14 @@ mod tests {
             }
         });
         let start = std::time::Instant::now();
-        let out = read_range(&dir, "big.txt", 2, 3).unwrap();
-        assert_eq!(out, "234");
+        let err = read_range(&dir, "big.txt", 2, 3).unwrap_err();
+        assert!(
+            err.to_string().contains("not a regular file"),
+            "live FIFO not refused: {err}"
+        );
         assert!(
             start.elapsed() < std::time::Duration::from_millis(1500),
-            "paged read waited for EOF instead of streaming: {:?}",
+            "refusal waited on the FIFO: {:?}",
             start.elapsed()
         );
         let _ = std::fs::remove_dir_all(&dir);
@@ -797,10 +822,63 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
-    fn read_file_does_not_load_whole_file() {
-        // Bounded reads must be bounded in fact: read_file(.., 5)
-        // on a FIFO whose writer stays open 3s must return the
-        // first 5 bytes immediately, not after EOF.
+    fn reads_refuse_non_regular_files_without_blocking() {
+        // File::open on a FIFO blocks until a writer appears,
+        // and reads have no timeout: one FIFO in a workspace
+        // hung the agent turn forever. Readers must refuse
+        // non-regular files by metadata before opening.
+        let dir = std::env::temp_dir().join(format!("ab-fiforead-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fifo = dir.join("pipe");
+        let st = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .expect("mkfifo available");
+        assert!(st.success(), "mkfifo failed");
+        use std::sync::mpsc;
+        use std::time::Duration;
+        let (tx, rx) = mpsc::channel();
+        let d = dir.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(
+                read_file_probe(&d, "pipe", 1024)
+                    .map(|(t, _, _)| t)
+                    .map_err(|e| e.to_string()),
+            );
+        });
+        match rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(Ok(t)) => panic!("fifo probe returned text: {t:?}"),
+            Ok(Err(e)) => assert!(e.contains("not a regular file"), "{e}"),
+            Err(_) => panic!("read_file_probe blocked opening a FIFO (no writer)"),
+        }
+        let (tx, rx) = mpsc::channel();
+        let d = dir.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(
+                read_range_capped(&d, "pipe", 0, 1024)
+                    .map(|(t, _)| t)
+                    .map_err(|e| e.to_string()),
+            );
+        });
+        match rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(Ok(t)) => panic!("fifo range read returned text: {t:?}"),
+            Ok(Err(e)) => assert!(e.contains("not a regular file"), "{e}"),
+            Err(_) => panic!("read_range_capped blocked opening a FIFO (no writer)"),
+        }
+        std::fs::write(dir.join("normal.txt"), "hello\n").unwrap();
+        let (text, shown, truncated) = read_file_probe(&dir, "normal.txt", 1024).unwrap();
+        assert_eq!((text.as_str(), shown, truncated), ("hello\n", 6, false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_file_refuses_live_fifo_promptly() {
+        // Even with a live writer holding the FIFO open,
+        // read_file must refuse by metadata instead of
+        // streaming from a non-regular file: a trickling
+        // writer could otherwise stall the bounded read
+        // (or the open) forever - reads carry no timeout.
         use std::io::Write as _;
         let dir = std::env::temp_dir().join(format!("ab-readfifo-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
@@ -819,11 +897,14 @@ mod tests {
             }
         });
         let start = std::time::Instant::now();
-        let out = read_file(&dir, "big.txt", 5).unwrap();
-        assert_eq!(out, "01234");
+        let err = read_file(&dir, "big.txt", 5).unwrap_err();
+        assert!(
+            err.to_string().contains("not a regular file"),
+            "live FIFO not refused: {err}"
+        );
         assert!(
             start.elapsed() < std::time::Duration::from_millis(1500),
-            "bounded read waited for EOF: {:?}",
+            "refusal waited on the FIFO: {:?}",
             start.elapsed()
         );
         let _ = std::fs::remove_dir_all(&dir);

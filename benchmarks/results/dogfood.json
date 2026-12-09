@@ -2323,6 +2323,20 @@
       "cost_usd": 0,
       "commit": "f95ff2e",
       "features": "MCP notification detection is depth-aware top-level id check (nested id in params/arguments no longer answers or executes unacknowledged tools/call); fresh-project build (icosagonal prism calculator)"
+    },
+    {
+      "cycle": 166,
+      "date": "2026-12-09",
+      "project": "Regular heneicosagonal pyramid calculator CLI (heneicopyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 19908,
+      "tools": 6,
+      "prompt_tokens": 29142,
+      "completion_tokens": 6457,
+      "cost_usd": 0,
+      "commit": "192afad",
+      "features": "readers refuse non-regular files by metadata before open (FIFO/device/socket/dir prompt denial instead of unbounded block at open/read; regular-file streaming unchanged); fresh-project build (heneicosagonal pyramid calculator)"
     }
   ]
 }
