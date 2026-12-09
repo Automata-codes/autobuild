@@ -5838,6 +5838,30 @@
   table oracle (round-trips, every code
   decoded, invalid classes). Scorecard:
   364/370 projects.
+- MCP server gains an opt-in trace: mapped
+  from the Agents SDK integrations guide
+  (developers.openai.com/api/docs/guides/agents/integrations-observability,
+  fetched this cycle) — local stdio MCP is the
+  right pattern when the runtime owns
+  connectivity and approvals (Autobuild's
+  mcp-serve exactly), but it was silent on the
+  operator channel: client misbehavior and
+  line rejections left no local trace.
+  AUTOBUILD_MCP_TRACE (shared boolean
+  vocabulary, default off) now logs
+  method+id per request and rejection reasons
+  to stderr, control-stripped, with stdout
+  protocol untouched. Test
+  `serve_io_traced_matches_untraced_responses`
+  pins wire parity. Suites 279 default / 305
+  http green (zero warnings); release http
+  build ok; mock bench 0/2 documented. Dogfood
+  cycle 370 recorded: live MCP trace probe
+  (tools 4, tok 16009+4858, cached 12996);
+  agent script rerun green (3 PASS) plus
+  independent probes passed (trace on/off/0,
+  rejection traced with -32700 intact).
+  Scorecard: 365/371 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

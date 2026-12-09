@@ -551,14 +551,49 @@ pub fn read_bounded_line(
 /// Serve loop over generic IO (testable without a TTY/pipe).
 /// Write failures (client disconnect → EPIPE) exit the loop
 /// gracefully instead of panicking via println!.
+/// Operator trace gate (env AUTOBUILD_MCP_TRACE, shared
+/// boolean vocabulary): stdio servers are otherwise silent,
+/// leaving client misbehavior invisible to the operator.
+/// Default off — stdout is never touched either way.
+fn mcp_trace_enabled() -> bool {
+    std::env::var("AUTOBUILD_MCP_TRACE")
+        .map(|v| crate::config::config_bool_enabled(&v))
+        .unwrap_or(false)
+}
+
+fn trace_line(line: &str) {
+    let method: String = extract_method(line)
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    let id: String = extract_id(line)
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect();
+    eprintln!("mcp: method={method} id={id}");
+}
+
 pub fn serve_io<R: std::io::BufRead, W: std::io::Write>(
     input: &mut R,
     writer: &mut W,
     cfg: &crate::config::Config,
 ) {
+    serve_io_traced(input, writer, cfg, false);
+}
+
+pub fn serve_io_traced<R: std::io::BufRead, W: std::io::Write>(
+    input: &mut R,
+    writer: &mut W,
+    cfg: &crate::config::Config,
+    trace: bool,
+) {
     loop {
         match read_bounded_line(input, MAX_LINE_BYTES) {
             Ok(LineRead::Line(line)) => {
+                if trace {
+                    trace_line(&line);
+                }
                 if let Some(resp) = handle_line_with_config(&line, cfg) {
                     if writeln!(writer, "{resp}").is_err() || writer.flush().is_err() {
                         return;
@@ -566,6 +601,9 @@ pub fn serve_io<R: std::io::BufRead, W: std::io::Write>(
                 }
             }
             Ok(LineRead::TooLong) => {
+                if trace {
+                    eprintln!("mcp: rejected oversized line (>{MAX_LINE_BYTES} bytes)");
+                }
                 if writeln!(
                     writer,
                     "{{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{{\"code\":-32700,\"message\":\"parse error: request line exceeds {} byte limit\"}}}}",
@@ -578,6 +616,9 @@ pub fn serve_io<R: std::io::BufRead, W: std::io::Write>(
                 }
             }
             Ok(LineRead::InvalidUtf8) => {
+                if trace {
+                    eprintln!("mcp: rejected invalid UTF-8 line");
+                }
                 if writeln!(
                     writer,
                     "{{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{{\"code\":-32700,\"message\":\"parse error: invalid UTF-8 in request line\"}}}}"
@@ -598,7 +639,7 @@ pub fn serve(cfg: &crate::config::Config) {
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
     let mut stdout = std::io::stdout();
-    serve_io(&mut input, &mut stdout, cfg);
+    serve_io_traced(&mut input, &mut stdout, cfg, mcp_trace_enabled());
 }
 
 #[cfg(test)]
@@ -666,6 +707,32 @@ mod tests {
         let r = handle_line(line).unwrap();
         assert!(r.contains("\"id\":3"), "id lost: {r}");
         assert!(!r.contains("method not found"), "nested method won: {r}");
+    }
+
+    #[test]
+    fn serve_io_traced_matches_untraced_responses() {
+        // Trace mode (AUTOBUILD_MCP_TRACE) must not change the
+        // wire protocol: stdout responses are byte-identical
+        // traced vs untraced; only stderr gains operator lines.
+        let dir = std::env::temp_dir().join(format!("ab-mcptrace-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let input = concat!(
+            "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"t\",\"version\":\"1\"}}}\n",
+            "{\"jsonrpc\":\"2.0\",\"method\":\"notifications/initialized\"}\n",
+            "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/list\",\"params\":{}}\n",
+        );
+        let mut in1 = std::io::Cursor::new(input.as_bytes());
+        let mut out1: Vec<u8> = Vec::new();
+        serve_io(&mut in1, &mut out1, &cfg);
+        let mut in2 = std::io::Cursor::new(input.as_bytes());
+        let mut out2: Vec<u8> = Vec::new();
+        serve_io_traced(&mut in2, &mut out2, &cfg, true);
+        assert_eq!(out1, out2, "traced responses diverged from untraced");
+        assert!(String::from_utf8_lossy(&out2).contains("Autobuild"));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

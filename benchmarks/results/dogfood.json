@@ -5179,6 +5179,20 @@
       "cost_usd": 0,
       "commit": "532c4e5",
       "features": "research-only models/providers audit (no product change): explicit model selection everywhere (config default + doctor effective display) and transport override only where needed already match guidance; fresh-project build (Morse translator)"
+    },
+    {
+      "cycle": 370,
+      "date": "2026-12-09",
+      "project": "MCP trace probe (mcptrace.py, stdlib) against live mcp-serve stderr",
+      "checker": "agent script rerun green (3 PASS) plus independent probes: AUTOBUILD_MCP_TRACE=1 logs method+id per request with stdout byte-identical, default/0 silent, invalid-UTF8 rejection traced with -32700 still returned",
+      "result": "pass",
+      "perf_ms": 15634,
+      "tools": 4,
+      "prompt_tokens": 16009,
+      "completion_tokens": 4858,
+      "cost_usd": 0,
+      "commit": "d5d7237",
+      "features": "mcp-serve gains opt-in stderr trace (AUTOBUILD_MCP_TRACE shared boolean vocabulary): method+id per request and rejection reasons, control-stripped, stdout protocol untouched, default silent; fresh-project build (live MCP trace probe)"
     }
   ]
 }
