@@ -2659,6 +2659,20 @@
       "cost_usd": 0,
       "commit": "197ab51",
       "features": "lessons append scrubs the configured API key from task/detail before persisting (scrub precedes the 120-char truncate); fresh-project build (dotriacontagonal prism calculator)"
+    },
+    {
+      "cycle": 190,
+      "date": "2026-12-09",
+      "project": "Regular tritriacontagonal pyramid calculator CLI (tritriapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 16652,
+      "tools": 4,
+      "prompt_tokens": 16915,
+      "completion_tokens": 6362,
+      "cost_usd": 0,
+      "commit": "82b4f38",
+      "features": "provider cost accounting rejects non-finite/negative costs (NaN/inf strings and negative values count as zero instead of poisoning perf totals); fresh-project build (tritriacontagonal pyramid calculator)"
     }
   ]
 }

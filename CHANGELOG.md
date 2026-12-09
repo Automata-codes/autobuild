@@ -2313,6 +2313,21 @@
   dotriacontagonal prism calculator CLI from scratch
   (tools 7, tok 27330+11897, cached 17452), external
   checker passed. Scorecard: 190/190 projects.
+- Provider cost accounting rejects non-finite values:
+  `usage_f64` returned string-parsed costs verbatim, and
+  Rust's f64 parser accepts `"NaN"`/`"inf"` — one such
+  reply poisoned every later perf-line total with NaN
+  (runner cost regexes then silently recorded 0), and
+  negative costs were accepted. Costs now count only if
+  finite and >= 0, else 0 (matching the token counters'
+  guards). Numeric `1e400` never reaches accounting:
+  serde_json rejects out-of-range numbers at parse time
+  (retryable path) — pinned by the same test. Test
+  `parse_chat_response_usage_rejects_nonfinite_cost`;
+  suites 202 default / 213 http green. Dogfood cycle 190
+  recorded: tritriacontagonal pyramid calculator CLI from
+  scratch (tools 4, tok 16915+6362, cached 12740), external
+  checker passed. Scorecard: 191/191 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

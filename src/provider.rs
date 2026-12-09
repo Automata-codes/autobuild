@@ -411,12 +411,22 @@ fn usage_u64_opt(v: &serde_json::Value) -> Option<u64> {
 
 #[cfg(feature = "http")]
 fn usage_f64(v: &serde_json::Value) -> f64 {
-    if let Some(f) = v.as_f64() {
-        return f;
+    let f = if let Some(f) = v.as_f64() {
+        f
+    } else {
+        v.as_str()
+            .and_then(|s| s.trim().parse::<f64>().ok())
+            .unwrap_or(0.0)
+    };
+    // Rust's f64 parser accepts "NaN"/"inf" strings and JSON
+    // overflow (1e400) yields infinity: one such reply would
+    // poison every later perf-line total with NaN. Costs are
+    // finite and non-negative or they count as zero.
+    if f.is_finite() && f >= 0.0 {
+        f
+    } else {
+        0.0
     }
-    v.as_str()
-        .and_then(|s| s.trim().parse::<f64>().ok())
-        .unwrap_or(0.0)
 }
 
 #[cfg(feature = "http")]
@@ -1049,6 +1059,29 @@ mod tests {
         assert_eq!(r.completion_tokens, 45);
         assert_eq!(r.cached_tokens, 7);
         assert!((r.cost_usd - 0.25).abs() < 1e-12, "{}", r.cost_usd);
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn parse_chat_response_usage_rejects_nonfinite_cost() {
+        // Loose cost parsing accepted "NaN"/"inf" strings (Rust
+        // f64 parser) and negative/overflow values: one such
+        // reply poisoned every later perf-line total with NaN
+        // and made runner cost regexes silently record 0.
+        for bad in ["NaN", "inf", "-5", "1e400"] {
+            let body = serde_json::json!({
+                "choices": [{"message": {"content": "hi", "tool_calls": []}}],
+                "usage": {"prompt_tokens": 1, "completion_tokens": 1, "cost": bad}
+            })
+            .to_string();
+            let r = parse_chat_response(&body).unwrap();
+            assert_eq!(r.cost_usd, 0.0, "cost {bad:?} must be rejected, got {}", r.cost_usd);
+        }
+        // Numeric overflow exponent: serde_json itself rejects
+        // out-of-range numbers at parse time (retryable error
+        // path), so it never reaches usage accounting at all.
+        let body = r#"{"choices":[{"message":{"content":"hi","tool_calls":[]}}],"usage":{"prompt_tokens":1,"completion_tokens":1,"cost":1e400}}"#;
+        assert!(parse_chat_response(body).is_err());
     }
 
     #[cfg(feature = "http")]
