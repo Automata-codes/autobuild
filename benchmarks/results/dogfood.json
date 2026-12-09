@@ -3667,6 +3667,20 @@
       "cost_usd": 0,
       "commit": "f811a9b",
       "features": "out-of-range endpoint ports (>65535) refuse as malformed endpoint at the provider seam, completing port validation (valid 65535 still reaches a real connection attempt); fresh-project build (Collatz toolkit)"
+    },
+    {
+      "cycle": 262,
+      "date": "2026-12-09",
+      "project": "Conway Game of Life stepper CLI (life.py, stdlib) from scratch",
+      "checker": "independent reference stepper: block/blinker/glide phases, exhaustive random-grid simulation to 200 generations all matched; FAIL only on CLI error stream - agent prints invalid-value errors to stdout instead of stderr on every error path (exit codes and messages otherwise correct)",
+      "result": "fail",
+      "perf_ms": 55161,
+      "tools": 7,
+      "prompt_tokens": 53522,
+      "completion_tokens": 16609,
+      "cost_usd": 0,
+      "commit": "b1530b0",
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     }
   ]
 }

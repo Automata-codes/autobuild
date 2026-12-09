@@ -3511,6 +3511,28 @@
   toolkit from scratch (tools 5, tok 20712+5181,
   cached 7480), external checker passed. Scorecard:
   260/262 projects.
+- Case-insensitive extraction maps byte offsets:
+  `extract_after_ci` searched the lowercased haystack
+  and applied the resulting byte offset to the
+  ORIGINAL string under the assumption that
+  lowercasing preserves byte length — false for 'İ'
+  (2 bytes -> 3-byte lowercase) and 'K' Kelvin sign
+  (3 bytes -> 'k'), yielding wrong remainders or
+  mid-char slice panics for prompts containing such
+  characters before a direct-grammar keyword. The
+  search now builds a per-char offset map from
+  lowered chars back to original byte offsets (with
+  an end sentinel). Test
+  `extract_after_ci_survives_unicode_lowercase_length_changes`
+  pins both expanding and shrinking cases. Suites
+  213 default / 237 http green. Dogfood cycle 262
+  recorded as FAIL (scorecard 260/263): Game of Life
+  simulation core matched the independent reference
+  exhaustively (still lifes, blinker, glider, 200-
+  generation random grids), but every CLI error was
+  printed to stdout instead of the specified stderr
+  — recorded honestly rather than weakening the
+  checker. Mock bench 0/2 documented.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

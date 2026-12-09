@@ -1655,9 +1655,23 @@ fn parse_edit(rest: &str) -> Option<(String, String, String)> {
 }
 
 fn extract_after_ci<'b>(haystack: &'b str, needle_lower: &str) -> Option<&'b str> {
-    let lower = haystack.to_lowercase();
+    // Map each lowered char back to its source char's byte offset:
+    // lowercasing can change byte lengths ('İ' -> 'i̇', 'K' -> 'k'),
+    // so byte offsets in the lowered string are not valid offsets
+    // into the original (wrong slices, or panics mid-char).
+    let mut lower = String::new();
+    let mut offsets: Vec<usize> = Vec::new();
+    for (oi, ch) in haystack.char_indices() {
+        for lc in ch.to_lowercase() {
+            offsets.push(oi);
+            lower.push(lc);
+        }
+    }
+    offsets.push(haystack.len());
     let idx = lower.find(needle_lower)?;
-    Some(&haystack[idx + needle_lower.len()..])
+    let end_char_pos = lower[..idx].chars().count() + needle_lower.chars().count();
+    let orig_end = offsets.get(end_char_pos).copied().unwrap_or(haystack.len());
+    Some(&haystack[orig_end..])
 }
 
 /// Filename-like token: has an extension/slash, or is an ALL-CAPS name
@@ -1774,6 +1788,26 @@ mod tests {
             );
             assert_eq!(r.tool_calls, 0, "prompt: {prompt}");
         }
+    }
+
+    #[test]
+    fn extract_after_ci_survives_unicode_lowercase_length_changes() {
+        // Byte offsets in the lowercased haystack are NOT byte
+        // offsets in the original when lowercasing changes byte
+        // lengths: 'İ' (2 bytes) lowercases to 'i̇' (3 bytes),
+        // 'K' Kelvin sign (3 bytes) lowercases to 'k' (1 byte).
+        // Applying lowered offsets to the original slice can
+        // panic mid-char or return the wrong remainder.
+        assert_eq!(
+            extract_after_ci("İx APPENDIX rest", "appendix"),
+            Some(" rest")
+        );
+        assert_eq!(
+            extract_after_ci("Kx GREP foo", "grep "),
+            Some("foo")
+        );
+        assert_eq!(extract_after_ci("plain GREP foo", "grep "), Some("foo"));
+        assert_eq!(extract_after_ci("no match here", "grep "), None);
     }
 
     #[test]
