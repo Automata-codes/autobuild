@@ -922,6 +922,16 @@
   Dogfood cycle 82 recorded: triangle calculator CLI from
   scratch (tools 7, tok 47069+59850, cached 38696), external
   checker passed. Scorecard: 83/83 projects.
+- Bounded read cache: the per-run `read_file` cache is capped
+  at 64 entries (clear-on-overflow, current page retained) —
+  paging a huge file page-by-page previously retained every
+  distinct page (~8 KiB each) for the whole run; re-reads after
+  a clear simply stream from disk again, and shell/edit
+  invalidation semantics are unchanged. Test
+  `read_cache_is_bounded` (100 distinct offsets); 130 tests
+  green. Dogfood cycle 83 recorded: line-diff counter CLI
+  from scratch (tools 4, tok 14886+3537, cached 10820),
+  external checker passed. Scorecard: 84/84 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

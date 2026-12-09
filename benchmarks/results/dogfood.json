@@ -1161,6 +1161,20 @@
       "cost_usd": 0,
       "commit": "7a52b9a",
       "features": "subcommands reject trailing bare words (doctor/init/serve with args error exit 2); fresh-project build (triangle calculator)"
+    },
+    {
+      "cycle": 83,
+      "date": "2026-12-08",
+      "project": "Line-diff counter CLI (linediff.py, difflib) from scratch",
+      "checker": "independent difflib opcode recomputation over hand cases + 100 random texts, CRLF/blank-line cases, CLI errors",
+      "result": "pass",
+      "perf_ms": 9785,
+      "tools": 4,
+      "prompt_tokens": 14886,
+      "completion_tokens": 3537,
+      "cost_usd": 0,
+      "commit": "6cb6345",
+      "features": "bounded read cache (64 entries, clear-on-overflow retaining current page); fresh-project build (line diff counter)"
     }
   ]
 }

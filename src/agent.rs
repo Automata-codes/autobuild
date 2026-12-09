@@ -772,7 +772,15 @@ impl<'a> Agent<'a> {
                     } else {
                         text
                     };
-                    cache.insert(cache_key, text.clone());
+                    cache.insert(cache_key.clone(), text.clone());
+                    // Bounded cache: paging a huge file would retain
+                    // every page forever (~8KiB each). Past 64 entries
+                    // drop all but the current page; re-reads simply
+                    // stream from disk again.
+                    if cache.len() > 64 {
+                        cache.clear();
+                        cache.insert(cache_key, text.clone());
+                    }
                     Ok(text)
                 }
                 "write_file" => {
@@ -2294,6 +2302,41 @@ mod tests {
             ctx.chars().count() <= 6050,
             "map over budget: {}",
             ctx.chars().count()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_cache_is_bounded() {
+        // The per-run read cache retained every distinct page
+        // forever: paging a huge file page-by-page grew memory
+        // without bound (each entry up to ~8KiB). Cap entries;
+        // overflow clears (re-reads stream from disk again).
+        let dir = std::env::temp_dir().join(format!("ab-cachebound-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("big.txt"), "0123456789".repeat(300_000)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        for off in (0..100_000).step_by(1_000) {
+            let call = crate::provider::ToolCall {
+                id: "c1".to_string(),
+                name: "read_file".to_string(),
+                arguments: format!(r#"{{"path":"big.txt","offset":{off}}}"#),
+            };
+            let out = agent.execute_tool(&call, true, &mut cache);
+            assert!(out.contains("0123"), "page at offset {off} lost");
+        }
+        assert!(
+            cache.len() <= 64,
+            "read cache unbounded: {} entries",
+            cache.len()
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
