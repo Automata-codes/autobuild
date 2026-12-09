@@ -1889,6 +1889,20 @@
       "cost_usd": 0,
       "commit": "d119e44",
       "features": "sole-word help/version dispatch respects -- separator (prompt_only_consumed tracking); fresh-project build (oblate spheroid calculator)"
+    },
+    {
+      "cycle": 135,
+      "date": "2026-12-08",
+      "project": "Prolate spheroid calculator CLI (prolate.py, stdlib) from scratch",
+      "checker": "independent pi/asin-formula recomputation over 300 random a/c cases, sphere limit + near-sphere continuity, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 47133,
+      "tools": 8,
+      "prompt_tokens": 50264,
+      "completion_tokens": 16971,
+      "cost_usd": 0,
+      "commit": "2f59a21",
+      "features": "dogfood recorder validation hardening (finite cost, exact padded date, non-empty string fields, unknown-key rejection); fresh-project build (prolate spheroid calculator)"
     }
   ]
 }

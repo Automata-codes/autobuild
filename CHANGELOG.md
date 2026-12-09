@@ -1547,6 +1547,18 @@
   recorded: oblate spheroid calculator CLI from scratch
   (tools 5, tok 24011+18341, cached 19104), external checker
   passed. Scorecard: 135/135 projects.
+- Stricter dogfood record validation: `record_dogfood`
+  now rejects non-finite costs (NaN/Infinity slipped past
+  the `< 0` check since NaN comparisons are false),
+  non-zero-padded dates (`2026-1-5` passed strptime),
+  empty/non-string project/checker/commit/features, and
+  unknown keys. RED harness showed all 8 gap cases
+  accepted; after the fix all reject and a valid record
+  still passes. Rust suites unchanged 169 default / 176
+  http. Dogfood cycle 135 recorded: prolate spheroid
+  calculator CLI from scratch (tools 8, tok 50264+16971,
+  cached 41108), external checker passed. Scorecard:
+  136/136 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

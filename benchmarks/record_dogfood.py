@@ -16,6 +16,8 @@ metrics/dates are sanity-checked, so the record stays
 append-only and honest.
 """
 import json
+import math
+import re
 import sys
 from datetime import datetime
 from pathlib import Path
@@ -40,19 +42,35 @@ def validate(rec: dict) -> None:
     missing = [k for k in REQUIRED if k not in rec]
     if missing:
         raise SystemExit(f"record missing keys: {missing}")
+    unknown = sorted(set(rec) - set(REQUIRED))
+    if unknown:
+        raise SystemExit(f"record has unknown keys: {unknown}")
     if rec["result"] not in ("pass", "fail"):
         raise SystemExit(f"result must be pass|fail, got {rec['result']!r}")
+    # Exact zero-padded YYYY-MM-DD (strptime alone accepts 2026-1-5).
+    if not isinstance(rec["date"], str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", rec["date"]):
+        raise SystemExit(f"date must be YYYY-MM-DD, got {rec['date']!r}")
     try:
-        datetime.strptime(str(rec["date"]), "%Y-%m-%d")
+        datetime.strptime(rec["date"], "%Y-%m-%d")
     except ValueError:
         raise SystemExit(f"date must be YYYY-MM-DD, got {rec['date']!r}")
+    for k in ("project", "checker", "commit", "features"):
+        if not isinstance(rec[k], str) or not rec[k].strip():
+            raise SystemExit(f"{k} must be a non-empty string, got {rec[k]!r}")
     for k in INT_KEYS:
         if not isinstance(rec[k], int) or isinstance(rec[k], bool):
             raise SystemExit(f"{k} must be int, got {rec[k]!r}")
         if rec[k] < 0:
             raise SystemExit(f"{k} must be >= 0, got {rec[k]!r}")
     cost = rec["cost_usd"]
-    if not isinstance(cost, (int, float)) or isinstance(cost, bool) or cost < 0:
+    # isfinite: NaN comparisons are all False, so NaN/<0 checks
+    # alone wave NaN (and Infinity) costs into the totals.
+    if (
+        not isinstance(cost, (int, float))
+        or isinstance(cost, bool)
+        or not math.isfinite(cost)
+        or cost < 0
+    ):
         raise SystemExit(f"cost_usd must be a non-negative number, got {cost!r}")
 
 
