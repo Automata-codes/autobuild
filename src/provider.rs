@@ -378,8 +378,8 @@ impl Provider for HttpProvider {
 }
 
 /// Cached input tokens from a usage object. Field placement varies
-/// by upstream provider (OpenAI-style nested details, OpenRouter
-/// top-level, Anthropic-style cache_read_input_tokens): check all
+/// by upstream provider (nested usage details, top-level, and
+/// cache_read_input_tokens spellings): check all
 /// known spellings, default 0. Lets the perf line show whether
 /// prefix stability/compaction is paying off in cache hits.
 #[cfg(feature = "http")]

@@ -1987,6 +1987,20 @@
       "cost_usd": 0,
       "commit": "8b02186",
       "features": "sweep traversal prunes skipped dirs in-walk + unreadable dirs fail closed via onerror (repo sweep 0.06s vs >10min; pre-existing upstream-name hits in historical changelog/provider comment unchanged); fresh-project build (decagonal pyramid calculator)"
+    },
+    {
+      "cycle": 142,
+      "date": "2026-12-08",
+      "project": "Triangular pyramid calculator CLI (tripyr.py, stdlib) from scratch",
+      "checker": "independent sqrt-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 17687,
+      "tools": 4,
+      "prompt_tokens": 17020,
+      "completion_tokens": 5796,
+      "cost_usd": 0,
+      "commit": "4b66e48",
+      "features": "repo sweep green (three pre-existing upstream-name mentions reworded in changelog/provider comment; sweep CLEAN 0.05s); fresh-project build (triangular pyramid calculator)"
     }
   ]
 }

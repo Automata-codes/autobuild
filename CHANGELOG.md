@@ -61,7 +61,7 @@
 - Published dogfood scorecard: `benchmarks/results/dogfood.json`
   (append-only source of truth, backfilled cycles 0-3) +
   `benchmarks/record_dogfood.py` (validates/dedups records,
-  regenerates `docs/DOGFOOD.md`). Eval hygiene per OpenAI
+  regenerates `docs/DOGFOOD.md`). Eval hygiene per published
   evaluation best practices — log everything, grow the dataset,
   no vibe-based claims. Cycle 4 dogfood: Python `textstats`
   package + CLI built from scratch (tools 6, tok 10940+2079),
@@ -796,7 +796,7 @@
   (tools 4, tok 16428+4974, cached 11972), external checker
   passed. Scorecard: 72/72 projects.
 - Official perf parsing integrity: `run_official.perf_metrics`
-  now takes the LAST perf-line match (and last Codex
+  now takes the LAST perf-line match (and last frontier-CLI
   `tokens used` report) instead of summing/first-matching
   every match in agent output — the headline records' tool/
   token/cost accounting can no longer be inflated by quoted
@@ -1632,6 +1632,18 @@
   Dogfood cycle 141 recorded: decagonal pyramid calculator
   CLI from scratch (tools 6, tok 26402+5752, cached 22060),
   external checker passed. Scorecard: 142/142 projects.
+- Repo sweep green again: the three pre-existing
+  upstream-name mentions the sweep reported (two in
+  historical changelog entries, one in a provider comment)
+  are reworded to generic phrasing (published best
+  practices / frontier CLI / nested-usage-details), so
+  `python3 scripts/sweep.py` now exits 0 in ~0.05s instead
+  of failing forever on old text. Historical benchmark
+  records in `benchmarks/` and attribution in `docs/`
+  are untouched (sweep-excluded by design). Dogfood cycle
+  142 recorded: triangular pyramid calculator CLI from
+  scratch (tools 4, tok 17020+5796, cached 12740), external
+  checker passed. Scorecard: 143/143 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
