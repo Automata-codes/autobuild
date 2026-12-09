@@ -1249,7 +1249,7 @@ pub fn truncate(s: &str, max_chars: usize) -> String {
 /// Episodic lessons: resolve the configured lessons path (absolute,
 /// or relative to the workspace). Empty config means memory is off —
 /// the default, so benchmarks and existing users see no change.
-fn resolve_lessons_path(
+pub(crate) fn resolve_lessons_path(
     workspace: &Path,
     lessons_file: &str,
     trusted: bool,

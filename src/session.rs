@@ -369,7 +369,22 @@ pub fn doctor(cfg: &Config) -> String {
                 ex.chars().count(),
                 lessons_trust
             ),
-            None => format!("{} (missing) ({})", lessons_path, lessons_trust),
+            None => {
+                // Distinguish why nothing loaded: jailed-out
+                // (untrusted resolution refused), absent, or
+                // present-but-empty/unreadable. "(missing)" for
+                // all three hid real configuration problems.
+                let state = match crate::agent::resolve_lessons_path(
+                    &cfg.workspace,
+                    &cfg.lessons_file,
+                    cfg.lessons_trusted,
+                ) {
+                    None => "outside workspace jail",
+                    Some(p) if p.symlink_metadata().is_ok() => "unreadable or empty",
+                    Some(_) => "missing",
+                };
+                format!("{lessons_path} ({state}) ({lessons_trust})")
+            }
         }
     };
     // Unknown providers (factory ErrorProvider since cycle 97)
@@ -605,6 +620,25 @@ mod tests {
         cfg.lessons_trusted = false;
         let line = doctor(&cfg);
         assert!(line.contains("(missing) (untrusted)"), "missing lessons trust lost: {line}");
+        // Existing-but-empty is not missing.
+        std::fs::write(ldir.join("empty.md"), "").unwrap();
+        cfg.lessons_file = ".autobuild/empty.md".to_string();
+        let line = doctor(&cfg);
+        assert!(
+            line.contains("(unreadable or empty) (untrusted)"),
+            "empty lessons mislabelled missing: {line}"
+        );
+        // Untrusted path outside the jail is not missing either:
+        // resolution refuses it before any existence check.
+        let outside = dir.join("outside.md");
+        std::fs::write(&outside, "secret\n").unwrap();
+        cfg.lessons_file = outside.to_string_lossy().to_string();
+        let line = doctor(&cfg);
+        assert!(
+            line.contains("(outside workspace jail) (untrusted)"),
+            "jailed-out lessons mislabelled missing: {line}"
+        );
+        assert!(!line.contains("(missing)"), "jailed-out lessons called missing: {line}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

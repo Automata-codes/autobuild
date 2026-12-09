@@ -1397,6 +1397,18 @@
   Dogfood cycle 121 recorded: hexagonal prism calculator
   CLI from scratch (tools 5, tok 23079+6365, cached 18360),
   external checker passed. Scorecard: 122/122 projects.
+- Precise doctor lessons states: when no lessons excerpt
+  loads, doctor now distinguishes `(missing)` (resolved
+  path absent) from `(unreadable or empty)` (present but
+  empty/unreadable) and `(outside workspace jail)`
+  (untrusted resolution refused the path) via the shared
+  `resolve_lessons_path` (now `pub(crate)`), instead of
+  labelling all three "(missing)". Test extended
+  `doctor_shows_lessons_trust_state`; suites 162 default /
+  169 http green. Dogfood cycle 122 recorded: pentagonal
+  prism calculator CLI from scratch (tools 4,
+  tok 16866+5502, cached 12612), external checker passed.
+  Scorecard: 123/123 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

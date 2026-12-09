@@ -1707,6 +1707,20 @@
       "cost_usd": 0,
       "commit": "261e5ec",
       "features": "doctor marks unknown provider (shared normalize_provider_name with factory; live --provider htpt doctor smoke); fresh-project build (hexagonal prism calculator)"
+    },
+    {
+      "cycle": 122,
+      "date": "2026-12-08",
+      "project": "Regular pentagonal prism calculator CLI (pentprism.py, stdlib) from scratch",
+      "checker": "independent sqrt(5)-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 12879,
+      "tools": 4,
+      "prompt_tokens": 16866,
+      "completion_tokens": 5502,
+      "cost_usd": 0,
+      "commit": "1c5de94",
+      "features": "doctor distinguishes lessons missing vs unreadable-or-empty vs outside-workspace-jail (shared resolve_lessons_path pub(crate)); fresh-project build (pentagonal prism calculator)"
     }
   ]
 }
