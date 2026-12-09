@@ -1043,7 +1043,11 @@ fn compact_head_tail(s: &str, budget: usize) -> String {
     let tail_n = budget - head_n;
     let head: String = s.chars().take(head_n).collect();
     let tail: String = s.chars().skip(count - tail_n).collect();
-    format!("{head}…[compacted]…{tail}")
+    // Quantify the elision exactly (head+tail = budget chars kept):
+    // a bare [compacted] marker cannot tell the model whether 10 or
+    // 100k chars were dropped, which decides re-read vs move on.
+    let elided = count - budget;
+    format!("{head}…[compacted: {elided} chars elided]…{tail}")
 }
 
 fn compact_messages(messages: &mut Vec<Message>) {
@@ -1945,7 +1949,15 @@ mod tests {
         let tools: Vec<&Message> = msgs.iter().filter(|m| m.role == "tool").collect();
         assert_eq!(tools.len(), 10, "structure preserved");
         // Oldest 4 compacted, newest 6 verbatim.
-        assert!(tools[0].content.contains("[compacted]"), "{}", tools[0].content.len());
+        assert!(tools[0].content.contains("[compacted:"), "{}", tools[0].content.len());
+        // Exact elision accounting (house cap-marker policy): the
+        // model must be able to tell 10 elided chars from 100k when
+        // deciding whether to re-read. 1000 chars, budget 240.
+        assert!(
+            tools[0].content.contains("[compacted: 760 chars elided]"),
+            "marker must quantify elision: {}",
+            tools[0].content
+        );
         assert_eq!(tools[9].content.len(), 1000);
     }
 
@@ -2638,8 +2650,10 @@ mod tests {
             "tail lost in compaction: {}",
             first_tool.content
         );
+        // Head+tail = 240 budget; the quantified marker
+        // ("…[compacted: NNN chars elided]…") sits outside it.
         assert!(
-            first_tool.content.chars().count() <= 270,
+            first_tool.content.chars().count() <= 290,
             "compacted tool result over budget: {}",
             first_tool.content.chars().count()
         );

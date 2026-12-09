@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -4101,6 +4101,20 @@
       "cost_usd": 0,
       "commit": "6d6f3e2",
       "features": "incomplete(max_turns) and incomplete(empty_replies) lessons now carry their abort summary first line beside counts; all five lesson kinds now carry reflection text; fresh-project build (test card generator)"
+    },
+    {
+      "cycle": 293,
+      "date": "2026-12-09",
+      "project": "Bugfix in synthetic repo: shop.py pricing helpers (3 seeded bugs)",
+      "checker": "provided unittest suite must pass unmodified (md5/size/mtime verified untouched) plus hidden cases: multi-qty totals, percent rounding (incl. half-cent), price formatting edges",
+      "result": "pass",
+      "perf_ms": 7154,
+      "tools": 4,
+      "prompt_tokens": 9782,
+      "completion_tokens": 690,
+      "cost_usd": 0,
+      "commit": "46fb494",
+      "features": "compaction marker quantifies elision exactly ([compacted: N chars elided]) so the model can judge re-read vs move on; fresh-project build (synthetic-repo bugfix, tests untouched)"
     }
   ]
 }

@@ -4019,6 +4019,29 @@
   checker passed (one checker fixture was Luhn-valid
   by accident; corrected). Scorecard: 289/293
   projects.
+- Compaction marker quantifies elision: mapped
+  from Anthropic's context-engineering guidance
+  (https://www.anthropic.com/engineering/effective-context-engineering-for-ai-agents,
+  fetched this cycle) — compaction is the first
+  long-horizon lever and must distill faithfully.
+  `compact_head_tail` marked elision with a bare
+  `…[compacted]…`, which cannot distinguish 10
+  elided chars from 100k — the info the model needs
+  to decide re-read vs move on, and against this
+  codebase's exact cap-marker policy. The marker is
+  now `…[compacted: N chars elided]…` with N exact
+  (head+tail = budget kept). Test
+  `compaction_bounds_old_tool_outputs` extended;
+  `compaction_preserves_tail_of_tool_outputs` bound
+  raised 270→290 for the longer marker (marker sits
+  outside the char budget). Suites 227 default /
+  252 http green; release http build ok; mock bench
+  0/2 documented. Dogfood cycle 293 recorded:
+  synthetic-repo bugfix (tools 4, tok 9782+690,
+  cached 7760), external checker passed (visible
+  suite green with test file verified untouched,
+  plus hidden pricing cases). Scorecard: 290/294
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
