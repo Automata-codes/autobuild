@@ -2645,6 +2645,20 @@
       "cost_usd": 0,
       "commit": "1f52739",
       "features": "benchmark runners scrub AUTOBUILD_API_KEY from non-agent subprocess environments (git/eval/checker children no longer inherit the provider key; explicit pass_key for agent/codex runs); fresh-project build (dotriacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 189,
+      "date": "2026-12-09",
+      "project": "Regular dotriacontagonal prism calculator CLI (dotriaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 61454,
+      "tools": 7,
+      "prompt_tokens": 27330,
+      "completion_tokens": 11897,
+      "cost_usd": 0,
+      "commit": "197ab51",
+      "features": "lessons append scrubs the configured API key from task/detail before persisting (scrub precedes the 120-char truncate); fresh-project build (dotriacontagonal prism calculator)"
     }
   ]
 }

@@ -556,6 +556,7 @@ impl<'a> Agent<'a> {
                         "provider_error",
                         prompt,
                         &format!("tools={executed} mutations={mutations}"),
+                        self.cfg.api_key().as_deref(),
                     );
                     return (
                         format!("Provider error ({} / {}): {e}", self.provider.name(), self.cfg.model),
@@ -692,6 +693,7 @@ impl<'a> Agent<'a> {
                     "completed",
                     prompt,
                     &format!("tools={executed} mutations={mutations} verified={verified}"),
+                    self.cfg.api_key().as_deref(),
                 );
                 return (summary, non_empty(transcript), executed, usage);
             }
@@ -770,6 +772,7 @@ impl<'a> Agent<'a> {
             "incomplete(max_turns)",
             prompt,
             &format!("tools={executed} mutations={mutations}"),
+            self.cfg.api_key().as_deref(),
         );
         (
             format!(
@@ -1433,6 +1436,7 @@ fn append_lesson(
     kind: &str,
     task: &str,
     detail: &str,
+    api_key: Option<&str>,
 ) {
     use std::io::Write as _;
     let Some(path) = resolve_lessons_path(workspace, lessons_file, trusted) else {
@@ -1453,7 +1457,15 @@ fn append_lesson(
         .duration_since(std::time::UNIX_EPOCH)
         .map(|d| d.as_secs())
         .unwrap_or(0);
-    let clean_task = truncate(&task.replace('\n', " "), 120);
+    // Scrub the configured key before truncate/format: lesson
+    // lines persist and are re-injected into future prompts,
+    // so a pasted credential must never be stored verbatim.
+    let scrub = |s: &str| match api_key {
+        Some(k) if !k.is_empty() => s.replace(k, "***"),
+        _ => s.to_string(),
+    };
+    let clean_task = truncate(&scrub(&task.replace('\n', " ")), 120);
+    let detail = scrub(detail);
     let line = format!("- [{secs}] {kind}: {clean_task} ({detail})\n");
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         let _ = f.write_all(line.as_bytes());
@@ -2109,6 +2121,34 @@ mod tests {
             got.starts_with("LESSON-ALPHA"),
             "BOM leaked into excerpt head: {got:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lessons_append_redacts_api_key_from_task() {
+        // Lessons lines are persisted and re-injected into
+        // future prompts: a credential pasted into a task must
+        // be scrubbed at append time, not stored and re-sent
+        // on every later run. Scrub before the 120-char
+        // truncate so a boundary-split key cannot leak partial.
+        let dir = std::env::temp_dir().join(format!("ab-lessonscred-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        append_lesson(
+            &dir,
+            "lessons.md",
+            true,
+            "completed",
+            "my key is SECRETVAL123 ok",
+            "detail SECRETVAL123",
+            Some("SECRETVAL123"),
+        );
+        let content = std::fs::read_to_string(dir.join("lessons.md")).unwrap();
+        assert!(!content.contains("SECRETVAL123"), "key persisted: {content}");
+        assert!(content.contains("***"), "redaction marker lost: {content}");
+        // No key configured (mock/offline): text persists as before.
+        append_lesson(&dir, "lessons.md", true, "completed", "plain OTHERVAL123 task", "detail", None);
+        let content = std::fs::read_to_string(dir.join("lessons.md")).unwrap();
+        assert!(content.contains("OTHERVAL123"), "unkeyed task mangled: {content}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -3067,7 +3107,7 @@ mod tests {
         let (tx, rx) = mpsc::channel();
         let d = dir.clone();
         std::thread::spawn(move || {
-            append_lesson(&d, "lessons.md", true, "completed", "task", "detail");
+            append_lesson(&d, "lessons.md", true, "completed", "task", "detail", None);
             let _ = tx.send(());
         });
         match rx.recv_timeout(Duration::from_secs(5)) {
@@ -3078,7 +3118,7 @@ mod tests {
         std::fs::write(dir.join("regular.md"), "LESSON-ALPHA\n").unwrap();
         let got = load_lessons_excerpt(&dir, "regular.md", true).expect("regular lessons lost");
         assert!(got.contains("LESSON-ALPHA"), "{got}");
-        append_lesson(&dir, "regular.md", true, "completed", "task2", "detail");
+        append_lesson(&dir, "regular.md", true, "completed", "task2", "detail", None);
         let all = std::fs::read_to_string(dir.join("regular.md")).unwrap();
         assert!(all.contains("LESSON-ALPHA") && all.contains("task2"), "{all}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -3107,9 +3147,9 @@ mod tests {
         );
         let trusted = load_lessons_excerpt(&ws, &abs, true).expect("trusted load");
         assert!(trusted.contains("TOPSECRETLESSON"));
-        append_lesson(&ws, &abs, false, "test-kind", "task", "detail");
+        append_lesson(&ws, &abs, false, "test-kind", "task", "detail", None);
         assert_eq!(std::fs::read_to_string(&secret).unwrap(), "TOPSECRETLESSON\n");
-        append_lesson(&ws, &abs, true, "test-kind", "task", "detail");
+        append_lesson(&ws, &abs, true, "test-kind", "task", "detail", None);
         assert!(
             std::fs::read_to_string(&secret).unwrap().contains("test-kind"),
             "trusted append did not land"

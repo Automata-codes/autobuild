@@ -2299,6 +2299,20 @@
   recorded: dotriacontagonal pyramid calculator CLI from
   scratch (tools 7, tok 32010+9925, cached 15776), external
   checker passed. Scorecard: 189/189 projects.
+- Lessons append scrubs the API key: lesson lines persist
+  the first 120 chars of the task and are re-injected into
+  future prompts, so a credential pasted into a prompt was
+  stored verbatim and re-sent on every later run.
+  `append_lesson` now takes the configured key and scrubs
+  task+detail before truncating (scrub-first so a
+  boundary-split key cannot leak a partial); all three
+  call sites pass `cfg.api_key()`. Test
+  `lessons_append_redacts_api_key_from_task` (keyed append
+  masked, unkeyed append unchanged); suites 202 default /
+  212 http green. Dogfood cycle 189 recorded:
+  dotriacontagonal prism calculator CLI from scratch
+  (tools 7, tok 27330+11897, cached 17452), external
+  checker passed. Scorecard: 190/190 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
