@@ -2991,6 +2991,24 @@
   CLI from scratch (tools 10, tok 52263+29714, cached
   39920), external checker passed. Scorecard: 231/231
   projects.
+- Task checkers read agent files bounded at 1MiB: the
+  read-based checkers (readme-from-code, project-scaffold,
+  rust-bugfix, terminal-fix-script, csv-totals) whole-read
+  agent-produced files — a 200MB padding README not only
+  blew checker memory to 410MB RSS, it PASSed (contains
+  the needles, length > 300). Each checker now reads at
+  most cap+1 bytes and fails cleanly
+  ("<path> too large") past 1MiB, which the runner records
+  as that task's FAIL. Evidence: 200MB fixture now
+  refuses at 26MB RSS; pass fixtures for readme/scaffold/
+  csv still PASS; oversize fixtures fail by name in
+  scaffold/csv/rust/terminal; small rust file still
+  reaches its needle assert. Suites 210 default / 221
+  http green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 231 recorded: Rust CLI todo
+  app from scratch (tools 12, tok 136371+140471, cached
+  114800), external checker passed (fresh build +
+  scripted sequences). Scorecard: 232/232 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

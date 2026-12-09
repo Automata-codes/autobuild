@@ -3233,6 +3233,20 @@
       "cost_usd": 0,
       "commit": "e80dc75",
       "features": "run_official subprocess capture bounded via temp files + 4MiB head/tail readback (was pipe communicate(): 200MB fixture captured wholly); env key scrub preserved; fresh-project build (URL shortener CLI)"
+    },
+    {
+      "cycle": 231,
+      "date": "2026-12-09",
+      "project": "Rust CLI todo app (std-only, file-backed store) from scratch",
+      "checker": "fresh cargo build + scripted CLI sequences in checker: sequential/max+1 ids incl. reuse after removing max, done/remove flows, invalid ids/text, malformed stores for every command, usage exits",
+      "result": "pass",
+      "perf_ms": 403825,
+      "tools": 12,
+      "prompt_tokens": 136371,
+      "completion_tokens": 140471,
+      "cost_usd": 0,
+      "commit": "8526aff",
+      "features": "task checkers read agent files bounded at 1MiB (oversize = clean FAIL): was whole read_text - 200MB README fixture PASSed readme checker at 410MB RSS; fresh-project build (Rust todo CLI)"
     }
   ]
 }
