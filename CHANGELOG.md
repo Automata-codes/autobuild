@@ -2057,6 +2057,22 @@
   calculator CLI from scratch (tools 4, tok 16178+5354,
   cached 12228), external checker passed. Scorecard:
   174/174 projects.
+- Runners survive invalid UTF-8 subprocess output: both
+  benchmark runners' `run_group` used `text=True` with the
+  strict default error handler, so one invalid byte in
+  agent or checker output raised `UnicodeDecodeError` and
+  killed the cohort mid-run (records for remaining
+  instances lost). Both now pass `errors="replace"` —
+  valid text untouched, invalid bytes become U+FFFD —
+  including the timeout path's re-communicate. Evidence:
+  import-and-run of both `run_group`s over invalid-byte
+  output (RED before: UnicodeDecodeError; GREEN after on
+  success and timeout paths). Suites 194 default / 202
+  http green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 174 recorded: pentacosagonal
+  pyramid calculator CLI from scratch (tools 5, tok
+  21177+6983, cached 16824), external checker passed.
+  Scorecard: 175/175 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
