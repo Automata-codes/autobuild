@@ -564,6 +564,14 @@ fn http_chat(
                 .to_string(),
         );
     }
+    if p.model.trim().is_empty() {
+        return Err(
+            "empty model: set AUTOBUILD_MODEL or --model to a provider model id".to_string(),
+        );
+    }
+    if p.api_key.trim().is_empty() {
+        return Err("empty api key: set AUTOBUILD_API_KEY in the environment".to_string());
+    }
     // Sanitise history before re-sending: a malformed tool call from the
     // model (empty id, non-JSON arguments) otherwise poisons every later
     // request with HTTP 400 (live-found on pylint-7114).
@@ -1177,6 +1185,42 @@ mod tests {
             assert!(
                 started.elapsed() < std::time::Duration::from_secs(2),
                 "empty endpoint must fail fast, took {:?}",
+                started.elapsed()
+            );
+        }
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn empty_model_or_key_fails_fast_with_named_error() {
+        // Same shape as the empty-endpoint guard (cycle 252): an
+        // empty model earns an opaque 400 after 3 attempts, an
+        // empty key an opaque 401. Refuse immediately by name.
+        let cases: Vec<(HttpProvider, &str)> = vec![
+            (
+                HttpProvider {
+                    endpoint: "https://example.invalid/v1/chat/completions".into(),
+                    model: "  ".into(),
+                    api_key: "test-key".into(),
+                },
+                "empty model",
+            ),
+            (
+                HttpProvider {
+                    endpoint: "https://example.invalid/v1/chat/completions".into(),
+                    model: "some-model".into(),
+                    api_key: " ".into(),
+                },
+                "empty api key",
+            ),
+        ];
+        for (p, needle) in cases {
+            let started = std::time::Instant::now();
+            let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+            assert!(err.contains(needle), "{err}");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(2),
+                "empty config must fail fast, took {:?}",
                 started.elapsed()
             );
         }

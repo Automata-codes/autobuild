@@ -3376,6 +3376,21 @@
   scratch (tools 5, tok 32104+16679, cached 23864),
   external checker passed. Scorecard: 251/253
   projects.
+- Empty model/key fail fast by name: the cycle-252
+  endpoint guard's siblings — an empty model earned
+  an opaque 400 after 3 attempts, an empty key an
+  opaque 401 after 3 attempts (RED measured 5.0s).
+  `http_chat` now refuses both immediately (`empty
+  model: set AUTOBUILD_MODEL or --model ...` /
+  `empty api key: set AUTOBUILD_API_KEY ...`), at
+  the same single seam as the endpoint guard. Test
+  `empty_model_or_key_fails_fast_with_named_error`
+  pins messages and the <2s bound. Suites 212
+  default / 228 http green; release http build ok;
+  mock bench 0/2 documented. Dogfood cycle 253
+  recorded: Morse code translator from scratch
+  (tools 7, tok 42730+11733, cached 35360), external
+  checker passed. Scorecard: 252/254 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

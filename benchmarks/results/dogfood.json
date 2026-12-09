@@ -3541,6 +3541,20 @@
       "cost_usd": 0,
       "commit": "f77e7ec",
       "features": "empty/whitespace provider endpoint fails fast with named error instead of burning 3 ureq attempts + backoff (measured 5.0s opaque failure pre-fix); fresh-project build (ISBN tool)"
+    },
+    {
+      "cycle": 253,
+      "date": "2026-12-09",
+      "project": "Morse code translator CLI (morse.py, stdlib) from scratch",
+      "checker": "independent hand-written ITU map reference: full charset code-by-code, 200 random round-trips both directions, whitespace-run handling, unsupported char/token rejections, CLI formats",
+      "result": "pass",
+      "perf_ms": 38229,
+      "tools": 7,
+      "prompt_tokens": 42730,
+      "completion_tokens": 11733,
+      "cost_usd": 0,
+      "commit": "d8fc2f8",
+      "features": "empty model or empty API key in HttpProvider fails fast by name (empty model/empty api key) instead of opaque 400/401 after 3 attempts each; fresh-project build (Morse translator)"
     }
   ]
 }
