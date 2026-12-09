@@ -3300,6 +3300,22 @@
   from scratch (tools 6, tok 22984+6270, cached 17580),
   external checker passed. Scorecard: 246/248
   projects.
+- Merge refuses missing candidate files by name:
+  `load_doc`'s missing-file empty default (correct
+  for a first-time destination) was also used for
+  candidate files, so a typo'd candidate path
+  silently "merged 0" at exit 0 and rewrote the
+  destination summary (measured). Candidates must
+  now exist (`refusing to merge: candidate not
+  found: ...`, exit 1) before loading; destination
+  missing-file behavior is unchanged. Evidence:
+  missing candidate refuses post-fix; valid merge
+  and first-merge-to-fresh-destination still work.
+  Suites 212 default / 226 http green (scripts-only
+  change); mock bench 0/2 documented. Dogfood cycle
+  248 recorded: Caesar cipher CLI from scratch (tools
+  5, tok 24153+6805, cached 18232), external checker
+  passed. Scorecard: 247/249 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -3471,6 +3471,20 @@
       "cost_usd": 0,
       "commit": "875ef67",
       "features": "run_official refuses a directory as --out at startup (was: discovered after a full instance ran, as PermissionError on a .tmp sibling); fresh-project build (relative-time humanizer)"
+    },
+    {
+      "cycle": 248,
+      "date": "2026-12-09",
+      "project": "Caesar cipher CLI (caesar.py, stdlib) from scratch",
+      "checker": "independent alphabet-index reference over 500 random texts/shifts plus known vectors (ROT13, wrap, unicode passthrough), round-trips, type errors, CLI formats",
+      "result": "pass",
+      "perf_ms": 22056,
+      "tools": 5,
+      "prompt_tokens": 24153,
+      "completion_tokens": 6805,
+      "cost_usd": 0,
+      "commit": "45768f0",
+      "features": "merge_official refuses missing candidate files by name (was: load_doc missing-file default silently merged 0 at exit 0 on typo paths); fresh-project build (Caesar cipher)"
     }
   ]
 }

@@ -186,6 +186,12 @@ def main(argv=None) -> int:
     appended = skipped = 0
     superseding = []
     for cand_path in args.candidates:
+        # A missing candidate must refuse by name: load_doc's
+        # missing-file [] default is for first-time destinations,
+        # and reusing it here made typo'd paths silently merge 0.
+        if not Path(cand_path).is_file():
+            print(f"refusing to merge: candidate not found: {cand_path}", file=sys.stderr)
+            return 1
         cand = load_doc(Path(cand_path))
         for rec in cand["records"]:
             reason = validate_candidate(rec)
