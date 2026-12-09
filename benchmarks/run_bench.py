@@ -295,6 +295,8 @@ def main() -> int:
         raise SystemExit(f"agent binary not executable: {args.binary}")
     results = []
     out = Path(args.out)
+    if out.is_dir():
+        raise SystemExit(f"output path is a directory: {out}")
     try:
         out.parent.mkdir(parents=True, exist_ok=True)
     except OSError as e:

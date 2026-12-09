@@ -3268,6 +3268,21 @@
   scratch (tools 5, tok 24271+6890, cached 14392),
   external checker passed. Scorecard: 244/246
   projects.
+- Bench refuses a directory as `--out` at startup:
+  an existing directory passed as `--out` was only
+  discovered when the first incremental summary write
+  tried to replace it — after task 1 had already run,
+  dying with a `PermissionError` traceback naming a
+  `.tmp` sibling, never `--out` (measured). Startup
+  now refuses by name (`output path is a directory:
+  ...`) alongside the other fail-fast validations.
+  Evidence: `--out /tmp` refuses instantly post-fix;
+  normal mock bench unaffected. Suites 212 default /
+  226 http green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 246 recorded: Luhn
+  check-digit CLI from scratch (tools 5, tok
+  23282+6489, cached 18360), external checker passed.
+  Scorecard: 245/247 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

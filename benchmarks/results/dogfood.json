@@ -3443,6 +3443,20 @@
       "cost_usd": 0,
       "commit": "3e0decd",
       "features": "run_bench --out parent creation wrapped with named refusal (was raw OSError traceback on unwritable path); fresh-project build (IPv4 analyzer)"
+    },
+    {
+      "cycle": 246,
+      "date": "2026-12-09",
+      "project": "Luhn check-digit CLI (luhn.py, stdlib) from scratch",
+      "checker": "hand-written independent Luhn reference: known-valid numbers, all single-digit corruptions invalid, 380 random payloads lengths 1-19 round-trip, cleaning tolerance/rejections, CLI check/gen formats",
+      "result": "pass",
+      "perf_ms": 24718,
+      "tools": 5,
+      "prompt_tokens": 23282,
+      "completion_tokens": 6489,
+      "cost_usd": 0,
+      "commit": "ec31d37",
+      "features": "run_bench refuses --out that is an existing directory at startup (was: ran task 1, then PermissionError traceback on the tmp sibling that never named --out); fresh-project build (Luhn tool)"
     }
   ]
 }
