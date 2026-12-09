@@ -6225,6 +6225,28 @@
   is a typo that correctly suggests /traces)
   plus independent probes passed. Scorecard:
   382/388 projects.
+- MCP tools/list rejects unknown cursors:
+  mapped from the MCP pagination spec
+  (modelcontextprotocol.io/specification/2025-06-18/server/utilities/pagination,
+  fetched this cycle) — invalid cursors SHOULD
+  error -32602. This server never issues
+  cursors (single-page list of 7), yet silently
+  ignored any presented cursor and returned
+  page 1 again. Present non-null cursors now
+  error -32602 "invalid cursor", detected with
+  depth-aware params scoping so quoted/nested
+  fakes cannot trigger it; absent/null cursors
+  keep the normal flow. Test
+  `tools_list_rejects_unknown_cursor`. README
+  also gains the Session traces row deferred
+  from cycle 386. Suites 294 default / 320
+  http green (zero warnings); release http
+  build ok; mock bench 0/2 documented. Dogfood
+  cycle 388 recorded: live MCP cursor probe
+  (tools 5, errors 0, tok 21616+7998, cached
+  17464); agent script rerun green (4 PASS)
+  plus independent probes passed. Scorecard:
+  383/389 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

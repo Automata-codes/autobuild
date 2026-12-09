@@ -50,6 +50,7 @@ environment at call time and never written to disk by Autobuild.
 | Write, append + edit tools | Refuse without approval; show a unified **diff preview**; append without rewriting the whole file; loud failure on absent patterns |
 | Shell tool | Off by default; opt-in env/config only |
 | Session store | Local JSONL in `.autobuild/sessions/` (your workspace, your disk) |
+| Session traces | `autobuild traces` / `/traces`: export the transcript as JSONL (bounded, refused by name when blocked/oversized) |
 | Verification gate | `--verify <cmd>`: finish only when the command passes after changes |
 | Episodic memory | `--lessons <path>`: run outcomes injected + appended; `NOTES.md` progress notes resume across sessions |
 | Plan-first output | Numbered steps, diff, then a one-line summary — audit-friendly |

@@ -452,7 +452,24 @@ fn handle_line_inner(line: &str, cfg: Option<&crate::config::Config>) -> Option<
             )
         }
         "ping" => "{}".to_string(),
-        "tools/list" => format!("{{\"tools\":{}}}", tools_list_json()),
+        "tools/list" => {
+            // Pagination: this server never issues cursors
+            // (single-page list of 7 tools), so any presented
+            // cursor is invalid -> -32602 per the pagination
+            // spec, instead of silently returning page 1 again.
+            let scope: &str = match top_level_value_range(line, "params") {
+                Some((s, e)) => &line[s..e],
+                None => line,
+            };
+            if let Some(raw) = top_level_raw(scope, "cursor") {
+                if raw != "null" {
+                    return Some(format!(
+                        r#"{{"jsonrpc":"2.0","id":{id},"error":{{"code":-32602,"message":"invalid cursor: this server does not paginate tools/list"}}}}"#
+                    ));
+                }
+            }
+            format!("{{\"tools\":{}}}", tools_list_json())
+        }
         "tools/call" => {
             let Some(cfg) = cfg else {
                 return Some(format!(
@@ -811,6 +828,22 @@ mod tests {
             read_bounded_line(&mut cur, 16).unwrap(),
             LineRead::Line(ref s) if s == "0123456789abcdef"
         ));
+    }
+
+    #[test]
+    fn tools_list_rejects_unknown_cursor() {
+        // Pagination spec: servers never issue cursors here
+        // (single-page list), so any presented cursor is
+        // invalid and MUST error -32602 instead of silently
+        // returning page 1 again (a client loop hazard).
+        let r = handle_line(r#"{"id":9,"method":"tools/list","params":{"cursor":"abc123"}}"#).unwrap();
+        assert!(r.contains("\"code\":-32602"), "cursor not rejected:\n{r}");
+        assert!(r.contains("invalid cursor"), "reason missing:\n{r}");
+        // Absent and null cursors are the normal single-page flow.
+        let r = handle_line(r#"{"id":9,"method":"tools/list","params":{}}"#).unwrap();
+        assert!(r.contains("\"inputSchema\""), "no-cursor list broken:\n{r}");
+        let r = handle_line(r#"{"id":9,"method":"tools/list","params":{"cursor":null}}"#).unwrap();
+        assert!(r.contains("\"inputSchema\""), "null cursor broken:\n{r}");
     }
 
     #[test]
