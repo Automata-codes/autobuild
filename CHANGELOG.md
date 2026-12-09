@@ -6157,6 +6157,24 @@
   agent script rerun green (3 PASS) plus
   independent probes passed. Scorecard:
   379/385 projects.
+- Research-only marker-completeness audit (no
+  product change): mapped from the Agents API
+  errors guide (developers.openai.com/api/docs/guides/agents-api/errors,
+  fetched this cycle) — failures should be
+  inspectable and recoverable from recorded
+  state. Completing the quantified-elision
+  sweep: the last unexamined marker, shell
+  readback "[... N bytes omitted ...]",
+  already states the exact omitted byte count
+  (total minus kept head+tail), verified in
+  code. Every cap/elision surface now states
+  its size where it lands (cycles 293-384).
+  Dogfood cycle 385 recorded: streaming top-k
+  CLI from scratch (tools 8, errors 0, tok
+  45479+11672, cached 38676) — PASS vs an
+  independent binary-read Counter oracle
+  (120 random files, tie expansion, 200k-line
+  identity). Scorecard: 380/386 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -5403,6 +5403,21 @@
       "cost_usd": 0,
       "commit": "cc5cafe",
       "features": "direct-read truncation marker names the continuation path (read_file tool with offset) instead of only stating the cap; no byte-to-char offset fabricated for multibyte safety; fresh-project build (live direct-read probe)"
+    },
+    {
+      "cycle": 385,
+      "date": "2026-12-09",
+      "project": "Streaming top-k CLI (topk.py, stdlib) from scratch",
+      "checker": "independent binary-read Counter oracle: 11 hand cases byte-exact (tie expansion, blank tokens, CRLF, unicode byte order), 120 random files, 200k-line file identical output, invalid k classes, invalid UTF-8",
+      "result": "pass",
+      "perf_ms": 41268,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 45479,
+      "completion_tokens": 11672,
+      "cost_usd": 0,
+      "commit": "64c8732",
+      "features": "research-only marker audit (no product change): shell readback marker already exact ([... N bytes omitted ...] with computed count), completing quantified-elision coverage across every cap surface; fresh-project build (streaming top-k)"
     }
   ]
 }
