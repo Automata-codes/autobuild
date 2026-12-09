@@ -337,7 +337,8 @@ pub fn strip_yes_token(input: &str) -> (String, bool) {
 }
 
 pub fn doctor(cfg: &Config) -> String {
-    let key = if cfg.api_key().is_some() {
+    let has_key = cfg.api_key().is_some();
+    let key = if has_key {
         "api key: present (env, never stored)"
     } else {
         "api key: none — local provider active"
@@ -402,6 +403,22 @@ pub fn doctor(cfg: &Config) -> String {
     } else {
         format!("{provider_display} (unknown: expected http or mock)")
     };
+    // Effort is only sent on a real HttpProvider request:
+    // http-family provider + key + http feature compiled in
+    // (the factory's exact HttpProvider arm). Mock, no-key
+    // fallback, unknown provider, and feature-less builds
+    // never send it; don't claim it.
+    let effort = crate::provider::reasoning_effort_for(&cfg.model);
+    let effort_sent = matches!(
+        crate::provider::normalize_provider_name(&cfg.provider).as_str(),
+        "http" | ""
+    ) && has_key
+        && cfg!(feature = "http");
+    let effort_display = if effort_sent {
+        effort.to_string()
+    } else {
+        format!("{effort} (not sent)")
+    };
     format!(
         "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s",
         clip_display_line(&cfg.workspace.display().to_string(), 120),
@@ -411,7 +428,7 @@ pub fn doctor(cfg: &Config) -> String {
         cfg.max_turns,
         cfg.auto_approve,
         if cfg.allow_shell { "allowed" } else { "disabled" },
-        crate::provider::reasoning_effort_for(&cfg.model),
+        effort_display,
         verify,
         lessons,
         crate::provider::tool_definitions().len(),
@@ -715,6 +732,21 @@ mod tests {
         cfg.verify_trusted = true;
         let line = doctor(&cfg);
         assert!(line.contains("(trusted)"), "trusted verify label lost: {line}");
+    }
+
+    #[test]
+    fn doctor_effort_marks_unsent_without_http() {
+        // effort is only sent on the HttpProvider path. Doctor
+        // printed the model-derived effort unconditionally, so
+        // mock/no-key/unknown configurations claimed effort=max
+        // for requests that never happen.
+        let mut cfg = Config::default();
+        cfg.provider = "mock".to_string();
+        let line = doctor(&cfg);
+        assert!(line.contains("effort=max (not sent)"), "mock effort unmarked: {line}");
+        cfg.provider = "htpt".to_string();
+        let line = doctor(&cfg);
+        assert!(line.contains("effort=max (not sent)"), "unknown-provider effort unmarked: {line}");
     }
 
     #[test]

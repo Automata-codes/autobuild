@@ -1420,6 +1420,18 @@
   octagonal prism calculator CLI from scratch (tools 4,
   tok 17146+6289, cached 12612), external checker passed.
   Scorecard: 124/124 projects.
+- Doctor marks unsent effort: `effort=` now appends
+  `(not sent)` unless the factory would build a real
+  `HttpProvider` (http-family provider + API key present +
+  `http` feature compiled in). Mock, no-key fallback,
+  unknown-provider, and feature-less configurations
+  previously claimed `effort=max` for requests that never
+  happen. Test `doctor_effort_marks_unsent_without_http`;
+  suites 164 default / 171 http green, plus live smokes
+  (`--provider mock` → `(not sent)`, http+key → plain).
+  Dogfood cycle 124 recorded: heptagonal prism calculator
+  CLI from scratch (tools 5, tok 25828+7632, cached 19384),
+  external checker passed. Scorecard: 125/125 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

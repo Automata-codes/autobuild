@@ -1735,6 +1735,20 @@
       "cost_usd": 0,
       "commit": "cded6f4",
       "features": "doctor verify label mirrors gate consent (trusted > shell allowed > needs shell consent); fresh-project build (octagonal prism calculator)"
+    },
+    {
+      "cycle": 124,
+      "date": "2026-12-08",
+      "project": "Regular heptagonal prism calculator CLI (heptprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18522,
+      "tools": 5,
+      "prompt_tokens": 25828,
+      "completion_tokens": 7632,
+      "cost_usd": 0,
+      "commit": "c9aebc7",
+      "features": "doctor marks unsent effort (effort=max (not sent) unless factory HttpProvider arm: http-family + key + http feature); fresh-project build (heptagonal prism calculator)"
     }
   ]
 }
