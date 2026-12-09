@@ -3766,6 +3766,20 @@
   scratch (tools 5, tok 23123+6695, cached 18232),
   external checker passed. Scorecard: 274/278
   projects.
+- Doctor effort claim requires a sendable model:
+  spaced/control-containing model ids are refused
+  by `http_chat` pre-send (cycles 257/269), but
+  doctor's effort check only required non-blank, so
+  such configs claimed effort sent. A shared
+  `model_sendable` predicate now gates the claim
+  beside the endpoint/key checks (cycles 276–277
+  pattern). Test `model_sendable_matches_chat_guards`
+  pins the predicate against every guarded shape.
+  Suites 221 default / 246 http green; release http
+  build ok; mock bench 0/2 documented. Dogfood cycle
+  278 recorded: countdown timer from scratch (tools
+  5, tok 24756+7888, cached 19000), external checker
+  passed. Scorecard: 275/279 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

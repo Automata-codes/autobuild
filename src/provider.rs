@@ -561,6 +561,18 @@ pub fn api_key_sendable(key: &str) -> bool {
             .any(|c| c.is_whitespace() || c.is_control())
 }
 
+/// Whether a model id would survive `http_chat`'s pre-send
+/// guards (cycles 253/257/269): trimmed non-empty with no
+/// whitespace or control characters after trimming. Doctor's
+/// effort claim uses this same predicate.
+pub fn model_sendable(model: &str) -> bool {
+    let trimmed = model.trim();
+    !trimmed.is_empty()
+        && !trimmed
+            .chars()
+            .any(|c| c.is_whitespace() || c.is_control())
+}
+
 /// Whether an endpoint string would survive `http_chat`'s
 /// fail-fast guards (cycles 252–261): non-empty, http(s) scheme,
 /// non-empty host sub-part (userinfo stripped, bracketed IPv6
@@ -1634,6 +1646,17 @@ mod tests {
         }
         // End-trimmed keys (the clean_api_key shape) send.
         assert!(api_key_sendable("  padded-key  "));
+    }
+
+    #[test]
+    fn model_sendable_matches_chat_guards() {
+        for good in ["meta/muse-ember-1.1:free", "stealth/tinsel-alpha", "a"] {
+            assert!(model_sendable(good), "should send: {good}");
+        }
+        for bad in ["", "   ", "my model", "model\tv2", "mo\u{2}del"] {
+            assert!(!model_sendable(bad), "should refuse: {bad:?}");
+        }
+        assert!(model_sendable("  padded/model  "));
     }
 
     #[cfg(feature = "http")]

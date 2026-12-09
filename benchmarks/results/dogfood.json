@@ -3891,6 +3891,20 @@
       "cost_usd": 0,
       "commit": "4822a95",
       "features": "doctor effort claim requires a sendable API key via shared api_key_sendable (whitespace/control keys no longer claim sent; predicate unit-pinned, doctor wiring compile+suite covered); fresh-project build (element lookup)"
+    },
+    {
+      "cycle": 278,
+      "date": "2026-12-09",
+      "project": "Countdown timer CLI (countdown.py, stdlib) from scratch",
+      "checker": "independent reference loop/formatter: exact sequences incl. partial final step, 300 random total/step cases with strictly-decreasing and count invariants, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 23299,
+      "tools": 5,
+      "prompt_tokens": 24756,
+      "completion_tokens": 7888,
+      "cost_usd": 0,
+      "commit": "8643620",
+      "features": "doctor effort claim requires a sendable model via shared model_sendable (spaced/control models no longer claim sent); fresh-project build (countdown timer)"
     }
   ]
 }

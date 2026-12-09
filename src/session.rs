@@ -659,7 +659,7 @@ pub fn doctor(cfg: &Config) -> String {
             .api_key()
             .map(|k| crate::provider::api_key_sendable(&k))
             .unwrap_or(false)
-        && !cfg.model.trim().is_empty()
+        && crate::provider::model_sendable(&cfg.model)
         && crate::provider::endpoint_sendable(&cfg.endpoint);
     let effort_display = if effort_sent {
         effort.to_string()
