@@ -28,6 +28,7 @@ import os
 import re
 import shutil
 import signal
+import stat
 import subprocess
 import sys
 import time
@@ -337,6 +338,15 @@ def run_codex(repo, prompt, env, timeout, codex_home: Path):
     return run_group(cmd, timeout=timeout, cwd=repo, env=cenv, pass_key=True)
 
 
+# Bounded ingest for eval-side file scans (cycles 223-227
+# pattern): test files in the agent-produced clone are
+# untrusted sizes/types - a test_*.py symlink to /dev/zero
+# hung the old whole-file read forever. Only regular files
+# are read, at most this many bytes; a def beyond the cap
+# falls back to the bare id (previous behavior for misses).
+MAX_TEST_FILE_BYTES = 8 * 1024 * 1024
+
+
 def resolve_bare_ids(repo: Path, ids):
     """Some Lite ids are bare function names; locate defs in test files."""
     out = []
@@ -349,11 +359,16 @@ def resolve_bare_ids(repo: Path, ids):
             if "venv" in path.parts:
                 continue
             try:
-                if re.search(rf"^def {re.escape(tid)}\b", path.read_text(encoding="utf-8", errors="ignore"), re.M):
-                    found = f"{path.relative_to(repo)}::{tid}"
-                    break
+                if not stat.S_ISREG(path.lstat().st_mode):
+                    continue
+                with path.open("rb") as f:
+                    raw = f.read(MAX_TEST_FILE_BYTES + 1)
             except OSError:
                 continue
+            text = raw[:MAX_TEST_FILE_BYTES].decode("utf-8", errors="ignore")
+            if re.search(rf"^def {re.escape(tid)}\b", text, re.M):
+                found = f"{path.relative_to(repo)}::{tid}"
+                break
         out.append(found or tid)
     return out
 

@@ -2929,6 +2929,27 @@
   bugs fixed (script cwd, cwd-relative data path,
   string threshold hidden behind the first traceback).
   Scorecard: 228/228 projects.
+- Eval test-file scan bounded + regular-only:
+  `resolve_bare_ids` whole-read every `test_*.py` in the
+  agent-produced repo clone (cycles 223–227 pattern
+  reached the eval side): a `test_*.py` symlink to
+  `/dev/zero` hung the read forever (reproduced with a
+  20s timeout kill), and a 9.4MB test file was read
+  whole. The scan now lstats each candidate, skips
+  non-regular files (symlink/FIFO/device — same policy
+  as the product tools, cycles 166/171), and reads at
+  most 8MiB; a def beyond the cap falls back to the bare
+  id, the pre-existing miss behavior. Evidence: zero
+  symlink refused instantly post-fix; giant file capped
+  with bare-id fallback; small defs still resolve; path
+  ids pass through. Suites 210 default / 221 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 228 recorded: cron next-run calculator
+  from scratch (tools 22, tok 242455+121800, cached
+  188772), external checker passed vs an independent
+  day-loop reference over 150 random expressions plus
+  hand-known cases (Feb 29, dom/dow OR semantics,
+  Sunday 0/7). Scorecard: 229/229 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

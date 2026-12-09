@@ -3191,6 +3191,20 @@
       "cost_usd": 0,
       "commit": "7b8ba5f",
       "features": "run_bench task prompt read bounded at 256KiB (was whole-file read_text; 5MiB prompt read whole then spawn died E2BIG - now named per-task refusal); fresh-project build (terminal diagnosis: script cwd + relative-path + string-threshold bugs all fixed)"
+    },
+    {
+      "cycle": 228,
+      "date": "2026-12-09",
+      "project": "Cron next-run calculator CLI (croncalc.py, stdlib) from scratch",
+      "checker": "independent day-loop reference: 150 random expressions vs reference, hand-known cases (Feb 29, dom/dow OR, Sunday 0/7, year boundary), parse_field sets, invalid/type errors, CLI tokens (first checker draft had a flawed matches-at-start assertion; removed, agent matched reference on all cases)",
+      "result": "pass",
+      "perf_ms": 429880,
+      "tools": 22,
+      "prompt_tokens": 242455,
+      "completion_tokens": 121800,
+      "cost_usd": 0,
+      "commit": "6bcb4bf",
+      "features": "run_official test-file scan bounded (regular files only, 8MiB cap read): test_*.py symlink to /dev/zero previously hung eval forever, giant test files read whole; fresh-project build (cron next-run calculator)"
     }
   ]
 }
