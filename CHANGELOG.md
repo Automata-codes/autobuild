@@ -446,6 +446,19 @@
   41 recorded: file-type sniffer CLI from scratch (tools 4,
   tok 13250+3798, cached 9412), external checker passed.
   Scorecard: 42/42 projects.
+- Bounded session-store reads: `count()` now streams lines
+  instead of reading the whole transcript into one String just
+  to count entries, and resume seeding uses new
+  `load_recent(12)` (streaming VecDeque tail) instead of
+  materializing every entry ever written — a months-long
+  session file no longer costs full-transcript memory on every
+  startup to keep the last 6 turns. `load()` kept for compat,
+  implemented over the streaming path. Test
+  `load_recent_keeps_only_tail` (200 entries -> last 12 exact,
+  count still 200); 96 tests green. Dogfood cycle 42 recorded:
+  Morse code translator CLI from scratch (tools 4,
+  tok 14812+5403, cached 11076), external checker passed.
+  Scorecard: 43/43 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

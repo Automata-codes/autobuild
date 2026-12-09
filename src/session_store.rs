@@ -3,7 +3,8 @@
 //! in the workspace, `/clear` deletes it, and nothing is uploaded.
 
 use crate::mcp::json_escape;
-use std::io::Write;
+use std::collections::VecDeque;
+use std::io::{BufRead, Write};
 use std::path::PathBuf;
 
 pub struct SessionStore {
@@ -37,22 +38,47 @@ impl SessionStore {
     }
 
     pub fn count(&self) -> usize {
-        std::fs::read_to_string(&self.path)
-            .map(|t| t.lines().filter(|l| !l.trim().is_empty()).count())
-            .unwrap_or(0)
+        // Stream lines instead of reading the whole transcript into
+        // one String just to count entries on every startup.
+        let Ok(file) = std::fs::File::open(&self.path) else {
+            return 0;
+        };
+        std::io::BufReader::new(file)
+            .lines()
+            .filter_map(|l| l.ok())
+            .filter(|l| !l.trim().is_empty())
+            .count()
     }
 
     pub fn load(&self) -> Vec<(String, String)> {
-        let Ok(text) = std::fs::read_to_string(&self.path) else {
+        self.load_recent(usize::MAX)
+    }
+
+    /// Last `max_entries` parsed entries, streamed line by line
+    /// with bounded memory (resume only ever sends the last 6
+    /// turns; materializing a months-long transcript to keep 12
+    /// entries was pure startup waste).
+    pub fn load_recent(&self, max_entries: usize) -> Vec<(String, String)> {
+        if max_entries == 0 {
+            return Vec::new();
+        }
+        let Ok(file) = std::fs::File::open(&self.path) else {
             return Vec::new();
         };
-        text.lines()
-            .filter_map(|line| {
-                let role = extract_string(line, "role")?;
-                let content = extract_string(line, "content")?;
-                Some((role, content))
-            })
-            .collect()
+        let mut out: VecDeque<(String, String)> = VecDeque::new();
+        for line in std::io::BufReader::new(file).lines() {
+            let Ok(line) = line else { continue };
+            let (Some(role), Some(content)) =
+                (extract_string(&line, "role"), extract_string(&line, "content"))
+            else {
+                continue;
+            };
+            out.push_back((role, content));
+            while out.len() > max_entries {
+                out.pop_front();
+            }
+        }
+        out.into_iter().collect()
     }
 
     pub fn clear(&self) -> std::io::Result<()> {
@@ -104,6 +130,25 @@ fn extract_string(line: &str, key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn load_recent_keeps_only_tail() {
+        // Resume only ever sends the last 6 turns: loading must not
+        // materialize the whole transcript (or count it by reading
+        // it all into one String) on every session start.
+        let dir = std::env::temp_dir().join(format!("ab-loadrecent-{}", std::process::id()));
+        let store = SessionStore::new(&dir);
+        for i in 0..100 {
+            store.append("user", &format!("q{i}")).unwrap();
+            store.append("assistant", &format!("a{i}")).unwrap();
+        }
+        assert_eq!(store.count(), 200);
+        let recent = store.load_recent(12);
+        assert_eq!(recent.len(), 12);
+        assert_eq!(recent[0], ("user".to_string(), "q94".to_string()));
+        assert_eq!(recent[11], ("assistant".to_string(), "a99".to_string()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn extract_round_trips_escapes() {

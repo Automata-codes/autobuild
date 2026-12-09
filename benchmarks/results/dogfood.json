@@ -587,6 +587,20 @@
       "cost_usd": 0,
       "commit": "27974c7",
       "features": "scorecard integrity (unique cycle ids, date/metric sanity, bool rejection); fresh-project build (type sniffer)"
+    },
+    {
+      "cycle": 42,
+      "date": "2026-12-08",
+      "project": "Morse code translator CLI (morse.py, stdlib) from scratch",
+      "checker": "unseen encode/decode exact transforms (letters/digits/punctuation, word separators), round-trips, unsupported-char/unknown-code/usage errors",
+      "result": "pass",
+      "perf_ms": 15071,
+      "tools": 4,
+      "prompt_tokens": 14812,
+      "completion_tokens": 5403,
+      "cost_usd": 0,
+      "commit": "cf8b8f8",
+      "features": "streaming session count + load_recent(12) bounded resume; fresh-project build (Morse translator)"
     }
   ]
 }

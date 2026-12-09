@@ -174,7 +174,7 @@ pub fn seed_from_store(agent: &mut Agent, store: &SessionStore) -> usize {
     if !store.path.exists() {
         return 0;
     }
-    agent.seed_history(store.load())
+    agent.seed_history(store.load_recent(12))
 }
 
 /// Approval consent is an exact trailing `--yes` token (its own
