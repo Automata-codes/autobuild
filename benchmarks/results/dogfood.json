@@ -2911,6 +2911,20 @@
       "cost_usd": 0,
       "commit": "153eaad",
       "features": "official runner isolates per-instance failures (unexpected exceptions record infra_fail/exception and the cohort continues instead of losing all records); fresh-project build (pentacontagonal prism calculator)"
+    },
+    {
+      "cycle": 208,
+      "date": "2026-12-09",
+      "project": "Regular hexacontagonal pyramid calculator CLI (hexaconpyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 24132,
+      "tools": 6,
+      "prompt_tokens": 25758,
+      "completion_tokens": 9220,
+      "cost_usd": 0,
+      "commit": "9cd6994",
+      "features": "run_bench isolates per-task failures (unexpected exceptions record a FAIL result and the cohort continues instead of losing all results); fresh-project build (hexacontagonal pyramid calculator)"
     }
   ]
 }

@@ -230,7 +230,29 @@ def main() -> int:
     results = []
     print(f"{'TASK':<22} {'RESULT':<8} {'SECS':>6}")
     for tid in task_ids:
-        r = run_task(tid, args)
+        try:
+            r = run_task(tid, args)
+        except Exception as e:
+            # Per-task isolation (cf. official runner): an
+            # unexpected failure (missing binary, copytree or
+            # spawn OSError) records a FAIL result and lets the
+            # cohort continue - the summary writes only at the
+            # end, so an uncaught exception would lose every
+            # earlier task's result.
+            r = {
+                "task": tid,
+                "pass": False,
+                "seconds": 0.0,
+                "tool_calls": 0,
+                "prompt_tokens": 0,
+                "completion_tokens": 0,
+                "cost_usd": 0.0,
+                "tool_errors": 0,
+                "agent_exit": None,
+                "checker": redact(f"runner exception: {type(e).__name__}: {e}")[-1500:],
+                "agent_tail": "",
+                "workspace": "",
+            }
         results.append(r)
         print(f"{tid:<22} {'PASS' if r['pass'] else 'FAIL':<8} {r['seconds']:>6}", flush=True)
 

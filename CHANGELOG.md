@@ -2595,6 +2595,23 @@
   pentacontagonal prism calculator CLI from scratch
   (tools 6, tok 28627+10287, cached 22572), external
   checker passed. Scorecard: 208/208 projects.
+- run_bench isolates per-task failures: only
+  `TimeoutExpired` was caught inside `run_task` (agent and
+  checker stages); any other exception — missing binary
+  (spawn `FileNotFoundError`), copytree/prompt OSError —
+  propagated out of the main loop and lost every earlier
+  task's result, since the summary writes only at the end
+  (verified live pre-fix: traceback, no output file).
+  The loop now catches `Exception` per task and records a
+  FAIL result with a redacted `runner exception:` checker
+  entry, mirroring the official runner (cycle 207).
+  Evidence: missing-binary fixture records both tasks as
+  runner-exception FAILs and writes the summary.
+  Suites 206 default / 217 http green (scripts-only
+  change); mock bench 0/2 documented. Dogfood cycle 208
+  recorded: hexacontagonal pyramid calculator CLI from
+  scratch (tools 6, tok 25758+9220, cached 11948), external
+  checker passed. Scorecard: 209/209 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
