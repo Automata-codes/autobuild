@@ -1793,6 +1793,19 @@
   calculator CLI from scratch (tools 4, tok 17562+6134,
   cached 12996), external checker passed. Scorecard:
   156/156 projects.
+- `--yes` requires run actions: combining `--yes` with
+  `doctor`/`init`/`mcp-serve`/sole-word help/version was
+  silently dropped (approval only affects interactive and
+  one-shot runs; mcp-serve gates on config). It now errors
+  with guidance, consistent with cycle 155's `--tui` rule;
+  config flags that legitimately change `doctor`'s display
+  remain allowed. The cycle-133 sole-word test expectation
+  for `help --yes` was updated to the rejection. Test
+  `yes_flag_requires_run_actions`; suites 177 default /
+  185 http green. Dogfood cycle 156 recorded: ice-cream
+  cone calculator CLI from scratch (tools 13,
+  tok 111831+50295, cached 94608), external checker passed.
+  Scorecard: 157/157 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

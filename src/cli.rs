@@ -204,6 +204,20 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
                 .into(),
         );
     }
+    // --yes approves writes/edits for run actions only; on
+    // subcommands it was silently dropped (mcp-serve gates on
+    // config auto_approve, not this flag).
+    if out.approved
+        && matches!(
+            out.action,
+            Action::Doctor | Action::Init | Action::McpServe | Action::Help | Action::Version
+        )
+    {
+        return Err(
+            "--yes only approves writes/edits for interactive and one-shot runs (drop it for subcommands)"
+                .into(),
+        );
+    }
     Ok(out)
 }
 
@@ -262,9 +276,9 @@ mod tests {
         );
         assert_eq!(parse_args(&v(&["help"])).unwrap().action, Action::Help);
         assert_eq!(parse_args(&v(&["version"])).unwrap().action, Action::Version);
-        let a = parse_args(&v(&["help", "--yes"])).unwrap();
-        assert_eq!(a.action, Action::Help);
-        assert!(a.approved);
+        // --yes is run-approval only; with sole-word help it is
+        // rejected rather than silently dropped (cycle 156).
+        assert!(parse_args(&v(&["help", "--yes"])).is_err());
         // `--` makes everything after it literal prompt text:
         // `-- help` sends the prompt "help", it does not
         // dispatch the help action.
@@ -319,6 +333,33 @@ mod tests {
         assert_eq!(
             parse_args(&v(&["--", "--tui"])).unwrap().action,
             Action::Once("--tui".into())
+        );
+    }
+
+    #[test]
+    fn yes_flag_requires_run_actions() {
+        // --yes approves writes/edits for interactive and
+        // one-shot runs only. With doctor/init/mcp-serve (and
+        // sole-word help/version) it was silently dropped:
+        // mcp-serve gates on config auto_approve, not --yes.
+        assert!(parse_args(&v(&["doctor", "--yes"])).is_err());
+        assert!(parse_args(&v(&["--yes", "doctor"])).is_err());
+        assert!(parse_args(&v(&["init", "-y"])).is_err());
+        assert!(parse_args(&v(&["mcp-serve", "--yes"])).is_err());
+        assert!(parse_args(&v(&["--yes", "help"])).is_err());
+        assert!(parse_args(&v(&["--yes", "version"])).is_err());
+        // Run actions unaffected.
+        let a = parse_args(&v(&["--yes"])).unwrap();
+        assert_eq!(a.action, Action::Interactive);
+        assert!(a.approved);
+        let a = parse_args(&v(&["--yes", "fix", "bug"])).unwrap();
+        assert_eq!(a.action, Action::Once("fix bug".into()));
+        assert!(a.approved);
+        // Config flags with doctor remain allowed (they change
+        // the cfg doctor displays).
+        assert_eq!(
+            parse_args(&v(&["doctor", "--model", "x"])).unwrap().action,
+            Action::Doctor
         );
     }
 

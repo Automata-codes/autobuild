@@ -2183,6 +2183,20 @@
       "cost_usd": 0,
       "commit": "4490759",
       "features": "--tui rejected outside interactive mode (strict flag combo error instead of silent ignore); fresh-project build (pentadecagonal pyramid calculator)"
+    },
+    {
+      "cycle": 156,
+      "date": "2026-12-09",
+      "project": "Ice-cream cone calculator CLI (icecream.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random r/h cases, flat-cone limit, decomposition identities, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 141909,
+      "tools": 13,
+      "prompt_tokens": 111831,
+      "completion_tokens": 50295,
+      "cost_usd": 0,
+      "commit": "1833643",
+      "features": "--yes rejected for non-run actions (doctor/init/mcp-serve/help/version silently dropped it before); fresh-project build (ice-cream cone calculator)"
     }
   ]
 }
