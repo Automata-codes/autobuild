@@ -30,6 +30,7 @@ cargo build --release --features http   # + hosted provider (HTTPS)
 ./target/release/autobuild "grep TODO"
 ./target/release/autobuild "edit src/main.rs: old => new" --yes
 ./target/release/autobuild "write notes.txt: ship it" --yes
+./target/release/autobuild "append notes.txt: more" --yes
 AUTOBUILD_ALLOW_SHELL=1 ./target/release/autobuild "run cargo test"
 cargo test                     # full suites, default + --features http (counts in CHANGELOG.md)
 ```
@@ -46,7 +47,7 @@ environment at call time and never written to disk by Autobuild.
 | Interactive + TUI | Automata splash, `autobuild ›` prompt, `--tui` boxed frames & status bar |
 | `/clear` | Removes the conversation from memory **and** disk — nothing uploaded |
 | Read-only tools | List, bounded read, workspace `grep` (binary-safe, workspace-locked) |
-| Write + edit tools | Refuse without approval; show a unified **diff preview**; loud failure on absent patterns |
+| Write, append + edit tools | Refuse without approval; show a unified **diff preview**; append without rewriting the whole file; loud failure on absent patterns |
 | Shell tool | Off by default; opt-in env/config only |
 | Session store | Local JSONL in `.autobuild/sessions/` (your workspace, your disk) |
 | Verification gate | `--verify <cmd>`: finish only when the command passes after changes |

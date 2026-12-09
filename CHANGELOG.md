@@ -5974,6 +5974,29 @@
   cached 74664); agent script rerun green
   (5 PASS) plus independent probes passed.
   Scorecard: 370/376 projects.
+- Document append in README: mapped from
+  OpenAI's structured-outputs guide
+  (developers.openai.com/api/docs/guides/structured-outputs,
+  fetched this cycle) — schema-constrained
+  outputs suit typed extraction, not
+  provider-agnostic agent summaries judged by
+  execution; not adopted (free-text summaries +
+  programmatic gates retained). The cycle-375
+  append tool was missing from README's
+  quick-start and tool table; both now document
+  it (example line + "Write, append + edit
+  tools" row). Suites unchanged 283 default /
+  309 http; mock bench 0/2 documented. Dogfood
+  cycle 376 recorded: README parity probe
+  (tools 6, errors 0, tok 23379+7506, cached
+  19628) — PASS (rerun). Honest infra note:
+  the first outer attempt failed instantly
+  because cycle 375's agent had run
+  `cargo test --release` (default features),
+  clobbering the http release binary with a
+  feature-less build; rebuilt --features http
+  (doctor http_feature=on verified) and reran
+  green. Scorecard: 371/377 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

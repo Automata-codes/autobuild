@@ -5268,6 +5268,21 @@
       "cost_usd": 0,
       "commit": "a52c5f2",
       "features": "new append_file tool on all surfaces (model tool, direct grammar, MCP autobuild_append): approval-gated, jailed, non-regular refused by metadata, 16MiB resulting-size cap named before write, mutation/notes accounting parity with write/edit, empty direct content is syntax error; fresh-project build (live append probe)"
+    },
+    {
+      "cycle": 376,
+      "date": "2026-12-09",
+      "project": "README parity probe (docparity.py, stdlib) for append tool",
+      "checker": "agent script rerun green (4 PASS) plus independent probes: README quick-start append example + tool-table row present, live direct append updates notes.txt, doctor reports tools=7",
+      "result": "pass",
+      "perf_ms": 30469,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 23379,
+      "completion_tokens": 7506,
+      "cost_usd": 0,
+      "commit": "5cf1b6b",
+      "features": "README tool table + quick-start document append (cycle-375 surface parity); structured-outputs audit: schema-constrained final answers not adopted (provider-agnostic free-text summaries + programmatic gates retained); first outer attempt failed instantly when cycle-375 agent cargo test --release (default features) clobbered http release binary - rebuilt --features http and reran green; fresh-project build (docs parity probe)"
     }
   ]
 }
