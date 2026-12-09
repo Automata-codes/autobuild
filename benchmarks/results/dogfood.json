@@ -1175,6 +1175,20 @@
       "cost_usd": 0,
       "commit": "6cb6345",
       "features": "bounded read cache (64 entries, clear-on-overflow retaining current page); fresh-project build (line diff counter)"
+    },
+    {
+      "cycle": 84,
+      "date": "2026-12-08",
+      "project": "Ohm law calculator CLI (ohms.py, stdlib) from scratch",
+      "checker": "independent V=IR/P=VI recomputation over 300 random cases, divisor guards, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 20040,
+      "tools": 6,
+      "prompt_tokens": 21984,
+      "completion_tokens": 7413,
+      "cost_usd": 0,
+      "commit": "6cb6345",
+      "features": "per-turn tool-call cap 64 (excess skipped with ERROR results + plan entry); fresh-project build (Ohm law)"
     }
   ]
 }

@@ -46,6 +46,12 @@ pub struct Agent<'a> {
     pub history_from_disk: bool,
 }
 
+/// Maximum tool calls executed from a single provider reply.
+/// One response could otherwise carry unbounded calls executed
+/// sequentially in one turn (time/messages/transcript all grow
+/// before next-turn compaction can bound them).
+const MAX_TOOL_CALLS_PER_TURN: usize = 64;
+
 const SYSTEM_PROMPT_TEMPLATE: &str = "\
 You are Autobuild, a precise senior coding agent working in the workspace at {workspace}.
 
@@ -635,7 +641,17 @@ impl<'a> Agent<'a> {
             assistant_msg.tool_calls = reply.tool_calls.clone();
             messages.push(assistant_msg);
             let mutations_before = mutations;
-            for call in &reply.tool_calls {
+            let mut skipped_this_turn = 0usize;
+            for (call_idx, call) in reply.tool_calls.iter().enumerate() {
+                if call_idx >= MAX_TOOL_CALLS_PER_TURN {
+                    skipped_this_turn += 1;
+                    let skipped = format!(
+                        "ERROR: skipped — over the {MAX_TOOL_CALLS_PER_TURN}-per-turn tool-call cap; split the work across turns"
+                    );
+                    transcript.push(format!("{} -> {}", call.name, first_line(&skipped)));
+                    messages.push(Message::tool(skipped, &call.id, &call.name));
+                    continue;
+                }
                 plan.push(format!("Tool: {} {}", call.name, call_brief(call)));
                 // Hard exploration budget: after 8 read/grep/list calls
                 // with no edit, further read-only calls are refused with
@@ -678,6 +694,11 @@ impl<'a> Agent<'a> {
                 transcript.push(format!("{} -> {}", call.name, first_line(&result)));
                 messages.push(Message::tool(result, &call.id, &call.name));
                 executed += 1;
+            }
+            if skipped_this_turn > 0 {
+                plan.push(format!(
+                    "Tool-call cap: skipped {skipped_this_turn} excess call(s) this turn"
+                ));
             }
             if mutations > mutations_before {
                 last_mutation_turn = Some(turn_idx);
@@ -2302,6 +2323,63 @@ mod tests {
             ctx.chars().count() <= 6050,
             "map over budget: {}",
             ctx.chars().count()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tool_calls_per_turn_are_capped() {
+        // One provider response could carry unbounded tool calls,
+        // executed sequentially in a single turn (time, messages
+        // and transcript all grow before any next-turn compaction).
+        // Cap executions per turn; excess calls get a skipped
+        // ERROR result telling the model to split across turns.
+        let dir = std::env::temp_dir().join(format!("ab-turncap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut calls = vec![crate::provider::ToolCall {
+            id: "c0".to_string(),
+            name: "edit_file".to_string(),
+            arguments: r#"{"path":"a.txt","find":"hello","replace":"goodbye"}"#.to_string(),
+        }];
+        for i in 1..100 {
+            calls.push(crate::provider::ToolCall {
+                id: format!("c{i}"),
+                name: "read_file".to_string(),
+                arguments: r#"{"path":"a.txt"}"#.to_string(),
+            });
+        }
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                crate::provider::AssistantReply {
+                    content: String::new(),
+                    tool_calls: calls,
+                    prompt_tokens: 0,
+                    completion_tokens: 0,
+                    cached_tokens: 0,
+                    cost_usd: 0.0,
+                },
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 5;
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("edit then read a lot", true);
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "goodbye\n");
+        assert!(
+            r.tool_calls <= 64,
+            "per-turn tool executions uncapped: {}",
+            r.tool_calls
+        );
+        let msgs = seen.lock().unwrap().clone();
+        assert!(
+            msgs.iter().any(|m| m.content.contains("per-turn")),
+            "no cap-skipped result in context"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

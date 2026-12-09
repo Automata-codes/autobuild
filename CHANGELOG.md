@@ -932,6 +932,18 @@
   green. Dogfood cycle 83 recorded: line-diff counter CLI
   from scratch (tools 4, tok 14886+3537, cached 10820),
   external checker passed. Scorecard: 84/84 projects.
+- Per-turn tool-call cap: a single provider reply now executes
+  at most 64 tool calls (`MAX_TOOL_CALLS_PER_TURN`); excess
+  calls are not executed — each gets a skipped ERROR tool
+  result telling the model to split work across turns, plus a
+  plan entry counting the skips. Previously one response could
+  carry unbounded sequential executions (time, messages and
+  transcript all growing before next-turn compaction). Test
+  `tool_calls_per_turn_are_capped` (100 calls: 64 executed,
+  edit + reads, cap results in context); 131 tests green.
+  Dogfood cycle 84 recorded: Ohm's law calculator CLI from
+  scratch (tools 6, tok 21984+7413, cached 17080), external
+  checker passed. Scorecard: 85/85 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
