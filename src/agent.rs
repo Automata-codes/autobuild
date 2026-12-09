@@ -658,15 +658,28 @@ impl<'a> Agent<'a> {
     fn repo_context(&self) -> String {
         let ws = &self.cfg.workspace;
         let mut ctx = String::from("Workspace map:");
-        match tools::list_files(ws, 400) {
-            Ok(files) => {
-                ctx.push('\n');
-                // Head+tail within the same budget: the old 120-cap +
-                // head truncation hid alphabetically-late files from
-                // the agent's first orientation context entirely.
-                ctx.push_str(&compact_head_tail(&files.join("\n"), 4000));
-            }
-            Err(_) => ctx.push_str("\n(empty or unreadable)"),
+        // Same formatting as list_files, via the capped walk so an
+        // entry-cap stop is disclosed (char compaction alone also
+        // fires for long names under the cap — ambiguous signal).
+        let (paths, truncated) = tools::walk_files_capped(ws, 400);
+        let mut files: Vec<String> = paths
+            .iter()
+            .map(|p| {
+                if p.is_dir() {
+                    format!("{}/", p.display())
+                } else {
+                    p.display().to_string()
+                }
+            })
+            .collect();
+        files.sort();
+        ctx.push('\n');
+        // Head+tail within the same budget: the old 120-cap +
+        // head truncation hid alphabetically-late files from
+        // the agent's first orientation context entirely.
+        ctx.push_str(&compact_head_tail(&files.join("\n"), 4000));
+        if truncated {
+            ctx.push_str("\n[workspace map stopped at the 400-entry cap]");
         }
         if let Ok(readme) = tools::read_file(ws, "README.md", 2_000) {
             ctx.push_str("\n\nREADME excerpt:\n");
@@ -2091,6 +2104,50 @@ mod tests {
             r3.plan
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn workspace_map_marks_entry_cap_truncation() {
+        // The orientation map caps at 400 entries; past the cap it
+        // must say so (its only signal today is the generic
+        // char-compaction marker, which also fires for long names
+        // under the cap — counts must not be guessable).
+        let dir = std::env::temp_dir().join(format!("ab-mapcap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 0..450 {
+            std::fs::write(dir.join(format!("f{i:03}.txt")), "x\n").unwrap();
+        }
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let ctx = agent.repo_context();
+        assert!(
+            ctx.contains("[workspace map stopped at the 400-entry cap]"),
+            "map cap not marked:\n{ctx}"
+        );
+        // Small workspace: no marker.
+        let dir2 = std::env::temp_dir().join(format!("ab-mapcap2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir2).unwrap();
+        std::fs::write(dir2.join("only.txt"), "x\n").unwrap();
+        let mut cfg2 = Config::default();
+        cfg2.workspace = dir2.clone();
+        let agent2 = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg2,
+        );
+        assert!(
+            !agent2.repo_context().contains("400-entry cap"),
+            "small map falsely marked"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
     }
 
     #[test]

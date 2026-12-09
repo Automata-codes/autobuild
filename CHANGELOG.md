@@ -570,6 +570,17 @@
   105 tests green. Dogfood cycle 51 recorded: Base32 codec
   CLI from scratch (tools 10, tok 53591+17955, cached 36220),
   external checker passed. Scorecard: 52/52 projects.
+- Workspace-map cap marker: `repo_context` now builds the
+  orientation map via `walk_files_capped` and appends
+  `[workspace map stopped at the 400-entry cap]` when the walk
+  stopped at 400 entries with more undiscovered — previously
+  the only signal was the generic char-compaction marker,
+  which also fires for long names under the cap, making entry
+  truncation indistinguishable from name-length elision. Test
+  `workspace_map_marks_entry_cap_truncation`; 106 tests green.
+  Dogfood cycle 52 recorded: semver CLI from scratch (tools 5,
+  tok 23031+8583, cached 14776), external checker passed.
+  Scorecard: 53/53 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

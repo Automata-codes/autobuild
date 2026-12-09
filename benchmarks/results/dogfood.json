@@ -727,6 +727,20 @@
       "cost_usd": 0,
       "commit": "b445e4d",
       "features": "walk-cap accounting (walk_files_capped; grep + pre-retrieval markers); fresh-project build (Base32 codec)"
+    },
+    {
+      "cycle": 52,
+      "date": "2026-12-08",
+      "project": "Semver CLI (semver.py, stdlib) from scratch",
+      "checker": "strict parse rejections (leading zeros, v-prefix, metadata, whitespace, unicode digits), numeric ordering, bump levels, CLI errors",
+      "result": "pass",
+      "perf_ms": 23727,
+      "tools": 5,
+      "prompt_tokens": 23031,
+      "completion_tokens": 8583,
+      "cost_usd": 0,
+      "commit": "e973036",
+      "features": "workspace-map 400-entry cap marker via walk_files_capped; fresh-project build (semver tool)"
     }
   ]
 }
