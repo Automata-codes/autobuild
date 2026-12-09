@@ -314,6 +314,20 @@ pub fn real_hit_count(lines: &[String]) -> usize {
 /// their content) keeps "no matches" from being false ground
 /// truth when the needle may live in an unsearched large file.
 pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, ToolError> {
+    grep_capped(workspace, needle, max).map(|(h, _)| h)
+}
+
+/// Like `grep`, but also reports whether more matches exist past
+/// the cap. At the cap the scan probes for ONE more match (then
+/// stops): found => truncated (at least max+1 exist); scanned to
+/// completion => a result of exactly `max` hits is complete and
+/// must not be marked truncated. The probe costs a full scan
+/// only in the exactly-at-cap case (still walk/size bounded).
+pub fn grep_capped(
+    workspace: &Path,
+    needle: &str,
+    max: usize,
+) -> Result<(Vec<String>, bool), ToolError> {
     if needle.is_empty() {
         return Err(ToolError::Denied("grep pattern must not be empty".into()));
     }
@@ -341,10 +355,11 @@ pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, T
         let text = String::from_utf8_lossy(&bytes);
         for (idx, line) in text.lines().enumerate() {
             if line.contains(needle) {
-                hits.push(format!("{}:{}: {}", p.display(), idx + 1, line.trim()));
                 if hits.len() >= max {
-                    return Ok(hits);
+                    // One more match past the cap: truncated.
+                    return Ok((hits, true));
                 }
+                hits.push(format!("{}:{}: {}", p.display(), idx + 1, line.trim()));
             }
         }
     }
@@ -356,7 +371,7 @@ pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, T
     if walk_truncated {
         hits.push("[skipped search stopped at the 4096-entry walk cap; narrow the search]".to_string());
     }
-    Ok(hits)
+    Ok((hits, false))
 }
 
 /// Create a temp file exclusively (`create_new`): never follow a

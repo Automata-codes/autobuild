@@ -204,13 +204,13 @@ impl<'a> Agent<'a> {
             let needle = rest.trim().to_string();
             plan.push(format!("Search workspace text for {needle:?} (read-only)"));
             tool_calls = 1;
-            match tools::grep(ws, &needle, 50) {
-                Ok(hits) => {
+            match tools::grep_capped(ws, &needle, 50) {
+                Ok((hits, truncated)) => {
                     let n = tools::real_hit_count(&hits);
                     let body = if hits.is_empty() {
                         "(no matches)".to_string()
-                    } else if n >= 50 {
-                        format!("{}\n{}", tools::cap_marker(n, 50, "matches"), hits.join("\n"))
+                    } else if truncated {
+                        format!("{}\n{}", tools::cap_marker(n + 1, 50, "matches"), hits.join("\n"))
                     } else {
                         hits.join("\n")
                     };
@@ -741,13 +741,13 @@ impl<'a> Agent<'a> {
                         .or_else(|| arg_string(args, "needle"))
                         .or_else(|| arg_string(args, "query"))
                         .ok_or("missing arg: pattern")?;
-                    tools::grep(ws, &pattern, 50)
-                        .map(|h| {
+                    tools::grep_capped(ws, &pattern, 50)
+                        .map(|(h, truncated)| {
                             let n = tools::real_hit_count(&h);
                             if h.is_empty() {
                                 "(no matches)".to_string()
-                            } else if n >= 50 {
-                                format!("{}\n{}", tools::cap_marker(n, 50, "matches"), h.join("\n"))
+                            } else if truncated {
+                                format!("{}\n{}", tools::cap_marker(n + 1, 50, "matches"), h.join("\n"))
                             } else {
                                 h.join("\n")
                             }
@@ -2641,6 +2641,46 @@ mod tests {
         assert!(
             texts.iter().any(|t| t == "mutated"),
             "read after mutating verify served stale cache: {texts:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grep_exactly_at_cap_is_not_marked_truncated() {
+        // Same false-positive class as list-at-cap: exactly 50
+        // matches is a COMPLETE result. grep stopped at the cap
+        // without lookahead, so callers claimed truncation on
+        // count alone — now grep probes for one more match.
+        let dir = std::env::temp_dir().join(format!("ab-grepexact-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let lines: Vec<String> = (0..50).map(|i| format!("needle line {i}")).collect();
+        std::fs::write(dir.join("many.py"), lines.join("\n")).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep needle line", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("needle line 49"), "complete grep lost tail:\n{out}");
+        assert!(
+            !out.contains("[truncated:"),
+            "complete grep falsely marked truncated:\n{out}"
+        );
+        // Model path must agree.
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: r#"{"pattern":"needle line"}"#.to_string(),
+        };
+        let mout = agent.execute_tool(&call, true, &mut cache);
+        assert!(
+            !mout.contains("[truncated:"),
+            "model grep falsely marked truncated:\n{mout}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

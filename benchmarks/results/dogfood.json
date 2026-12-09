@@ -755,6 +755,20 @@
       "cost_usd": 0,
       "commit": "e697db8",
       "features": "exact list cap markers via list_files_capped (no false truncation at exactly cap); fresh-project build (Luhn tool)"
+    },
+    {
+      "cycle": 54,
+      "date": "2026-12-08",
+      "project": "ISBN-10/13 CLI (isbn.py, stdlib) from scratch",
+      "checker": "independent weighted-sum recomputation over 200 random ISBN-10s (round-trip conversions), known pairs incl X check digit, malformed rejections, CLI exits",
+      "result": "pass",
+      "perf_ms": 14902,
+      "tools": 4,
+      "prompt_tokens": 15402,
+      "completion_tokens": 5108,
+      "cost_usd": 0,
+      "commit": "f1e9c6d",
+      "features": "exact grep cap markers via grep_capped one-more-match probe; fresh-project build (ISBN tool)"
     }
   ]
 }

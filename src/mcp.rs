@@ -177,12 +177,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         }
         "autobuild_grep" => {
             let pattern = arg_string(args, "pattern").ok_or("missing arg: pattern")?;
-            crate::tools::grep(ws, &pattern, 100)
-                .map(|hits| {
+            crate::tools::grep_capped(ws, &pattern, 100)
+                .map(|(hits, truncated)| {
                     let body = hits.join("\n");
                     let n = crate::tools::real_hit_count(&hits);
-                    if n >= 100 {
-                        format!("{}\n{body}", crate::tools::cap_marker(n, 100, "matches"))
+                    if truncated {
+                        format!("{}\n{body}", crate::tools::cap_marker(n + 1, 100, "matches"))
                     } else {
                         body
                     }

@@ -592,6 +592,16 @@
   green. Dogfood cycle 53 recorded: Luhn checksum CLI from
   scratch (tools 6, tok 23170+8156, cached 18348), external
   checker passed. Scorecard: 54/54 projects.
+- Exact grep cap markers (supersedes cycle 53's at-least note
+  for grep): new `grep_capped` probes for one more match past
+  the cap — found means truncated (callers now mark with the
+  exact lower bound max+1), scan-to-completion means a result
+  of exactly cap-many matches is complete and unmarked. All
+  callers (direct, model loop, MCP) use the flag. Test
+  `grep_exactly_at_cap_is_not_marked_truncated`; 108 tests
+  green. Dogfood cycle 54 recorded: ISBN-10/13 CLI from
+  scratch (tools 4, tok 15402+5108, cached 11844), external
+  checker passed. Scorecard: 55/55 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
