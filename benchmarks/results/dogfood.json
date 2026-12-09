@@ -1875,6 +1875,20 @@
       "cost_usd": 0,
       "commit": "415185d",
       "features": "bare help/version dispatch only as sole bare word (help me fix bug stays a prompt; flags still immediate); fresh-project build (spherical lune calculator)"
+    },
+    {
+      "cycle": 134,
+      "date": "2026-12-08",
+      "project": "Oblate spheroid calculator CLI (oblate.py, stdlib) from scratch",
+      "checker": "independent pi/log-formula recomputation over 300 random a/c cases, sphere limit + near-sphere continuity, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 46764,
+      "tools": 5,
+      "prompt_tokens": 24011,
+      "completion_tokens": 18341,
+      "cost_usd": 0,
+      "commit": "d119e44",
+      "features": "sole-word help/version dispatch respects -- separator (prompt_only_consumed tracking); fresh-project build (oblate spheroid calculator)"
     }
   ]
 }

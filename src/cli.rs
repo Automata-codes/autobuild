@@ -49,12 +49,16 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
     let mut out = ParsedArgs::default();
     let mut prompt_parts: Vec<String> = Vec::new();
     let mut prompt_only = false;
+    let mut prompt_only_consumed = false;
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
         match a.as_str() {
             "--" if !prompt_only => prompt_only = true,
-            _ if prompt_only => prompt_parts.push(a.clone()),
+            _ if prompt_only => {
+                prompt_only_consumed = true;
+                prompt_parts.push(a.clone())
+            }
             "--help" | "-h" => {
                 out.action = Action::Help;
                 return Ok(out);
@@ -179,8 +183,9 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
         ));
     }
     // Bare help/version dispatch only as the sole bare word
-    // (flags around them are fine, like doctor --model x).
-    if out.action == Action::Interactive && prompt_parts.len() == 1 {
+    // (flags around them are fine, like doctor --model x),
+    // and never for a word consumed after `--` (literal prompt).
+    if out.action == Action::Interactive && prompt_parts.len() == 1 && !prompt_only_consumed {
         let only = &prompt_parts[0];
         if only.eq_ignore_ascii_case("help") {
             out.action = Action::Help;
@@ -252,6 +257,17 @@ mod tests {
         let a = parse_args(&v(&["help", "--yes"])).unwrap();
         assert_eq!(a.action, Action::Help);
         assert!(a.approved);
+        // `--` makes everything after it literal prompt text:
+        // `-- help` sends the prompt "help", it does not
+        // dispatch the help action.
+        assert_eq!(
+            parse_args(&v(&["--", "help"])).unwrap().action,
+            Action::Once("help".into())
+        );
+        assert_eq!(
+            parse_args(&v(&["--", "version"])).unwrap().action,
+            Action::Once("version".into())
+        );
     }
 
     #[test]

@@ -1537,6 +1537,16 @@
   recorded: spherical lune calculator CLI from scratch
   (tools 8, tok 45176+17325, cached 38664), external checker
   passed. Scorecard: 134/134 projects.
+- `--` separator respected by sole-word dispatch: a help/
+  version word consumed after `--` is literal prompt text
+  (`autobuild -- help` sends the prompt "help"), tracked via
+  `prompt_only_consumed` so cycle 133's sole-word dispatch
+  never fires for separator-quoted words. Test extended
+  `subcommand_words_are_case_insensitive_prompt_case_preserved`;
+  suites 169 default / 176 http green. Dogfood cycle 134
+  recorded: oblate spheroid calculator CLI from scratch
+  (tools 5, tok 24011+18341, cached 19104), external checker
+  passed. Scorecard: 135/135 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
