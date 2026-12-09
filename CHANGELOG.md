@@ -5227,6 +5227,32 @@
   cached 10948); agent script rerun green
   (4 PASS) plus an independent probe passed.
   Scorecard: 338/343 projects.
+- Resume plan line states unchecked count:
+  mapped from SWE-agent (Yang et al.,
+  arXiv:2405.15793, fetched this cycle) — the
+  agent-computer interface includes every
+  surface the agent and operator read, and
+  stale or partial descriptions mislead both.
+  This cycle's ACI audit verified every tool
+  description against behavior (list_files '/'
+  suffix, 8192-char read pages, grep skip
+  markers, 16MiB edit cap named in its error,
+  head+tail shell capture) — all accurate, no
+  stale claims. The one parity gap found: the
+  resume plan line showed only chars loaded
+  while doctor (cycle 342) states the unchecked
+  count, so the two session-start surfaces
+  disagreed. The plan line now reads
+  "(N chars, M unchecked)" when M > 0 (shared
+  counter, zero-case unchanged). Test
+  `resume_plan_states_unchecked_count` pins
+  both forms. Suites 265 default / 291 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 343 recorded: live
+  resume-plan probe (tools 4, tok 14165+5167,
+  cached 11460); agent script rerun green
+  (3 PASS) plus an independent nested probe
+  passed. Scorecard: 339/344 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

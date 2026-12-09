@@ -4801,6 +4801,20 @@
       "cost_usd": 0,
       "commit": "e4a1609",
       "features": "doctor notes segment shows unchecked checklist count (shared unchecked_checklist_items helper with cycle-341 deferral, counted on the injected excerpt); zero-unchecked format unchanged; fresh-project build (live doctor probe)"
+    },
+    {
+      "cycle": 343,
+      "date": "2026-12-09",
+      "project": "Resume-plan probe (planprobe.py, stdlib) against live nested runs",
+      "checker": "agent script rerun green (3 PASS) plus independent nested probes: resume plan line states (33 chars, 2 unchecked), all-checked line plain, absent notes silent",
+      "result": "pass",
+      "perf_ms": 34245,
+      "tools": 4,
+      "prompt_tokens": 14165,
+      "completion_tokens": 5167,
+      "cost_usd": 0,
+      "commit": "153d7eb",
+      "features": "resume plan line states unchecked checklist count when >0 (doctor parity, cycle 342), zero-unchecked format unchanged; ACI description audit (SWE-agent) found tool descriptions accurate vs behavior, no stale claims; fresh-project build (live resume-plan probe)"
     }
   ]
 }
