@@ -1445,6 +1445,18 @@
   125 recorded: decagonal prism calculator CLI from scratch
   (tools 6, tok 29371+9747, cached 23212), external checker
   passed. Scorecard: 126/126 projects.
+- Doctor marks unused endpoints: `endpoint=` gains an
+  `(unused)` suffix unless the factory would build a real
+  `HttpProvider` (the same `effort_sent` predicate as
+  cycle 124: http-family + key + feature). Mock, no-key,
+  unknown-provider, and feature-less configurations no
+  longer display a live-looking destination nothing dials.
+  Test `doctor_endpoint_marks_unused_without_http`; suites
+  166 default / 173 http green, plus live smokes (mock →
+  `(unused)`, http+key → plain). Dogfood cycle 126
+  recorded: nonagonal prism calculator CLI from scratch
+  (tools 5, tok 20606+6455, cached 16440), external checker
+  passed. Scorecard: 127/127 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

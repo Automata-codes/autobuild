@@ -1763,6 +1763,20 @@
       "cost_usd": 0,
       "commit": "1a90d2c",
       "features": "doctor marks unused API key (doctor_key_line pure builder; effective-http shared with effort-sent); fresh-project build (decagonal prism calculator)"
+    },
+    {
+      "cycle": 126,
+      "date": "2026-12-08",
+      "project": "Regular nonagonal prism calculator CLI (nonprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 16717,
+      "tools": 5,
+      "prompt_tokens": 20606,
+      "completion_tokens": 6455,
+      "cost_usd": 0,
+      "commit": "baa46ba",
+      "features": "doctor marks unused endpoint ((unused) suffix unless factory HttpProvider arm via effort_sent); fresh-project build (nonagonal prism calculator)"
     }
   ]
 }

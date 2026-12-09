@@ -432,12 +432,20 @@ pub fn doctor(cfg: &Config) -> String {
     } else {
         format!("{effort} (not sent)")
     };
+    // The endpoint is only dialed on the same HttpProvider arm
+    // effort is sent on; mark it unused everywhere else.
+    let endpoint_display = clip_display_line(&cfg.endpoint, 120);
+    let endpoint_display = if effort_sent {
+        endpoint_display
+    } else {
+        format!("{endpoint_display} (unused)")
+    };
     format!(
         "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s",
         clip_display_line(&cfg.workspace.display().to_string(), 120),
         provider,
         clip_display_line(&cfg.model, 120),
-        clip_display_line(&cfg.endpoint, 120),
+        endpoint_display,
         cfg.max_turns,
         cfg.auto_approve,
         if cfg.allow_shell { "allowed" } else { "disabled" },
@@ -782,6 +790,23 @@ mod tests {
             doctor_key_line(false, false),
             "api key: none — local provider active"
         );
+    }
+
+    #[test]
+    fn doctor_endpoint_marks_unused_without_http() {
+        // The endpoint is only ever dialed by HttpProvider.
+        // Mock/unknown configurations printed it bare, implying
+        // a live destination that no code path will contact.
+        let mut cfg = Config::default();
+        cfg.provider = "mock".to_string();
+        let line = doctor(&cfg);
+        assert!(
+            line.contains("endpoint=https://openrouter.ai/api/v1/chat/completions (unused)"),
+            "unused endpoint unmarked: {line}"
+        );
+        cfg.provider = "htpt".to_string();
+        let line = doctor(&cfg);
+        assert!(line.contains("(unused)"), "error-provider endpoint unmarked: {line}");
     }
 
     #[test]
