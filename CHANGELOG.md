@@ -718,6 +718,20 @@
   Dogfood cycle 65 recorded: degrees trigonometry CLI from
   scratch (tools 10, tok 45948+30086, cached 40280), external
   checker passed. Scorecard: 66/66 projects.
+- Bounded provider error-body readback: HTTP error bodies are
+  now read as an 8 KiB prefix (`into_reader().take(8192)`)
+  instead of `into_string()` (up to ureq's 10 MiB limit),
+  since only 500 chars are ever displayed — a drip-feed 500
+  body previously blocked the retry loop until the declared
+  Content-Length or timeout arrived. Success-path reads keep
+  the library cap (checked cycle 49). Integration test
+  `error_body_readback_is_bounded` (local drip-feed server;
+  RED blocked past the 45s timeout, GREEN ~5s incl. retry
+  backoff) runs under `--features http`: suites now 119
+  default / 121 http, zero warnings. Dogfood cycle 66
+  recorded: savings growth CLI from scratch (tools 9,
+  tok 46741+31030, cached 39024), external checker passed.
+  Scorecard: 67/67 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

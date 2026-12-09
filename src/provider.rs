@@ -454,7 +454,17 @@ fn http_chat(
                 let retry_after = resp
                     .header("Retry-After")
                     .and_then(|v| v.trim().parse::<u64>().ok());
-                let body = resp.into_string().unwrap_or_default();
+                // Bounded prefix read: only 500 chars are ever
+                // displayed, so never read the whole error body
+                // (into_string allows 10MiB and blocks until the
+                // declared Content-Length arrives — a drip-feed
+                // server stalls the retry loop for minutes).
+                let body = {
+                    use std::io::Read as _;
+                    let mut buf = Vec::new();
+                    let _ = resp.into_reader().take(8192).read_to_end(&mut buf);
+                    String::from_utf8_lossy(&buf).into_owned()
+                };
                 let body: String = body.chars().take(500).collect();
                 last_err = format!(
                     "provider request failed (attempt {}): status {code}: {}",
@@ -531,6 +541,60 @@ mod tests {
             67
         );
         assert_eq!(cached_tokens_from_usage(&serde_json::json!({"prompt_tokens": 10})), 0);
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn error_body_readback_is_bounded() {
+        // Error bodies are displayed capped at 500 chars, but were
+        // read with into_string() (up to ureq's 10MiB limit) first:
+        // a drip-feed 500 body blocks the read until CL satisfied
+        // or timeout. Readback must take only a bounded prefix
+        // and return promptly (retries included).
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for _ in 0..3 {
+                let Ok((mut sock, _)) = listener.accept() else {
+                    return;
+                };
+                // Per-connection thread: retries must not queue
+                // behind a held-open drip-feed connection.
+                std::thread::spawn(move || {
+                    let _ = sock.set_read_timeout(Some(std::time::Duration::from_secs(2)));
+                    let mut buf = [0u8; 8192];
+                    let _ = sock.read(&mut buf);
+                    let head = "HTTP/1.1 500 Internal Server Error\r\nContent-Length: 3000000\r\nContent-Type: text/plain\r\n\r\n";
+                    if sock.write_all(head.as_bytes()).is_err() {
+                        return;
+                    }
+                    if sock.write_all(&vec![b'x'; 65_536]).is_err() {
+                        return;
+                    }
+                    let _ = sock.flush();
+                    // Hold open without the remaining body: an
+                    // unbounded read blocks here.
+                    std::thread::sleep(std::time::Duration::from_secs(30));
+                });
+            }
+        });
+        let provider = HttpProvider {
+            endpoint: format!("http://127.0.0.1:{port}/chat"),
+            model: "test-model".to_string(),
+            api_key: "test-key".to_string(),
+        };
+        let started = std::time::Instant::now();
+        let err = provider
+            .chat(&[Message::user("hi")], &[])
+            .expect_err("500 must error");
+        assert!(
+            started.elapsed() < std::time::Duration::from_secs(15),
+            "error readback blocked on body: {:?}",
+            started.elapsed()
+        );
+        assert!(err.contains("status 500"), "{err}");
+        assert!(err.contains("xxxx"), "error body prefix lost: {err}");
     }
 
     #[cfg(feature = "http")]

@@ -923,6 +923,20 @@
       "cost_usd": 0,
       "commit": "0d3c746",
       "features": "hit-line content cap 500 chars (grep + pre-retrieval); fresh-project build (trig tool)"
+    },
+    {
+      "cycle": 66,
+      "date": "2026-12-08",
+      "project": "Savings growth CLI (growth.py, integer cents) from scratch",
+      "checker": "Decimal recomputation (principal+deposits, zero-rate exact, known 18193.97 case), validation, CLI formats/errors",
+      "result": "pass",
+      "perf_ms": 76992,
+      "tools": 9,
+      "prompt_tokens": 46741,
+      "completion_tokens": 31030,
+      "cost_usd": 0,
+      "commit": "4b06ccf",
+      "features": "bounded provider error-body readback (8KiB prefix, drip-feed server test); fresh-project build (savings growth)"
     }
   ]
 }
