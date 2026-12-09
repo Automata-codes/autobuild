@@ -505,6 +505,21 @@
   warnings. Dogfood cycle 46 recorded: word frequency CLI
   from scratch (tools 6, tok 24311+5836, cached 19500),
   external checker passed. Scorecard: 47/47 projects.
+- Bounded shell capture readback: `run_shell_status` now
+  returns at most 16 KiB head + 16 KiB tail per stream with an
+  explicit `[... N bytes omitted ...]` marker, instead of
+  reading both capture temp files whole. The model `run_shell`
+  path already compacted results to 6,000 chars at ingestion,
+  but the verify gate fed raw gate output straight into the
+  next prompt — a verbose test log became prompt flood and
+  memory blowup. Capture files on disk are unchanged (timeout
+  partial-output behaviour intact); only readback is bounded.
+  Test `shell_output_readback_is_bounded_head_tail` (300KB ->
+  <40KB, H/T markers kept); 101 tests green. Dogfood cycle 47
+  recorded honestly: INI parser CLI — attempt 1 hit provider
+  429 rate-limiting after retries and left a 0-byte file,
+  correction retry passed external checker; totals summed
+  (tools 18, tok 65420+28385). Scorecard: 48/48 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

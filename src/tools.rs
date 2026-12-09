@@ -334,6 +334,42 @@ fn create_exclusive_temp(dir: &Path, stem: &str) -> Result<(PathBuf, std::fs::Fi
     )))
 }
 
+/// Bounded readback of a shell capture file: at most 16 KiB head
+/// + 16 KiB tail (decisive failure lines live at the end), with
+/// an explicit omission marker in between. Whole-stream readback
+/// let a verbose command (test logs, `yes`) flood memory — and,
+/// via the verify gate, the next provider prompt verbatim.
+fn read_bounded_capture(path: &Path) -> String {
+    use std::io::{Read as _, Seek, SeekFrom};
+    const KEEP: u64 = 16 * 1024;
+    let Ok(mut f) = std::fs::File::open(path) else {
+        return String::new();
+    };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    if len <= KEEP * 2 {
+        let mut b = Vec::new();
+        let _ = f.read_to_end(&mut b);
+        return String::from_utf8_lossy(&b).to_string();
+    }
+    let mut head = vec![0u8; KEEP as usize];
+    if f.read_exact(&mut head).is_err() {
+        return String::new();
+    }
+    if f.seek(SeekFrom::End(-(KEEP as i64))).is_err() {
+        return String::from_utf8_lossy(&head).to_string();
+    }
+    let mut tail = vec![0u8; KEEP as usize];
+    if f.read_exact(&mut tail).is_err() {
+        return String::from_utf8_lossy(&head).to_string();
+    }
+    format!(
+        "{}[... {} bytes omitted ...]\n{}",
+        String::from_utf8_lossy(&head),
+        len - KEEP * 2,
+        String::from_utf8_lossy(&tail)
+    )
+}
+
 /// Shell stays off unless the user set allow_shell. Commands are
 /// killed when they exceed `timeout_secs`, so a hung command
 /// returns partial output instead of blocking the agent forever.
@@ -409,12 +445,10 @@ pub fn run_shell_status(
             }
         }
     }
-    let stdout = std::fs::read(&out_path).unwrap_or_default();
-    let stderr = std::fs::read(&err_path).unwrap_or_default();
+    let mut s = read_bounded_capture(&out_path);
+    let err = read_bounded_capture(&err_path);
     let _ = std::fs::remove_file(&out_path);
     let _ = std::fs::remove_file(&err_path);
-    let mut s = String::from_utf8_lossy(&stdout).to_string();
-    let err = String::from_utf8_lossy(&stderr).to_string();
     if !err.is_empty() {
         s.push_str(&err);
     }
@@ -519,6 +553,29 @@ mod tests {
         std::fs::write(dir.join("big.txt"), "0123456789".repeat(100)).unwrap();
         assert_eq!(read_range(&dir, "big.txt", 10, 10).unwrap(), "0123456789");
         assert_eq!(read_range(&dir, "big.txt", 9999, 10).unwrap(), "");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn shell_output_readback_is_bounded_head_tail() {
+        // Capture readback must be bounded: a command emitting
+        // 300KB returns head+tail with an omission marker, not
+        // the whole stream (the verify gate feeds this output
+        // straight into the next prompt).
+        let dir = std::env::temp_dir().join(format!("ab-shellbig-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (out, code) = run_shell_status(
+            &dir,
+            "python3 -c \"print('H'*100000); print('M'*100000); print('T'*100000)\"",
+            true,
+            30,
+        )
+        .unwrap();
+        assert_eq!(code, Some(0));
+        assert!(out.len() < 40_000, "readback unbounded: {} bytes", out.len());
+        assert!(out.starts_with('H'), "head lost:\n{}", &out[..200.min(out.len())]);
+        assert!(out.contains("bytes omitted"), "no omission marker");
+        assert!(out.contains("TTT"), "tail lost");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

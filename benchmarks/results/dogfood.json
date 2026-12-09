@@ -657,6 +657,20 @@
       "cost_usd": 0,
       "commit": "41698cf",
       "features": "bounded config reads (256KiB regular-file cap, complete lines, invalid UTF-8 ignored); fresh-project build (word frequency)"
+    },
+    {
+      "cycle": 47,
+      "date": "2026-12-08",
+      "project": "INI parser CLI (iniparse.py, hand-written stdlib) from scratch",
+      "checker": "unseen parse cases (defaults, comments, duplicates, = in values, malformed lines) + get() + CLI lookups/errors",
+      "result": "pass",
+      "perf_ms": 117894,
+      "tools": 18,
+      "prompt_tokens": 65420,
+      "completion_tokens": 28385,
+      "cost_usd": 0,
+      "commit": "859b526",
+      "features": "bounded shell capture readback (16KiB head+tail per stream, omission marker); pass after 1 correction iteration (attempt 1 hit provider 429 and left a 0-byte file; retry passed); totals summed"
     }
   ]
 }
