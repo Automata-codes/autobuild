@@ -1133,6 +1133,20 @@
       "cost_usd": 0,
       "commit": "ad3f2b8",
       "features": "doctor lessons trust state shown (trusted/untrusted, incl missing); fresh-project build (circle geometry)"
+    },
+    {
+      "cycle": 81,
+      "date": "2026-12-08",
+      "project": "Great-circle distance CLI (haversine.py, stdlib) from scratch",
+      "checker": "independent haversine recomputation over 300 random coordinate sets, antipodal/antimeridian edges, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 15766,
+      "tools": 4,
+      "prompt_tokens": 16602,
+      "completion_tokens": 5956,
+      "cost_usd": 0,
+      "commit": "ae25fa5",
+      "features": "strict CLI flags (unknown short flags rejected, empty --flag= rejected, flag-as-value rejected, -- separator); fresh-project build (haversine)"
     }
   ]
 }

@@ -48,10 +48,13 @@ impl Default for ParsedArgs {
 pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
     let mut out = ParsedArgs::default();
     let mut prompt_parts: Vec<String> = Vec::new();
+    let mut prompt_only = false;
     let mut i = 0;
     while i < args.len() {
         let a = &args[i];
         match a.as_str() {
+            "--" if !prompt_only => prompt_only = true,
+            _ if prompt_only => prompt_parts.push(a.clone()),
             "--help" | "-h" => {
                 out.action = Action::Help;
                 return Ok(out);
@@ -66,11 +69,19 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             "--tui" => out.tui = true,
             "--model" => {
                 i += 1;
-                out.model = Some(args.get(i).cloned().ok_or("--model needs a value")?);
+                let v = args.get(i).cloned().ok_or("--model needs a value")?;
+                if v.starts_with("--") {
+                    return Err("--model needs a value".into());
+                }
+                out.model = Some(v);
             }
             "--provider" => {
                 i += 1;
-                out.provider = Some(args.get(i).cloned().ok_or("--provider needs a value")?);
+                let v = args.get(i).cloned().ok_or("--provider needs a value")?;
+                if v.starts_with("--") {
+                    return Err("--provider needs a value".into());
+                }
+                out.provider = Some(v);
             }
             "--max-turns" => {
                 i += 1;
@@ -79,34 +90,69 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             }
             "--endpoint" => {
                 i += 1;
-                out.endpoint = Some(args.get(i).cloned().ok_or("--endpoint needs a value")?);
+                let v = args.get(i).cloned().ok_or("--endpoint needs a value")?;
+                if v.starts_with("--") {
+                    return Err("--endpoint needs a value".into());
+                }
+                out.endpoint = Some(v);
             }
             "--verify" => {
                 i += 1;
-                out.verify_command = Some(args.get(i).cloned().ok_or("--verify needs a value")?);
+                let v = args.get(i).cloned().ok_or("--verify needs a value")?;
+                if v.starts_with("--") {
+                    return Err("--verify needs a value".into());
+                }
+                out.verify_command = Some(v);
             }
             "--lessons" => {
                 i += 1;
-                out.lessons_file = Some(args.get(i).cloned().ok_or("--lessons needs a value")?);
+                let v = args.get(i).cloned().ok_or("--lessons needs a value")?;
+                if v.starts_with("--") {
+                    return Err("--lessons needs a value".into());
+                }
+                out.lessons_file = Some(v);
             }
-            x if x.starts_with("--model=") => out.model = Some(x["--model=".len()..].into()),
+            x if x.starts_with("--model=") => {
+                let val = &x["--model=".len()..];
+                if val.is_empty() {
+                    return Err("--model needs a value".into());
+                }
+                out.model = Some(val.into())
+            }
             x if x.starts_with("--provider=") => {
-                out.provider = Some(x["--provider=".len()..].into())
+                let val = &x["--provider=".len()..];
+                if val.is_empty() {
+                    return Err("--provider needs a value".into());
+                }
+                out.provider = Some(val.into())
             }
             x if x.starts_with("--max-turns=") => {
                 let v = &x["--max-turns=".len()..];
                 out.max_turns = Some(v.parse::<usize>().map_err(|_| format!("--max-turns needs a number, got: {v}"))?)
             }
             x if x.starts_with("--endpoint=") => {
-                out.endpoint = Some(x["--endpoint=".len()..].into())
+                let val = &x["--endpoint=".len()..];
+                if val.is_empty() {
+                    return Err("--endpoint needs a value".into());
+                }
+                out.endpoint = Some(val.into())
             }
             x if x.starts_with("--verify=") => {
-                out.verify_command = Some(x["--verify=".len()..].into())
+                let val = &x["--verify=".len()..];
+                if val.is_empty() {
+                    return Err("--verify needs a value".into());
+                }
+                out.verify_command = Some(val.into())
             }
             x if x.starts_with("--lessons=") => {
-                out.lessons_file = Some(x["--lessons=".len()..].into())
+                let val = &x["--lessons=".len()..];
+                if val.is_empty() {
+                    return Err("--lessons needs a value".into());
+                }
+                out.lessons_file = Some(val.into())
             }
             x if x.starts_with("--") => return Err(format!("unknown flag: {x}")),
+            x if x.starts_with('-') && x.len() > 1 => return Err(format!("unknown flag: {x}")),
             "help" if prompt_parts.is_empty() => {
                 out.action = Action::Help;
                 return Ok(out);
@@ -144,6 +190,33 @@ mod tests {
         assert_eq!(parse_args(&v(&["doctor"])).unwrap().action, Action::Doctor);
         assert_eq!(parse_args(&v(&["--model=x"])).unwrap().model.as_deref(), Some("x"));
         assert!(parse_args(&v(&["--wat"])).is_err());
+    }
+
+    #[test]
+    fn rejects_unknown_short_flags_empty_values_and_flag_values() {
+        // Unknown long flags already error; short typos fell
+        // through to prompt text, empty --flag= values were
+        // accepted as Some(""), and --model consumed the next
+        // flag as its value. All must error loudly instead.
+        assert!(parse_args(&v(&["-x"])).is_err());
+        assert!(parse_args(&v(&["-q"])).is_err());
+        assert!(parse_args(&v(&["--model="])).is_err());
+        assert!(parse_args(&v(&["--verify="])).is_err());
+        assert!(parse_args(&v(&["--endpoint="])).is_err());
+        assert!(parse_args(&v(&["--model", "--yes"])).is_err());
+        assert!(parse_args(&v(&["--endpoint", "--tui"])).is_err());
+        assert!(parse_args(&v(&["--lessons", "--unattended"])).is_err());
+        // Known short flags and lone "-" still work.
+        assert!(parse_args(&v(&["-y", "hi"])).unwrap().approved);
+        assert_eq!(
+            parse_args(&v(&["-"])).unwrap().action,
+            Action::Once("-".into())
+        );
+        // "--" separator: everything after is prompt, verbatim.
+        assert_eq!(
+            parse_args(&v(&["--", "-5 degrees", "--help"])).unwrap().action,
+            Action::Once("-5 degrees --help".into())
+        );
     }
 
     #[test]

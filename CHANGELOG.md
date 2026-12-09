@@ -898,6 +898,19 @@
   Dogfood cycle 80 recorded: circle geometry CLI from scratch
   (tools 4, tok 13537+5465, cached 10180), external checker
   passed. Scorecard: 81/81 projects.
+- Strict CLI flag parsing: unknown single-dash flags now error
+  (`unknown flag: -x`, exit 2) instead of falling through to
+  prompt text; empty `--flag=` values are rejected for all
+  string flags; space-separated value flags reject a following
+  `--flag` token as their value (so `--model --yes` no longer
+  eats the approval flag); a `--` separator makes the rest
+  verbatim prompt (negative-number prompts etc.). Known short
+  flags and lone `-` unchanged. Test
+  `rejects_unknown_short_flags_empty_values_and_flag_values`;
+  128 tests green. Dogfood cycle 81 recorded: great-circle
+  distance CLI from scratch (tools 4, tok 16602+5956,
+  cached 11972), external checker passed. Scorecard:
+  82/82 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
