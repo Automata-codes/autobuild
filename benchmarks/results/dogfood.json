@@ -1063,6 +1063,20 @@
       "cost_usd": 0,
       "commit": "ae3e88f",
       "features": "render_turn_to generic writer (broken-pipe returns Err, no println panic); fresh-project build (projectile motion)"
+    },
+    {
+      "cycle": 76,
+      "date": "2026-12-08",
+      "project": "Pendulum period CLI (pendulum.py, stdlib) from scratch",
+      "checker": "independent 2pi*sqrt(L/g) recomputation over 300 random L/g, round-trips, Moon gravity, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 21038,
+      "tools": 5,
+      "prompt_tokens": 22287,
+      "completion_tokens": 7856,
+      "cost_usd": 0,
+      "commit": "cccdc14",
+      "features": "run_session_io generic loop (all REPL prints checked writes, graceful EPIPE exit); fresh-project build (pendulum)"
     }
   ]
 }

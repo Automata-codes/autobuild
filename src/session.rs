@@ -124,33 +124,58 @@ pub fn interactive_tui(cfg: &Config) {
 }
 
 fn run_session(cfg: &Config, tui_mode: bool) {
-    print!("{}", theme::splash());
+    let stdin = std::io::stdin();
+    let mut input = stdin.lock();
+    let mut out = std::io::stdout().lock();
+    run_session_io(&mut input, &mut out, cfg, tui_mode);
+}
+
+/// Session loop over generic IO: every write is checked, so a
+/// closed stdout (EPIPE) ends the session gracefully instead of
+/// panicking via println!/print! (cycle 75 fixed render_turn;
+/// this covers the loop's own splash/prompt/slash/frame prints).
+fn run_session_io<R: std::io::BufRead, W: Write>(
+    input_reader: &mut R,
+    out: &mut W,
+    cfg: &Config,
+    tui_mode: bool,
+) {
+    if write!(out, "{}", theme::splash()).is_err() {
+        return;
+    }
     let store = SessionStore::new(&cfg.workspace);
-    if cfg.workspace.join(".autobuild").exists() {
-        println!(
+    if cfg.workspace.join(".autobuild").exists()
+        && writeln!(
+            out,
             "  {}",
             theme::paint(theme::TEXT_FAINT, &format!("session store: {} entr(ies) on disk", store.count()))
-        );
+        )
+        .is_err()
+    {
+        return;
     }
-    let stdin = std::io::stdin();
-    let mut input_reader = stdin.lock();
     let mut agent = Agent::new(cfg);
     // Resume: turns persisted by earlier processes re-enter history
     // (bounded to the last 6) instead of starting with amnesia.
     let resumed = seed_from_store(&mut agent, &store);
-    if resumed > 0 {
-        println!(
+    if resumed > 0
+        && writeln!(
+            out,
             "  {}",
             theme::paint(
                 theme::TEXT_FAINT,
                 &format!("resumed {resumed} previous turn(s) from disk")
             )
-        );
+        )
+        .is_err()
+    {
+        return;
     }
 
     if tui_mode {
         let width = 72;
-        println!(
+        if writeln!(
+            out,
             "{}",
             tui::frame(
                 "AUTOBUILD — Automata",
@@ -158,23 +183,34 @@ fn run_session(cfg: &Config, tui_mode: bool) {
                 &tui::status_bar(agent.provider_name(), &cfg.model, 0),
                 width,
             )
-        );
+        )
+        .is_err()
+        {
+            return;
+        }
     }
 
     loop {
-        print!("{}", theme::paint(theme::ACCENT_STRONG, "\nautobuild › "));
-        let _ = std::io::stdout().flush();
-        let line = match read_repl_line(&mut input_reader) {
+        if write!(out, "{}", theme::paint(theme::ACCENT_STRONG, "\nautobuild › ")).is_err() {
+            return;
+        }
+        let _ = out.flush();
+        let line = match read_repl_line(input_reader) {
             Ok(crate::mcp::LineRead::Line(l)) => l,
             Ok(crate::mcp::LineRead::TooLong) => {
-                println!(
+                if writeln!(
+                    out,
                     "  Input line too long ({} byte limit) — discarded.",
                     crate::mcp::MAX_LINE_BYTES
-                );
+                )
+                .is_err()
+                {
+                    return;
+                }
                 continue;
             }
             _ => {
-                println!();
+                let _ = writeln!(out);
                 break;
             }
         };
@@ -184,40 +220,75 @@ fn run_session(cfg: &Config, tui_mode: bool) {
         }
         match input {
             "/exit" | "/quit" | "/q" => break,
-            "/help" => println!("{}", help_text()),
+            "/help" => {
+                if writeln!(out, "{}", help_text()).is_err() {
+                    return;
+                }
+            }
             "/clear" => {
                 agent.clear();
                 let _ = store.clear();
-                println!("  Conversation cleared from memory and disk.");
-            }
-            "/theme" => {
-                println!("  Automata gray system:");
-                for (role, hex) in theme::palette() {
-                    println!("    {:16} {}", role, hex);
+                if writeln!(out, "  Conversation cleared from memory and disk.").is_err() {
+                    return;
                 }
             }
-            "/model" => println!(
-                "  provider={} ({}) model={} endpoint={}",
-                clip_display_line(&cfg.provider, 120),
-                clip_display_line(agent.provider_name(), 120),
-                clip_display_line(&cfg.model, 120),
-                clip_display_line(&cfg.endpoint, 120)
-            ),
-            "/tools" => println!(
-                "  list (read) · read <path> · grep <term> ·\n  \
-                 write <path>: <text> --yes · edit <path>: a => b --yes · run <cmd> (shell opt-in)"
-            ),
-            "/doctor" => println!("  {}", doctor(cfg)),
-            _ if input.starts_with('/') => println!("  Unknown command. Try /help"),
+            "/theme" => {
+                if writeln!(out, "  Automata gray system:").is_err() {
+                    return;
+                }
+                for (role, hex) in theme::palette() {
+                    if writeln!(out, "    {:16} {}", role, hex).is_err() {
+                        return;
+                    }
+                }
+            }
+            "/model" => {
+                if writeln!(
+                    out,
+                    "  provider={} ({}) model={} endpoint={}",
+                    clip_display_line(&cfg.provider, 120),
+                    clip_display_line(agent.provider_name(), 120),
+                    clip_display_line(&cfg.model, 120),
+                    clip_display_line(&cfg.endpoint, 120)
+                )
+                .is_err()
+                {
+                    return;
+                }
+            }
+            "/tools" => {
+                if writeln!(
+                    out,
+                    "  list (read) · read <path> · grep <term> ·\n  \
+                     write <path>: <text> --yes · edit <path>: a => b --yes · run <cmd> (shell opt-in)"
+                )
+                .is_err()
+                {
+                    return;
+                }
+            }
+            "/doctor" => {
+                if writeln!(out, "  {}", doctor(cfg)).is_err() {
+                    return;
+                }
+            }
+            _ if input.starts_with('/') => {
+                if writeln!(out, "  Unknown command. Try /help").is_err() {
+                    return;
+                }
+            }
             _ => {
                 let (clean, yes_token) = strip_yes_token(input);
                 let approved = yes_token || cfg.auto_approve;
                 let result = agent.run(&clean, approved);
                 let _ = store.append("user", &clean);
                 let _ = store.append("assistant", &result.summary);
-                render_turn(&clean, &result);
-                if tui_mode {
-                    println!(
+                if render_turn_to(out, &clean, &result).is_err() {
+                    return;
+                }
+                if tui_mode
+                    && writeln!(
+                        out,
                         "{}",
                         tui::frame(
                             "AUTOBUILD",
@@ -225,12 +296,16 @@ fn run_session(cfg: &Config, tui_mode: bool) {
                             &tui::status_bar(agent.provider_name(), &cfg.model, agent.history.len()),
                             72,
                         )
-                    );
+                    )
+                    .is_err()
+                {
+                    return;
                 }
             }
         }
     }
-    println!(
+    let _ = writeln!(
+        out,
         "{}",
         theme::paint(theme::TEXT_DIM, "  Autobuild session ended. Work local, ship proud.")
     );
@@ -350,6 +425,36 @@ mod tests {
         render_turn_to(&mut buf, "hello", &result).unwrap();
         let text = String::from_utf8_lossy(&buf);
         assert!(text.contains("done") && text.contains("perf 3ms"), "{text}");
+    }
+
+    #[test]
+    fn run_session_io_survives_broken_writer() {
+        // The REPL loop's own println!/print! sites (splash,
+        // prompt, slash commands, frames) panicked on EPIPE like
+        // render_turn did (cycle 75): stdout closed mid-session
+        // must end the session gracefully, not crash it.
+        struct BrokenWriter;
+        impl std::io::Write for BrokenWriter {
+            fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "closed"))
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        let mut cfg = Config::default();
+        cfg.workspace =
+            std::env::temp_dir().join(format!("ab-sessionio-{}", std::process::id()));
+        std::fs::create_dir_all(&cfg.workspace).unwrap();
+        let mut input = std::io::Cursor::new(b"/help\n".to_vec());
+        let mut sink = BrokenWriter;
+        run_session_io(&mut input, &mut sink, &cfg, false); // must return, not panic
+        let mut input = std::io::Cursor::new(b"/doctor\n/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out);
+        assert!(text.contains("provider="), "doctor output lost: {text}");
+        let _ = std::fs::remove_dir_all(&cfg.workspace);
     }
 
     #[test]

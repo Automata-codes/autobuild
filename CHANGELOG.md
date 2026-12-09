@@ -840,6 +840,18 @@
   motion CLI from scratch (tools 5, tok 21242+8502,
   cached 15928), external checker passed. Scorecard:
   76/76 projects.
+- REPL loop broken-pipe safety: `run_session` is now a thin
+  wrapper over generic `run_session_io(reader, writer, cfg,
+  tui)` — every splash/prompt/slash-command/frame print is a
+  checked `writeln!`/`write!` that exits the session gracefully
+  on EPIPE instead of panicking via `println!`/`print!`
+  (cycle 75 covered `render_turn`; this covers the loop's own
+  prints, incl. the prompt flush). Turn rendering goes through
+  `render_turn_to` whose error also ends the session. Test
+  `run_session_io_survives_broken_writer`; 124 tests green.
+  Dogfood cycle 76 recorded: pendulum period CLI from scratch
+  (tools 5, tok 22287+7856, cached 16696), external checker
+  passed. Scorecard: 77/77 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
