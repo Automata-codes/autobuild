@@ -597,7 +597,11 @@ impl Provider for ErrorProvider {
 }
 
 pub fn provider_from_config(cfg: &Config) -> Box<dyn Provider> {
-    match (cfg.provider.as_str(), cfg.api_key()) {
+    // Normalize case/whitespace (previously-working spellings
+    // like "HTTP" must not become errors after cycle 97);
+    // the error message keeps the user's original spelling.
+    let normalized = cfg.provider.trim().to_ascii_lowercase();
+    match (normalized.as_str(), cfg.api_key()) {
         ("mock", _) | ("http" | "", None) => Box::new(MockProvider {
             model: cfg.model.clone(),
         }),
@@ -606,9 +610,10 @@ pub fn provider_from_config(cfg: &Config) -> Box<dyn Provider> {
             model: cfg.model.clone(),
             api_key: key,
         }),
-        (other, _) => Box::new(ErrorProvider {
+        _ => Box::new(ErrorProvider {
             message: format!(
-                "unknown provider: {other} (expected 'http' or 'mock'; check AUTOBUILD_PROVIDER / --provider)"
+                "unknown provider: {} (expected 'http' or 'mock'; check AUTOBUILD_PROVIDER / --provider)",
+                cfg.provider
             ),
         }),
     }
@@ -623,6 +628,28 @@ mod tests {
         let p = MockProvider { model: "m".into() };
         let out = p.complete("ship it", &[("a".into(), "b".into())]).unwrap();
         assert!(out.contains("ship it") && out.contains("1 turn"), "out: {out}");
+    }
+
+    #[test]
+    fn factory_provider_name_is_case_insensitive() {
+        // Cycle 97 made unknown providers error, but matching was
+        // exact-case: "HTTP"/"Mock" (previously working spellings
+        // via the any-name-with-key HTTP path / mock fallback)
+        // became errors. Normalize case/whitespace like other
+        // config surfaces; unknown names still error.
+        for name in ["HTTP", "Http", " http ", "MOCK", " Mock "] {
+            let mut cfg = Config::default();
+            cfg.provider = name.to_string();
+            let p = provider_from_config(&cfg);
+            assert!(
+                matches!(p.name(), "http" | "mock"),
+                "provider {name:?} misresolved to {}",
+                p.name()
+            );
+        }
+        let mut cfg = Config::default();
+        cfg.provider = "HtPt".to_string();
+        assert_eq!(provider_from_config(&cfg).name(), "error");
     }
 
     #[test]

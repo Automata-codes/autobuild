@@ -1096,6 +1096,17 @@
   calculator CLI from scratch (tools 4, tok 12898+4138,
   cached 9924), external checker passed. Scorecard:
   98/98 projects.
+- Provider name normalization: `provider_from_config` now
+  trims and lowercases the provider name before matching, so
+  previously-working spellings (`HTTP`, `Mock`, ` http `)
+  don't become unknown-provider errors after cycle 97's
+  strictness; genuinely unknown names still error with the
+  user's original spelling preserved in the message. Test
+  `factory_provider_name_is_case_insensitive`; suites 141
+  default / 148 http green. Dogfood cycle 98 recorded:
+  cylinder calculator CLI from scratch (tools 5,
+  tok 19713+5174, cached 15800), external checker passed.
+  Scorecard: 99/99 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
