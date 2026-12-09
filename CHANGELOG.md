@@ -2628,6 +2628,22 @@
   prism calculator CLI from scratch (tools 6, tok
   26874+6232, cached 22316), external checker passed.
   Scorecard: 210/210 projects.
+- Instances fields type-checked at load: key presence was
+  validated (cycle 200) but types were not — a string
+  `FAIL_TO_PASS` iterated character-by-character into
+  bogus test selections, a non-string `repo`/
+  `base_commit` misbehaved deep inside git calls, and a
+  non-list `PASS_TO_PASS` sliced wrongly. `load_instances`
+  now requires string scalar fields and list-of-strings
+  test-id fields, refusing by name (file/index/field)
+  before any instance runs. Evidence: string/int typed
+  fixtures refused post-fix; a valid instance still
+  loads. Suites 206 default / 217 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 210 recorded: heptacontagonal pyramid
+  calculator CLI from scratch (tools 5, tok 21502+5904,
+  cached 15544), external checker passed. Scorecard:
+  211/211 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

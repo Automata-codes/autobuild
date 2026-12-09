@@ -2939,6 +2939,20 @@
       "cost_usd": 0,
       "commit": "e1fb6f2",
       "features": "comparison generator type-checks results/records at load (bool pass, finite non-negative seconds, string ids, int trial; wrong-typed fields refuse by name instead of miscounting or crashing); fresh-project build (hexacontagonal prism calculator)"
+    },
+    {
+      "cycle": 210,
+      "date": "2026-12-09",
+      "project": "Regular heptacontagonal pyramid calculator CLI (heptaconpyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18191,
+      "tools": 5,
+      "prompt_tokens": 21502,
+      "completion_tokens": 5904,
+      "cost_usd": 0,
+      "commit": "0f08d23",
+      "features": "instances-file fields type-checked at load (string scalar fields and list-of-string test ids; wrong-typed data refuses by name instead of bogus char-iterated runs); fresh-project build (heptacontagonal pyramid calculator)"
     }
   ]
 }

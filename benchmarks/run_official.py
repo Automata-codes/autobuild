@@ -134,6 +134,16 @@ def load_instances(path) -> list:
         for k in REQUIRED_INSTANCE_KEYS:
             if k not in inst:
                 raise SystemExit(f"{path}: instance {i} missing {k!r}")
+        # Types: presence alone lets a string FAIL_TO_PASS iterate
+        # char-by-char into bogus test runs and non-string fields
+        # crash or misbehave deep inside run_instance.
+        for k in ("instance_id", "repo", "base_commit", "problem_statement", "test_patch"):
+            if not isinstance(inst[k], str):
+                raise SystemExit(f"{path}: instance {i} {k!r} must be a string")
+        for k in ("FAIL_TO_PASS", "PASS_TO_PASS"):
+            v = inst.get(k)
+            if v is not None and (not isinstance(v, list) or any(not isinstance(x, str) for x in v)):
+                raise SystemExit(f"{path}: instance {i} {k!r} must be a list of strings")
         # Duplicate ids would run the same instance twice in one
         # cohort (wasted runs, duplicate record keys downstream).
         if inst["instance_id"] in seen_ids:
