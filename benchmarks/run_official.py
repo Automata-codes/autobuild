@@ -127,12 +127,18 @@ def load_instances(path) -> list:
         raise SystemExit(f"{path}: expected a JSON list of instances")
     if not data:
         raise SystemExit(f"{path}: no instances in data file")
+    seen_ids = set()
     for i, inst in enumerate(data):
         if not isinstance(inst, dict):
             raise SystemExit(f"{path}: instance {i} is not a JSON object")
         for k in REQUIRED_INSTANCE_KEYS:
             if k not in inst:
                 raise SystemExit(f"{path}: instance {i} missing {k!r}")
+        # Duplicate ids would run the same instance twice in one
+        # cohort (wasted runs, duplicate record keys downstream).
+        if inst["instance_id"] in seen_ids:
+            raise SystemExit(f"{path}: duplicate instance_id {inst['instance_id']!r} at index {i}")
+        seen_ids.add(inst["instance_id"])
     return data
 
 

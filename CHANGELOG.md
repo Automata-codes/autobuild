@@ -2537,6 +2537,19 @@
   enneatriacontagonal prism calculator CLI from scratch
   (tools 4, tok 16054+5871, cached 12100), external
   checker passed. Scorecard: 204/204 projects.
+- Runner selectors refuse duplicates: `--tasks fix-average
+  fix-average` ran the same task twice and double-counted
+  it in the cohort pass rate (verified live: total=2 with
+  both records for one task), and duplicate `instance_id`
+  rows in instances data were accepted for double runs.
+  `run_bench` now refuses duplicated task ids by name at
+  startup; `load_instances` refuses a repeated
+  `instance_id` with its index. Suites 206 default / 217
+  http green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 204 recorded: tetracontagonal
+  pyramid calculator CLI from scratch (tools 4, tok
+  17831+6495, cached 13252), external checker passed.
+  Scorecard: 205/205 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

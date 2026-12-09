@@ -217,6 +217,16 @@ def main() -> int:
     if unknown:
         available = sorted(p.name for p in TASKS_DIR.iterdir() if p.is_dir())
         raise SystemExit(f"unknown task id(s): {unknown} (available: {available})")
+    # Duplicated ids would run (and count) the same task twice in
+    # one cohort's pass rate; refuse by name like unknown ids.
+    seen_tasks = set()
+    dups = []
+    for t in task_ids:
+        if t in seen_tasks and t not in dups:
+            dups.append(t)
+        seen_tasks.add(t)
+    if dups:
+        raise SystemExit(f"duplicate task id(s): {dups}")
     results = []
     print(f"{'TASK':<22} {'RESULT':<8} {'SECS':>6}")
     for tid in task_ids:

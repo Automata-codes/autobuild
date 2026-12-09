@@ -2855,6 +2855,20 @@
       "cost_usd": 0,
       "commit": "5363c0b",
       "features": "runner selectors validated up front (unknown --tasks/--instances ids and empty instances data refuse by name instead of mid-cohort crash or empty-cohort overwrite); fresh-project build (enneatriacontagonal prism calculator)"
+    },
+    {
+      "cycle": 204,
+      "date": "2026-12-09",
+      "project": "Regular tetracontagonal pyramid calculator CLI (tetraconpyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 15100,
+      "tools": 4,
+      "prompt_tokens": 17831,
+      "completion_tokens": 6495,
+      "cost_usd": 0,
+      "commit": "144a1e3",
+      "features": "runner selectors refuse duplicates (duplicated --tasks ids and duplicate instance_id rows in instances data refused by name instead of double-running/double-counting); fresh-project build (tetracontagonal pyramid calculator)"
     }
   ]
 }
