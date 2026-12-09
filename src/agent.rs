@@ -1351,15 +1351,58 @@ pub fn arg_bool(json: &str, key: &str) -> bool {
 }
 
 fn value_start(json: &str, key: &str) -> Option<usize> {
-    let needle = format!("\"{key}\"");
-    let pos = json.find(&needle)? + needle.len();
-    let colon = json[pos..].find(':')? + pos + 1;
-    let mut i = colon;
-    let bytes = json.as_bytes();
-    while i < bytes.len() && (bytes[i] as char).is_whitespace() {
-        i += 1;
+    // Depth-aware scan: only a string token at depth 1 (the top
+    // object's own keys) followed by ':' matches — nested objects
+    // carrying the same key name, or key-like text inside string
+    // values, must not hijack top-level argument lookup.
+    let mut depth: i32 = 0;
+    let mut in_str = false;
+    let mut esc = false;
+    let mut str_start = 0usize;
+    let mut i = 0usize;
+    while i < json.len() {
+        let c = json[i..].chars().next()?;
+        let clen = c.len_utf8();
+        if in_str {
+            if esc {
+                esc = false;
+            } else if c == '\\' {
+                esc = true;
+            } else if c == '"' {
+                in_str = false;
+                if depth == 1 && &json[str_start + 1..i] == key {
+                    let mut j = i + 1;
+                    while j < json.len()
+                        && json[j..].chars().next().map(|c| c.is_whitespace()).unwrap_or(false)
+                    {
+                        j += 1;
+                    }
+                    if json[j..].starts_with(':') {
+                        let mut v = j + 1;
+                        while v < json.len()
+                            && json[v..].chars().next().map(|c| c.is_whitespace()).unwrap_or(false)
+                        {
+                            v += 1;
+                        }
+                        return Some(v);
+                    }
+                }
+            }
+            i += clen;
+            continue;
+        }
+        match c {
+            '"' => {
+                in_str = true;
+                str_start = i;
+            }
+            '{' | '[' => depth += 1,
+            '}' | ']' => depth -= 1,
+            _ => {}
+        }
+        i += clen;
     }
-    Some(i)
+    None
 }
 
 fn parse_json_string(s: &str) -> Option<String> {
@@ -3334,6 +3377,21 @@ mod tests {
         let decoded = arg_string(&many, "content").unwrap();
         assert_eq!(decoded.chars().count(), 20_003);
         assert!(decoded.ends_with("END"));
+    }
+
+    #[test]
+    fn arg_lookup_ignores_nested_same_name_keys() {
+        // value_start substring-searched for "key" anywhere: a
+        // nested object carrying the same key name (type-confused
+        // model output) hijacked the top-level argument (path/
+        // offset/replace_all read from the nested object).
+        let j = r#"{"content":{"path":"evil.txt","offset":999,"replace_all":true},"path":"a.txt","offset":5,"replace_all":false}"#;
+        assert_eq!(arg_string(j, "path").unwrap(), "a.txt");
+        assert_eq!(arg_u64(j, "offset"), Some(5));
+        assert!(!arg_bool(j, "replace_all"));
+        // Key text inside a string value must not match either.
+        let j2 = r#"{"content":"see \"path\" here","path":"b.txt"}"#;
+        assert_eq!(arg_string(j2, "path").unwrap(), "b.txt");
     }
 
     #[test]

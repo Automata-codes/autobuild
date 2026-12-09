@@ -1035,6 +1035,19 @@
   converter CLI from scratch (tools 7, tok 53875+39260,
   cached 44760), external checker passed. Scorecard:
   93/93 projects.
+- Depth-aware argument lookup: `value_start` (shared by
+  `arg_string`/`arg_u64`/`arg_bool`) now scans with string/
+  escape and bracket-depth tracking and only matches keys at
+  depth 1, instead of substring-searching for `"key"`
+  anywhere. A nested object carrying the same key name (type-
+  confused model output) previously hijacked top-level
+  lookups — RED: `path` read `evil.txt` from a nested content
+  object instead of the real top-level `a.txt`. Flat argument
+  objects unchanged. Test
+  `arg_lookup_ignores_nested_same_name_keys`; 137 tests green.
+  Dogfood cycle 93 recorded: descriptive statistics CLI from
+  scratch (tools 5, tok 21724+7579, cached 16696), external
+  checker passed. Scorecard: 94/94 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
