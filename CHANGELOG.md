@@ -5363,6 +5363,33 @@
   tok 23632+4298, cached 17604); agent script
   rerun green (4 PASS) plus an independent
   probe passed. Scorecard: 344/349 projects.
+- Research-only clean-state audit (no product
+  change): mapped from Voyager (Wang et al.,
+  arXiv:2305.16291, fetched this cycle) —
+  lifelong agents persist skills and progress
+  outside the context window. Autobuild's
+  analogs are NOTES.md/checklist resume
+  (cycles 301-304/340-344) and lessons memory.
+  Two candidate additions were audited and
+  rejected on evidence: (1) prompt-level
+  git-commit checkpoints (Anthropic harness
+  practice) would silently vanish agent work
+  from benchmark patch capture, which reads
+  `git diff` — correctly absent; (2) a
+  Voyager-style executable skill library is a
+  large feature with no eval evidence of a win
+  here — deferred per the routing rule. No
+  churn edits. Dogfood cycle 349 recorded:
+  loan amortization CLI from scratch (tools
+  13, tok 93254+38480, cached 66008) — FAIL:
+  independent full-precision checker passed 6
+  valid cases byte-exact and 13 error cases,
+  but a single-month loan emitted a phantom
+  zero month=2 from a float-residue
+  `while balance > 0` loop with no epsilon
+  snap (the agent's own verifier shared the
+  loop shape and missed it). Scorecard:
+  344/350 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

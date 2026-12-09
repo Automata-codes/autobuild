@@ -4885,6 +4885,20 @@
       "cost_usd": 0,
       "commit": "9fdbf4e",
       "features": "document run_official --strict in docs/OFFICIAL.md protocol and benchmarks/README (cycle-347 flag was help-only); suites unchanged 268/294 (docs-only); fresh-project build (docs consistency probe)"
+    },
+    {
+      "cycle": 349,
+      "date": "2026-12-09",
+      "project": "Loan amortization CLI (amortize.py, stdlib) from scratch",
+      "checker": "independent reference simulation at full precision: 6 valid cases byte-exact (360mo anchor payment 599.55 for 100k@6%, zero-rate, extra-payoff, tiny principal, huge extra) and 13 error cases correct; FAIL on single-month loan: phantom month=2 zero line from float-residue while balance>0 loop with no epsilon snap (agent self-verifier shared the loop shape and missed it)",
+      "result": "fail",
+      "perf_ms": 109191,
+      "tools": 13,
+      "prompt_tokens": 93254,
+      "completion_tokens": 38480,
+      "cost_usd": 0,
+      "commit": "a275c32",
+      "features": "research-only audit: git-commit checkpoint guidance correctly absent (commits would vanish from benchmark git-diff patch capture; NOTES.md/checklist is the clean-state mechanism) and Voyager-style executable skill library deferred (no eval evidence, large); dogfood FAIL recorded (phantom month); fresh-project build (amortization CLI)"
     }
   ]
 }
