@@ -2342,6 +2342,23 @@
   tritriacontagonal prism calculator CLI from scratch
   (tools 5, tok 20853+5527, cached 16696), external
   checker passed. Scorecard: 192/192 projects.
+- Env trust follows applied values only: `apply_env`
+  flipped `verify_trusted`/`lessons_trusted` on
+  `var_os` *presence* of `AUTOBUILD_VERIFY`/
+  `AUTOBUILD_LESSONS`, even when the value was non-UTF8
+  and `var()` rejected it unapplied — a workspace-config
+  verify command or lessons path would silently inherit
+  operator trust (trusted execution / jail escape).
+  Env application is now factored over an injected getter
+  (`apply_env_from`) and trust flags set only when the
+  corresponding value actually applied. Test
+  `env_trust_follows_applied_values_only`; suites 204
+  default / 215 http green, plus live doctor smokes
+  (non-UTF8 env → workspace verify stays "needs shell
+  consent"; valid env → "(trusted)"). Dogfood cycle 192
+  recorded: tetratriacontagonal pyramid calculator CLI
+  from scratch (tools 5, tok 22191+5572, cached 17720),
+  external checker passed. Scorecard: 193/193 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

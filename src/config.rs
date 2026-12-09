@@ -116,6 +116,13 @@ impl Config {
     }
 
     fn apply_env(&mut self) {
+        let get = |k: &str| std::env::var(k).ok();
+        self.apply_env_from(&get);
+    }
+
+    fn apply_env_from(&mut self, get: &dyn Fn(&str) -> Option<String>) {
+        let mut env_verify = false;
+        let mut env_lessons = false;
         for (env, key) in [
             ("AUTOBUILD_MODEL", "model"),
             ("AUTOBUILD_PROVIDER", "provider"),
@@ -127,16 +134,26 @@ impl Config {
             ("AUTOBUILD_LESSONS", "lessons_file"),
             ("AUTOBUILD_SHELL_TIMEOUT", "shell_timeout"),
         ] {
-            if let Ok(v) = std::env::var(env) {
+            if let Some(v) = get(env) {
+                if key == "verify_command" {
+                    env_verify = true;
+                }
+                if key == "lessons_file" {
+                    env_lessons = true;
+                }
                 self.set(key, &v);
             }
         }
-        // Env is operator-controlled: a verify command from here
-        // is trusted to execute even without allow_shell.
-        if std::env::var_os("AUTOBUILD_VERIFY").is_some() {
+        // Env is operator-controlled: verify/lessons values that
+        // actually applied are trusted (a verify command from
+        // here executes even without allow_shell). Presence
+        // alone must not flip trust: a non-UTF8 env value is
+        // rejected by var() and never applied, so it must not
+        // promote a workspace-config command/path to trusted.
+        if env_verify {
             self.verify_trusted = true;
         }
-        if std::env::var_os("AUTOBUILD_LESSONS").is_some() {
+        if env_lessons {
             self.lessons_trusted = true;
         }
     }
@@ -287,6 +304,32 @@ mod tests {
         assert_eq!(v.len(), 2);
         assert_eq!(v[0], ("model".to_string(), "x-1".to_string()));
         assert_eq!(v[1], ("provider".to_string(), "mock".to_string()));
+    }
+
+    #[test]
+    fn env_trust_follows_applied_values_only() {
+        // Trust flags flipped on var_os *presence*: a non-UTF8
+        // AUTOBUILD_VERIFY/AUTOBUILD_LESSONS was never applied
+        // (var() fails) yet verify_trusted/lessons_trusted
+        // became true - promoting a workspace-config command/
+        // path to operator-trusted execution. Flags must follow
+        // values that actually applied.
+        let mut c = Config::default();
+        c.set("verify_command", "/bin/true");
+        c.set("lessons_file", ".autobuild/lessons.md");
+        c.verify_trusted = false;
+        c.lessons_trusted = false;
+        c.apply_env_from(&|_| None);
+        assert!(!c.verify_trusted, "absent env granted verify trust");
+        assert!(!c.lessons_trusted, "absent env granted lessons trust");
+        c.apply_env_from(&|k| match k {
+            "AUTOBUILD_VERIFY" => Some("/bin/true".to_string()),
+            "AUTOBUILD_LESSONS" => Some("L.md".to_string()),
+            _ => None,
+        });
+        assert!(c.verify_trusted, "applied env verify not trusted");
+        assert!(c.lessons_trusted, "applied env lessons not trusted");
+        assert_eq!(c.lessons_file, "L.md");
     }
 
     #[test]

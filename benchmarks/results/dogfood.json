@@ -2687,6 +2687,20 @@
       "cost_usd": 0,
       "commit": "0a568e7",
       "features": "agent usage accumulation saturates (token counters saturating_add, cost clamps at f64::MAX instead of overflowing to panic/wrap/infinity); fresh-project build (tritriacontagonal prism calculator)"
+    },
+    {
+      "cycle": 192,
+      "date": "2026-12-09",
+      "project": "Regular tetratriacontagonal pyramid calculator CLI (tetratriapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18751,
+      "tools": 5,
+      "prompt_tokens": 22191,
+      "completion_tokens": 5572,
+      "cost_usd": 0,
+      "commit": "0551f87",
+      "features": "env trust flags follow applied values only (non-UTF8 AUTOBUILD_VERIFY/LESSONS no longer promote workspace-config command/path to trusted); fresh-project build (tetratriacontagonal pyramid calculator)"
     }
   ]
 }
