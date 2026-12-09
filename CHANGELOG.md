@@ -2835,6 +2835,23 @@
   checker draft wrongly equated hue 10 with hue 350;
   corrected — the agent matched the reference exactly).
   Scorecard: 223/223 projects.
+- Instances file read bounded at 256MiB: `load_instances`
+  read the whole operator data file with `read_text`
+  before any validation — a ~300MiB fixture (valid JSON +
+  trailing whitespace) loaded fully into memory in 2.1s,
+  and missing/non-UTF-8 files crashed with raw
+  tracebacks. Ingest now reads at most cap+1 bytes
+  (256MiB is generous vs tens-of-MB cohort files; the cap
+  holds even if the file grows mid-read), refuses
+  oversized files by name before parsing, and maps
+  unreadable/non-UTF-8 files to clean named refusals.
+  Evidence: huge fixture refused in 0.17s post-fix;
+  bad-UTF-8 and missing files refuse cleanly; a valid
+  instance still loads. Suites 210 default / 221 http
+  green (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 223 recorded: CSV summarizer CLI from
+  scratch (tools 10, tok 91233+73723, cached 79328),
+  external checker passed. Scorecard: 224/224 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -43,6 +43,12 @@ for _stream in (sys.stdout, sys.stderr):
 
 ROOT = Path(__file__).resolve().parent.parent
 
+# Bounded ingest: the instances file is read whole, so cap the
+# read (legit cohort files are tens of MB; 256MiB is generous)
+# instead of letting a malformed/huge operator file exhaust
+# memory before any validation runs.
+MAX_INSTANCES_BYTES = 256 * 1024 * 1024
+
 
 def write_atomic(path: Path, text: str) -> None:
     """Temp+fsync+rename: a crash at the end of a long cohort
@@ -120,7 +126,20 @@ def load_instances(path) -> list:
     on the first instance, after setup work has begun."""
     path = Path(path)
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        with path.open("rb") as f:
+            raw = f.read(MAX_INSTANCES_BYTES + 1)
+    except OSError as e:
+        raise SystemExit(f"{path}: cannot read instances file: {e}")
+    if len(raw) > MAX_INSTANCES_BYTES:
+        raise SystemExit(
+            f"{path}: instances file exceeds {MAX_INSTANCES_BYTES} bytes; refusing unbounded read"
+        )
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as e:
+        raise SystemExit(f"{path}: invalid UTF-8: {e}")
+    try:
+        data = json.loads(text)
     except json.JSONDecodeError as e:
         raise SystemExit(f"{path}: invalid JSON: {e}")
     if not isinstance(data, list):

@@ -3121,6 +3121,20 @@
       "cost_usd": 0,
       "commit": "493d6cb",
       "features": "instances test-id sets validated at load (no duplicates within FAIL_TO_PASS/PASS_TO_PASS, lists disjoint - a test cannot be both must-flip and must-pass); fresh-project build (color converter CLI)"
+    },
+    {
+      "cycle": 223,
+      "date": "2026-12-09",
+      "project": "CSV summarizer CLI (csvsum.py, stdlib) from scratch",
+      "checker": "independent recomputation from generated data (csv module reference): 200 random rows with grouped keys/negatives/fractions/quoted commas, header-only case, ragged/short/empty/missing validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 211964,
+      "tools": 10,
+      "prompt_tokens": 91233,
+      "completion_tokens": 73723,
+      "cost_usd": 0,
+      "commit": "d4731f2",
+      "features": "instances file read bounded at 256MiB with clean refusals for oversized/unreadable/non-UTF-8 files (was whole-file read_text: 300MiB fixture loaded fully in 2.1s); fresh-project build (CSV summarizer CLI)"
     }
   ]
 }
