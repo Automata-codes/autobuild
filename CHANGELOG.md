@@ -1559,6 +1559,22 @@
   calculator CLI from scratch (tools 8, tok 50264+16971,
   cached 41108), external checker passed. Scorecard:
   136/136 projects.
+- `merge_official` candidate validation: records are now
+  type-checked before merge (non-empty string
+  agent/instance_id, `trial` int >= 1, token counts ints
+  >= 0, seconds/cost finite numbers >= 0, `resolved` bool,
+  `status` str). Previously NaN/Infinity numerics were
+  written into official.json as invalid JSON tokens,
+  trial 0 double-counted instances in the trial-1 summary,
+  and unhashable/mistyped fields crashed with tracebacks.
+  Invalid candidates refuse cleanly (rc 1, nothing written);
+  valid candidates merge unchanged and summary recompute
+  over the existing 466 records is byte-identical. RED
+  harness: 7 gap cases accepted + 2 crashes before, all
+  refused cleanly after. Dogfood cycle 136 recorded:
+  pentagonal pyramid calculator CLI from scratch (tools 8,
+  tok 43919+11803, cached 36500), external checker passed.
+  Scorecard: 137/137 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

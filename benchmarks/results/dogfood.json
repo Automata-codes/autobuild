@@ -1903,6 +1903,20 @@
       "cost_usd": 0,
       "commit": "2f59a21",
       "features": "dogfood recorder validation hardening (finite cost, exact padded date, non-empty string fields, unknown-key rejection); fresh-project build (prolate spheroid calculator)"
+    },
+    {
+      "cycle": 136,
+      "date": "2026-12-08",
+      "project": "Regular pentagonal pyramid calculator CLI (pentpyr.py, stdlib) from scratch",
+      "checker": "independent sqrt/trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 29246,
+      "tools": 8,
+      "prompt_tokens": 43919,
+      "completion_tokens": 11803,
+      "cost_usd": 0,
+      "commit": "abf2d82",
+      "features": "merge_official candidate validation (typed agent/instance, trial>=1 int, finite numerics, bool resolved; clean refusal unwritten); fresh-project build (pentagonal pyramid calculator)"
     }
   ]
 }

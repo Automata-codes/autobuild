@@ -12,6 +12,12 @@ denominator; compare.py now dedupes at read time, cycle 67):
   which case it is appended with a stderr warning. The full
   history stays in records[]; headline rates dedupe last-wins.
 - Records missing agent/instance_id abort the merge unwritten.
+- Candidate records are validated before merge (agent/instance
+  are non-empty strings, trial is an int >= 1, token counts are
+  ints >= 0, seconds/cost are finite numbers >= 0, resolved is
+  bool): invalid candidates abort the merge unwritten instead
+  of crashing in key/summary arithmetic or writing NaN/Inf
+  tokens into official.json.
 - summary_by_agent is recomputed from deduplicated trial-1
   records (last record per key wins), matching compare.py.
 
@@ -24,6 +30,7 @@ or a bare JSON list of records.
 """
 import argparse
 import json
+import math
 import sys
 from pathlib import Path
 
@@ -39,6 +46,40 @@ def load_doc(path: Path) -> dict:
     if not isinstance(data, dict) or not isinstance(data.get("records"), list):
         raise SystemExit(f"{path}: expected an object with a records list")
     return data
+
+
+def validate_candidate(rec) -> str | None:
+    """None if the record is mergeable, else a refusal reason.
+
+    The merge trusts candidate fields in key_of (hashing) and
+    recompute_summary (arithmetic/comparison): unhashable or
+    mistyped agent/trial crashed with a traceback, NaN/Infinity
+    numerics were written back as invalid JSON tokens, and
+    trial<=0 double-counted instances in the trial-1 summary.
+    """
+    if not isinstance(rec, dict):
+        return "record is not a JSON object"
+    for k in ("agent", "instance_id"):
+        if not isinstance(rec.get(k), str) or not rec[k].strip():
+            return f"record missing/invalid {k}"
+    trial = rec.get("trial", 1)
+    if isinstance(trial, bool) or not isinstance(trial, int) or trial < 1:
+        return f"trial must be an int >= 1, got {trial!r}"
+    if "resolved" in rec and not isinstance(rec["resolved"], bool):
+        return f"resolved must be bool, got {rec['resolved']!r}"
+    if "status" in rec and not isinstance(rec["status"], str):
+        return f"status must be str, got {rec['status']!r}"
+    for k in ("prompt_tokens", "completion_tokens", "total_tokens_reported"):
+        if k in rec:
+            v = rec[k]
+            if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                return f"{k} must be an int >= 0, got {v!r}"
+    for k in ("agent_seconds", "cost_usd"):
+        if k in rec:
+            v = rec[k]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
+                return f"{k} must be a finite number >= 0, got {v!r}"
+    return None
 
 
 def canonical(rec: dict) -> str:
@@ -96,8 +137,9 @@ def main(argv=None) -> int:
     for cand_path in args.candidates:
         cand = load_doc(Path(cand_path))
         for rec in cand["records"]:
-            if not isinstance(rec, dict) or not rec.get("agent") or not rec.get("instance_id"):
-                print(f"refusing to merge: record missing agent/instance_id: "
+            reason = validate_candidate(rec)
+            if reason is not None:
+                print(f"refusing to merge: {reason}: "
                       f"{canonical(rec)[:200]}", file=sys.stderr)
                 return 1
             c = canonical(rec)
