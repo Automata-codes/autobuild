@@ -23,6 +23,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import unicodedata
 from pathlib import Path
 
 # Locale-independent console IO: under a C/ASCII locale the
@@ -87,6 +88,17 @@ def run_group(cmd, timeout, cwd=None, env=None, pass_key=False):
 def redact(text: str) -> str:
     key = os.environ.get("AUTOBUILD_API_KEY", "")
     return text.replace(key, "***") if key else text
+
+
+def strip_controls(text: str) -> str:
+    """Remove terminal control chars (except newline/tab) from
+    checker output before printing it: agent-written test code
+    controls those bytes, and raw ESC/OSC/BEL would execute as
+    terminal commands in the operator's console (CWE-150).
+    Stored records keep the raw checker text."""
+    return "".join(
+        c for c in text if c in "\n\t" or unicodedata.category(c) != "Cc"
+    )
 
 
 PERF_RE = re.compile(
@@ -216,7 +228,7 @@ def main() -> int:
           f"mean {summary['mean_seconds']}s · results: {out}")
     for r in results:
         if not r["pass"]:
-            print(f"\n--- FAIL {r['task']} checker ---\n{r['checker']}")
+            print(f"\n--- FAIL {r['task']} checker ---\n{strip_controls(r['checker'])}")
     return 1 if (args.strict and passed < len(results)) else 0
 
 

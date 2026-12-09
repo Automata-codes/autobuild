@@ -2743,6 +2743,20 @@
       "cost_usd": 0,
       "commit": "d9c5d64",
       "features": "TUI frame rendering strips terminal control characters from title/body/status text (fit drops controls; printable text and width accounting preserved); fresh-project build (pentatriacontagonal prism calculator)"
+    },
+    {
+      "cycle": 196,
+      "date": "2026-12-09",
+      "project": "Regular hexatriacontagonal pyramid calculator CLI (hexatriapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 22986,
+      "tools": 5,
+      "prompt_tokens": 19659,
+      "completion_tokens": 8035,
+      "cost_usd": 0,
+      "commit": "b1a86d8",
+      "features": "benchmark harness sanitizes terminal-bound checker output (run_bench strips controls at print) and rejects control characters in dogfood record strings at intake; fresh-project build (hexatriacontagonal pyramid calculator)"
     }
   ]
 }

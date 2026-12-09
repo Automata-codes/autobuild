@@ -20,6 +20,7 @@ import math
 import os
 import re
 import sys
+import unicodedata
 from datetime import datetime
 from pathlib import Path
 
@@ -77,6 +78,11 @@ def validate(rec: dict) -> None:
     for k in ("project", "checker", "commit", "features"):
         if not isinstance(rec[k], str) or not rec[k].strip():
             raise SystemExit(f"{k} must be a non-empty string, got {rec[k]!r}")
+        # Control chars (ESC/BEL/CR...) in validated fields would
+        # execute as terminal commands when records are printed
+        # or rendered (CWE-150): refuse them at intake.
+        if any(unicodedata.category(c) == "Cc" for c in rec[k]):
+            raise SystemExit(f"{k} must not contain control characters")
     for k in INT_KEYS:
         if not isinstance(rec[k], int) or isinstance(rec[k], bool):
             raise SystemExit(f"{k} must be int, got {rec[k]!r}")

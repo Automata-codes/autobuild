@@ -2408,6 +2408,21 @@
   prism calculator CLI from scratch (tools 4, tok
   16610+6047, cached 12484), external checker passed.
   Scorecard: 196/196 projects.
+- Harness console output sanitized (CWE-150): the
+  benchmark runner printed raw checker output (written by
+  agent-authored test code) straight to the operator
+  terminal — verified live with a temporary task whose
+  checker emitted ESC[2J/OSC-8/BEL. `run_bench` now strips
+  control chars (keeping `\n`/`\t`) at the FAIL print;
+  stored records keep the raw text. The dogfood recorder
+  likewise refuses control characters in validated string
+  fields at intake, so its confirmation print can never
+  inject escapes. Suites 206 default / 217 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 196 recorded: hexatriacontagonal pyramid
+  calculator CLI from scratch (tools 5, tok 19659+8035,
+  cached 15032), external checker passed. Scorecard:
+  197/197 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
