@@ -263,6 +263,46 @@ mod tests {
         assert!(HELP.contains("gated tools/call"), "mcp-serve help omits execution:\n{HELP}");
     }
 
+    #[test]
+    fn cli_help_lists_every_flag_and_subcommand() {
+        // Slash parity (cycle 345) at CLI level: every long
+        // flag and subcommand cli.rs accepts must appear in
+        // --help, and every --flag in the USAGE/FLAGS sections
+        // must be real (EXAMPLES excluded - they show other
+        // tools' flags like cargo's). Short aliases (-h/-V/-y)
+        // are deliberately abbreviated in help; the guard
+        // covers the documented long forms.
+        const LONG_FLAGS: [&str; 12] = [
+            "--help", "--version", "--yes", "--allow-shell", "--unattended", "--tui",
+            "--model", "--provider", "--max-turns", "--endpoint", "--verify", "--lessons",
+        ];
+        const SUBCOMMANDS: [&str; 5] = ["doctor", "init", "mcp-serve", "help", "version"];
+        for flag in LONG_FLAGS {
+            assert!(HELP.contains(flag), "help omits flag {flag}:\n{HELP}");
+        }
+        let tokens: Vec<&str> = HELP
+            .split_whitespace()
+            .map(|t| t.trim_matches(|c| matches!(c, '(' | ')' | ',' | ';' | '"')))
+            .collect();
+        for sub in SUBCOMMANDS {
+            let long = format!("--{sub}");
+            assert!(
+                tokens.contains(&sub) || tokens.contains(&long.as_str()),
+                "help omits subcommand {sub}:\n{HELP}"
+            );
+        }
+        let head = HELP.split("\nEXAMPLES").next().unwrap_or(HELP);
+        for tok in head.split_whitespace() {
+            let tok = tok.trim_matches(|c| matches!(c, '(' | ')' | ',' | ';' | '"'));
+            if tok.starts_with("--") {
+                assert!(
+                    LONG_FLAGS.contains(&tok),
+                    "help advertises unknown flag {tok}:\n{HELP}"
+                );
+            }
+        }
+    }
+
     #[cfg(unix)]
     #[test]
     fn cli_args_lossy_instead_of_panic_on_non_utf8() {

@@ -5303,6 +5303,28 @@
   agent script rerun green (4 PASS) plus an
   independent probe passed. Scorecard:
   341/346 projects.
+- Pin CLI help parity by test: applying the
+  cycle-345 guard one level up (OpenAI agents
+  guidance, fetched previous cycle — surfaces
+  must state what they execute). The binary
+  --help test held only spot assertions while
+  cli.rs accepts 12 long flags and 5
+  subcommands; the new guard
+  `cli_help_lists_every_flag_and_subcommand`
+  checks both directions token-wise (reverse
+  scoped to USAGE/FLAGS, since EXAMPLES
+  legitimately shows cargo's --features;
+  short aliases -h/-V/-y deliberately
+  abbreviated in help). Mutation-proven:
+  renaming --tui in help failed named, restored
+  green. No product behavior change. Suites
+  268 default / 294 http green; release http
+  build ok; mock bench 0/2 documented. Dogfood
+  cycle 346 recorded: live CLI help probe
+  (tools 5, tok 18554+5563, cached 14020);
+  agent script rerun green (5 PASS) plus an
+  independent probe passed. Scorecard:
+  342/347 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

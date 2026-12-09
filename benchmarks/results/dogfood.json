@@ -4843,6 +4843,20 @@
       "cost_usd": 0,
       "commit": "a2a2e60",
       "features": "token-wise help<->dispatch parity guard test (both directions) completing manual drift fixes of cycles 308/319-321; guard proven by temporary mutation (renamed /theme in help -> named failure, restored green); no product behavior change; fresh-project build (live help probe)"
+    },
+    {
+      "cycle": 346,
+      "date": "2026-12-09",
+      "project": "CLI help parity probe (clihelp.py, stdlib) against live --help/--version/--tui",
+      "checker": "agent script rerun green (5 PASS) plus independent probes: all 12 long flags present, reverse honesty scoped to USAGE/FLAGS (cargo --features in EXAMPLES excluded), version rc0, unknown flag rc2 named, --tui real",
+      "result": "pass",
+      "perf_ms": 19708,
+      "tools": 5,
+      "prompt_tokens": 18554,
+      "completion_tokens": 5563,
+      "cost_usd": 0,
+      "commit": "e9ea5dc",
+      "features": "CLI --help parity guard test (every accepted long flag + subcommand listed; every advertised --flag real, EXAMPLES scoped out) extending cycle-345 slash guard; mutation-proven (--tui renamed in help -> named failure, restored); no product behavior change; fresh-project build (live CLI help probe)"
     }
   ]
 }
