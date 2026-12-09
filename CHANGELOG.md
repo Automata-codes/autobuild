@@ -3827,6 +3827,21 @@
   29174+11555, cached 21304), external checker passed
   (CLI trailing-newline via print normalized in
   checker). Scorecard: 278/282 projects.
+- Bench mirrors endpoint guards at startup: cycles
+  252–261 put scheme/host/port/whitespace/control
+  endpoint validation in the binary, but `run_bench`
+  only checked blankness — a schemeless endpoint
+  launched the cohort and failed inside task 1
+  (measured). Startup now mirrors `endpoint_sendable`
+  for http (and empty-as-http) providers, refusing
+  malformed endpoints by name; mock unaffected;
+  valid numeric-port endpoints still reach real
+  connection attempts. Suites 221 default / 246 http
+  green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 282 recorded: text
+  statistics analyzer from scratch (tools 6, tok
+  28246+9143, cached 22828), external checker passed.
+  Scorecard: 279/283 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

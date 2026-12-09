@@ -335,6 +335,35 @@ def main() -> int:
             raise SystemExit(
                 "empty endpoint: pass --endpoint <chat-completions URL> (or use --provider mock)"
             )
+        import unicodedata
+
+        # Mirror the binary's endpoint guards (cycles 252-261):
+        # scheme/host/port shape and whitespace/control refusal,
+        # instead of failing inside task 1's agent run.
+        ep = args.endpoint.strip()
+        ep_low = ep.lower()
+        ep_ok = ep_low.startswith(("http://", "https://"))
+        if ep_ok:
+            rest = ep.split("://", 1)[1]
+            hostpart = re.split(r"[/?#]", rest, maxsplit=1)[0]
+            hostport = hostpart.rsplit("@", 1)[-1]
+            if hostport.startswith("["):
+                host = hostport[1:].split("]", 1)[0]
+                port = hostport.split("]", 1)[1][1:] if "]:" in hostport else None
+            else:
+                host = hostport.split(":", 1)[0]
+                port = hostport.rsplit(":", 1)[1] if ":" in hostport else None
+            if not host:
+                ep_ok = False
+            elif port is not None and (not port.isdigit() or int(port) > 65535):
+                ep_ok = False
+            elif any(ch.isspace() or unicodedata.category(ch) == "Cc" for ch in ep):
+                ep_ok = False
+        if not ep_ok:
+            raise SystemExit(
+                "malformed endpoint: pass --endpoint <chat-completions URL> "
+                "with http:// or https://, a host, and a numeric port if present"
+            )
         if not args.model.strip():
             raise SystemExit("empty model: pass --model <provider model id>")
         # Mirror the binary's model guard (cycle 257): spaced or

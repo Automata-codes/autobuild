@@ -3947,6 +3947,20 @@
       "cost_usd": 0,
       "commit": "9de4b63",
       "features": "run_bench refuses spaced/control --model for http providers at startup (mock exempt), mirroring the binary model guard; fresh-project build (redactor)"
+    },
+    {
+      "cycle": 282,
+      "date": "2026-12-09",
+      "project": "Text statistics analyzer CLI (textstats.py, stdlib) from scratch",
+      "checker": "independent reference implementation (own terminator scanner): hand cases incl. terminator runs/decimals/no-preceding-alphanumeric, 300 random texts vs reference, CLI six-line format",
+      "result": "pass",
+      "perf_ms": 29220,
+      "tools": 6,
+      "prompt_tokens": 28246,
+      "completion_tokens": 9143,
+      "cost_usd": 0,
+      "commit": "2f12709",
+      "features": "run_bench mirrors the binary endpoint guards at startup for http providers (scheme/host/port/whitespace/control), refusing schemeless/hostless/bad-port endpoints by name instead of failing inside task 1; fresh-project build (text statistics)"
     }
   ]
 }
