@@ -4435,6 +4435,30 @@
   18360), external checker passed vs an
   independent reference extractor. Scorecard:
   306/310 projects.
+- Invalid UTF-8 MCP lines rejected, not mangled:
+  mapped from the MCP transports specification
+  (https://modelcontextprotocol.io/specification/2025-06-18/basic/transports,
+  fetched this cycle) — JSON-RPC messages MUST
+  be UTF-8 encoded. `read_bounded_line` used
+  `String::from_utf8_lossy` on both return paths,
+  so invalid bytes became U+FFFD and the mangled
+  line was processed as valid — a write payload
+  with invalid UTF-8 would silently land
+  corrupted on disk. Strict `String::from_utf8`
+  now yields a new `LineRead::InvalidUtf8`
+  variant; `serve_io` answers -32700 "parse
+  error: invalid UTF-8 in request line" and
+  resyncs at the next line (newline already
+  consumed, oversized-line resync untouched).
+  Test `serve_io_rejects_invalid_utf8_and_resyncs`
+  pins reject + resync-to-ping. Suites 242
+  default / 267 http green; release http build
+  ok; mock bench 0/2 documented. Dogfood cycle
+  310 recorded: raw-bytes MCP transport probe
+  built and driven live (tools 6, tok
+  28598+7290, cached 24108); agent script rerun
+  green plus an independent byte-level probe
+  passed. Scorecard: 307/311 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

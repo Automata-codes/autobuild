@@ -4339,6 +4339,20 @@
       "cost_usd": 0,
       "commit": "29b6b60",
       "features": "README corrected to current behavior (v0.3, MCP tools/call, verify gate + lessons/NOTES rows, init NOTES scaffold, volatile test counts removed) verified by grep assertions + full suites (docs-only change, no new unit test); fresh-project build (markdown link checker)"
+    },
+    {
+      "cycle": 310,
+      "date": "2026-12-09",
+      "project": "Raw-bytes MCP transport probe (mcpraw.py, stdlib) against live mcp-serve",
+      "checker": "agent script rerun green (5 PASS: invalid-UTF8 -32700, resync ping, unicode write byte-exact, 17MiB oversized -32700 + resync, unterminated-line EOF exit 0) plus independent raw probe (same assertions byte-level)",
+      "result": "pass",
+      "perf_ms": 26404,
+      "tools": 6,
+      "prompt_tokens": 28598,
+      "completion_tokens": 7290,
+      "cost_usd": 0,
+      "commit": "81dd35c",
+      "features": "invalid UTF-8 MCP lines rejected with -32700 parse error instead of lossy mangling (strict from_utf8 in read_bounded_line, InvalidUtf8 variant, resync preserved); fresh-project build (raw-bytes MCP probe)"
     }
   ]
 }

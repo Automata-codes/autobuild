@@ -452,6 +452,9 @@ pub const MAX_LINE_BYTES: usize = 16 * 1024 * 1024;
 pub enum LineRead {
     Line(String),
     TooLong,
+    /// Bytes were not valid UTF-8 (MCP messages MUST be UTF-8):
+    /// the line is rejected, never lossily mangled and processed.
+    InvalidUtf8,
     Eof,
 }
 
@@ -474,7 +477,10 @@ pub fn read_bounded_line(
             if buf.is_empty() {
                 return Ok(LineRead::Eof);
             }
-            return Ok(LineRead::Line(String::from_utf8_lossy(&buf).into_owned()));
+            return Ok(match String::from_utf8(buf) {
+                Ok(text) => LineRead::Line(text),
+                Err(_) => LineRead::InvalidUtf8,
+            });
         }
         match available.iter().position(|b| *b == b'\n') {
             Some(pos) => {
@@ -490,7 +496,10 @@ pub fn read_bounded_line(
                 if overflow {
                     return Ok(LineRead::TooLong);
                 }
-                let mut text = String::from_utf8_lossy(&buf).into_owned();
+                let mut text = match String::from_utf8(buf) {
+                    Ok(t) => t,
+                    Err(_) => return Ok(LineRead::InvalidUtf8),
+                };
                 if text.ends_with('\r') {
                     text.pop();
                 }
@@ -534,6 +543,17 @@ pub fn serve_io<R: std::io::BufRead, W: std::io::Write>(
                     writer,
                     "{{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{{\"code\":-32700,\"message\":\"parse error: request line exceeds {} byte limit\"}}}}",
                     MAX_LINE_BYTES
+                )
+                .is_err()
+                    || writer.flush().is_err()
+                {
+                    return;
+                }
+            }
+            Ok(LineRead::InvalidUtf8) => {
+                if writeln!(
+                    writer,
+                    "{{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{{\"code\":-32700,\"message\":\"parse error: invalid UTF-8 in request line\"}}}}"
                 )
                 .is_err()
                     || writer.flush().is_err()
@@ -740,6 +760,40 @@ mod tests {
         let r = handle_line(r#"{"id":10,"method":"tools/list"}"#).unwrap();
         assert!(r.contains("auto_approve"), "write/edit gating undisclosed:\n{r}");
         assert!(r.contains("allow_shell"), "shell gating undisclosed:\n{r}");
+    }
+
+    #[test]
+    fn serve_io_rejects_invalid_utf8_and_resyncs() {
+        // MCP transports spec: messages MUST be UTF-8 encoded.
+        // Lossy conversion silently mangled invalid bytes and
+        // processed the corrupted line (a write payload would
+        // land with replacement characters). Invalid UTF-8 must
+        // get a -32700 parse error and the next line must parse.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-utf8-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let mut input_bytes: Vec<u8> = Vec::new();
+        input_bytes.extend_from_slice(b"{\"id\":1,\"method\":\"ping\",\"params\":{\"x\":\"");
+        input_bytes.push(0xFF);
+        input_bytes.extend_from_slice(b"\"}}\n");
+        input_bytes.extend_from_slice(b"{\"id\":2,\"method\":\"ping\"}\n");
+        let mut input = std::io::Cursor::new(input_bytes);
+        let mut out: Vec<u8> = Vec::new();
+        serve_io(&mut input, &mut out, &cfg);
+        let text = String::from_utf8(out).unwrap();
+        let mut lines = text.lines();
+        let first = lines.next().unwrap_or("");
+        assert!(
+            first.contains("\"code\":-32700"),
+            "invalid UTF-8 not rejected as parse error: {text}"
+        );
+        let second = lines.next().unwrap_or("");
+        assert!(
+            second.contains("\"id\":2") && second.contains("\"result\":{}"),
+            "no resync after invalid line: {text}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
