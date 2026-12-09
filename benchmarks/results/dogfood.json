@@ -3065,6 +3065,20 @@
       "cost_usd": 0,
       "commit": "8fe1363",
       "features": "run_bench task ids must be single path components (../ and nested ids refused by name instead of escaping the tasks root); fresh-project build (hectacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 219,
+      "date": "2026-12-09",
+      "project": "Regular hectacontagonal prism calculator CLI (hectaconprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 16864,
+      "tools": 6,
+      "prompt_tokens": 26330,
+      "completion_tokens": 5407,
+      "cost_usd": 0,
+      "commit": "4f2410a",
+      "features": "instances instance_id must be a single path component (crafted ../ ids cannot escape the work root when the runner clones/evaluates); fresh-project build (hectacontagonal prism calculator)"
     }
   ]
 }

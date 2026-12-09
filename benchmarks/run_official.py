@@ -144,6 +144,14 @@ def load_instances(path) -> list:
             v = inst.get(k)
             if v is not None and (not isinstance(v, list) or any(not isinstance(x, str) for x in v)):
                 raise SystemExit(f"{path}: instance {i} {k!r} must be a list of strings")
+        # instance_id becomes a directory name under the work
+        # root (work_root / iid): require a single path component
+        # so crafted data cannot escape the work root.
+        iid = inst["instance_id"]
+        if Path(iid).name != iid or iid in ("", ".", ".."):
+            raise SystemExit(
+                f"{path}: instance {i} instance_id must be a single path component, got {iid!r}"
+            )
         # Duplicate ids would run the same instance twice in one
         # cohort (wasted runs, duplicate record keys downstream).
         if inst["instance_id"] in seen_ids:

@@ -2769,6 +2769,20 @@
   calculator CLI from scratch (tools 5, tok 24060+11410,
   cached 19500), external checker passed. Scorecard:
   219/219 projects.
+- Instances `instance_id` must be a single path component:
+  the id becomes a directory under the work root
+  (`work_root / iid`) where the runner clones and writes,
+  but load validation checked only presence/type — a
+  crafted data file with `../escape`, `a/b`, `""`, or
+  `".."` ids escaped the work root (all reproduced
+  pre-fix). `load_instances` now applies the cycle-218
+  single-component rule per instance, refusing by
+  index+value. Suites 210 default / 221 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 219 recorded: hectacontagonal prism
+  calculator CLI from scratch (tools 6, tok 26330+5407,
+  cached 20140), external checker passed. Scorecard:
+  220/220 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
