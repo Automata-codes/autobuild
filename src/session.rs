@@ -517,12 +517,15 @@ fn redact_url_credentials(url: &str) -> String {
 /// cleartext http:// is marked "(plaintext)" because the
 /// API key travels unencrypted. Pure for testability.
 /// Workspace display for doctor: a path that does not exist is
-/// marked `(missing)` (lessons-line parity) instead of printing
-/// bare; existence is the only claim made, nothing is created.
+/// marked `(missing)` and an existing non-directory
+/// `(not a directory)` (lessons-line parity), instead of
+/// printing bare; stat-only, nothing is created.
 fn workspace_display_for(path: &std::path::Path) -> String {
     let shown = clip_display_line(&path.display().to_string(), 120);
-    if path.exists() {
+    if path.is_dir() {
         shown
+    } else if path.exists() {
+        format!("{shown} (not a directory)")
     } else {
         format!("{shown} (missing)")
     }
@@ -1210,6 +1213,18 @@ mod tests {
         cfg.workspace = std::env::temp_dir();
         let text = doctor(&cfg);
         assert!(!text.contains("(missing)"), "existing workspace marked missing: {text}");
+        // A regular file as workspace exists but is no directory:
+        // every tool would then fail inside the jail obscurely.
+        let file_ws = std::env::temp_dir().join(format!("ab-wsfile-{}", std::process::id()));
+        std::fs::write(&file_ws, "not a dir").unwrap();
+        cfg.workspace = file_ws.clone();
+        let text = doctor(&cfg);
+        assert!(
+            text.contains("(not a directory)"),
+            "file workspace unmarked: {text}"
+        );
+        assert!(!text.contains("(missing)"), "file workspace marked missing: {text}");
+        let _ = std::fs::remove_file(&file_ws);
     }
 
     #[test]

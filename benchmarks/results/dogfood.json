@@ -3835,6 +3835,20 @@
       "cost_usd": 0,
       "commit": "9ba2932",
       "features": "doctor marks nonexistent workspaces as (missing) via workspace_display_for (lessons-state parity); fresh-project build (duration tool)"
+    },
+    {
+      "cycle": 274,
+      "date": "2026-12-09",
+      "project": "Progress bar renderer CLI (progress.py, stdlib) from scratch",
+      "checker": "independent clamp/fill/pct reference: boundary+clamping cases, banker rounding (12.5->12, 37.5->38), truncation vs pct independence, 400 random cases, CLI formats (first checker draft miscounted literal dashes; agent was correct)",
+      "result": "pass",
+      "perf_ms": 46918,
+      "tools": 6,
+      "prompt_tokens": 36962,
+      "completion_tokens": 12684,
+      "cost_usd": 0,
+      "commit": "8f90d15",
+      "features": "doctor marks file-as-workspace as (not a directory) distinct from (missing) (stat-only checks); fresh-project build (progress bar)"
     }
   ]
 }

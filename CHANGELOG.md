@@ -3703,6 +3703,21 @@
   passed (first checker draft wrongly listed valid
   two-part `01:00` as a rejection; corrected).
   Scorecard: 270/274 projects.
+- Doctor distinguishes file-as-workspace: cycle 273
+  marked nonexistent workspaces `(missing)`, but a
+  regular file used as workspace exists and printed
+  bare — every tool would then fail inside the jail
+  obscurely. `workspace_display_for` now reports
+  `(not a directory)` for existing non-directories
+  (stat-only, three-way: dir / file / missing).
+  Test `doctor_marks_missing_workspace` extended
+  with the file shape. Suites 217 default / 242 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 274 recorded: progress
+  bar renderer from scratch (tools 6, tok
+  36962+12684, cached 29612), external checker passed
+  (first checker draft miscounted literal dashes;
+  agent was correct). Scorecard: 271/275 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
