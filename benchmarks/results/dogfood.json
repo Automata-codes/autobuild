@@ -4773,6 +4773,20 @@
       "cost_usd": 0,
       "commit": "2d384b2",
       "features": "NOTES.md scaffold gains Feature checklist section (check off only after end-to-end verification) and system prompt teaches checklist discipline; anti-premature-victory affordance for long-horizon work; create_new semantics preserved; fresh-project build (live checklist probe)"
+    },
+    {
+      "cycle": 341,
+      "date": "2026-12-09",
+      "project": "Checklist-deferral probe (deferprobe.py, stdlib) against live nested runs",
+      "checker": "agent script rerun green (3 PASS) plus independent nested probe: unchecked notes defer first finish live (plan line rendered), all-checked and absent notes stay silent",
+      "result": "pass",
+      "perf_ms": 27832,
+      "tools": 4,
+      "prompt_tokens": 14487,
+      "completion_tokens": 4160,
+      "cost_usd": 0,
+      "commit": "ec65d35",
+      "features": "premature-victory guard: resumed NOTES.md with unchecked checklist items defers a zero-change finish once, stating exact unchecked count (deterministic checkbox convention from cycle 340 scaffold); mutually exclusive with stale-notes deferral; fresh-project build (live deferral probe)"
     }
   ]
 }

@@ -5174,6 +5174,34 @@
   nested run that verified add/mul before
   checking both items) plus an independent
   probe passed. Scorecard: 336/341 projects.
+- Defer finish on unchecked resumed checklist:
+  mapped from OpenAI's evals guidance
+  (developers.openai.com/api/docs/guides/evals,
+  fetched this cycle) — every expected outcome
+  is a graded assertion, and unmet assertions
+  are not a pass. The long-running harness
+  failure mode is the mirror image: a resumed
+  agent declares victory while the checklist
+  still lists unverified work. When resumed
+  NOTES.md contains unchecked "- [ ]" items
+  (counted deterministically at resume) and a
+  run finishes with zero mutations and notes
+  untouched, the first finish is now deferred
+  once, naming the exact unchecked count ("do
+  the remaining work, verifying each item, or
+  correct the notes"). Mutually exclusive with
+  the stale-notes deferral (which requires
+  mutations); all-checked and notes-free runs
+  never nudge. Test
+  `finish_nudges_when_resumed_checklist_unchecked`
+  pins fired-once + exact count (2) + both
+  negatives. Suites 263 default / 289 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 341 recorded: live
+  deferral probe (tools 4, tok 14487+4160,
+  cached 11588); agent script rerun green
+  (3 PASS) plus an independent nested probe
+  passed. Scorecard: 337/342 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

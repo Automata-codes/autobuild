@@ -484,6 +484,12 @@ impl<'a> Agent<'a> {
         let mut notes_resume_present = false;
         let mut notes_touched = false;
         let mut notes_nudged = false;
+        // Unchecked checklist items in the resumed notes
+        // (cycle 341): finishing with zero changes while the
+        // checklist still lists unverified work is the
+        // premature-victory failure mode - defer once.
+        let mut notes_unchecked: usize = 0;
+        let mut notes_checklist_nudged = false;
         let mut messages: Vec<Message> = vec![Message::system(system)];
         // Provenance: history seeded from the on-disk session store
         // is workspace-file data (in a cloned repo it can be planted);
@@ -533,6 +539,10 @@ impl<'a> Agent<'a> {
         // labelled untrusted data - notes are state, not orders.
         if let Some(notes) = load_notes_excerpt(&self.cfg.workspace) {
             notes_resume_present = true;
+            notes_unchecked = notes
+                .lines()
+                .filter(|l| l.trim_start().starts_with("- [ ]"))
+                .count();
             plan.push(format!(
                 "Progress notes resumed: NOTES.md ({} chars)",
                 notes.chars().count()
@@ -740,6 +750,30 @@ impl<'a> Agent<'a> {
                     ));
                     plan.push(
                         "Progress notes stale: finish deferred for NOTES.md update".to_string(),
+                    );
+                    continue;
+                }
+                // Premature-victory guard (cycle 341): resumed
+                // notes list unchecked feature items, yet this
+                // run changed nothing and never touched the
+                // notes. Defer the first finish once, stating
+                // the exact count - work the checklist, or
+                // correct the notes, then finish again.
+                if notes_resume_present
+                    && notes_unchecked > 0
+                    && mutations == 0
+                    && shell_mutations == 0
+                    && !notes_touched
+                    && !notes_nudged
+                    && !notes_checklist_nudged
+                {
+                    notes_checklist_nudged = true;
+                    messages.push(Message::system(format!(
+                        "Before finishing: resumed NOTES.md lists {notes_unchecked} unchecked feature item(s) and this run has made no changes yet. Either do the remaining work (verifying each behavior before checking it off), or update NOTES.md to reflect reality, then finish again."
+                    )));
+                    plan.push(
+                        "Progress notes checklist: finish deferred (unchecked items remain)"
+                            .to_string(),
                     );
                     continue;
                 }
@@ -3242,6 +3276,61 @@ mod tests {
         assert!(r.summary.contains("Done."), "{}", r.summary);
         assert_eq!(nudges, 1, "stale-notes finish must nudge exactly once");
         let (r, nudges) = run_once(false);
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        assert_eq!(nudges, 0, "notes-free workspace must never nudge");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn finish_nudges_when_resumed_checklist_unchecked() {
+        // Anti-premature-victory (long-running harness failure
+        // mode): a resumed run whose NOTES.md still lists
+        // unchecked feature items must not finish on a bare
+        // claim with zero changes. Defer once naming the exact
+        // unchecked count; all-checked notes and notes-free
+        // workspaces never nudge.
+        let dir = std::env::temp_dir().join(format!("ab-notescheck-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let run_once = |notes: Option<&str>| {
+            match notes {
+                Some(n) => std::fs::write(dir.join("NOTES.md"), n).unwrap(),
+                None => {
+                    let _ = std::fs::remove_file(dir.join("NOTES.md"));
+                }
+            }
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let provider = SequencedProvider {
+                replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                    crate::provider::AssistantReply::text("Done."),
+                    crate::provider::AssistantReply::text("Done."),
+                ])),
+                seen: seen.clone(),
+            };
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+            let r = agent.run("continue the work", true);
+            let lock = seen.lock().unwrap();
+            let nudges = lock
+                .iter()
+                .filter(|m| m.content.contains("unchecked feature"))
+                .count();
+            let named = lock
+                .iter()
+                .any(|m| m.content.contains("2 unchecked feature item(s)"));
+            drop(lock);
+            (r, nudges, named)
+        };
+        let unchecked = "# NOTES\n\n## Feature checklist\n\n- [ ] first behavior\n- [ ] second behavior\n";
+        let (r, nudges, named) = run_once(Some(unchecked));
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        assert_eq!(nudges, 1, "unchecked-checklist finish must nudge exactly once");
+        assert!(named, "nudge must state the exact unchecked count (2)");
+        let checked = "# NOTES\n\n## Feature checklist\n\n- [x] first behavior\n- [x] second behavior\n";
+        let (r, nudges, _) = run_once(Some(checked));
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        assert_eq!(nudges, 0, "all-checked notes must never nudge");
+        let (r, nudges, _) = run_once(None);
         assert!(r.summary.contains("Done."), "{}", r.summary);
         assert_eq!(nudges, 0, "notes-free workspace must never nudge");
         let _ = std::fs::remove_dir_all(&dir);
