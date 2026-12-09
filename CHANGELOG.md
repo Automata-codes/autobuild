@@ -546,6 +546,17 @@
   digest CLI from scratch (tools 5, tok 20529+3986,
   cached 11204), external checker passed. Scorecard:
   50/50 projects.
+- Pre-retrieval skip accounting: `relevant_context` now counts
+  files skipped for exceeding 1 MiB and prepends
+  `[skipped N file(s) over 1MiB during pre-retrieval; …]` at
+  the head of the retrieved context (or returns it alone when
+  no token matched anywhere searched) — a salient token living
+  only in an oversized file no longer leaves the model starting
+  blind under the impression retrieval was complete. Test
+  `relevant_context_marks_oversized_skips`; 104 tests green.
+  Dogfood cycle 50 recorded: run-length encoding CLI from
+  scratch (tools 5, tok 21668+6582, cached 13496), external
+  checker passed. Scorecard: 51/51 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

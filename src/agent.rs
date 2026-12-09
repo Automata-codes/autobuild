@@ -897,6 +897,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     // ranking then picks the best 12 lines overall.
     let mut per_token: Vec<usize> = vec![0; tokens.len()];
     let mut scored: Vec<(String, usize)> = Vec::new();
+    let mut skipped_large = 0usize;
     for path in tools::walk_files(ws, 4096) {
         if !path.is_file() {
             continue;
@@ -910,6 +911,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
         }
         let Ok(meta) = path.metadata() else { continue };
         if meta.len() > 1_048_576 {
+            skipped_large += 1;
             continue;
         }
         let Ok(bytes) = std::fs::read(&path) else {
@@ -938,12 +940,26 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
             }
         }
     }
+    // Account oversized skips (count only, never content) at the
+    // HEAD of the retrieved context: beginning-of-context is the
+    // best-attended position, and a token living only in a skipped
+    // file must not leave the model believing retrieval was complete.
+    let marker = if skipped_large > 0 {
+        format!("[skipped {skipped_large} file(s) over 1MiB during pre-retrieval; use grep/read_file on likely paths]")
+    } else {
+        String::new()
+    };
     if scored.is_empty() {
-        return String::new();
+        return marker;
     }
     scored.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
     let lines: Vec<String> = scored.into_iter().take(12).map(|(line, _)| line).collect();
-    truncate(&lines.join("\n"), 3_000)
+    let body = lines.join("\n");
+    if marker.is_empty() {
+        truncate(&body, 3_000)
+    } else {
+        truncate(&format!("{marker}\n{body}"), 3_000)
+    }
 }
 
 /// Shell commands that only read/explore (vs verifying via python/pytest/
@@ -2674,6 +2690,44 @@ mod tests {
             last_tools.iter().map(|m| m.content.len()).collect::<Vec<_>>()
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevant_context_marks_oversized_skips() {
+        // Pre-retrieval skips >1MiB files for boundedness, but
+        // silently: when the salient token lives only in a big
+        // file it returned "" and the model started blind. The
+        // skip must be accounted (count only, at the head of the
+        // retrieved context where it is actually read).
+        let dir = std::env::temp_dir().join(format!("ab-relskip-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut big = String::from("def zeta_token():\n    pass\n");
+        big.push_str(&"x".repeat(1_100_000));
+        std::fs::write(dir.join("big.py"), big).unwrap();
+        std::fs::write(dir.join("small.py"), "# call zeta_token here\n").unwrap();
+        let ctx = relevant_context(&dir, "fix zeta_token bug");
+        assert!(
+            ctx.contains("[skipped 1 file(s) over 1MiB"),
+            "skip not marked:\n{ctx}"
+        );
+        assert!(ctx.contains("small.py"), "small hit lost:\n{ctx}");
+        assert!(!ctx.contains("big.py:1"), "oversized content searched:\n{ctx}");
+        // Token only in the oversized file: marker alone, not "".
+        let dir2 = std::env::temp_dir().join(format!("ab-relskip2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir2).unwrap();
+        std::fs::write(dir2.join("big.py"), {
+            let mut b = String::from("def zeta_token():\n");
+            b.push_str(&"y".repeat(1_100_000));
+            b
+        })
+        .unwrap();
+        let ctx2 = relevant_context(&dir2, "fix zeta_token bug");
+        assert!(
+            ctx2.contains("[skipped 1 file(s) over 1MiB"),
+            "empty-context skip not marked: {ctx2:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
     }
 
     #[test]

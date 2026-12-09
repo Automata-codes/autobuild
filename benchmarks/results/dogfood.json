@@ -699,6 +699,20 @@
       "cost_usd": 0,
       "commit": "e210803",
       "features": "grep size-skip accounting marker + real_hit_count at all callers; fresh-project build (file digests)"
+    },
+    {
+      "cycle": 50,
+      "date": "2026-12-08",
+      "project": "Run-length encoding CLI (rle.py, stdlib) from scratch",
+      "checker": "independent pair-format recomputation on empty/long-run/all-byte/random data, zero-count/truncation rejections, hex CLI errors",
+      "result": "pass",
+      "perf_ms": 26029,
+      "tools": 5,
+      "prompt_tokens": 21668,
+      "completion_tokens": 6582,
+      "cost_usd": 0,
+      "commit": "2717fac",
+      "features": "pre-retrieval oversized-skip marker at head of retrieved context; fresh-project build (RLE codec)"
     }
   ]
 }
