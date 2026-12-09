@@ -3980,6 +3980,24 @@
   recorded: Wordle scorer from scratch (tools 5,
   tok 26467+6329, cached 19128), external checker
   passed. Scorecard: 287/291 projects.
+- Completed/error lessons carry reflection text:
+  cycle 290 enriched `direct_failed` details with
+  the failure summary; the model-loop `completed`
+  and `provider_error` lessons still carried only
+  counts, so the episodic buffer could not say what
+  the run concluded or why it failed. Both details
+  now prefix the summary/error first line
+  (truncated to 160 chars, key-scrubbed by the
+  append path) before the counts, matching
+  `direct_failed`. Test
+  `completed_and_error_lessons_carry_reflection_text`
+  pins both paths. Suites 227 default / 252 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 291 recorded: password
+  strength scorer from scratch (tools 5, tok
+  24865+6626, cached 7480), external checker passed
+  (first checker draft mislabeled a 104.9-bit
+  password; corrected). Scorecard: 288/292 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

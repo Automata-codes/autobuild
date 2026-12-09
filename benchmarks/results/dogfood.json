@@ -4073,6 +4073,20 @@
       "cost_usd": 0,
       "commit": "9c2fa2b",
       "features": "direct_failed lessons now carry the failure summary first line (truncated 160, key-scrubbed) so the episodic buffer reflects WHY it failed, not only counts; fresh-project build (Wordle scorer)"
+    },
+    {
+      "cycle": 291,
+      "date": "2026-12-09",
+      "project": "Password strength scorer CLI (passstrength.py, stdlib) from scratch",
+      "checker": "independent log2-pool reference: class-pool entropy identities, exact label boundaries via pool-32 (5 bits/char), 300 random passwords, space/control/non-ASCII rejections, CLI formats (first checker draft mislabeled a 104.9-bit password strong; corrected to excellent)",
+      "result": "pass",
+      "perf_ms": 22325,
+      "tools": 5,
+      "prompt_tokens": 24865,
+      "completion_tokens": 6626,
+      "cost_usd": 0,
+      "commit": "3573d9f",
+      "features": "completed and provider_error lessons carry the reflection text (summary/error first line, truncated, key-scrubbed) beside counts, matching direct_failed from cycle 290; fresh-project build (password strength scorer)"
     }
   ]
 }

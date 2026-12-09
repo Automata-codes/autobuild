@@ -592,7 +592,10 @@ impl<'a> Agent<'a> {
                         self.cfg.lessons_trusted,
                         "provider_error",
                         prompt,
-                        &format!("tools={executed} mutations={mutations}"),
+                        &format!(
+                            "{} | tools={executed} mutations={mutations}",
+                            truncate(&first_line(&e), 160)
+                        ),
                         self.cfg.api_key().as_deref(),
                     );
                     return (
@@ -742,7 +745,10 @@ impl<'a> Agent<'a> {
                     self.cfg.lessons_trusted,
                     "completed",
                     prompt,
-                    &format!("tools={executed} mutations={mutations} verified={verified}"),
+                    &format!(
+                        "{} | tools={executed} mutations={mutations} verified={verified}",
+                        truncate(&first_line(&summary), 160)
+                    ),
                     self.cfg.api_key().as_deref(),
                 );
                 return (summary, non_empty(transcript), executed, usage);
@@ -1882,6 +1888,47 @@ mod tests {
         assert!(r.summary.contains("Edited"), "{}", r.summary);
         let excerpt = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true).unwrap();
         assert_eq!(excerpt.matches("direct_failed").count(), 1, "{excerpt}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn completed_and_error_lessons_carry_reflection_text() {
+        // Reflexion reflections are verbal: a completed lesson
+        // should carry what the run concluded, and a provider-error
+        // lesson what the error was - not only tool/mutation counts.
+        let dir = std::env::temp_dir().join(format!("ab-reflectlesson-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        cfg.lessons_trusted = true;
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                crate::provider::AssistantReply::text("Refactored the parser and updated tests"),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("refactor the parser", true);
+        assert!(r.summary.contains("Refactored"), "{}", r.summary);
+        let excerpt = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true)
+            .expect("completed run must record a lesson");
+        assert!(excerpt.contains("completed"), "{excerpt}");
+        assert!(
+            excerpt.contains("Refactored the parser"),
+            "lesson lacks reflection text: {excerpt}"
+        );
+        // Provider-error path: the error text itself is the reflection.
+        let err_provider = crate::provider::ErrorProvider {
+            message: "boom XYZ happened".to_string(),
+        };
+        let mut agent = Agent::with_provider(Box::new(err_provider), &cfg);
+        let r = agent.run("anything", true);
+        assert!(r.summary.contains("Provider error"), "{}", r.summary);
+        let excerpt = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true).unwrap();
+        assert!(excerpt.contains("provider_error"), "{excerpt}");
+        assert!(excerpt.contains("boom XYZ"), "error lesson lacks error text: {excerpt}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
