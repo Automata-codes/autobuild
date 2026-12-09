@@ -341,8 +341,20 @@ pub fn write_file(
 /// the file lines most similar by token overlap, so the model can
 /// correct the find string in the same turn instead of spending a
 /// re-read discovering whitespace/quote differences.
+/// Clip display text at `cap` chars with exact elision accounting
+/// (house cap-marker policy): bare take() hides how much dropped.
+fn clip_elided(s: &str, cap: usize) -> String {
+    let count = s.chars().count();
+    if count <= cap {
+        s.to_string()
+    } else {
+        let kept: String = s.chars().take(cap).collect();
+        format!("{kept}… (+{} chars)", count - cap)
+    }
+}
+
 fn pattern_not_found_message(text: &str, find: &str) -> String {
-    let pat: String = find.chars().take(200).collect();
+    let pat = clip_elided(find, 200);
     let mut msg = format!(
         "{pat} (no exact match; copy exact text from the similar lines below or a fresh read_file, including whitespace)"
     );
@@ -358,8 +370,7 @@ fn pattern_not_found_message(text: &str, find: &str) -> String {
         let low = line.to_lowercase();
         let score = tokens.iter().filter(|t| low.contains(t.as_str())).count();
         if score > 0 {
-            let trimmed: String = line.trim().chars().take(160).collect();
-            scored.push((score, i + 1, trimmed));
+            scored.push((score, i + 1, clip_elided(line.trim(), 160)));
         }
     }
     scored.sort_by(|a, b| b.0.cmp(&a.0).then(a.1.cmp(&b.1)));
@@ -436,8 +447,7 @@ pub fn edit_replace(
         )));
     }
     if count > 1 && !replace_all {
-        let pat: String = find.chars().take(200).collect();
-        return Err(ToolError::MultipleMatches(count, pat));
+        return Err(ToolError::MultipleMatches(count, clip_elided(find, 200)));
     }
     let updated = if replace_all {
         text.replace(find, repl)
@@ -1535,6 +1545,27 @@ mod tests {
         // Success path unchanged.
         edit_replace(&dir, "a.txt", "return sum(xs) / len(xs)", "return 0", true, false).unwrap();
         assert!(std::fs::read_to_string(dir.join("a.txt")).unwrap().contains("return 0"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn edit_error_clips_are_quantified() {
+        // The pattern echo (200-char cap) and similar-line
+        // candidates (160-char cap) clipped bare: a 306-char
+        // find/line showed no accounting of the dropped tail.
+        let dir = std::env::temp_dir().join(format!("ab-editclip-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("long.txt"),
+            format!("alpha {}\nshort\n", "x".repeat(300)),
+        )
+        .unwrap();
+        let find = format!("alpha {}", "y".repeat(300));
+        let err = edit_replace(&dir, "long.txt", &find, "z", true, false)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("(+106 chars)"), "pattern clip unquantified:\n{err}");
+        assert!(err.contains("(+146 chars)"), "similar-line clip unquantified:\n{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

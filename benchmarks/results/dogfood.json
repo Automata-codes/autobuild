@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -4661,6 +4661,20 @@
       "cost_usd": 0,
       "commit": "9059bdd",
       "features": "retrieval top-12 selection discloses pool size at context head ([showing top 12 of N ranked candidate lines]) only when pool exceeds budget; fresh-project build (pool-overflow bugfix)"
+    },
+    {
+      "cycle": 333,
+      "date": "2026-12-09",
+      "project": "Edit-error clip probe (editprobe.py, stdlib) against live direct edit grammar",
+      "checker": "agent script rerun green (3 PASS) plus independent probe: pattern-not-found shows (+106 chars) pattern clip and (+146 chars) similar-line clip, multiple-occurrences (2) with (+104 chars), failed edits leave files byte-identical",
+      "result": "pass",
+      "perf_ms": 129957,
+      "tools": 26,
+      "prompt_tokens": 257365,
+      "completion_tokens": 31911,
+      "cost_usd": 0,
+      "commit": "29ce851",
+      "features": "edit error clips quantified (pattern echo and similar-line candidates via clip_elided; MultipleMatches pattern clipped in error) and provider error-body excerpt states read total (showing first 500 of N chars read); fresh-project build (live edit-error probe)"
     }
   ]
 }

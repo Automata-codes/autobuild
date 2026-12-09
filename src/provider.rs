@@ -625,6 +625,20 @@ pub fn endpoint_sendable(endpoint: &str) -> bool {
         && !trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
+/// Error-body excerpt for failure messages: first 500 chars of
+/// the bounded read (8KiB cap upstream), with the read total
+/// stated so the clip is quantified, not bare.
+#[cfg(feature = "http")]
+fn error_body_excerpt(body: &str) -> String {
+    let count = body.chars().count();
+    if count <= 500 {
+        body.to_string()
+    } else {
+        let kept: String = body.chars().take(500).collect();
+        format!("{kept}… (showing first 500 of {count} chars read)")
+    }
+}
+
 #[cfg(feature = "http")]
 fn http_chat(
     p: &HttpProvider,
@@ -896,7 +910,7 @@ fn http_chat(
                     let _ = resp.into_reader().take(8192).read_to_end(&mut buf);
                     String::from_utf8_lossy(&buf).into_owned()
                 };
-                let body: String = body.chars().take(500).collect();
+                let body = error_body_excerpt(&body);
                 last_err = format!(
                     "provider request failed (attempt {}): status {code}: {}",
                     attempt + 1,
@@ -1073,6 +1087,17 @@ mod tests {
             67
         );
         assert_eq!(cached_tokens_from_usage(&serde_json::json!({"prompt_tokens": 10})), 0);
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn error_body_excerpt_quantifies_elision() {
+        // The 500-char error-body clip was bare: a 600-char body
+        // showed 500 chars with no accounting. The excerpt now
+        // states the read total it was clipped from.
+        let out = error_body_excerpt(&"x".repeat(600));
+        assert!(out.contains("(showing first 500 of 600 chars read)"), "{out}");
+        assert_eq!(error_body_excerpt("short"), "short");
     }
 
     #[cfg(feature = "http")]

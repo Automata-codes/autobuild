@@ -4990,6 +4990,28 @@
   pool-overflow bugfix (18 mention candidates;
   tools 5, tok 10018+680, cached 8144), external
   checker passed. Scorecard: 328/333 projects.
+- Quantify edit-error and provider-error clips:
+  mapped from Anthropic's context-engineering
+  guidance (fetched this cycle) — bounded
+  outputs must disclose exactly what they
+  dropped. The .take() sweep found three more
+  bare clips: the pattern echo in
+  pattern_not_found_message (200-char cap),
+  similar-line candidates (160-char cap), the
+  MultipleMatches pattern (200-char cap), and
+  the provider error-body excerpt (500-char
+  cap) — all now quantified ("(+N chars)";
+  error body states "showing first 500 of N
+  chars read" against its bounded 8KiB read).
+  Tests: edit_error_clips_are_quantified and
+  error_body_excerpt_quantifies_elision. Suites
+  258 default / 284 http green (zero warnings
+  both feature sets); release http build ok;
+  mock bench 0/2 documented. Dogfood cycle 333
+  recorded: live edit-error probe (tools 26, tok
+  257365+31911, cached 119100); agent script
+  rerun green plus an independent probe passed.
+  Scorecard: 329/334 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
