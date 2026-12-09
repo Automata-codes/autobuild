@@ -1189,6 +1189,19 @@
   ellipsoid calculator CLI from scratch (tools 5,
   tok 21933+6729, cached 16952), external checker passed.
   Scorecard: 106/106 projects.
+- Case-insensitive config keys: `parse_kv` lowercases keys and
+  `Config::set` canonicalizes its key argument (trim +
+  lowercase) before the values map and typed-field match, so
+  `Model=x`, `MODEL`, and ` Allow_Shell ` all apply like
+  standard configparser keys. Files flow through `parse_kv`,
+  so `merge_file`'s endpoint/privilege guards see the same
+  canonical keys — an untrusted workspace `ALLOW_SHELL=true`
+  or `ENDPOINT=…` is still blocked while `Model=` applies.
+  Test `config_keys_are_case_insensitive_everywhere`; suites
+  149 default / 156 http green. Dogfood cycle 106 recorded:
+  square pyramid calculator CLI from scratch (tools 10,
+  tok 60016+17951, cached 45948), external checker passed.
+  Scorecard: 107/107 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

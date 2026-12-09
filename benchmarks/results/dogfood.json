@@ -1483,6 +1483,20 @@
       "cost_usd": 0,
       "commit": "95ea3eb",
       "features": "api_key() trims incidental whitespace (clean_api_key; CRLF/padded env values, whitespace-only counts as no key); fresh-project build (ellipsoid calculator)"
+    },
+    {
+      "cycle": 106,
+      "date": "2026-12-08",
+      "project": "Square pyramid calculator CLI (pyramid.py, stdlib) from scratch",
+      "checker": "independent formula recomputation over 300 random s/h cases, exact s=2/h=3 values, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 45088,
+      "tools": 10,
+      "prompt_tokens": 60016,
+      "completion_tokens": 17951,
+      "cost_usd": 0,
+      "commit": "3d1a168",
+      "features": "config keys case-insensitive everywhere (parse_kv + set() lowercase canonical form shared with trust guards); fresh-project build (square pyramid calculator)"
     }
   ]
 }

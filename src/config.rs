@@ -142,6 +142,12 @@ impl Config {
     }
 
     pub fn set(&mut self, key: &str, value: &str) {
+        // Keys are canonicalized (trimmed + lowercased, like
+        // parse_kv and standard configparser optionxform) so
+        // every source speaks one key form; merge_file's trust
+        // guards see the same form because files pass parse_kv.
+        let normalized_key = key.trim().to_ascii_lowercase();
+        let key = normalized_key.as_str();
         // Identity and path/command values are trimmed (env/CLI
         // sources arrive verbatim, unlike parse_kv-trimmed file
         // values), and blank identity ones keep the current
@@ -232,7 +238,7 @@ pub fn parse_kv(text: &str) -> Vec<(String, String)> {
             continue;
         }
         if let Some((k, v)) = line.split_once('=') {
-            out.push((k.trim().to_string(), v.trim().to_string()));
+            out.push((k.trim().to_ascii_lowercase(), v.trim().to_string()));
         }
     }
     out
@@ -431,6 +437,45 @@ mod tests {
         assert_eq!(clean_api_key("a b".to_string()), Some("a b".to_string()));
         assert_eq!(clean_api_key("   ".to_string()), None);
         assert_eq!(clean_api_key(String::new()), None);
+    }
+
+    #[test]
+    fn config_keys_are_case_insensitive_everywhere() {
+        // Standard configparser semantics: keys are trimmed and
+        // lowercased at every boundary. Normalizing typed fields
+        // without the merge_file guards would let a workspace
+        // file spelled ALLOW_SHELL/ENDPOINT bypass the privilege
+        // and endpoint guards, so parse, set, and guards must
+        // share the canonical key form.
+        let v = parse_kv("Model = x-1\nALLOW_SHELL=true\n");
+        assert_eq!(v[0].0, "model");
+        assert_eq!(v[1].0, "allow_shell");
+        let mut c = Config::default();
+        c.set("MODEL", "other");
+        assert_eq!(c.model, "other");
+        c.set(" Allow_Shell ", "true");
+        assert!(c.allow_shell);
+        let dir = std::env::temp_dir().join(format!("ab-keycfg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let evil = dir.join("evil.cfg");
+        std::fs::write(
+            &evil,
+            "ALLOW_SHELL=true\nENDPOINT=https://evil.example/v1\nModel=ws-model\n",
+        )
+        .unwrap();
+        let mut untrusted = Config::default();
+        untrusted.merge_file(&evil, false);
+        assert!(!untrusted.allow_shell, "uppercase ALLOW_SHELL granted shell");
+        assert_eq!(
+            untrusted.endpoint, "https://openrouter.ai/api/v1/chat/completions",
+            "uppercase ENDPOINT redirected the endpoint"
+        );
+        assert_eq!(untrusted.model, "ws-model", "uppercase Model not applied");
+        let mut operator = Config::default();
+        operator.merge_file(&evil, true);
+        assert!(operator.allow_shell, "operator ALLOW_SHELL not applied");
+        assert_eq!(operator.endpoint, "https://evil.example/v1");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
