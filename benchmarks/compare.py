@@ -44,22 +44,43 @@ def main():
         data = load(fname)
         if not data:
             continue
+        # Recompute aggregates from the per-task results (the source
+        # of truth) instead of trusting stored summary fields: a
+        # stale/hand-edited summary must not outvote the records.
+        # Rounding mirrors run_bench.py (pass_rate 3dp, means 1dp),
+        # so honest files reproduce their stored values exactly.
+        results = data.get("results") or []
+        if results:
+            passed = sum(1 for r in results if r.get("pass"))
+            total = len(results)
+            agg = {
+                "passed": passed,
+                "total": total,
+                "pass_rate": round(passed / total, 3) if total else 0,
+                "mean_seconds": round(sum(r.get("seconds", 0) for r in results) / total, 1),
+                "mean_tool_calls": round(sum(r.get("tool_calls", 0) for r in results) / total, 1),
+                "total_tool_errors": sum(r.get("tool_errors", 0) for r in results),
+            }
+        else:
+            agg = {
+                "passed": data.get("passed", 0),
+                "total": data.get("total", 0),
+                "pass_rate": data.get("pass_rate", 0),
+                "mean_seconds": data.get("mean_seconds", 0),
+                "mean_tool_calls": data.get("mean_tool_calls", 0),
+                "total_tool_errors": data.get("total_tool_errors", 0),
+            }
         rows.append({
             "config": label,
             "provider": data.get("provider"),
             "model": data.get("model"),
-            "passed": data["passed"],
-            "total": data["total"],
-            "pass_rate": data["pass_rate"],
-            "mean_seconds": data["mean_seconds"],
-            "mean_tool_calls": data.get("mean_tool_calls", 0),
-            "total_tool_errors": data.get("total_tool_errors", 0),
+            **agg,
             "max_turns": data.get("max_turns"),
         })
         detail[label] = [
             {"task": r["task"], "pass": r["pass"], "seconds": r["seconds"],
              "tool_calls": r.get("tool_calls", 0), "tool_errors": r.get("tool_errors", 0)}
-            for r in data["results"]
+            for r in results
         ]
 
     full = load("latest.json")

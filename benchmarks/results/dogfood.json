@@ -965,6 +965,20 @@
       "cost_usd": 0,
       "commit": "2d0fa5a",
       "features": "merge_official.py tool (exact dedupe, supersede guard, summary recompute; real summary 177->176); fresh-project build (date arithmetic)"
+    },
+    {
+      "cycle": 69,
+      "date": "2026-12-08",
+      "project": "Aspect-fit calculator CLI (fit.py, stdlib) from scratch",
+      "checker": "spec-formula recomputation over 500 random boxes/upscale flags, extreme ratios, validation, CLI flag positions",
+      "result": "pass",
+      "perf_ms": 63355,
+      "tools": 10,
+      "prompt_tokens": 63877,
+      "completion_tokens": 21359,
+      "cost_usd": 0,
+      "commit": "ccfb851",
+      "features": "compare.py recomputes config aggregates from results arrays (stored fields no longer trusted); fresh-project build (aspect fit)"
     }
   ]
 }

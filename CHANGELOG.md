@@ -759,6 +759,16 @@
   arithmetic CLI from scratch (tools 8, tok 58373+25504,
   cached 49136), external checker passed. Scorecard:
   69/69 projects.
+- Comparison recomputation: `compare.py` config rows now
+  recompute passed/total/pass_rate/means/tool-errors from each
+  file's per-task `results` array instead of trusting stored
+  summary fields (a stale or hand-edited summary previously
+  outvoted the records — synthetic RED showed 99/100 (99%)
+  from fabricated fields over a 1/2 results array). Rounding
+  mirrors run_bench.py, so real regeneration is byte-identical.
+  Dogfood cycle 69 recorded: aspect-fit calculator CLI from
+  scratch (tools 10, tok 63877+21359, cached 50160), external
+  checker passed. Scorecard: 70/70 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
