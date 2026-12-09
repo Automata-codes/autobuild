@@ -226,8 +226,15 @@ pub fn config_bool_enabled(value: &str) -> bool {
     )
 }
 
+/// Pure HOME parsing: empty HOME is treated as absent (a
+/// relative "" home would resolve `.autocodes/config` inside
+/// the workspace yet merge as operator-trusted).
+fn home_from_var(v: Option<std::ffi::OsString>) -> Option<PathBuf> {
+    v.filter(|s| !s.is_empty()).map(PathBuf::from)
+}
+
 pub fn home_dir() -> Option<PathBuf> {
-    std::env::var_os("HOME").map(PathBuf::from)
+    home_from_var(std::env::var_os("HOME"))
 }
 
 pub fn parse_kv(text: &str) -> Vec<(String, String)> {
@@ -262,6 +269,20 @@ mod tests {
         let v = parse_kv("# hi\nmodel = x-1\n\nprovider=mock\nbad line\n");
         assert_eq!(v.len(), 2);
         assert_eq!(v[0], ("model".to_string(), "x-1".to_string()));
+    }
+
+    #[test]
+    fn empty_home_is_treated_as_absent() {
+        // HOME="" mapped to a relative ".autocodes" path, so a
+        // workspace-local .autocodes/config merged as
+        // OPERATOR-trusted (privilege grants + endpoint) from
+        // the cwd. Empty HOME must mean no home config.
+        assert_eq!(home_from_var(None), None);
+        assert_eq!(home_from_var(Some(std::ffi::OsString::from(""))), None);
+        assert_eq!(
+            home_from_var(Some(std::ffi::OsString::from("/tmp/home"))),
+            Some(PathBuf::from("/tmp/home"))
+        );
     }
 
     #[test]

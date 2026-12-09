@@ -2155,6 +2155,20 @@
       "cost_usd": 0,
       "commit": "5e10471",
       "features": "render_diff global 240-line budget (alternating changes elided with marker); fresh-project build (hexadecagonal prism calculator)"
+    },
+    {
+      "cycle": 154,
+      "date": "2026-12-09",
+      "project": "Regular hexadecagonal pyramid calculator CLI (hexadecpyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 24719,
+      "tools": 9,
+      "prompt_tokens": 35695,
+      "completion_tokens": 7190,
+      "cost_usd": 0,
+      "commit": "0eaf544",
+      "features": "empty HOME treated as absent in home_dir (no relative .autocodes trusted merge from cwd); fresh-project build (hexadecagonal pyramid calculator)"
     }
   ]
 }

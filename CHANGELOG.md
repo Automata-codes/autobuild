@@ -1770,6 +1770,18 @@
   recorded: hexadecagonal prism calculator CLI from
   scratch (tools 4, tok 16281+6415, cached 12228), external
   checker passed. Scorecard: 154/154 projects.
+- Empty HOME means no home config: `home_dir` filtered an
+  empty `HOME=""` to a relative `.autocodes` path, so a
+  workspace-local `.autocodes/config` merged as
+  OPERATOR-trusted (shell/auto-approve grants, endpoint)
+  from the cwd whenever HOME was empty. Empty now parses
+  as absent via pure `home_from_var` (env-race-free test).
+  Test `empty_home_is_treated_as_absent`; suites 175
+  default / 183 http green; live `HOME= doctor` smoke ok.
+  Dogfood cycle 154 recorded: hexadecagonal pyramid
+  calculator CLI from scratch (tools 9, tok 35695+7190,
+  cached 29856), external checker passed. Scorecard:
+  155/155 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
