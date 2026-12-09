@@ -2505,6 +2505,20 @@
       "cost_usd": 0,
       "commit": "3b1b37a",
       "features": "benchmark CLIs reconfigure stdout/stderr to UTF-8/replace at startup (C-locale runs print summaries instead of crashing after results are written); fresh-project build (heptacosagonal pyramid calculator)"
+    },
+    {
+      "cycle": 179,
+      "date": "2026-12-09",
+      "project": "Regular heptacosagonal prism calculator CLI (heptaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 22978,
+      "tools": 5,
+      "prompt_tokens": 20783,
+      "completion_tokens": 6672,
+      "cost_usd": 0,
+      "commit": "da6ad6a",
+      "features": "brand sweep reconfigures stdout/stderr to UTF-8/replace (C-locale runs print their verdict instead of crashing on the em-dash); fresh-project build (heptacosagonal prism calculator)"
     }
   ]
 }

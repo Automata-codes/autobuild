@@ -12,6 +12,16 @@ import pathlib
 import stat
 import sys
 
+# Locale-independent console IO (see benchmarks/run_bench.py):
+# the verdict lines contain em-dashes, which a C/ASCII locale
+# stream cannot encode - the sweep would crash at print time
+# instead of reporting its verdict.
+for _stream in (sys.stdout, sys.stderr):
+    try:
+        _stream.reconfigure(encoding="utf-8", errors="replace")
+    except (AttributeError, ValueError):
+        pass
+
 ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
 AVOID = ["codex", "openai", "chatgpt.com/codex"]
 SKIP_DIRS = {".git", "target", "docs", "node_modules", "benchmarks", "official-work"}

@@ -2142,6 +2142,22 @@
   pyramid calculator CLI from scratch (tools 5, tok
   24816+5552, cached 19384), external checker passed.
   Scorecard: 179/179 projects.
+- Sweep survives C-locale stdout: `scripts/sweep.py` was
+  the last CLI script still printing through the
+  locale-default stream encoding — its verdict lines
+  contain em-dashes, so under a C/ASCII locale the sweep
+  crashed with UnicodeEncodeError at the final CLEAN
+  print (exit 1, verdict replaced by a traceback). It now
+  reconfigures stdout/stderr to UTF-8/replace at startup,
+  matching the benchmark CLIs (cycle 178). Evidence under
+  `LC_ALL=C PYTHONUTF8=0`: repo sweep CLEAN exit 0, FIFO
+  fixture INCOMPLETE exit 1, banned-term fixture FAILED
+  exit 1 — all with verdicts printed. Suites 194 default
+  / 202 http green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 179 recorded: heptacosagonal
+  prism calculator CLI from scratch (tools 5, tok
+  20783+6672, cached 16568), external checker passed.
+  Scorecard: 180/180 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
