@@ -2785,6 +2785,20 @@
       "cost_usd": 0,
       "commit": "51c4c21",
       "features": "dogfood scorecard validates on every load (shape, per-record validation, unique cycle ids; corrupt/hand-edited files refuse cleanly instead of KeyError or silent duplicates); fresh-project build (heptatriacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 199,
+      "date": "2026-12-09",
+      "project": "Regular heptatriacontagonal prism calculator CLI (heptatriaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 33072,
+      "tools": 6,
+      "prompt_tokens": 29070,
+      "completion_tokens": 11697,
+      "cost_usd": 0,
+      "commit": "df317ea",
+      "features": "comparison generator validates results-file shapes at load (clean named refusals for invalid JSON, non-object docs, malformed results/records instead of tracebacks); fresh-project build (heptatriacontagonal prism calculator)"
     }
   ]
 }

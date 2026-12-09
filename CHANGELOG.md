@@ -2456,6 +2456,24 @@
   heptatriacontagonal pyramid calculator CLI from scratch
   (tools 4, tok 17148+6170, cached 12740), external
   checker passed. Scorecard: 199/199 projects.
+- Comparison generator validates results files at load:
+  `compare.load()` returned parsed JSON unchecked, so a
+  corrupt/hand-edited results file crashed regeneration
+  with `AttributeError`/`KeyError` tracebacks mid-run
+  (outputs are written atomically at the end, so prior
+  files survived — but the operator got a traceback, not
+  a diagnosis). Load now refuses cleanly with the file
+  named: invalid JSON, non-object documents, non-list
+  `results`/`records`, and records missing the keys
+  main() dereferences (`task`/`pass`/`seconds`,
+  `agent`/`instance_id`). Evidence: corrupt fixtures
+  refused by name pre/post; real regeneration byte-
+  identical. Suites 206 default / 217 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 199 recorded: heptatriacontagonal prism
+  calculator CLI from scratch (tools 6, tok 29070+11697,
+  cached 23840), external checker passed. Scorecard:
+  200/200 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

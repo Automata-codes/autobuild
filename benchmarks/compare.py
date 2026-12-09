@@ -55,7 +55,35 @@ def wilson(k, n, z=1.96):
 
 def load(name):
     path = RESULTS / name
-    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else None
+    if not path.exists():
+        return None
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"{path}: invalid JSON: {e}")
+    # Shape-check what main() dereferences, with named refusals
+    # instead of AttributeError/KeyError tracebacks on a corrupt
+    # or hand-edited results file (writes happen only at the end,
+    # so a refusal here leaves prior outputs untouched).
+    if not isinstance(data, dict):
+        raise SystemExit(f"{path}: expected a JSON object")
+    results = data.get("results")
+    if results is not None:
+        if not isinstance(results, list) or any(not isinstance(r, dict) for r in results):
+            raise SystemExit(f"{path}: results must be a list of objects")
+        for r in results:
+            for k in ("task", "pass", "seconds"):
+                if k not in r:
+                    raise SystemExit(f"{path}: result record missing {k!r}")
+    records = data.get("records")
+    if records is not None:
+        if not isinstance(records, list) or any(not isinstance(r, dict) for r in records):
+            raise SystemExit(f"{path}: records must be a list of objects")
+        for r in records:
+            for k in ("agent", "instance_id"):
+                if k not in r:
+                    raise SystemExit(f"{path}: record missing {k!r}")
+    return data
 
 
 def main():
