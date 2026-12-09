@@ -102,7 +102,7 @@ pub fn tool_definitions() -> Vec<ToolDef> {
     vec![
         ToolDef {
             name: "list_files",
-            description: "List files in the workspace (read-only). Call first when exploring an unfamiliar repo.",
+            description: "List files in the workspace (read-only). Call first when exploring an unfamiliar repo. Paths are workspace-relative; directories end with '/'.",
             parameters: r#"{"type":"object","properties":{},"required":[]}"#,
         },
         ToolDef {
@@ -113,7 +113,7 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         ToolDef {
             name: "write_file",
             description: "Create or overwrite a workspace file with full content. Use for new files or wholesale rewrites; prefer edit_file for small changes.",
-            parameters: r#"{"type":"object","properties":{"path":{"type":"string"},"content":{"type":"string"}},"required":["path","content"]}"#,
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"content":{"type":"string","description":"Full new file content"}},"required":["path","content"]}"#,
         },
         ToolDef {
             name: "edit_file",
@@ -122,12 +122,12 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "grep",
-            description: "Search workspace text for a literal string. Returns path:line:content matches. Use to find definitions/usages before editing.",
+            description: "Search workspace text for a literal string. Returns path:line:content matches. Use to find definitions/usages before editing. Case-sensitive literal substring, not a regex. Skipped files (binary/symlink/unreadable/oversized) are reported as [skipped ...] markers in the result.",
             parameters: r#"{"type":"object","properties":{"pattern":{"type":"string"}},"required":["pattern"]}"#,
         },
         ToolDef {
             name: "run_shell",
-            description: "Run a shell command in the workspace (tests/builds/git). Only when shell is enabled. Use to verify your changes.",
+            description: "Run a shell command in the workspace root (tests/builds/git). Only when shell is enabled. Use to verify your changes. Output is truncated to a bounded head+tail; commands exceeding the configured timeout are killed.",
             parameters: r#"{"type":"object","properties":{"command":{"type":"string","description":"e.g. cargo test or python3 -m pytest -q"}},"required":["command"]}"#,
         },
     ]
@@ -1657,6 +1657,32 @@ mod tests {
             assert!(!model_sendable(bad), "should refuse: {bad:?}");
         }
         assert!(model_sendable("  padded/model  "));
+    }
+
+    #[test]
+    fn tool_definitions_document_boundaries() {
+        // Anthropic ACI guidance (Building effective agents,
+        // Appendix 2): tool definitions deserve prompt-level
+        // care - boundaries, format requirements, and behavior
+        // limits stated where the model will see them.
+        let defs = tool_definitions();
+        let find = |name: &str| {
+            defs.iter()
+                .find(|d| d.name == name)
+                .unwrap_or_else(|| panic!("missing tool {name}"))
+        };
+        let grep = find("grep");
+        assert!(grep.description.contains("Case-sensitive"), "{}", grep.description);
+        assert!(grep.description.contains("not a regex"), "{}", grep.description);
+        assert!(grep.description.contains("[skipped"), "{}", grep.description);
+        let write = find("write_file");
+        assert!(write.parameters.contains("Workspace-relative"), "{}", write.parameters);
+        assert!(write.parameters.contains("Full new file content"), "{}", write.parameters);
+        let shell = find("run_shell");
+        assert!(shell.description.contains("Output is truncated"), "{}", shell.description);
+        assert!(shell.description.contains("timeout"), "{}", shell.description);
+        let list = find("list_files");
+        assert!(list.description.contains("directories end with '/'"), "{}", list.description);
     }
 
     #[cfg(feature = "http")]

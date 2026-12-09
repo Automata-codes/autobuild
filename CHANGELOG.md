@@ -3904,6 +3904,23 @@
   Markdown heading extractor from scratch (tools 8,
   tok 46433+13295, cached 26132), external checker
   passed. Scorecard: 283/287 projects.
+- Tool descriptions state their boundaries
+  (Anthropic "Building effective agents" Appendix 2
+  ACI guidance): `grep` now documents case-sensitive
+  literal (not regex) semantics and `[skipped ...]`
+  result markers, `write_file` parameters carry
+  descriptions, `run_shell` documents bounded
+  head+tail output and timeout kills, and
+  `list_files` documents workspace-relative paths
+  with directory slashes. Test
+  `tool_definitions_document_boundaries` pins each
+  statement. Suites 224 default / 249 http green;
+  release http build ok; mock bench 0/2 documented.
+  Dogfood cycle 287 recorded: word-ladder solver
+  from scratch (tools 6, tok 29511+13527, cached
+  23340), external checker passed (first checker
+  draft missed one neighbor; corrected). Scorecard:
+  284/288 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -4017,6 +4017,20 @@
       "cost_usd": 0,
       "commit": "29498db",
       "features": "research-only cycle for product code: audited remaining offset/slicing panic surfaces (lowercase-offset sites in tools.rs/agent.rs dispatch, config split_at ASCII delimiters, cli equals-form prefix slicing, session redact_url_credentials ASCII searches, edit_distance char-based) - all safe; TUI frame() clamps width internally; max_turns/shell_timeout clamps verified on all load paths; no product change"
+    },
+    {
+      "cycle": 287,
+      "date": "2026-12-09",
+      "project": "Word-ladder solver CLI (ladder.py, stdlib) from scratch",
+      "checker": "independent BFS reference: classic hit->cog path, 100 random word graphs vs reference shortest paths, neighbors hand cases, validation, CLI formats (first checker draft missed hat as a hot-neighbor; corrected)",
+      "result": "pass",
+      "perf_ms": 33399,
+      "tools": 6,
+      "prompt_tokens": 29511,
+      "completion_tokens": 13527,
+      "cost_usd": 0,
+      "commit": "84313e2",
+      "features": "ACI audit (Anthropic Building effective agents App.2): tool descriptions now state boundaries - grep case-sensitivity/literal-not-regex/[skipped] markers, write_file param descriptions, run_shell truncation/timeout, list_files slash convention; fresh-project build (word ladder)"
     }
   ]
 }
