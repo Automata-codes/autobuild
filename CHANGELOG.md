@@ -3185,6 +3185,22 @@
   from scratch (tools 7, tok 40310+19326, cached
   23584), external checker passed. Scorecard: 239/241
   projects.
+- Bench fails fast on a missing agent binary:
+  `--binary /nonexistent/autobuild` used to record an
+  identical runner-exception FAIL per task and exit 0
+  with a bogus 0/N summary indistinguishable from
+  genuine agent failures (measured). Startup now
+  refuses by name (`agent binary not executable: ...`,
+  exit 1, no summary written) before any task runs,
+  joining the cycle-203/204 selector validations.
+  Evidence: missing path and directory-as-binary both
+  refuse instantly post-fix; normal mock bench
+  unaffected. Suites 212 default / 226 http green
+  (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 241 recorded: number-to-words CLI from
+  scratch (tools 5, tok 18432+4629, cached 14904),
+  external checker passed. Scorecard: 240/242
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

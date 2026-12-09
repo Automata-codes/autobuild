@@ -3373,6 +3373,20 @@
       "cost_usd": 0,
       "commit": "020a4ec",
       "features": "run_official --prune-work flag removes each instance work dir after its record persists (opt-in; default retains for trial reuse) - measured 41G/177 clones retained with no reclaim path; fresh-project build (markdown table formatter)"
+    },
+    {
+      "cycle": 241,
+      "date": "2026-12-09",
+      "project": "Number-to-words converter CLI (numwords.py, stdlib) from scratch",
+      "checker": "hand-written literal expectations for 31 anchor values + independent group algorithm over 500 random values in range, type/range errors, CLI formats",
+      "result": "pass",
+      "perf_ms": 15644,
+      "tools": 5,
+      "prompt_tokens": 18432,
+      "completion_tokens": 4629,
+      "cost_usd": 0,
+      "commit": "75d18b5",
+      "features": "run_bench fails fast on missing/non-executable --binary (was: every task recorded runner-exception FAIL, bogus 0/N summary at exit 0); fresh-project build (number-to-words CLI)"
     }
   ]
 }

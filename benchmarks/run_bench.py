@@ -287,6 +287,12 @@ def main() -> int:
         seen_tasks.add(t)
     if dups:
         raise SystemExit(f"duplicate task id(s): {dups}")
+    # Fail fast on a missing/non-executable agent binary: without
+    # this, every task records an identical runner-exception FAIL
+    # and the cohort exits 0 with a bogus 0/N summary (measured).
+    binary = Path(args.binary)
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        raise SystemExit(f"agent binary not executable: {args.binary}")
     results = []
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
