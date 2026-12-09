@@ -3933,6 +3933,20 @@
       "cost_usd": 0,
       "commit": "8dc9bc0",
       "features": "run_official refuses spaced/control AUTOBUILD_MODEL at startup (malformed model), mirroring the binary guard instead of failing instance 1 deep in its agent run; fresh-project build (RLE codec)"
+    },
+    {
+      "cycle": 281,
+      "date": "2026-12-09",
+      "project": "Sensitive-data redactor CLI (redactor.py, stdlib) from scratch",
+      "checker": "independent regex/Luhn reference: emails, Luhn-valid cards (spaced/hyphenated), invalid numbers untouched, precedence email-before-card, 400 random texts, CLI formats (CLI trailing-newline via print normalized in checker)",
+      "result": "pass",
+      "perf_ms": 35250,
+      "tools": 5,
+      "prompt_tokens": 29174,
+      "completion_tokens": 11555,
+      "cost_usd": 0,
+      "commit": "9de4b63",
+      "features": "run_bench refuses spaced/control --model for http providers at startup (mock exempt), mirroring the binary model guard; fresh-project build (redactor)"
     }
   ]
 }

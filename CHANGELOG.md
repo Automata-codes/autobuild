@@ -3810,6 +3810,23 @@
   codec from scratch (tools 8, tok 39368+5789,
   cached 33940), external checker passed. Scorecard:
   277/281 projects.
+- Bench refuses spaced `--model` for http at
+  startup: cycle 264 refused blank endpoint/model,
+  but a whitespace/control-containing model passed
+  startup and failed inside task 1's agent run,
+  where the binary refuses it pre-send (cycle 257;
+  run_official got the mirror in cycle 280).
+  Startup now mirrors the binary model guard for
+  http (and empty-as-http) providers; mock runs
+  unaffected (model ignored). Evidence: spaced
+  model refuses instantly post-fix; mock with spaced
+  model still runs. Suites 221 default / 246 http
+  green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 281 recorded: sensitive-
+  data redactor from scratch (tools 5, tok
+  29174+11555, cached 21304), external checker passed
+  (CLI trailing-newline via print normalized in
+  checker). Scorecard: 278/282 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

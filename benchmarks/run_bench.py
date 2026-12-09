@@ -337,6 +337,15 @@ def main() -> int:
             )
         if not args.model.strip():
             raise SystemExit("empty model: pass --model <provider model id>")
+        # Mirror the binary's model guard (cycle 257): spaced or
+        # control-char models refuse pre-send inside the agent.
+        import unicodedata
+
+        if any(ch.isspace() or unicodedata.category(ch) == "Cc" for ch in args.model.strip()):
+            raise SystemExit(
+                "malformed model: --model must be a provider model id "
+                "without whitespace or control characters"
+            )
     results = []
     out = Path(args.out)
     if out.is_dir():
