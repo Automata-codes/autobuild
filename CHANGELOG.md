@@ -1969,6 +1969,22 @@
   calculator CLI from scratch (tools 5, tok 24399+9635,
   cached 17976), external checker passed. Scorecard:
   169/169 projects.
+- Session store refuses non-regular paths: symlinked
+  session paths were already refused, but a FIFO planted
+  at `.autobuild/sessions/session.jsonl` blocked every
+  open — the startup splash count, resume load, and the
+  first turn's append (fifo(7) open semantics, no read
+  timeout). `count_inner`/`load_recent` now treat
+  non-regular paths as absent and `append` refuses with
+  an InvalidInput error, mirroring the symlink policy;
+  missing paths still create normally. Test
+  `session_store_refuses_non_regular_path` (thread +
+  recv-timeout per operation); suites 190 default / 198
+  http green, plus live REPL-startup smoke against a FIFO
+  session path (instant splash, clean exit). Dogfood
+  cycle 169 recorded: docosagonal prism calculator CLI
+  from scratch (tools 5, tok 21680+6133, cached 17208),
+  external checker passed. Scorecard: 170/170 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

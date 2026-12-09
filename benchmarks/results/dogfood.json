@@ -2365,6 +2365,20 @@
       "cost_usd": 0,
       "commit": "6279ff4",
       "features": "approved direct edit/write failures no longer prescribe the no-op Re-run with --yes remedy (hint only when approval withheld); fresh-project build (docosagonal pyramid calculator)"
+    },
+    {
+      "cycle": 169,
+      "date": "2026-12-09",
+      "project": "Regular docosagonal prism calculator CLI (docoprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 17489,
+      "tools": 5,
+      "prompt_tokens": 21680,
+      "completion_tokens": 6133,
+      "cost_usd": 0,
+      "commit": "3f70bc0",
+      "features": "session store refuses non-regular paths by metadata (FIFO planted at session.jsonl no longer blocks startup count, resume load, or append; reads as absent, append errors); fresh-project build (docosagonal prism calculator)"
     }
   ]
 }

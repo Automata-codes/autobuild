@@ -24,6 +24,25 @@ fn symlink_refused() -> std::io::Error {
     )
 }
 
+/// True when the path exists but is not a regular file (FIFO,
+/// device, socket, directory). Opening a FIFO blocks until
+/// the other end opens (fifo(7)) and reads carry no timeout,
+/// so a planted pipe at the session path must be refused by
+/// metadata before any open - startup counting included.
+/// Missing paths are not non-regular (append creates them).
+fn is_non_regular_path(path: &std::path::Path) -> bool {
+    path.symlink_metadata()
+        .map(|m| !m.file_type().is_file())
+        .unwrap_or(false)
+}
+
+fn non_regular_refused() -> std::io::Error {
+    std::io::Error::new(
+        std::io::ErrorKind::InvalidInput,
+        "refusing non-regular session path",
+    )
+}
+
 impl SessionStore {
     pub fn new(workspace: &std::path::Path) -> Self {
         Self {
@@ -57,6 +76,9 @@ impl SessionStore {
         if is_symlink_path(&self.path) {
             return Err(symlink_refused());
         }
+        if is_non_regular_path(&self.path) {
+            return Err(non_regular_refused());
+        }
         let mut f = std::fs::OpenOptions::new()
             .create(true)
             .append(true)
@@ -88,7 +110,7 @@ impl SessionStore {
     }
 
     fn count_inner(&self, max_bytes: u64) -> (usize, bool) {
-        if is_symlink_path(&self.path) {
+        if is_symlink_path(&self.path) || is_non_regular_path(&self.path) {
             return (0, false);
         }
         // Stream lines instead of reading the whole transcript into
@@ -132,7 +154,7 @@ impl SessionStore {
     /// entries was pure startup waste).
     pub fn load_recent(&self, max_entries: usize) -> Vec<(String, String)> {
         use std::io::{Seek, SeekFrom};
-        if max_entries == 0 || is_symlink_path(&self.path) {
+        if max_entries == 0 || is_symlink_path(&self.path) || is_non_regular_path(&self.path) {
             return Vec::new();
         }
         let Ok(mut file) = std::fs::File::open(&self.path) else {
@@ -395,6 +417,65 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&victim).unwrap(), "ORIGINAL\n");
         assert_eq!(store.count(), 0, "count read through symlink");
         assert!(store.load_recent(12).is_empty(), "load read through symlink");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn session_store_refuses_non_regular_path() {
+        // Symlinked session paths are refused (above), but a
+        // FIFO planted at the session path blocked every open:
+        // count_capped at REPL startup, load_recent on resume,
+        // and append on the first turn (fifo(7): opening blocks
+        // until the other end opens; no read timeout exists).
+        // Non-regular paths must be refused by metadata like
+        // symlinks: reads as absent, append as an error.
+        let base = std::env::temp_dir().join(format!("ab-sessfifo-{}", std::process::id()));
+        let ws = base.join("ws");
+        std::fs::create_dir_all(ws.join(".autobuild").join("sessions")).unwrap();
+        let store = SessionStore::new(&ws);
+        let st = std::process::Command::new("mkfifo")
+            .arg(&store.path)
+            .status()
+            .expect("mkfifo available");
+        assert!(st.success(), "mkfifo failed");
+        use std::sync::mpsc;
+        use std::time::Duration;
+        // count_capped (REPL startup splash)
+        let (tx, rx) = mpsc::channel();
+        let w = ws.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(format!("{:?}", SessionStore::new(&w).count_capped(1024)));
+        });
+        match rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(s) => assert_eq!(s, "(0, false)", "count on FIFO path"),
+            Err(_) => panic!("count_capped blocked opening a FIFO session path"),
+        }
+        // load_recent (resume)
+        let (tx, rx) = mpsc::channel();
+        let w = ws.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(SessionStore::new(&w).load_recent(12).len().to_string());
+        });
+        match rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(s) => assert_eq!(s, "0", "load_recent on FIFO path"),
+            Err(_) => panic!("load_recent blocked opening a FIFO session path"),
+        }
+        // append (first turn)
+        let (tx, rx) = mpsc::channel();
+        let w = ws.clone();
+        std::thread::spawn(move || {
+            let _ = tx.send(
+                SessionStore::new(&w)
+                    .append("user", "hi")
+                    .map_err(|e| e.to_string()),
+            );
+        });
+        match rx.recv_timeout(Duration::from_secs(5)) {
+            Ok(Ok(())) => panic!("append to FIFO session path succeeded"),
+            Ok(Err(e)) => assert!(e.contains("non-regular"), "{e}"),
+            Err(_) => panic!("append blocked opening a FIFO session path"),
+        }
         let _ = std::fs::remove_dir_all(&base);
     }
 
