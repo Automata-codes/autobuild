@@ -61,14 +61,23 @@ pub fn walk_files(workspace: &Path, max: usize) -> Vec<PathBuf> {
 }
 
 /// Read at most `max_bytes`, lossy UTF-8, for agent context.
+/// Streams only the first `max_bytes` (the old code read the
+/// whole file and sliced afterwards, so a "bounded" 2 KB README
+/// read still allocated the entire file — and blocked to EOF
+/// on non-regular inputs).
 pub fn read_file(workspace: &Path, rel: &str, max_bytes: usize) -> Result<String, ToolError> {
+    use std::io::Read as _;
     let path = resolve_inside(workspace, rel)?;
     if !path.exists() {
         return Err(ToolError::NotFound(path));
     }
-    let bytes = std::fs::read(&path).map_err(ToolError::Io)?;
-    let slice = &bytes[..bytes.len().min(max_bytes)];
-    Ok(String::from_utf8_lossy(slice).to_string())
+    let file = std::fs::File::open(&path).map_err(ToolError::Io)?;
+    let limit = u64::try_from(max_bytes).unwrap_or(u64::MAX);
+    let mut bytes = Vec::new();
+    file.take(limit)
+        .read_to_end(&mut bytes)
+        .map_err(ToolError::Io)?;
+    Ok(String::from_utf8_lossy(&bytes).to_string())
 }
 
 /// Paged read for large files: at most `max_chars` starting at
@@ -464,6 +473,40 @@ mod tests {
         assert!(
             start.elapsed() < std::time::Duration::from_millis(1500),
             "paged read waited for EOF instead of streaming: {:?}",
+            start.elapsed()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_file_does_not_load_whole_file() {
+        // Bounded reads must be bounded in fact: read_file(.., 5)
+        // on a FIFO whose writer stays open 3s must return the
+        // first 5 bytes immediately, not after EOF.
+        use std::io::Write as _;
+        let dir = std::env::temp_dir().join(format!("ab-readfifo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fifo = dir.join("big.txt");
+        let st = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(st.success());
+        let writer_path = fifo.clone();
+        std::thread::spawn(move || {
+            if let Ok(mut f) = std::fs::OpenOptions::new().write(true).open(&writer_path) {
+                let _ = f.write_all(b"0123456789abcdef");
+                let _ = f.flush();
+                std::thread::sleep(std::time::Duration::from_secs(3));
+            }
+        });
+        let start = std::time::Instant::now();
+        let out = read_file(&dir, "big.txt", 5).unwrap();
+        assert_eq!(out, "01234");
+        assert!(
+            start.elapsed() < std::time::Duration::from_millis(1500),
+            "bounded read waited for EOF: {:?}",
             start.elapsed()
         );
         let _ = std::fs::remove_dir_all(&dir);

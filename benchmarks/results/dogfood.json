@@ -629,6 +629,20 @@
       "cost_usd": 0,
       "commit": "cc9fed2",
       "features": "streaming read_range (8KiB chunks, stop at page end, char offsets); pass after 1 correction iteration (attempt 1 died on repeated empty replies with no file; retry passed); totals summed across both runs"
+    },
+    {
+      "cycle": 45,
+      "date": "2026-12-08",
+      "project": "Roman numeral converter CLI (roman.py, stdlib) from scratch",
+      "checker": "independent canonical algorithm over full 1..3999 range, lowercase/whitespace, non-canonical rejections, bool/float/range errors, CLI exits",
+      "result": "pass",
+      "perf_ms": 20791,
+      "tools": 7,
+      "prompt_tokens": 29307,
+      "completion_tokens": 7530,
+      "cost_usd": 0,
+      "commit": "f8c840d",
+      "features": "streaming read_file via Take (bounded reads bounded in fact); fresh-project build (Roman numerals)"
     }
   ]
 }

@@ -483,6 +483,17 @@
   empty replies (no file created), correction retry passed
   external checker; totals summed (tools 7, tok
   51035+47583). Scorecard: 45/45 projects.
+- Streaming `read_file`: bounded reads now read only the
+  first `max_bytes` via `Take::read_to_end` instead of
+  `fs::read`-ing the whole file and slicing afterwards (a
+  2 KB README excerpt no longer allocates a multi-GB file,
+  and no longer blocks to EOF on non-regular inputs). Test
+  `read_file_does_not_load_whole_file` (FIFO held open 3s:
+  RED waited 3.0s, GREEN returns instantly); 99 tests green.
+  Dogfood cycle 45 recorded: Roman numeral converter CLI
+  from scratch (tools 7, tok 29307+7530, cached 24608),
+  external checker passed over the full 1..3999 range.
+  Scorecard: 46/46 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
