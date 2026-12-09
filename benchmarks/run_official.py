@@ -55,11 +55,18 @@ def write_atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def run_group(cmd, timeout, cwd=None, env=None):
+def run_group(cmd, timeout, cwd=None, env=None, pass_key=False):
     """Run cmd in its own session; on timeout SIGKILL the whole
     process group (agent grandchildren included — subprocess.run
     timeout kills only the leader), then re-raise TimeoutExpired
     carrying the captured output."""
+    # Only agent/codex runs receive the provider key: git/eval
+    # subprocesses get a scrubbed copy so test code can never
+    # read or print AUTOBUILD_API_KEY (env=None would inherit
+    # the full parent environment).
+    env = dict(os.environ) if env is None else dict(env)
+    if not pass_key:
+        env.pop("AUTOBUILD_API_KEY", None)
     proc = subprocess.Popen(
         cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, encoding="utf-8", errors="replace", start_new_session=(os.name == "posix"),
@@ -87,10 +94,10 @@ def redact(text: str) -> str:
     return text.replace(key, "***") if key else text
 
 
-def run(cmd, cwd=None, env=None, timeout=600):
+def run(cmd, cwd=None, env=None, timeout=600, pass_key=False):
     # Group-kill on timeout (cycle 148 helper): eval/git
     # grandchildren must not linger into the next instance.
-    return run_group(cmd, timeout=timeout, cwd=cwd, env=env)
+    return run_group(cmd, timeout=timeout, cwd=cwd, env=env, pass_key=pass_key)
 
 
 def _repair_imports(py: str, repo: Path, install_prefix: list, timeout: int) -> str:
@@ -187,7 +194,7 @@ def run_autobuild(binary, repo, prompt, env, timeout):
     cmd = [str(binary), "--provider", "http", "--model", os.environ.get("AUTOBUILD_MODEL", "stealth/tinsel-alpha"),
            "--endpoint", "https://openrouter.ai/api/v1/chat/completions",
            "--unattended", "--allow-shell", prompt]
-    return run_group(cmd, timeout=timeout, cwd=repo, env=env)
+    return run_group(cmd, timeout=timeout, cwd=repo, env=env, pass_key=True)
 
 
 def run_codex(repo, prompt, env, timeout, codex_home: Path):
@@ -208,7 +215,7 @@ def run_codex(repo, prompt, env, timeout, codex_home: Path):
            "--dangerously-bypass-approvals-and-sandbox", prompt]
     cenv = dict(env)
     cenv["CODEX_HOME"] = str(codex_home)
-    return run_group(cmd, timeout=timeout, cwd=repo, env=cenv)
+    return run_group(cmd, timeout=timeout, cwd=repo, env=cenv, pass_key=True)
 
 
 def resolve_bare_ids(repo: Path, ids):

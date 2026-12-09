@@ -50,11 +50,18 @@ def write_atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
-def run_group(cmd, timeout, cwd=None, env=None):
+def run_group(cmd, timeout, cwd=None, env=None, pass_key=False):
     """Run cmd in its own session; on timeout SIGKILL the whole
     process group (agent grandchildren included — subprocess.run
     timeout kills only the leader), then re-raise TimeoutExpired
     carrying the captured output."""
+    # Only agent runs receive the provider key: checker/eval
+    # subprocesses get a scrubbed copy so test code can never
+    # read or print AUTOBUILD_API_KEY (env=None would inherit
+    # the full parent environment).
+    env = dict(os.environ) if env is None else dict(env)
+    if not pass_key:
+        env.pop("AUTOBUILD_API_KEY", None)
     proc = subprocess.Popen(
         cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
         text=True, encoding="utf-8", errors="replace", start_new_session=(os.name == "posix"),
@@ -125,7 +132,7 @@ def run_task(task_id: str, args) -> dict:
     ]
     started = time.time()
     try:
-        agent_rc, agent_out = run_group(cmd, timeout=args.timeout, cwd=work, env=env)
+        agent_rc, agent_out = run_group(cmd, timeout=args.timeout, cwd=work, env=env, pass_key=True)
     except subprocess.TimeoutExpired as e:
         agent_out, agent_rc = (e.stdout or b"").decode(errors="ignore") if isinstance(e.stdout, bytes) else (e.stdout or ""), "timeout"
     elapsed = round(time.time() - started, 1)

@@ -2631,6 +2631,20 @@
       "cost_usd": 0,
       "commit": "592c245",
       "features": "shell children no longer inherit AUTOBUILD_API_KEY (run_shell env_remove via shared build_shell_command; verify gate inherits the same protection); fresh-project build (hentriacontagonal prism calculator)"
+    },
+    {
+      "cycle": 188,
+      "date": "2026-12-09",
+      "project": "Regular dotriacontagonal pyramid calculator CLI (dotriapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 52596,
+      "tools": 7,
+      "prompt_tokens": 32010,
+      "completion_tokens": 9925,
+      "cost_usd": 0,
+      "commit": "1f52739",
+      "features": "benchmark runners scrub AUTOBUILD_API_KEY from non-agent subprocess environments (git/eval/checker children no longer inherit the provider key; explicit pass_key for agent/codex runs); fresh-project build (dotriacontagonal pyramid calculator)"
     }
   ]
 }

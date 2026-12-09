@@ -2282,6 +2282,23 @@
   recorded: hentriacontagonal prism calculator CLI from
   scratch (tools 5, tok 21550+5848, cached 10808), external
   checker passed. Scorecard: 188/188 projects.
+- Runner subprocesses scrub the provider key by default:
+  both benchmark runners inherited the full parent
+  environment into git/eval/checker children (and an
+  explicit `dict(os.environ)` checker env), so test code
+  could read/print `AUTOBUILD_API_KEY` (subprocess docs:
+  `env=None` inherits). `run_group` now copies the env
+  and drops the key unless `pass_key=True` — wired only
+  at the agent (run_bench) and agent/codex (run_official)
+  call sites; the `run()` helper forwards the flag.
+  Evidence through both real `run_group`s and the helper:
+  default and explicit-env calls leaked pre-fix, scrubbed
+  post-fix, `pass_key=True` still delivers to the agent.
+  Suites 201 default / 211 http green (scripts-only
+  change); mock bench 0/2 documented. Dogfood cycle 188
+  recorded: dotriacontagonal pyramid calculator CLI from
+  scratch (tools 7, tok 32010+9925, cached 15776), external
+  checker passed. Scorecard: 189/189 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
