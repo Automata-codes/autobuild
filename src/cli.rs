@@ -153,17 +153,24 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             }
             x if x.starts_with("--") => return Err(format!("unknown flag: {x}")),
             x if x.starts_with('-') && x.len() > 1 => return Err(format!("unknown flag: {x}")),
-            "help" if prompt_parts.is_empty() => {
+            // Subcommand words fold case (Doctor, MCP-SERVE);
+            // flags above stay exact, and prompt words keep
+            // their original casing in the fallthrough below.
+            x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("help") => {
                 out.action = Action::Help;
                 return Ok(out);
             }
-            "version" if prompt_parts.is_empty() => {
+            x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("version") => {
                 out.action = Action::Version;
                 return Ok(out);
             }
-            "doctor" if prompt_parts.is_empty() => out.action = Action::Doctor,
-            "init" if prompt_parts.is_empty() => out.action = Action::Init,
-            "serve" | "mcp-serve" if prompt_parts.is_empty() => out.action = Action::McpServe,
+            x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("doctor") => out.action = Action::Doctor,
+            x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("init") => out.action = Action::Init,
+            x if prompt_parts.is_empty()
+                && (x.eq_ignore_ascii_case("serve") || x.eq_ignore_ascii_case("mcp-serve")) =>
+            {
+                out.action = Action::McpServe
+            }
             other => prompt_parts.push(other.to_string()),
         }
         i += 1;
@@ -198,6 +205,32 @@ mod tests {
         assert_eq!(parse_args(&v(&["doctor"])).unwrap().action, Action::Doctor);
         assert_eq!(parse_args(&v(&["--model=x"])).unwrap().model.as_deref(), Some("x"));
         assert!(parse_args(&v(&["--wat"])).is_err());
+    }
+
+    #[test]
+    fn subcommand_words_are_case_insensitive_prompt_case_preserved() {
+        // `Doctor` / `MCP-SERVE` fell through to Once prompts
+        // (an agent turn) instead of dispatching. Subcommand
+        // recognition folds case like the REPL (cycle 129);
+        // prompt words keep their original casing, and a
+        // subcommand-shaped word later in a prompt stays text.
+        assert_eq!(parse_args(&v(&["Doctor"])).unwrap().action, Action::Doctor);
+        assert_eq!(parse_args(&v(&["DOCTOR"])).unwrap().action, Action::Doctor);
+        assert_eq!(parse_args(&v(&["Init"])).unwrap().action, Action::Init);
+        assert_eq!(parse_args(&v(&["MCP-SERVE"])).unwrap().action, Action::McpServe);
+        assert_eq!(parse_args(&v(&["Serve"])).unwrap().action, Action::McpServe);
+        assert_eq!(parse_args(&v(&["HELP"])).unwrap().action, Action::Help);
+        assert_eq!(parse_args(&v(&["Version"])).unwrap().action, Action::Version);
+        assert_eq!(
+            parse_args(&v(&["Fix", "Doctor", "Bug"])).unwrap().action,
+            Action::Once("Fix Doctor Bug".into())
+        );
+        assert_eq!(
+            parse_args(&v(&["List", "Files"])).unwrap().action,
+            Action::Once("List Files".into())
+        );
+        // Trailing-word rejection still applies in any case.
+        assert!(parse_args(&v(&["Doctor", "please"])).is_err());
     }
 
     #[test]

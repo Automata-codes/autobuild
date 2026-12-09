@@ -1501,6 +1501,18 @@
   recorded: spherical wedge calculator CLI from scratch
   (tools 7, tok 38251+17237, cached 31752), external checker
   passed. Scorecard: 131/131 projects.
+- Case-insensitive CLI subcommands: bare subcommand words
+  (`doctor`, `init`, `serve`/`mcp-serve`, `help`, `version`)
+  now dispatch via `eq_ignore_ascii_case` guards, so
+  `Doctor`/`MCP-SERVE` run the subcommand instead of being
+  sent to the agent as a prompt. Flags stay exact-case
+  (strict), prompt words keep original casing, trailing-word
+  rejection still applies in any case. Test
+  `subcommand_words_are_case_insensitive_prompt_case_preserved`;
+  suites 169 default / 176 http green, plus live `Doctor`
+  smoke. Dogfood cycle 131 recorded: capsule calculator
+  CLI from scratch (tools 6, tok 33106+23192, cached 27656),
+  external checker passed. Scorecard: 132/132 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -1833,6 +1833,20 @@
       "cost_usd": 0,
       "commit": "24ea52e",
       "features": "REPL unknown-command suggestions (bounded edit-distance <=2 over known commands, token length cap); fresh-project build (spherical wedge calculator)"
+    },
+    {
+      "cycle": 131,
+      "date": "2026-12-08",
+      "project": "Capsule calculator CLI (capsule.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random r/h cases, sphere limit, decomposition identity, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 61087,
+      "tools": 6,
+      "prompt_tokens": 33106,
+      "completion_tokens": 23192,
+      "cost_usd": 0,
+      "commit": "d9a8a7c",
+      "features": "CLI subcommand words case-insensitive (Doctor/MCP-SERVE/HELP dispatch; prompt casing preserved, flags stay exact); fresh-project build (capsule calculator)"
     }
   ]
 }
