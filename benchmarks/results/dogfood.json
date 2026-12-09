@@ -2533,6 +2533,20 @@
       "cost_usd": 0,
       "commit": "1b362fa",
       "features": "config parser strips a leading UTF-8 BOM (Windows-editor configs no longer silently lose their first setting); fresh-project build (octacosagonal pyramid calculator)"
+    },
+    {
+      "cycle": 181,
+      "date": "2026-12-09",
+      "project": "Regular octacosagonal prism calculator CLI (octaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18782,
+      "tools": 5,
+      "prompt_tokens": 20437,
+      "completion_tokens": 5843,
+      "cost_usd": 0,
+      "commit": "b6d1ad8",
+      "features": "external JSON ingest tolerates UTF-8 BOM (merge candidate load and SWE-bench instances read via utf-8-sig); fresh-project build (octacosagonal prism calculator)"
     }
   ]
 }

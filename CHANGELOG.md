@@ -2172,6 +2172,22 @@
   pyramid calculator CLI from scratch (tools 5, tok
   25527+11702, cached 20396), external checker passed.
   Scorecard: 181/181 projects.
+- External JSON ingest tolerates a UTF-8 BOM: candidate
+  files and SWE-bench data files produced by Windows
+  tooling may start with EF BB BF, which `json.loads`
+  rejects ("Unexpected UTF-8 BOM") as a raw traceback
+  instead of the merge's clean validation refusals.
+  `merge_official.load_doc` and the `run_official`
+  instances read now decode with `utf-8-sig` (strips the
+  BOM if present, plain UTF-8 otherwise; Python codecs
+  docs). Writes stay plain UTF-8 with no BOM. Evidence:
+  BOM candidate crashed `load_doc` pre-fix; merges cleanly
+  post-fix (1 record, summary recomputed). Suites 195
+  default / 203 http green (scripts-only change); mock
+  bench 0/2 documented. Dogfood cycle 181 recorded:
+  octacosagonal prism calculator CLI from scratch (tools
+  5, tok 20437+5843, cached 16440), external checker
+  passed. Scorecard: 182/182 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

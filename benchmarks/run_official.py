@@ -385,7 +385,7 @@ def main():
     ap.add_argument("--eval-timeout", type=int, default=900)
     args = ap.parse_args()
 
-    instances = json.loads(Path(args.data).read_text(encoding="utf-8"))
+    instances = json.loads(Path(args.data).read_text(encoding="utf-8-sig"))
     if args.instances:
         instances = [i for i in instances if i["instance_id"] in args.instances]
     if args.agent == "autobuild" and not os.environ.get("AUTOBUILD_API_KEY"):
