@@ -201,6 +201,43 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir2);
     }
 
+    #[test]
+    fn init_seeds_notes_scaffold() {
+        // Long-horizon harness pattern (Anthropic, effective
+        // harnesses for long-running agents): the initializer
+        // lays down the progress file up front so every later
+        // session starts oriented. Autobuild's loop resumes
+        // NOTES.md into context (cycle 301) and doctor shows
+        // it (cycle 302) - init should scaffold it, presence-
+        // based and never overwriting existing content.
+        let dir = std::env::temp_dir().join(format!("ab-initnotes-{}", std::process::id()));
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        match init_project(&cfg).unwrap() {
+            InitOutcome::Created(_) => {}
+            InitOutcome::AlreadyExists(p) => panic!("first init claimed existing: {p:?}"),
+        }
+        let notes = dir.join("NOTES.md");
+        let skeleton = std::fs::read_to_string(&notes).expect("NOTES.md scaffold missing");
+        assert!(skeleton.contains("## Status"), "skeleton lacks Status: {skeleton}");
+        assert!(skeleton.contains("## Remaining"), "skeleton lacks Remaining: {skeleton}");
+        // Existing notes are never overwritten.
+        std::fs::write(&notes, "custom progress\n").unwrap();
+        match init_project(&cfg).unwrap() {
+            InitOutcome::AlreadyExists(_) => {}
+            InitOutcome::Created(p) => panic!("second init claimed created: {p:?}"),
+        }
+        assert_eq!(std::fs::read_to_string(&notes).unwrap(), "custom progress\n");
+        // Absent notes are re-seeded even when config exists.
+        std::fs::remove_file(&notes).unwrap();
+        match init_project(&cfg).unwrap() {
+            InitOutcome::AlreadyExists(_) => {}
+            InitOutcome::Created(p) => panic!("third init claimed created: {p:?}"),
+        }
+        assert!(notes.is_file(), "absent NOTES.md not re-seeded");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[cfg(unix)]
     #[test]
     fn cli_args_lossy_instead_of_panic_on_non_utf8() {
@@ -276,6 +313,28 @@ enum InitOutcome {
     AlreadyExists(std::path::PathBuf),
 }
 
+/// Seed the NOTES.md progress scaffold the loop resumes into
+/// context (cycle 301; doctor shows it, cycle 302). Presence-
+/// based and create_new: an existing NOTES.md (user or agent
+/// content) is never overwritten, and a symlink at the path
+/// fails closed with AlreadyExists instead of being followed.
+/// Best-effort: init's contract is the config template; a
+/// failed seed (exotic races) leaves doctor honestly reporting
+/// notes absent rather than failing the whole init.
+fn seed_notes_scaffold(workspace: &std::path::Path) {
+    let notes = workspace.join("NOTES.md");
+    if let Ok(mut f) = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&notes)
+    {
+        use std::io::Write as _;
+        let _ = f.write_all(
+            b"# NOTES\n\n## Status\n\n(new project - record what is done here as work progresses)\n\n## Remaining\n\n## Decisions / dead ends\n",
+        );
+    }
+}
+
 fn init_project(cfg: &Config) -> std::io::Result<InitOutcome> {
     let dir = cfg.workspace.join(".autobuild");
     // Never follow a planted .autobuild symlink: create_dir_all
@@ -293,6 +352,7 @@ fn init_project(cfg: &Config) -> std::io::Result<InitOutcome> {
         ));
     }
     std::fs::create_dir_all(&dir)?;
+    seed_notes_scaffold(&cfg.workspace);
     let file = dir.join("config");
     if file.exists() {
         return Ok(InitOutcome::AlreadyExists(file));

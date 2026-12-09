@@ -4241,6 +4241,20 @@
       "cost_usd": 0,
       "commit": "69436c1",
       "features": "doctor shows NOTES.md resume state (presence-only notes segment: chars loaded / present-nothing-loaded / absent silent) via shared load_notes_excerpt; fresh-project build (unified-diff CLI)"
+    },
+    {
+      "cycle": 303,
+      "date": "2026-12-09",
+      "project": "Unit converter CLI (convert.py, stdlib) in an init-scaffolded workspace",
+      "checker": "independent factor/affine reference: length+mass linear, temperature affine incl -40 and kelvin, case-insensitivity, identity, negatives/zero, invalid value/unit, incompatible-units, usage exits; init+doctor notes thread verified live pre-build",
+      "result": "pass",
+      "perf_ms": 25396,
+      "tools": 9,
+      "prompt_tokens": 58256,
+      "completion_tokens": 5021,
+      "cost_usd": 0,
+      "commit": "00bbffe",
+      "features": "init seeds NOTES.md progress scaffold via create_new when absent (never overwrites; config outcome semantics unchanged), completing init->doctor->resume thread; fresh-project build (unit converter)"
     }
   ]
 }

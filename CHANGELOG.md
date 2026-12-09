@@ -4258,6 +4258,32 @@
   20100+9628, cached 7608), external checker
   passed vs independent difflib expectations.
   Scorecard: 299/303 projects.
+- Init seeds the NOTES.md scaffold: mapped from
+  MemGPT (Packer et al., arXiv:2310.08560,
+  fetched this cycle) — memory tiers are
+  structured up front — and Anthropic's harness
+  guidance (cycle 302) on an initializer laying
+  down the progress file before later sessions
+  start. Cycles 295/301/302 invited, resumed,
+  and displayed NOTES.md, but a fresh workspace
+  had none until an agent remembered to create
+  it mid-task. `init` now seeds a NOTES.md
+  skeleton (Status / Remaining / Decisions)
+  beside the config template: presence-based,
+  create_new (never overwrites user or agent
+  content; a symlink fails closed), best-effort
+  so init's config contract and Created/
+  AlreadyExists outcome semantics are unchanged
+  (doctor honestly reports resulting state).
+  Test `init_seeds_notes_scaffold` pins
+  seed/no-overwrite/re-seed. Suites 236 default
+  / 261 http green; release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 303
+  recorded: unit converter in an init-scaffolded
+  workspace (tools 9, tok 58256+5021, cached
+  33800), external checker passed; init+doctor
+  notes thread verified live before the build.
+  Scorecard: 300/304 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
