@@ -4585,6 +4585,31 @@
   construction; tools 5, tok 11332+858, cached
   6224), external checker passed. Scorecard:
   312/316 projects.
+- Plain identifiers become retrieval tokens:
+  mapped from ColBERT (Khattab & Zaharia,
+  arXiv:2004.12832, fetched cycle 314) —
+  candidate generation bounds ranking quality:
+  a token never extracted cannot retrieve its
+  definition. `salient_tokens` only extracted
+  backticked, snake_case, dotted, or CamelCase
+  words, so natural prompts naming plain
+  lowercase/Capitalized identifiers ("fix the
+  parser bug", "the Parser is broken") retrieved
+  nothing and the model started blind. Plain
+  alphabetic tokens of length >= 5 are now
+  accepted (lowercase or Capitalized), guarded
+  by a 24-word function-word stoplist (please,
+  about, should, ...); precise snake/camel/
+  dotted/backticked tokens still load first.
+  Test `salient_tokens_include_plain_identifiers`
+  pins extraction, stoplist exclusion, and
+  end-to-end definition retrieval. Suites 248
+  default / 273 http green; release http build
+  ok; mock bench 0/2 documented. Dogfood cycle
+  316 recorded: plain-identifier bugfix (natural
+  prompt, no backticked/snake identifiers; tools
+  5, tok 10269+888, cached 8016), external
+  checker passed. Scorecard: 313/317 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

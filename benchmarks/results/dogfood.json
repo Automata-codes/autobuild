@@ -4423,6 +4423,20 @@
       "cost_usd": 0,
       "commit": "5ec3d17",
       "features": "saturation marker quantifies unscanned entries exactly (N entr(ies) unscanned for definitions) instead of bare stopped claim; fresh-project build (beyond-grace-window bugfix)"
+    },
+    {
+      "cycle": 316,
+      "date": "2026-12-09",
+      "project": "Plain-identifier bugfix: slugify collapse/strip in synthetic repo (natural-language prompt, no backticked/snake identifiers)",
+      "checker": "visible unittest suite + hidden slugify cases vs independent reference (runs/edges/empty/unicode/whitespace), legacy decoy file md5 unchanged",
+      "result": "pass",
+      "perf_ms": 4722,
+      "tools": 5,
+      "prompt_tokens": 10269,
+      "completion_tokens": 888,
+      "cost_usd": 0,
+      "commit": "1f6314b",
+      "features": "salient_tokens now extracts plain lowercase/Capitalized identifiers (len>=5, 24-word function-word stoplist) so natural prompts retrieve definitions; fresh-project build (plain-identifier bugfix)"
     }
   ]
 }

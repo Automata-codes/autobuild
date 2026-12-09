@@ -1237,12 +1237,28 @@ pub fn salient_tokens(prompt: &str) -> Vec<String> {
             }
         }
     }
+    // Plain identifiers: most function/class names in natural
+    // prompts are plain lowercase or Capitalized words ("parser",
+    // "Parser") with no underscore/camel signal - without this
+    // they never become retrieval tokens and the model starts
+    // blind. Length >= 5 plus a function-word stoplist keeps
+    // sentence filler ("please", "about", ...) out; precise
+    // snake/camel/dotted tokens still win slots first (they are
+    // checked in the same pass and backticked spans pre-load).
+    const PLAIN_STOP: [&str; 24] = [
+        "about", "after", "again", "another", "because", "before", "between", "could",
+        "every", "nothing", "other", "please", "should", "something", "there", "these",
+        "their", "those", "through", "under", "where", "which", "while", "would",
+    ];
     for w in prompt.split(|c: char| !(c.is_alphanumeric() || c == '_' || c == '.')) {
         let has_us = w.contains('_');
         let has_dot = w.contains('.') && w.rsplit('.').next().map(|s| !s.is_empty()).unwrap_or(false);
         let camel = w.chars().skip(1).any(|c| c.is_ascii_uppercase())
             && w.chars().next().map(|c| c.is_ascii_uppercase()).unwrap_or(false);
-        if has_us || has_dot || camel {
+        let plain = w.len() >= 5
+            && w.chars().all(|c| c.is_ascii_alphabetic())
+            && !PLAIN_STOP.contains(&w.to_ascii_lowercase().as_str());
+        if has_us || has_dot || camel || plain {
             push(w, &mut out);
         }
         if out.len() >= 6 {
@@ -4884,6 +4900,29 @@ mod tests {
         assert!(ctx.contains("code.py"), "ctx: {ctx}");
         let toks = salient_tokens("Fix `Prefix` handling in QuantityWatt");
         assert!(toks.iter().any(|t| t.contains("Prefix")), "{toks:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn salient_tokens_include_plain_identifiers() {
+        // Candidate-generation recall (ColBERT): plain lowercase
+        // and Capitalized identifiers ("parser", "Parser") were
+        // never extracted unless backticked/snake/camel-dotted,
+        // so natural prompts ("fix the parser bug") retrieved
+        // nothing and the model started blind. Pure function
+        // words stay out via stoplist.
+        let toks = salient_tokens("fix the parser bug in widget handling please");
+        assert!(toks.iter().any(|t| t == "parser"), "{toks:?}");
+        assert!(toks.iter().any(|t| t == "widget"), "{toks:?}");
+        assert!(!toks.iter().any(|t| t == "please"), "stoplist leak: {toks:?}");
+        let toks = salient_tokens("Fix the Parser bug");
+        assert!(toks.iter().any(|t| t == "Parser"), "{toks:?}");
+        // End-to-end: natural prompt surfaces the definition.
+        let dir = std::env::temp_dir().join(format!("ab-plainident-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("mod.py"), "def parser(x):\n    return x\n").unwrap();
+        let ctx = relevant_context(&dir, "fix the parser bug");
+        assert!(ctx.contains("def parser"), "plain identifier not retrieved:\n{ctx}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
