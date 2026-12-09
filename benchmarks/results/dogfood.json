@@ -4311,6 +4311,20 @@
       "cost_usd": 0,
       "commit": "8eca40e",
       "features": "MCP initialize negotiates protocol version per lifecycle spec (echo supported 2025-06-18/2024-11-05, latest-supported substitute for unknown, legacy default when absent) instead of hardcoding 2024-11-05; fresh-project build (live MCP negotiation checker)"
+    },
+    {
+      "cycle": 308,
+      "date": "2026-12-09",
+      "project": "INI config CLI (initool.py, stdlib hand-written parser) from scratch",
+      "checker": "independent reference parser: sections/list order, duplicate key last-wins + section merge, case-insensitive get, empty values, = and ; in values, BOM, malformed lines with exact line numbers across all subcommands, not-found echo, usage exits",
+      "result": "pass",
+      "perf_ms": 41398,
+      "tools": 6,
+      "prompt_tokens": 35579,
+      "completion_tokens": 11623,
+      "cost_usd": 0,
+      "commit": "db26c0d",
+      "features": "--help text corrected to current behavior (init seeds NOTES.md scaffold; --verify arms after changes incl. shell; --lessons appends all run outcomes) pinned by help_text_matches_current_behavior; fresh-project build (INI config CLI)"
     }
   ]
 }

@@ -16,7 +16,7 @@ USAGE
   autobuild --tui                framed terminal session
   autobuild \"<prompt>\"           one-shot task, e.g. autobuild \"list files\"
   autobuild doctor               config + workspace health
-  autobuild init                 create ./.autobuild/config in this folder
+  autobuild init                 create ./.autobuild/config + NOTES.md scaffold here
   autobuild mcp-serve            MCP-style discovery server on stdio
   autobuild --help | --version
 
@@ -28,8 +28,8 @@ FLAGS
   --provider <name>              http (default; offline mock without a key) or mock
   --endpoint <url>               provider endpoint (chat-completions API)
   --max-turns <n>                max model-loop turns per task (default 50, max 200, env AUTOBUILD_MAX_TURNS)
-  --verify <cmd>                 gate: run <cmd> after edits; finish only if it passes (env AUTOBUILD_VERIFY)
-  --lessons <path>               episodic memory file: injected into context, failed runs appended (env AUTOBUILD_LESSONS)
+  --verify <cmd>                 gate: run <cmd> after changes; finish only if it passes (env AUTOBUILD_VERIFY)
+  --lessons <path>               episodic memory: injected into context; run outcomes appended (env AUTOBUILD_LESSONS)
 
 EXAMPLES
   autobuild \"read Cargo.toml\"
@@ -236,6 +236,19 @@ mod tests {
         }
         assert!(notes.is_file(), "absent NOTES.md not re-seeded");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn help_text_matches_current_behavior() {
+        // Help is an interface too (SWE-agent ACI thesis): stale
+        // descriptions mislead. Init also seeds NOTES.md (cycle
+        // 303), lessons appends every run outcome (cycles
+        // 289-292), and the verify gate arms on shell changes
+        // too (cycle 296) - the text must say so.
+        assert!(HELP.contains("NOTES.md scaffold"), "init help omits scaffold:\n{HELP}");
+        assert!(!HELP.contains("failed runs appended"), "stale lessons claim:\n{HELP}");
+        assert!(HELP.contains("run outcomes appended"), "lessons help inaccurate:\n{HELP}");
+        assert!(!HELP.contains("after edits;"), "verify help stale:\n{HELP}");
     }
 
     #[cfg(unix)]

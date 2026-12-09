@@ -4387,6 +4387,28 @@
   13636); agent script rerun green (8 PASS) plus
   an independent probe passed. Scorecard:
   304/308 projects.
+- Help text matches current behavior: mapped
+  from SWE-agent (Yang et al., arXiv:2405.15793,
+  fetched this cycle) — interface descriptions
+  must accurately describe behavior or users
+  (human and model) are misled. Auditing
+  --help against live behavior found three
+  stale lines: init claimed only
+  .autobuild/config (it also seeds NOTES.md,
+  cycle 303); --lessons claimed "failed runs
+  appended" (every run outcome appends since
+  cycles 289-292); --verify said "after edits"
+  (the gate also arms on shell changes, cycle
+  296). All three corrected; test
+  `help_text_matches_current_behavior` pins the
+  fresh claims and forbids the stale ones.
+  Suites 241 default / 266 http green; release
+  http build ok; live --help verified; mock
+  bench 0/2 documented. Dogfood cycle 308
+  recorded: INI config CLI from scratch (tools
+  6, tok 35579+11623, cached 19372), external
+  checker passed vs an independent reference
+  parser. Scorecard: 305/309 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
