@@ -590,7 +590,17 @@ fn http_chat(
     } else {
         hostport.split(':').next().unwrap_or("")
     };
-    if host_only.is_empty() || p.endpoint.trim().chars().any(char::is_whitespace) {
+    // A present port must be numeric: "host:abc" / "host:" otherwise
+    // earn opaque ureq URL errors after all retries.
+    let port_part: Option<&str> = if hostport.starts_with('[') {
+        hostport.split(']').nth(1).and_then(|r| r.strip_prefix(':'))
+    } else if hostport.contains(':') {
+        hostport.rsplit(':').next()
+    } else {
+        None
+    };
+    let bad_port = matches!(port_part, Some(p) if p.is_empty() || !p.chars().all(|c| c.is_ascii_digit()));
+    if host_only.is_empty() || bad_port || p.endpoint.trim().chars().any(char::is_whitespace) {
         return Err(
             "malformed endpoint: expected http:// or https:// followed by a host \
              (set AUTOBUILD_ENDPOINT or --endpoint)"
@@ -1417,6 +1427,41 @@ mod tests {
         };
         let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
         assert!(!err.contains("malformed endpoint"), "valid IPv6 endpoint refused: {err}");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn bad_port_endpoint_fails_fast() {
+        // Non-numeric or empty ports pass the host check but earn
+        // opaque ureq URL errors after all retries.
+        for endpoint in [
+            "http://127.0.0.1:abc/chat",
+            "http://127.0.0.1:/chat",
+            "http://[::1]:x/chat",
+        ] {
+            let p = HttpProvider {
+                endpoint: endpoint.to_string(),
+                model: "some-model".into(),
+                api_key: "test-key".into(),
+            };
+            let started = std::time::Instant::now();
+            let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+            assert!(err.contains("malformed endpoint"), "endpoint {endpoint}: {err}");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(2),
+                "bad-port endpoint must fail fast, took {:?}",
+                started.elapsed()
+            );
+        }
+        // Numeric port must NOT be refused by the guard (real
+        // connection attempt to a refused loopback port).
+        let p = HttpProvider {
+            endpoint: "http://127.0.0.1:9/chat".into(),
+            model: "some-model".into(),
+            api_key: "test-key".into(),
+        };
+        let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+        assert!(!err.contains("malformed endpoint"), "valid numeric port refused: {err}");
     }
 
     #[cfg(feature = "http")]

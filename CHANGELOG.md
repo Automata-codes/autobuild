@@ -3482,6 +3482,21 @@
   splitter CLI from scratch (tools 6, tok
   28875+7977, cached 23724), external checker passed.
   Scorecard: 258/260 projects.
+- Endpoint port validation completes the guard
+  family: non-numeric (`host:abc`) and empty
+  (`host:`) ports passed the cycle-259 host check
+  and earned opaque ureq errors after all retries
+  (RED measured 5.0s). The malformed-endpoint guard
+  now also requires a present port to be all digits
+  (bracketed IPv6 handled separately). Test
+  `bad_port_endpoint_fails_fast` pins three refused
+  shapes plus a valid numeric port that must reach
+  a real connection attempt. Suites 212 default /
+  235 http green; release http build ok; mock bench
+  0/2 documented. Dogfood cycle 260 recorded:
+  arbitrary-base converter from scratch (tools 9, tok
+  48103+11995, cached 24584), external checker passed.
+  Scorecard: 259/261 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

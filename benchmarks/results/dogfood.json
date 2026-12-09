@@ -3639,6 +3639,20 @@
       "cost_usd": 0,
       "commit": "5eeb17e",
       "features": "endpoint host sub-part validated (userinfo stripped, bracketed IPv6 handled, port-only/empty-bracket hosts refuse as malformed endpoint) completing the provider guard family; fresh-project build (bill splitter)"
+    },
+    {
+      "cycle": 260,
+      "date": "2026-12-09",
+      "project": "Arbitrary-base converter CLI (baseconv.py, stdlib hand-rolled) from scratch",
+      "checker": "independent reference converter + built-in int(s,base) cross-check over ~6300 values x all bases 2..36, anchors, strict rejections (uppercase, signs, underscores), CLI formats",
+      "result": "pass",
+      "perf_ms": 43958,
+      "tools": 9,
+      "prompt_tokens": 48103,
+      "completion_tokens": 11995,
+      "cost_usd": 0,
+      "commit": "4b2803b",
+      "features": "endpoint port validation completes provider guard family (non-numeric/empty ports refuse as malformed endpoint; valid numeric/bracketed ports still reach real connection attempts); fresh-project build (base converter)"
     }
   ]
 }
