@@ -1238,6 +1238,18 @@
   regular tetrahedron calculator CLI from scratch (tools 6,
   tok 24909+6530, cached 20140), external checker passed.
   Scorecard: 110/110 projects.
+- Grep symlink-skip accounting: `grep_capped` now counts
+  symlinked files it refuses to read through (workspace-jail
+  safety, unchanged) and appends a `[skipped N symlinked
+  file(s) during search; …]` marker line (count only, never
+  content or targets), completing the skip accounting begun
+  for size (cycle 49), the walk cap, and binary files
+  (cycle 109): every deliberate grep skip category is now
+  disclosed. Test `grep_marks_files_skipped_for_symlinks`
+  (unix); suites 153 default / 160 http green. Dogfood
+  cycle 110 recorded: regular octahedron calculator CLI
+  from scratch (tools 4, tok 14938+4407, cached 11332),
+  external checker passed. Scorecard: 111/111 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

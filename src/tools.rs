@@ -405,11 +405,12 @@ pub fn real_hit_count(lines: &[String]) -> usize {
 }
 
 /// Workspace text search: `path:line: content`, bounded. Files
-/// over 1 MiB and binary files are skipped for boundedness, but
-/// accounted: trailing `[skipped N file(s) over 1MiB …]` /
-/// `[skipped N binary file(s) …]` marker lines (never their
-/// content) keep "no matches" from being false ground truth
-/// when the needle may live in an unsearched file.
+/// over 1 MiB and binary files are skipped for boundedness, and
+/// symlinked files for jail safety, but accounted: trailing
+/// `[skipped N file(s) over 1MiB …]` / `[skipped N binary
+/// file(s) …]` / `[skipped N symlinked file(s) …]` marker lines
+/// (never their content) keep "no matches" from being false
+/// ground truth when the needle may live in an unsearched file.
 pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, ToolError> {
     grep_capped(workspace, needle, max).map(|(h, _)| h)
 }
@@ -431,6 +432,7 @@ pub fn grep_capped(
     let mut hits = Vec::new();
     let mut skipped_large = 0usize;
     let mut skipped_binary = 0usize;
+    let mut skipped_symlinked = 0usize;
     let (entries, walk_truncated) = walk_files_capped(workspace, 4096);
     for p in entries {
         if !p.is_file() {
@@ -439,6 +441,7 @@ pub fn grep_capped(
         // Never read through a symlink: it may target a file
         // outside the workspace jail (see resolve_inside canon guard).
         if p.symlink_metadata().map(|m| m.file_type().is_symlink()).unwrap_or(false) {
+            skipped_symlinked += 1;
             continue;
         }
         let Ok(meta) = p.metadata() else { continue };
@@ -475,6 +478,11 @@ pub fn grep_capped(
     if skipped_binary > 0 {
         hits.push(format!(
             "[skipped {skipped_binary} binary file(s) during search; narrow the search or page through results]"
+        ));
+    }
+    if skipped_symlinked > 0 {
+        hits.push(format!(
+            "[skipped {skipped_symlinked} symlinked file(s) during search; narrow the search or page through results]"
         ));
     }
     if walk_truncated {
@@ -924,6 +932,35 @@ mod tests {
         assert!(
             hits.iter().any(|h| h.starts_with("[skipped 1 binary file(s)")),
             "binary skip not marked: {hits:?}"
+        );
+        assert_eq!(real_hit_count(&hits), 1, "marker inflated the hit count");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn grep_marks_files_skipped_for_symlinks() {
+        // Symlinked files are never read through (jail safety),
+        // but silently: a needle reachable only via a symlink
+        // reported clean no-matches, unlike the size/binary/
+        // walk skips which are accounted. Count them with a
+        // [skipped ...] marker (never their content/target).
+        let dir = std::env::temp_dir().join(format!("ab-greplink-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("target.txt"), "needle in target\n").unwrap();
+        std::os::unix::fs::symlink("target.txt", dir.join("link.txt")).unwrap();
+        let hits = grep(&dir, "needle", 50).unwrap();
+        assert!(
+            hits.iter().any(|h| h.contains("needle in target")),
+            "direct file not searched: {hits:?}"
+        );
+        assert!(
+            !hits.iter().any(|h| h.contains("link.txt")),
+            "symlink was read through: {hits:?}"
+        );
+        assert!(
+            hits.iter().any(|h| h.starts_with("[skipped 1 symlinked file(s)")),
+            "symlink skip not marked: {hits:?}"
         );
         assert_eq!(real_hit_count(&hits), 1, "marker inflated the hit count");
         let _ = std::fs::remove_dir_all(&dir);

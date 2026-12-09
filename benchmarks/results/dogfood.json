@@ -1539,6 +1539,20 @@
       "cost_usd": 0,
       "commit": "c97d5f1",
       "features": "grep binary-skip accounting marker ([skipped N binary file(s)] via real_hit_count-excluded prefix, count only); fresh-project build (regular tetrahedron calculator)"
+    },
+    {
+      "cycle": 110,
+      "date": "2026-12-08",
+      "project": "Regular octahedron calculator CLI (octa.py, stdlib) from scratch",
+      "checker": "independent sqrt-formula recomputation over 300 random edges, unit-edge exacts, scaling laws, tetrahedron-dual relation, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 13850,
+      "tools": 4,
+      "prompt_tokens": 14938,
+      "completion_tokens": 4407,
+      "cost_usd": 0,
+      "commit": "4069cc6",
+      "features": "grep symlinked-skip accounting marker ([skipped N symlinked file(s)], count only, never read through); fresh-project build (regular octahedron calculator)"
     }
   ]
 }
