@@ -243,13 +243,23 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                 }
             }
             "/model" => {
+                // Endpoint is only dialed by an actual http
+                // provider (the effective name in parens);
+                // mark it unused for mock/error alike, as
+                // doctor does (cycle 126).
+                let endpoint_display = clip_display_line(&cfg.endpoint, 120);
+                let endpoint_display = if agent.provider_name() == "http" {
+                    endpoint_display
+                } else {
+                    format!("{endpoint_display} (unused)")
+                };
                 if writeln!(
                     out,
                     "  provider={} ({}) model={} endpoint={}",
                     clip_display_line(&cfg.provider, 120),
                     clip_display_line(agent.provider_name(), 120),
                     clip_display_line(&cfg.model, 120),
-                    clip_display_line(&cfg.endpoint, 120)
+                    endpoint_display
                 )
                 .is_err()
                 {
@@ -524,6 +534,30 @@ mod tests {
         run_session_io(&mut input, &mut out, &cfg, false);
         let text = String::from_utf8_lossy(&out);
         assert!(text.contains("provider="), "doctor output lost: {text}");
+        let _ = std::fs::remove_dir_all(&cfg.workspace);
+    }
+
+    #[test]
+    fn model_command_marks_unused_endpoint() {
+        // /model printed the configured endpoint bare even when
+        // the effective provider (shown in parens) is mock and
+        // never dials it - doctor marks this since cycle 126,
+        // the REPL surface must agree, keyed on the actual
+        // built provider name.
+        let mut cfg = Config::default();
+        cfg.workspace =
+            std::env::temp_dir().join(format!("ab-modelcmd-{}", std::process::id()));
+        std::fs::create_dir_all(&cfg.workspace).unwrap();
+        cfg.provider = "mock".to_string();
+        let mut input = std::io::Cursor::new(b"/model\n/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out);
+        assert!(text.contains("provider=mock (mock)"), "/model line lost: {text}");
+        assert!(
+            text.contains("endpoint=https://openrouter.ai/api/v1/chat/completions (unused)"),
+            "unused endpoint unmarked in /model: {text}"
+        );
         let _ = std::fs::remove_dir_all(&cfg.workspace);
     }
 

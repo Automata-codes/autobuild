@@ -1457,6 +1457,16 @@
   recorded: nonagonal prism calculator CLI from scratch
   (tools 5, tok 20606+6455, cached 16440), external checker
   passed. Scorecard: 127/127 projects.
+- `/model` marks unused endpoints: the REPL command now
+  appends `(unused)` to the endpoint unless the effective
+  (built) provider name is `http` — parity with doctor's
+  cycle-126 mark, keyed on the actual provider rather than
+  config reconstruction. Test
+  `model_command_marks_unused_endpoint`; suites 167
+  default / 174 http green. Dogfood cycle 127 recorded:
+  dodecagonal prism calculator CLI from scratch (tools 5,
+  tok 21664+6349, cached 17464), external checker passed.
+  Scorecard: 128/128 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -1777,6 +1777,20 @@
       "cost_usd": 0,
       "commit": "baa46ba",
       "features": "doctor marks unused endpoint ((unused) suffix unless factory HttpProvider arm via effort_sent); fresh-project build (nonagonal prism calculator)"
+    },
+    {
+      "cycle": 127,
+      "date": "2026-12-08",
+      "project": "Regular dodecagonal prism calculator CLI (dodecprism.py, stdlib) from scratch",
+      "checker": "independent sqrt-formula recomputation over 300 random s/h cases, polygon-formula identity (n=12), scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18665,
+      "tools": 5,
+      "prompt_tokens": 21664,
+      "completion_tokens": 6349,
+      "cost_usd": 0,
+      "commit": "0203670",
+      "features": "/model marks unused endpoint by effective provider name (parity with doctor cycle 126); fresh-project build (dodecagonal prism calculator)"
     }
   ]
 }
