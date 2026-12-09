@@ -4563,6 +4563,20 @@
       "cost_usd": 0,
       "commit": "31452db",
       "features": "research-only provider-construction audit: http_chat body (explicit tool_choice auto, deliberate max_tokens/reasoning budgets, length-retry usage summation) verified sound, no product change; fresh-project build (HTTP health-check CLI)"
+    },
+    {
+      "cycle": 326,
+      "date": "2026-12-09",
+      "project": "Log rotation cleanup (gzip .log/.log.1 files in logs/) via shell",
+      "checker": "gzip contents decompress byte-equal to originals, originals removed, keep.txt/data.csv md5 unchanged, no stray .log files",
+      "result": "pass",
+      "perf_ms": 3530,
+      "tools": 2,
+      "prompt_tokens": 5824,
+      "completion_tokens": 779,
+      "cost_usd": 0,
+      "commit": "66ba23c",
+      "features": "shell progress counts for budgets: successful non-exploratory run_shell resets exploration budget, last-change tracking, finish/budget nudges and notes deferral (completing cycle 296 gate symmetry); fresh-project build (shell-driven log rotation)"
     }
   ]
 }

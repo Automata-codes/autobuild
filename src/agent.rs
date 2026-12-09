@@ -560,9 +560,12 @@ impl<'a> Agent<'a> {
         let mut mutations = 0usize;
         // Successful non-exploratory shell runs: the workspace may
         // have changed (printf >, codegen, python fix script), so
-        // the --verify gate must arm even when no edit_file/
-        // write_file ran. Kept separate from `mutations`: nudges
-        // and the exploration budget stay edit-based by design.
+        // progress signals count them alongside edit mutations:
+        // the --verify gate (cycle 296), the exploration budget
+        // refusal, last-change tracking, and the budget/finish
+        // nudges all treat shell progress as progress (cycle 326).
+        // Kept as a separate counter because lesson details and
+        // transcripts report edit mutations specifically.
         let mut shell_mutations = 0usize;
         // Last verify failure signature: (mutations, shell_mutations,
         // exit code, output first line). A finish attempt with no
@@ -587,7 +590,10 @@ impl<'a> Agent<'a> {
         for turn_idx in 0..self.cfg.max_turns {
             // Mechanical budget: advice in the prompt is not enforcement.
             // If we have explored for several turns without editing, say so.
-            if turn_idx + 3 >= self.cfg.max_turns && mutations > 0 && !final_nudged {
+            if turn_idx + 3 >= self.cfg.max_turns
+                && (mutations > 0 || shell_mutations > 0)
+                && !final_nudged
+            {
                 final_nudged = true;
                 messages.push(Message::system(
                     "Final verification phase: run the broader existing test \
@@ -598,7 +604,7 @@ impl<'a> Agent<'a> {
                 ));
                 plan.push("Final verification: broader test run".to_string());
             }
-            if turn_idx == 12 && mutations > 0 {
+            if turn_idx == 12 && (mutations > 0 || shell_mutations > 0) {
                 messages.push(Message::system(
                     "Verification reminder: stop exploring. Run the existing test \
                      file(s) most relevant to the files you changed (grep tests for \
@@ -607,7 +613,7 @@ impl<'a> Agent<'a> {
                 ));
                 plan.push("Verification reminder: run relevant tests".to_string());
             }
-            if turn_idx >= 4 && mutations == 0 && !budget_nudged {
+            if turn_idx >= 4 && mutations == 0 && shell_mutations == 0 && !budget_nudged {
                 // Fire once: repeating the identical nudge every turn
                 // wastes attention budget without adding signal (the
                 // hard exploration budget still enforces mechanically).
@@ -625,15 +631,15 @@ impl<'a> Agent<'a> {
             // the work is done but the model keeps re-reading /
             // re-running instead of finishing (live: correction run
             // burned 50 turns after the fix already verified).
-            if mutations > 0 && !finish_nudged {
+            if (mutations > 0 || shell_mutations > 0) && !finish_nudged {
                 if let Some(lmt) = last_mutation_turn {
                     if turn_idx >= lmt + 8 {
                         finish_nudged = true;
                         messages.push(Message::system(
-                            "Finish check: you have not edited anything for 8 turns since your last change. If your last verification passed, finish now with a concise summary instead of re-reading or re-running the same checks. If something is still failing, name the one failing check and fix that next.",
+                            "Finish check: you have not changed anything for 8 turns since your last change. If your last verification passed, finish now with a concise summary instead of re-reading or re-running the same checks. If something is still failing, name the one failing check and fix that next.",
                         ));
                         plan.push(
-                            "Finish check: no edits for 8 turns — wrap up or name the blocker"
+                            "Finish check: no changes for 8 turns — wrap up or name the blocker"
                                 .to_string(),
                         );
                     }
@@ -722,7 +728,11 @@ impl<'a> Agent<'a> {
                 // resume from stale notes. Defer the first finish
                 // once with an update reminder (never re-nudged;
                 // notes-free workspaces never trigger this).
-                if notes_resume_present && mutations > 0 && !notes_touched && !notes_nudged {
+                if notes_resume_present
+                    && (mutations > 0 || shell_mutations > 0)
+                    && !notes_touched
+                    && !notes_nudged
+                {
                     notes_nudged = true;
                     messages.push(Message::system(
                         "Before finishing: this run changed files but has not updated NOTES.md. Update the progress notes (status / remaining work) so the next session resumes from accurate state, then finish again.",
@@ -896,6 +906,7 @@ impl<'a> Agent<'a> {
             assistant_msg.tool_calls = reply.tool_calls.clone();
             messages.push(assistant_msg);
             let mutations_before = mutations;
+            let shell_before = shell_mutations;
             let mut skipped_this_turn = 0usize;
             for (call_idx, call) in reply.tool_calls.iter().enumerate() {
                 if call_idx >= MAX_TOOL_CALLS_PER_TURN {
@@ -917,7 +928,11 @@ impl<'a> Agent<'a> {
                         && arg_string(&call.arguments, "command")
                             .map(|c| is_exploratory_shell(&c))
                             .unwrap_or(false));
-                let result = if readonly && mutations == 0 && explore_readonly >= 8 {
+                let result = if readonly
+                    && mutations == 0
+                    && shell_mutations == 0
+                    && explore_readonly >= 8
+                {
                     "ERROR: exploration budget exhausted (8 read/grep/list calls \
                      with no edit). Your next tool call must be edit_file or \
                      write_file from your best hypothesis, or run_shell to test \
@@ -967,7 +982,7 @@ impl<'a> Agent<'a> {
                     "Tool-call cap: skipped {skipped_this_turn} excess call(s) this turn"
                 ));
             }
-            if mutations > mutations_before {
+            if mutations > mutations_before || shell_mutations > shell_before {
                 last_mutation_turn = Some(turn_idx);
                 finish_nudged = false;
                 empty_total = 0;
@@ -3090,6 +3105,78 @@ mod tests {
         let (r, nudges) = run_once(false);
         assert!(r.summary.contains("Done."), "{}", r.summary);
         assert_eq!(nudges, 0, "notes-free workspace must never nudge");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn shell_progress_counts_for_budgets_and_finish_check() {
+        // Cycle 296 armed the verify gate on shell mutations,
+        // but every other progress signal keyed on edit-only
+        // `mutations`: after a shell-applied fix the exploration
+        // budget still refused reads, and last-change tracking
+        // never started (finish check could not fire).
+        fn shell_reply(id: &str, command: &str) -> crate::provider::AssistantReply {
+            crate::provider::AssistantReply {
+                content: String::new(),
+                tool_calls: vec![crate::provider::ToolCall {
+                    id: id.to_string(),
+                    name: "run_shell".to_string(),
+                    arguments: format!(r#"{{"command":"{command}"}}"#),
+                }],
+                prompt_tokens: 0,
+                completion_tokens: 0,
+                cached_tokens: 0,
+                cost_usd: 0.0,
+                finish_reason: None,
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("ab-shellprog-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let run_once = |replies: Vec<crate::provider::AssistantReply>| {
+            std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let provider = SequencedProvider {
+                replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies)),
+                seen: seen.clone(),
+            };
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            cfg.allow_shell = true;
+            let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+            let r = agent.run("investigate and fix a.txt", true);
+            let msgs: Vec<String> = seen
+                .lock()
+                .unwrap()
+                .iter()
+                .map(|m| m.content.clone())
+                .collect();
+            (r, msgs)
+        };
+        // A: 8 reads exhaust exploration, shell fix, then a read
+        // must EXECUTE (not be refused as budget-exhausted).
+        let mut replies: Vec<crate::provider::AssistantReply> =
+            (0..8).map(|_| read_reply()).collect();
+        replies.push(shell_reply("s1", "printf fixed > a.txt"));
+        replies.push(read_reply());
+        replies.push(crate::provider::AssistantReply::text("Done."));
+        let (r, msgs) = run_once(replies);
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        assert!(
+            !msgs.iter().any(|m| m.contains("exploration budget exhausted")),
+            "read refused after shell-applied fix: {msgs:?}"
+        );
+        // B: shell fix first, then 9 reads - the finish check
+        // (8 turns since last change) must fire exactly from the
+        // shell change, proving last-change tracking saw it.
+        let mut replies = vec![shell_reply("s1", "printf fixed > a.txt")];
+        replies.extend((0..9).map(|_| read_reply()));
+        replies.push(crate::provider::AssistantReply::text("Done."));
+        let (r, msgs) = run_once(replies);
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        assert!(
+            msgs.iter().any(|m| m.contains("Finish check")),
+            "finish check never fired after shell-only change"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

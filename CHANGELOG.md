@@ -4821,7 +4821,7 @@
   reasoning effort max only for muse-ember
   models, length-exhaustion retry drops the
   reasoning request once and sums usage across
-  attempts sat­uratingly, transient retries
+  attempts saturatingly, transient retries
   bounded at 3 attempts with parsed Retry-After
   capped at 30s. Empty-tools payloads never
   occur live (loop always passes 6 definitions).
@@ -4830,6 +4830,34 @@
   scratch (tools 6, tok 30151+10263, cached
   24748), external checker passed against a live
   local server fixture. Scorecard: 321/326
+  projects.
+- Shell progress counts for budgets: mapped
+  from ReAct (Yao et al., arXiv:2210.03629,
+  fetched this cycle) — reasoning must track
+  actual progress from observations. Cycle 296
+  armed the verify gate on shell mutations, but
+  every other progress signal keyed on edit-only
+  mutations: after a shell-applied fix the
+  exploration budget still refused reads
+  ("until you edit"), last-change tracking never
+  started (finish check could not fire), and the
+  turn-4/12/final nudges plus the cycle-304
+  notes deferral ignored shell progress.
+  Successful non-exploratory shell runs now
+  count as progress at all six sites (exploration
+  refusal, last-mutation turn + empty-total reset,
+  final-verification nudge, turn-12 reminder,
+  turn-4 budget nudge, notes deferral); finish-
+  check copy now says "changed" not "edited".
+  Test
+  `shell_progress_counts_for_budgets_and_finish_check`
+  pins read-after-shell-fix execution and
+  finish-check firing from a shell-only change.
+  Suites 254 default / 279 http green; release
+  http build ok; mock bench 0/2 documented.
+  Dogfood cycle 326 recorded: shell-driven log
+  rotation (tools 2, tok 5824+779, cached 4444),
+  external checker passed. Scorecard: 322/327
   projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
