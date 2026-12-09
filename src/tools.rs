@@ -455,11 +455,12 @@ pub fn edit_replace(
 /// counts were capped but a single giant line (minified bundle,
 /// log blob) returned whole and flooded every consumer.
 pub fn bounded_line_content(content: &str) -> String {
-    if content.chars().count() <= 500 {
+    let count = content.chars().count();
+    if count <= 500 {
         content.to_string()
     } else {
         let kept: String = content.chars().take(500).collect();
-        format!("{kept}…")
+        format!("{kept}… (+{} chars)", count - 500)
     }
 }
 
@@ -1136,7 +1137,7 @@ mod tests {
             "hit line unbounded: {} chars",
             long_hit.chars().count()
         );
-        assert!(long_hit.contains("needle") && long_hit.ends_with('…'), "{long_hit}");
+        assert!(long_hit.contains("needle") && long_hit.contains("(+99507 chars)"), "{long_hit}");
         assert_eq!(hits[1].trim_end(), format!("{}:2: short needle", dir.join("long.txt").display()));
         let _ = std::fs::remove_dir_all(&dir);
     }

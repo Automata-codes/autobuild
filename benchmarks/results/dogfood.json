@@ -4633,6 +4633,20 @@
       "cost_usd": 0,
       "commit": "60f05d2",
       "features": "display clippers quantify elision exactly (clip_display_line (+N chars); agent truncate [truncated: +N chars]) completing the exact-marker policy across render paths; fresh-project build (live display-clip probe)"
+    },
+    {
+      "cycle": 331,
+      "date": "2026-12-09",
+      "project": "Long-line display probe (longline.py, stdlib) against live direct grep/read",
+      "checker": "agent script rerun green (3 PASS) plus independent probe: direct grep needle shows (+99507 chars) quantified clip on 100007-char line, read shows first-16384-bytes marker, absent grep no matches",
+      "result": "pass",
+      "perf_ms": 15867,
+      "tools": 5,
+      "prompt_tokens": 16728,
+      "completion_tokens": 3980,
+      "cost_usd": 0,
+      "commit": "c3d6d15",
+      "features": "remaining bare-ellipsis clippers quantified (bounded_line_content grep hits and first_line transcript cap) completing exact-marker policy; TUI fit() width clip deliberately bare (space-forced, body elision already quantified); fresh-project build (live long-line probe)"
     }
   ]
 }

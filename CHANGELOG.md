@@ -4945,6 +4945,31 @@
   6, tok 27762+6616, cached 22316); agent script
   rerun green plus an independent probe passed.
   Scorecard: 326/331 projects.
+- Quantify the last bare line clippers: mapped
+  from Anthropic's long-running harness guidance
+  (fetched this cycle) — compaction/display
+  bounds must stay faithful about what they
+  dropped. Sweeping every remaining "…" site
+  found two unquantified clippers:
+  bounded_line_content (grep/retrieval hit
+  lines, 500-char cap) and first_line
+  (transcript entries, 200-char cap), both bare
+  ellipsis. Both now render "(+N chars)" with
+  the exact elided count. Deliberate exceptions
+  left bare with reasons: TUI fit() width clips
+  (box geometry forces the budget; body elision
+  above it is quantified) and the windowed
+  lessons-loader marker (exact count unknowable
+  from a windowed read, cycle 294). Tests:
+  grep_hit_lines_are_length_capped and
+  first_line_caps_long_lines updated to pin
+  quantified forms. Suites 257 default / 282
+  http green; release http build ok; mock bench
+  0/2 documented. Dogfood cycle 331 recorded:
+  live long-line probe (tools 5, tok 16728+3980,
+  cached 13880); agent script rerun green plus
+  an independent probe passed. Scorecard:
+  327/332 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

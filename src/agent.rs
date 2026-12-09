@@ -1607,11 +1607,12 @@ fn first_line(s: &str) -> String {
     // (marked) so one giant single-line result cannot bloat every
     // transcript entry it touches.
     let line = s.lines().next().unwrap_or("");
-    if line.chars().count() <= 200 {
+    let count = line.chars().count();
+    if count <= 200 {
         line.to_string()
     } else {
         let kept: String = line.chars().take(200).collect();
-        format!("{kept}…")
+        format!("{kept}… (+{} chars)", count - 200)
     }
 }
 
@@ -3796,11 +3797,11 @@ mod tests {
         // Transcript is a display summary — cap it like other
         // metadata lines (200 chars, marked).
         let capped = first_line(&"x".repeat(5_000));
-        assert!(capped.chars().count() <= 201, "first_line unbounded: {}", capped.chars().count());
-        assert!(capped.ends_with('…'));
+        assert!(capped.chars().count() <= 220, "first_line unbounded: {}", capped.chars().count());
+        assert!(capped.contains("(+4800 chars)"), "elision unquantified: {capped}");
         assert_eq!(first_line("short\nrest"), "short");
         assert_eq!(first_line(""), "");
-        assert_eq!(first_line(&"é".repeat(300)).chars().count(), 201);
+        assert!(first_line(&"é".repeat(300)).contains("(+100 chars)"));
     }
 
     #[test]
