@@ -4409,6 +4409,20 @@
       "cost_usd": 0,
       "commit": "ceba0cb",
       "features": "pre-retrieval mention reserve (32/token) + definition budget (40) + bounded grace window past saturation so mention floods cannot evict later definitions from the candidate pool; fresh-project build (mention-flood bugfix)"
+    },
+    {
+      "cycle": 315,
+      "date": "2026-12-09",
+      "project": "Beyond-grace-window bugfix: compute_total discount (definition past saturation grace)",
+      "checker": "visible unittest suite + hidden discount/rounding cases vs independent reference, flood file md5 unchanged, app.py exact output; agent located zzz_core.py via app.py import chain (definition was outside the pre-retrieval pool by construction)",
+      "result": "pass",
+      "perf_ms": 5298,
+      "tools": 5,
+      "prompt_tokens": 11332,
+      "completion_tokens": 858,
+      "cost_usd": 0,
+      "commit": "5ec3d17",
+      "features": "saturation marker quantifies unscanned entries exactly (N entr(ies) unscanned for definitions) instead of bare stopped claim; fresh-project build (beyond-grace-window bugfix)"
     }
   ]
 }

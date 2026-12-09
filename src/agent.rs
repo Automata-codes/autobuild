@@ -1333,7 +1333,8 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     let (entries, walk_truncated, unreadable_dirs) = tools::walk_files_capped(ws, 4096);
     let mut saturated = false;
     let mut files_since_saturation = 0usize;
-    'outer: for path in entries {
+    let mut unscanned_at_stop = 0usize;
+    'outer: for (entry_idx, path) in entries.iter().enumerate() {
         if !path.is_file() {
             // Parity with grep: directories stay silent, but
             // non-regular entries (FIFO/device/broken link)
@@ -1368,6 +1369,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
             files_since_saturation += 1;
             if files_since_saturation > 32 {
                 saturated = true;
+                unscanned_at_stop = entries.len() - entry_idx;
                 break 'outer;
             }
         }
@@ -1450,7 +1452,13 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
         ));
     }
     if saturated {
-        skip_parts.push("search stopped once token candidate caps saturated".to_string());
+        // Quantify the unscanned remainder exactly (entries
+        // from the break point to the end of the capped walk):
+        // "stopped" alone hides whether 1 or 1000 files were
+        // never scanned for definitions.
+        skip_parts.push(format!(
+            "search stopped at token candidate caps; {unscanned_at_stop} entr(ies) unscanned for definitions"
+        ));
     }
     let marker = if skip_parts.is_empty() {
         String::new()
@@ -4724,6 +4732,29 @@ mod tests {
         assert!(
             elapsed < std::time::Duration::from_millis(500),
             "retrieval scanned past saturation: {elapsed:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn saturation_marker_quantifies_unscanned_entries() {
+        // Exact cap-marker policy: when the grace window stops
+        // the scan, the marker must state how much was NOT
+        // scanned (like MCP pagination discloses continuation),
+        // not just that stopping happened. Sorted walk: a_token
+        // saturates mentions, 32 grace files scanned, break at
+        // f032 of f000..f049 -> 18 entries unscanned.
+        let dir = std::env::temp_dir().join(format!("ab-relunscan-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a_token.py"), "zeta_token\n".repeat(100)).unwrap();
+        for i in 0..50 {
+            std::fs::write(dir.join(format!("f{i:03}.txt")), "x\n").unwrap();
+        }
+        let ctx = relevant_context(&dir, "fix zeta_token bug");
+        assert!(ctx.contains("a_token.py"), "token hit lost:\n{ctx}");
+        assert!(
+            ctx.contains("18 entr(ies) unscanned"),
+            "unscanned count not exact in marker:\n{ctx}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

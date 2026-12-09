@@ -4562,6 +4562,29 @@
   bugfix (60 filler mentions walk-first; tools
   5, tok 10009+771, cached 5712), external
   checker passed. Scorecard: 311/315 projects.
+- Saturation marker quantifies the unscanned
+  remainder: mapped from the MCP pagination
+  specification (https://modelcontextprotocol.io/specification/2025-06-18/server/utilities/pagination,
+  fetched this cycle) — list operations must
+  disclose continuation rather than silently
+  truncating. When pre-retrieval's grace window
+  expires, the marker said only "search stopped
+  once token candidate caps saturated" — hiding
+  whether 1 or 1000 entries were never scanned
+  for definitions (the exact-cap-marker policy).
+  It now states the exact count: "search stopped
+  at token candidate caps; N entr(ies) unscanned
+  for definitions", computed from the break
+  index against the capped walk. Test
+  `saturation_marker_quantifies_unscanned_entries`
+  pins 18 unscanned in its fixture. Suites 247
+  default / 272 http green; release http build
+  ok; mock bench 0/2 documented. Dogfood cycle
+  315 recorded: beyond-grace-window bugfix (real
+  definition past the grace window by
+  construction; tools 5, tok 11332+858, cached
+  6224), external checker passed. Scorecard:
+  312/316 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
