@@ -108,9 +108,14 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Action::Init => match init_project(&cfg) {
-            Ok(p) => {
+            Ok(InitOutcome::Created(p)) => {
                 let mut out = std::io::stdout().lock();
                 out_line(&mut out, &format!("Created {} — edit it, then run `autobuild`.", p.display()));
+                ExitCode::SUCCESS
+            }
+            Ok(InitOutcome::AlreadyExists(p)) => {
+                let mut out = std::io::stdout().lock();
+                out_line(&mut out, &format!("Already exists {} — left untouched.", p.display()));
                 ExitCode::SUCCESS
             }
             Err(e) => {
@@ -155,6 +160,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn init_reports_created_vs_existing() {
+        // init printed "Created ..." even when the config
+        // already existed (or was a directory): the outcome
+        // must distinguish created here vs left untouched.
+        let dir = std::env::temp_dir().join(format!("ab-initoutcome-{}", std::process::id()));
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        match init_project(&cfg).unwrap() {
+            InitOutcome::Created(p) => assert!(p.is_file(), "created path is not a file"),
+            InitOutcome::AlreadyExists(p) => panic!("first init claimed existing: {p:?}"),
+        }
+        let file = dir.join(".autobuild").join("config");
+        std::fs::write(&file, "custom\n").unwrap();
+        match init_project(&cfg).unwrap() {
+            InitOutcome::AlreadyExists(p) => assert_eq!(p, file),
+            InitOutcome::Created(p) => panic!("second init claimed created: {p:?}"),
+        }
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), "custom\n");
+        // Config path as a directory: existing, left untouched.
+        let dir2 = std::env::temp_dir().join(format!("ab-initoutcome2-{}", std::process::id()));
+        std::fs::create_dir_all(dir2.join(".autobuild").join("config")).unwrap();
+        let mut cfg2 = Config::default();
+        cfg2.workspace = dir2.clone();
+        match init_project(&cfg2).unwrap() {
+            InitOutcome::AlreadyExists(_) => {}
+            InitOutcome::Created(p) => panic!("directory config claimed created: {p:?}"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[test]
     fn cli_writes_survive_broken_pipe() {
         // println!/eprintln! panic on EPIPE: `--help | head -1`
         // or a closed stdout must not crash the CLI entry prints.
@@ -176,17 +213,35 @@ mod tests {
     }
 }
 
-fn init_project(cfg: &Config) -> std::io::Result<std::path::PathBuf> {
+#[derive(Debug)]
+enum InitOutcome {
+    Created(std::path::PathBuf),
+    AlreadyExists(std::path::PathBuf),
+}
+
+fn init_project(cfg: &Config) -> std::io::Result<InitOutcome> {
     let dir = cfg.workspace.join(".autobuild");
     std::fs::create_dir_all(&dir)?;
     let file = dir.join("config");
-    if !file.exists() {
-        std::fs::write(
-            &file,
-            "# Autobuild project config — key=value, env vars override these.\n\
-             model=meta/muse-ember-1.1:free\nprovider=http\nallow_shell=false\n\
-             # endpoint=https://api.autobuild.local/v1/chat/completions\n",
-        )?;
+    if file.exists() {
+        return Ok(InitOutcome::AlreadyExists(file));
     }
-    Ok(file)
+    // create_new closes the check-then-write race: a concurrent
+    // init (or a pre-planted path) yields AlreadyExists instead
+    // of a clobbered template.
+    match std::fs::OpenOptions::new().write(true).create_new(true).open(&file) {
+        Ok(mut f) => {
+            use std::io::Write as _;
+            f.write_all(
+                b"# Autobuild project config \xe2\x80\x94 key=value, env vars override these.\n\
+                 model=meta/muse-ember-1.1:free\nprovider=http\nallow_shell=false\n\
+                 # endpoint=https://api.autobuild.local/v1/chat/completions\n",
+            )?;
+            Ok(InitOutcome::Created(file))
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+            Ok(InitOutcome::AlreadyExists(file))
+        }
+        Err(e) => Err(e),
+    }
 }

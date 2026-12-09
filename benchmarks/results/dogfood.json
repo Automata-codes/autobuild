@@ -2239,6 +2239,20 @@
       "cost_usd": 0,
       "commit": "24033c4",
       "features": "--allow-shell/--unattended rejected for init/help/version (effective for doctor/mcp-serve/runs); fresh-project build (octadecagonal prism calculator)"
+    },
+    {
+      "cycle": 160,
+      "date": "2026-12-09",
+      "project": "Regular octadecagonal pyramid calculator CLI (octadecpyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 17851,
+      "tools": 5,
+      "prompt_tokens": 22649,
+      "completion_tokens": 6033,
+      "cost_usd": 0,
+      "commit": "df90342",
+      "features": "honest init outcome (Created vs AlreadyExists left untouched, create_new race-safe); fresh-project build (octadecagonal pyramid calculator)"
     }
   ]
 }

@@ -1845,6 +1845,17 @@
   calculator CLI from scratch (tools 5, tok 21732+6089,
   cached 16312), external checker passed. Scorecard:
   160/160 projects.
+- Honest init outcome: `init_project` now returns
+  `Created` vs `AlreadyExists` (via create_new, closing
+  the check-then-write race), and the CLI prints
+  "Already exists … — left untouched." instead of
+  claiming "Created" for pre-existing files or even a
+  directory at the config path. Test
+  `init_reports_created_vs_existing`; suites 181 default
+  / 189 http green, plus live double-init smoke. Dogfood
+  cycle 160 recorded: octadecagonal pyramid calculator
+  CLI from scratch (tools 5, tok 22649+6033, cached 17208),
+  external checker passed. Scorecard: 161/161 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
