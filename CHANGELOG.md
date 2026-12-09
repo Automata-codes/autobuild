@@ -889,6 +889,15 @@
   Dogfood cycle 79 recorded: recipe scaler CLI from scratch
   (tools 8, tok 46504+23485, cached 38012), external checker
   passed. Scorecard: 80/80 projects.
+- Doctor lessons trust state: the lessons segment now shows
+  `(trusted)` / `(untrusted)` (loaded and missing branches
+  alike), completing the provenance transparency added to
+  prompts/plans in cycles 78–79 — verify already showed its
+  consent state; lessons now shows its trust state too. Test
+  `doctor_shows_lessons_trust_state`; 127 tests green.
+  Dogfood cycle 80 recorded: circle geometry CLI from scratch
+  (tools 4, tok 13537+5465, cached 10180), external checker
+  passed. Scorecard: 81/81 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

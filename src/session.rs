@@ -358,16 +358,18 @@ pub fn doctor(cfg: &Config) -> String {
         }
     };
     let lessons_path = clip_display_line(&cfg.lessons_file, 120);
+    let lessons_trust = if cfg.lessons_trusted { "trusted" } else { "untrusted" };
     let lessons = if cfg.lessons_file.is_empty() {
         "off".to_string()
     } else {
         match crate::agent::load_lessons_excerpt(&cfg.workspace, &cfg.lessons_file, cfg.lessons_trusted) {
             Some(ex) => format!(
-                "{} ({} chars loaded)",
+                "{} ({} chars loaded) ({})",
                 lessons_path,
-                ex.chars().count()
+                ex.chars().count(),
+                lessons_trust
             ),
-            None => format!("{} (missing)", lessons_path),
+            None => format!("{} (missing) ({})", lessons_path, lessons_trust),
         }
     };
     format!(
@@ -566,6 +568,33 @@ mod tests {
             strip_yes_token("write a.txt: --yes --yes"),
             ("write a.txt: --yes".to_string(), true)
         );
+    }
+
+    #[test]
+    fn doctor_shows_lessons_trust_state() {
+        // Doctor already shows verify consent state; lessons
+        // showed only path/char count — the trusted/untrusted
+        // provenance (cycles 29/79) was invisible there.
+        let dir = std::env::temp_dir().join(format!("ab-doctortrust-{}", std::process::id()));
+        let ldir = dir.join(".autobuild");
+        std::fs::create_dir_all(&ldir).unwrap();
+        std::fs::write(ldir.join("lessons.md"), "x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        cfg.lessons_trusted = false;
+        let line = doctor(&cfg);
+        assert!(line.contains("(untrusted)"), "untrusted lessons unmarked: {line}");
+        cfg.lessons_trusted = true;
+        let line = doctor(&cfg);
+        assert!(line.contains("(trusted)"), "trusted lessons unmarked: {line}");
+        assert!(!line.contains("untrusted"), "trusted lessons mislabelled: {line}");
+        // Missing file keeps the trust state visible too.
+        cfg.lessons_file = ".autobuild/nope.md".to_string();
+        cfg.lessons_trusted = false;
+        let line = doctor(&cfg);
+        assert!(line.contains("(missing) (untrusted)"), "missing lessons trust lost: {line}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -1119,6 +1119,20 @@
       "cost_usd": 0,
       "commit": "8b80d56",
       "features": "provenance-specific lessons labels (trusted vs untrusted) + plan marker; fresh-project build (recipe scaler)"
+    },
+    {
+      "cycle": 80,
+      "date": "2026-12-08",
+      "project": "Circle geometry CLI (circle.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random radii, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18344,
+      "tools": 4,
+      "prompt_tokens": 13537,
+      "completion_tokens": 5465,
+      "cost_usd": 0,
+      "commit": "ad3f2b8",
+      "features": "doctor lessons trust state shown (trusted/untrusted, incl missing); fresh-project build (circle geometry)"
     }
   ]
 }
