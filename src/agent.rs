@@ -101,7 +101,7 @@ impl<'a> Agent<'a> {
         let mut pairs: Vec<(String, String)> = Vec::new();
         let mut pending: Option<String> = None;
         for (role, content) in turns {
-            match role.as_str() {
+            match role.to_ascii_lowercase().as_str() {
                 "user" => pending = Some(content),
                 "assistant" => {
                     if let Some(u) = pending.take() {
@@ -2136,6 +2136,21 @@ mod tests {
             0
         );
         assert!(agent.history.is_empty());
+        // Foreign transcripts (other tools write the same JSONL
+        // with capitalized roles; load() already tolerates their
+        // whitespace) must pair too: role matching is
+        // case-insensitive, never silently amnesiac.
+        assert_eq!(
+            agent.seed_history(vec![
+                ("User".to_string(), "q1".to_string()),
+                ("Assistant".to_string(), "a1".to_string()),
+                ("USER".to_string(), "q2".to_string()),
+                ("assistant".to_string(), "a2".to_string()),
+            ]),
+            2
+        );
+        assert_eq!(agent.history[0], ("q1".to_string(), "a1".to_string()));
+        assert_eq!(agent.history[1], ("q2".to_string(), "a2".to_string()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

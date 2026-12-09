@@ -1321,6 +1321,18 @@
   cube calculator CLI from scratch (tools 5,
   tok 20079+6422, cached 15544), external checker passed.
   Scorecard: 116/116 projects.
+- Case-insensitive seeded role pairing: `seed_history`
+  lowercases each turn's role before matching
+  user/assistant, so transcripts written by other tools
+  (capitalized `User`/`Assistant` roles — the same foreign
+  JSONL `load_recent` already tolerates for whitespace)
+  resume with their pairs intact instead of being silently
+  dropped turn by turn. Test extended
+  `seed_history_pairs_turns_and_caps_at_six`; suites 159
+  default / 166 http green. Dogfood cycle 116 recorded:
+  spherical cap calculator CLI from scratch (tools 8,
+  tok 42067+9409, cached 35348), external checker passed.
+  Scorecard: 117/117 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

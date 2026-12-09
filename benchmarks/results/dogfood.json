@@ -1623,6 +1623,20 @@
       "cost_usd": 0,
       "commit": "fa631cf",
       "features": "session store refuses symlinked paths (.autobuild/sessions/file) on append/count/load + sync_all durability per append; fresh-project build (cube calculator)"
+    },
+    {
+      "cycle": 116,
+      "date": "2026-12-08",
+      "project": "Spherical cap calculator CLI (cap.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random R/h cases, hemisphere limit, circle identity, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 28656,
+      "tools": 8,
+      "prompt_tokens": 42067,
+      "completion_tokens": 9409,
+      "cost_usd": 0,
+      "commit": "e09ec58",
+      "features": "seed_history role matching case-insensitive (foreign JSONL User/Assistant transcripts resume instead of dropping); fresh-project build (spherical cap calculator)"
     }
   ]
 }
