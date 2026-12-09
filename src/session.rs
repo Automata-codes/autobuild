@@ -423,12 +423,70 @@ fn doctor_key_line(has_key: bool, effective_http: bool) -> String {
     }
 }
 
+/// Redact credentials embedded in a display URL: userinfo
+/// password (`scheme://user:***@host`) and sensitive query
+/// values (`?api_key=***`). Doctor output is pasted into
+/// bug reports/logs, where URL credentials must not survive
+/// (OWASP Logging Cheat Sheet). Display-only; the dialed
+/// endpoint itself is untouched.
+fn redact_url_credentials(url: &str) -> String {
+    let mut out = url.to_string();
+    if let Some(scheme_end) = out.find("://") {
+        let auth_start = scheme_end + 3;
+        let auth_end = out[auth_start..]
+            .find(|c| c == '/' || c == '?' || c == '#')
+            .map(|i| auth_start + i)
+            .unwrap_or(out.len());
+        if let Some(at) = out[auth_start..auth_end].rfind('@') {
+            let at = auth_start + at;
+            if let Some(colon) = out[auth_start..at].find(':') {
+                out.replace_range(auth_start + colon + 1..at, "***");
+            }
+        }
+    }
+    if let Some(q) = out.find('?') {
+        let (head, rest) = out.split_at(q + 1);
+        let (query, frag) = match rest.find('#') {
+            Some(h) => (&rest[..h], &rest[h..]),
+            None => (rest, ""),
+        };
+        let redacted: Vec<String> = query
+            .split('&')
+            .map(|pair| {
+                let key = pair.split('=').next().unwrap_or(pair);
+                let lk = key.to_ascii_lowercase();
+                if pair.contains('=')
+                    && matches!(
+                        lk.as_str(),
+                        "api_key"
+                            | "apikey"
+                            | "key"
+                            | "token"
+                            | "access_token"
+                            | "password"
+                            | "passwd"
+                            | "secret"
+                            | "auth"
+                            | "authorization"
+                    )
+                {
+                    format!("{key}=***")
+                } else {
+                    pair.to_string()
+                }
+            })
+            .collect();
+        out = format!("{head}{}{frag}", redacted.join("&"));
+    }
+    out
+}
+
 /// Doctor//model endpoint segment: an endpoint that is never
 /// dialed is marked "(unused)"; one that IS dialed over
 /// cleartext http:// is marked "(plaintext)" because the
 /// API key travels unencrypted. Pure for testability.
 fn endpoint_display_for(endpoint: &str, dialed: bool) -> String {
-    let shown = clip_display_line(endpoint, 120);
+    let shown = clip_display_line(&redact_url_credentials(endpoint), 120);
     if !dialed {
         format!("{shown} (unused)")
     } else if endpoint
@@ -996,6 +1054,31 @@ mod tests {
         assert_eq!(
             endpoint_display_for("http://example.invalid/v1", false),
             "http://example.invalid/v1 (unused)"
+        );
+    }
+
+    #[test]
+    fn endpoint_display_redacts_url_credentials() {
+        // Doctor output is pasted into bug reports: a URL with
+        // userinfo password or a credential query parameter
+        // must not print verbatim (OWASP Logging Cheat Sheet:
+        // strip URL userinfo and redact sensitive query values
+        // before anything is exported/logged).
+        let shown = endpoint_display_for("https://user:secretpw@example.invalid/v1", true);
+        assert_eq!(shown, "https://user:***@example.invalid/v1");
+        let shown = endpoint_display_for("http://user:secretpw@example.invalid/v1", true);
+        assert_eq!(shown, "http://user:***@example.invalid/v1 (plaintext)");
+        let shown = endpoint_display_for(
+            "https://example.invalid/v1?api_key=abc123&x=1&token=zzz",
+            true,
+        );
+        assert!(!shown.contains("abc123") && !shown.contains("zzz"), "{shown}");
+        assert!(shown.contains("api_key=***"), "{shown}");
+        assert!(shown.contains("x=1"), "{shown}");
+        // Username-only userinfo carries no password: unchanged.
+        assert_eq!(
+            endpoint_display_for("https://user@example.invalid/v1", true),
+            "https://user@example.invalid/v1"
         );
     }
 

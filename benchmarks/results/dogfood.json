@@ -2589,6 +2589,20 @@
       "cost_usd": 0,
       "commit": "e7a9c11",
       "features": "doctor and /model mark dialed cleartext http endpoints as (plaintext) (unused endpoints keep (unused)); fresh-project build (triacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 185,
+      "date": "2026-12-09",
+      "project": "Regular triacontagonal prism calculator CLI (triaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 16569,
+      "tools": 4,
+      "prompt_tokens": 16391,
+      "completion_tokens": 5835,
+      "cost_usd": 0,
+      "commit": "36a3f73",
+      "features": "doctor and /model redact URL credentials in the endpoint display (userinfo password and sensitive query values masked; dialed endpoint itself unchanged); fresh-project build (triacontagonal prism calculator)"
     }
   ]
 }

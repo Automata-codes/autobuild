@@ -2233,6 +2233,22 @@
   pyramid calculator CLI from scratch (tools 5, tok
   21851+6415, cached 12728), external checker passed.
   Scorecard: 185/185 projects.
+- Endpoint display redacts URL credentials: doctor and
+  `/model` printed the configured endpoint verbatim, so a
+  `user:password@host` userinfo or `?api_key=` query value
+  would leak into pasted bug reports (OWASP Logging Cheat
+  Sheet: strip URL userinfo and redact sensitive query
+  values before export/log). The shared display helper now
+  masks the userinfo password (`user:***@`) and sensitive
+  query values (`api_key`, `token`, `password`, …) before
+  clipping/marking; the dialed endpoint is untouched and
+  username-only userinfo is unchanged. Test
+  `endpoint_display_redacts_url_credentials`; suites 200
+  default / 209 http green, plus live doctor smoke
+  (password and api_key absent from output). Dogfood
+  cycle 185 recorded: triacontagonal prism calculator CLI
+  from scratch (tools 4, tok 16391+5835, cached 6212),
+  external checker passed. Scorecard: 186/186 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
