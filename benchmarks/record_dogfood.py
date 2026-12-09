@@ -56,7 +56,26 @@ def write_atomic(path: Path, text: str) -> None:
 
 
 def load() -> dict:
-    return json.loads(JSON_PATH.read_text(encoding="utf-8")) if JSON_PATH.exists() else {"records": []}
+    doc = (
+        json.loads(JSON_PATH.read_text(encoding="utf-8"))
+        if JSON_PATH.exists()
+        else {"records": []}
+    )
+    # Integrity on every load (not only --add): a hand-edited or
+    # corrupt scorecard must refuse cleanly here instead of
+    # crashing render() with a KeyError or silently rendering
+    # duplicate cycle ids (the docstring promises unique ids).
+    if not isinstance(doc, dict) or not isinstance(doc.get("records"), list):
+        raise SystemExit("dogfood records file must be an object with a records list")
+    seen = set()
+    for rec in doc["records"]:
+        if not isinstance(rec, dict):
+            raise SystemExit("dogfood record is not a JSON object")
+        validate(rec)
+        if rec["cycle"] in seen:
+            raise SystemExit(f"duplicate cycle {rec['cycle']} in dogfood records")
+        seen.add(rec["cycle"])
+    return doc
 
 
 def validate(rec: dict) -> None:

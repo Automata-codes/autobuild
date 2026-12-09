@@ -2442,6 +2442,20 @@
   calculator CLI from scratch (tools 4, tok 16445+5792,
   cached 12100), external checker passed. Scorecard:
   198/198 projects.
+- Dogfood scorecard validates on every load: validation
+  (shape, required keys, ranges, unique cycle ids) ran
+  only on `--add`; a hand-edited or corrupt
+  `dogfood.json` crashed regeneration with a raw
+  `KeyError` or silently rendered duplicate cycles.
+  `load()` now checks the document shape, validates every
+  record, and refuses duplicate cycle ids with clean
+  `SystemExit`s. All 198 existing records pass the same
+  validation (verified before enforcing). Suites 206
+  default / 217 http green (scripts-only change); mock
+  bench 0/2 documented. Dogfood cycle 198 recorded:
+  heptatriacontagonal pyramid calculator CLI from scratch
+  (tools 4, tok 17148+6170, cached 12740), external
+  checker passed. Scorecard: 199/199 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

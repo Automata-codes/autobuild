@@ -2771,6 +2771,20 @@
       "cost_usd": 0,
       "commit": "501be4c",
       "features": "brand sweep strips control characters from printed verdict lines (crafted filenames cannot inject terminal escapes); also reworded one changelog mention so the repo sweep is green again; fresh-project build (hexatriacontagonal prism calculator)"
+    },
+    {
+      "cycle": 198,
+      "date": "2026-12-09",
+      "project": "Regular heptatriacontagonal pyramid calculator CLI (heptatriapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18487,
+      "tools": 4,
+      "prompt_tokens": 17148,
+      "completion_tokens": 6170,
+      "cost_usd": 0,
+      "commit": "51c4c21",
+      "features": "dogfood scorecard validates on every load (shape, per-record validation, unique cycle ids; corrupt/hand-edited files refuse cleanly instead of KeyError or silent duplicates); fresh-project build (heptatriacontagonal pyramid calculator)"
     }
   ]
 }
