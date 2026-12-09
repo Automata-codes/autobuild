@@ -4881,6 +4881,25 @@
   5499+362, cached 4444) — live lesson line
   reads "mutations=0 shell=1"; external checker
   passed. Scorecard: 323/328 projects.
+- Research-only one-shot persistence audit (no
+  product change): mapped from SWE-bench
+  (Jimenez et al., arXiv:2310.06770, fetched
+  this cycle) — recorded state must mean exactly
+  what the protocol claims. Audited one-shot
+  session persistence in main.rs: seeding reads
+  the store only when one exists, and the turn
+  is appended back ONLY on resumed workspaces
+  (seeded > 0), so fresh one-shot and benchmark
+  workspaces stay pristine by construction —
+  deliberate and documented in code; append
+  failures are best-effort by the same
+  never-break-the-loop philosophy as lessons.
+  No evidenced gap, so no churn edits. Dogfood
+  cycle 328 recorded: URL parser/normalizer CLI
+  from scratch (tools 5, tok 32206+20421, cached
+  23864), external checker passed vs an
+  independent urllib-based reference.
+  Scorecard: 324/329 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
