@@ -2407,6 +2407,20 @@
       "cost_usd": 0,
       "commit": "f250ce1",
       "features": "grep and pre-retrieval disclose non-regular skips (FIFO/device/broken-link entries counted with skipped markers; directories stay silent, hit counts unaffected); fresh-project build (tricosagonal prism calculator)"
+    },
+    {
+      "cycle": 172,
+      "date": "2026-12-09",
+      "project": "Regular tetracosagonal pyramid calculator CLI (tetrapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats (first run of checker used a wrong hardcoded ba(1) decimal; corrected to formula-computed value, agent was exact)",
+      "result": "pass",
+      "perf_ms": 17468,
+      "tools": 5,
+      "prompt_tokens": 21828,
+      "completion_tokens": 6112,
+      "cost_usd": 0,
+      "commit": "aefbcf5",
+      "features": "brand sweep fails closed on non-regular entries (FIFO/device/socket/dangling link reported INCOMPLETE instead of silent skip to CLEAN) and bounds its read by construction (rb read cap+1); fresh-project build (tetracosagonal pyramid calculator)"
     }
   ]
 }

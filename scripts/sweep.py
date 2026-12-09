@@ -9,6 +9,7 @@ Usage: python3 scripts/sweep.py [root]
 """
 import os
 import pathlib
+import stat
 import sys
 
 ROOT = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else ".").resolve()
@@ -44,29 +45,46 @@ for dirpath, dirnames, filenames in os.walk(ROOT, onerror=on_walk_error):
         if name in SKIP_FILES:
             continue
         path = pathlib.Path(dirpath) / name
-        if not path.is_file():
+        # Fail closed on anything that is not a regular file
+        # (FIFO/device/socket/dangling link): silently skipping
+        # it would let the sweep print CLEAN over unscanned
+        # product-tree entries. stat() follows symlinks, so a
+        # link to a regular file is still scanned as before.
+        try:
+            st = path.stat()
+        except OSError:
+            unreadable.append(f"{path.relative_to(ROOT)}")
+            continue
+        if not stat.S_ISREG(st.st_mode):
+            unreadable.append(
+                f"{path.relative_to(ROOT)} (not a regular file)"
+            )
             continue
         # Bound the read: whole-file reads of oversized files
         # (generated blobs, vendored dumps) cost unbounded
         # memory/time. Oversized files fail closed as
         # INCOMPLETE rather than being scanned unbounded.
-        try:
-            size = path.stat().st_size
-        except OSError:
-            unreadable.append(f"{path.relative_to(ROOT)}")
-            continue
-        if size > MAX_SCAN_BYTES:
+        if st.st_size > MAX_SCAN_BYTES:
             unreadable.append(
-                f"{path.relative_to(ROOT)} (too large to scan: {size} bytes)"
+                f"{path.relative_to(ROOT)} (too large to scan: {st.st_size} bytes)"
             )
             continue
         try:
-            text = path.read_text(errors="ignore")
+            with open(path, "rb") as fh:
+                data = fh.read(MAX_SCAN_BYTES + 1)
         except OSError:
             # Fail closed: an unreadable product file must not let
             # the sweep pass blind (it may contain banned terms).
             unreadable.append(f"{path.relative_to(ROOT)}")
             continue
+        if len(data) > MAX_SCAN_BYTES:
+            # Grew past the cap between stat and read: the bound
+            # is enforced by the read itself, not the prior stat.
+            unreadable.append(
+                f"{path.relative_to(ROOT)} (too large to scan: over {MAX_SCAN_BYTES} bytes)"
+            )
+            continue
+        text = data.decode(errors="ignore")
         low = text.lower()
         for term in AVOID:
             if term in low:

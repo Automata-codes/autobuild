@@ -2022,6 +2022,26 @@
   tricosagonal prism calculator CLI from scratch (tools 4,
   tok 16100+5924, cached 12100), external checker passed.
   Scorecard: 172/172 projects.
+- Brand sweep fails closed on non-regular entries:
+  `scripts/sweep.py` skipped anything `is_file()` rejected
+  (FIFO/device/socket/dangling link) and could still print
+  SWEEP CLEAN over unscanned product-tree entries —
+  contradicting its fail-closed policy for unreadable and
+  oversized files (cycles 140–152). It now stats (following
+  symlinks, so links to regular files still scan), reports
+  non-regular/unstat-able entries as INCOMPLETE, and reads
+  binary `MAX+1` bytes so growth between stat and read
+  cannot reopen the unbounded slurp (over-cap fails closed
+  as too large). Fixture evidence: FIFO tree now INCOMPLETE
+  exit 1 (was CLEAN exit 0); clean+symlink tree CLEAN;
+  banned-term tree FAILED; dangling-link tree INCOMPLETE;
+  repo sweep still CLEAN. Suites 193 default / 201 http
+  green (scripts-only change). Dogfood cycle 172 recorded:
+  tetracosagonal pyramid calculator CLI from scratch
+  (tools 5, tok 21828+6112, cached 17464), external checker
+  passed (first checker run used a wrong hardcoded decimal;
+  corrected to the formula value — the agent was exact).
+  Scorecard: 173/173 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
