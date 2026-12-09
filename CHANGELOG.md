@@ -2852,6 +2852,24 @@
   Dogfood cycle 223 recorded: CSV summarizer CLI from
   scratch (tools 10, tok 91233+73723, cached 79328),
   external checker passed. Scorecard: 224/224 projects.
+- Merge loader read bounded at 256MiB: `merge_official`'s
+  `load_doc` still read whole files with `read_text`
+  (cycle-223 pattern missed this loader): a ~300MiB
+  fixture loaded fully in 1.7s, and non-UTF-8 input raised
+  a raw `UnicodeDecodeError` traceback instead of a named
+  refusal. `load_doc` now uses the same capped binary
+  read (256MiB, generous vs MB-scale official.json files;
+  bytes-actually-read so the cap holds under growth) and
+  maps OSError/UnicodeDecodeError to clean named
+  refusals. The missing-destination behavior (empty
+  records) is unchanged. Evidence: huge fixture refused
+  in 0.16s post-fix; bad-UTF-8 refuses cleanly; missing
+  and valid files load as before. Suites 210 default /
+  221 http green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 224 recorded: HTTP JSON API
+  server from scratch (tools 7, tok 42042+8054, cached
+  33440), external checker passed. Scorecard: 225/225
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

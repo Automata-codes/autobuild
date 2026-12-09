@@ -3135,6 +3135,20 @@
       "cost_usd": 0,
       "commit": "d4731f2",
       "features": "instances file read bounded at 256MiB with clean refusals for oversized/unreadable/non-UTF-8 files (was whole-file read_text: 300MiB fixture loaded fully in 2.1s); fresh-project build (CSV summarizer CLI)"
+    },
+    {
+      "cycle": 224,
+      "date": "2026-12-09",
+      "project": "HTTP JSON API server CLI (apiserver.py, stdlib) from scratch",
+      "checker": "independent http.client client against ephemeral-port server: health/echo/sum/items flows with computed expectations, error cases, per-server isolation, CLI listening-line smoke",
+      "result": "pass",
+      "perf_ms": 27165,
+      "tools": 7,
+      "prompt_tokens": 42042,
+      "completion_tokens": 8054,
+      "cost_usd": 0,
+      "commit": "c734f82",
+      "features": "merge_official load_doc read bounded at 256MiB with clean refusals for oversized/non-UTF-8 files (was whole-file read_text; 300MiB fixture loaded in 1.7s, bad UTF-8 tracebacked); fresh-project build (HTTP JSON API server)"
     }
   ]
 }

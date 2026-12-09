@@ -56,11 +56,31 @@ def write_atomic(path: Path, text: str) -> None:
     os.replace(tmp, path)
 
 
+# Bounded ingest (cycle 223 pattern): official.json-scale
+# files are a few MB; 256MiB read cap refuses junk before
+# memory is spent, bytes-actually-read so the cap holds
+# under a growing file.
+MAX_DOC_BYTES = 256 * 1024 * 1024
+
+
 def load_doc(path: Path) -> dict:
     if not path.exists():
         return {"records": []}
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"))
+        with path.open("rb") as f:
+            raw = f.read(MAX_DOC_BYTES + 1)
+    except OSError as e:
+        raise SystemExit(f"{path}: cannot read file: {e}")
+    if len(raw) > MAX_DOC_BYTES:
+        raise SystemExit(
+            f"{path}: file exceeds {MAX_DOC_BYTES} bytes; refusing unbounded read"
+        )
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError as e:
+        raise SystemExit(f"{path}: invalid UTF-8: {e}")
+    try:
+        data = json.loads(text)
     except json.JSONDecodeError as e:
         raise SystemExit(f"{path}: invalid JSON: {e}")
     if isinstance(data, list):
