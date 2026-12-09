@@ -288,7 +288,7 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
             tui::frame(
                 "AUTOBUILD — Automata",
                 &format!("splash above · type below\n{}", splash_tools_line()),
-                &tui::status_bar(agent.provider_name(), &cfg.model, agent.history.len()),
+                &tui::status_bar(&cfg.provider, &cfg.model, agent.history.len()),
                 width,
             )
         )
@@ -438,7 +438,7 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                         tui::frame(
                             "AUTOBUILD",
                             &result.summary,
-                            &tui::status_bar(agent.provider_name(), &cfg.model, agent.history.len()),
+                            &tui::status_bar(&cfg.provider, &cfg.model, agent.history.len()),
                             72,
                         )
                     )

@@ -4758,6 +4758,33 @@
   30752), external checker passed vs an
   independent reference implementation.
   Scorecard: 319/323 projects.
+- TUI status bar mirrors doctor provider
+  display: mapped from Reflexion (Shinn et al.,
+  arXiv:2303.11366, fetched this cycle) —
+  feedback surfaces must stay consistent or the
+  episodic record diverges. `status_bar`
+  rendered a blank segment for blank providers
+  and the factory's bare "error" for unknown
+  configured names, while doctor marks
+  "(default)"/"(unknown: expected http or mock)"
+  (cycles 121/272). The bar now normalizes via
+  normalize_provider_name: blank -> "(default)"
+  (fn-level parity; Config::load defaults make
+  it unreachable live), known names normalized,
+  unknown shown as "<name> (unknown)"; both
+  callers pass the configured provider instead
+  of the effective provider_name(). Test
+  `status_bar_marks_blank_and_unknown_providers`.
+  Suites 253 default / 278 http green; release
+  http build ok; mock bench 0/2 documented.
+  Dogfood cycle 323 recorded as FAIL (honest):
+  the agent probe's Run B expected "(default)"
+  live, but init config sets provider=http so
+  the bar correctly shows "http"; the agent
+  burned max turns (51 tools, 374s) investigating
+  instead of adapting. Product behavior
+  verified independently (bogus marked, HTTP
+  normalized). Scorecard: 319/324 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

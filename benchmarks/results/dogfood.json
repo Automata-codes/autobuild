@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -4521,6 +4521,20 @@
       "cost_usd": 0,
       "commit": "3dc715a",
       "features": "research-only docs audit: docs/DESIGN.md and RECON.md verified as honest historical v0.1-scoped records (no stale current-state claims), OFFICIAL.md headline matches corrected trial-1 record, benchmarks README clean; no product change this cycle; fresh-project build (CSV-to-JSON converter)"
+    },
+    {
+      "cycle": 323,
+      "date": "2026-12-09",
+      "project": "TUI provider-display probe (tuiprobe.py, stdlib) against live --tui session",
+      "checker": "agent script exits 1 (Run B red: expected (default) but init config sets provider=http so bar shows http; bogus/HTTP runs pass); independent probe confirms bogus (unknown) marked and HTTP normalized live; (default) branch is fn-level doctor parity unreachable via Config::load defaults",
+      "result": "fail",
+      "perf_ms": 374198,
+      "tools": 51,
+      "prompt_tokens": 802616,
+      "completion_tokens": 42227,
+      "cost_usd": 0,
+      "commit": "12dc1b0",
+      "features": "status_bar mirrors doctor provider display (blank=(default) fn-level, unknown marked, case normalized via normalize_provider_name) and callers pass configured provider; dogfood FAILED: agent hit max_turns (50) investigating its flawed Run B expectation instead of adapting, probe exits 1 on that check while product behavior verified correct independently"
     }
   ]
 }

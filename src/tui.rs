@@ -96,10 +96,22 @@ pub fn frame(title: &str, body: &str, status: &str, width: usize) -> String {
 }
 
 pub fn status_bar(provider: &str, model: &str, turns: usize) -> String {
-    // Blank models render "(empty)" (doctor//model parity,
-    // cycles 270-271) instead of an empty segment.
+    // Doctor parity (cycles 121/270-272): blank models render
+    // "(empty)", blank providers "(default)" (factory http),
+    // and unknown provider names are marked instead of a blank
+    // segment or a bare factory "error".
     let model = if model.trim().is_empty() { "(empty)" } else { model };
-    format!("autobuild · {provider} · {model} · turns {turns}")
+    let shown = if provider.trim().is_empty() {
+        "(default)".to_string()
+    } else {
+        let normalized = crate::provider::normalize_provider_name(provider);
+        if matches!(normalized.as_str(), "http" | "mock" | "") {
+            normalized
+        } else {
+            format!("{provider} (unknown)")
+        }
+    };
+    format!("autobuild · {shown} · {model} · turns {turns}")
 }
 
 #[cfg(test)]
@@ -193,5 +205,17 @@ mod tests {
     #[test]
     fn status_bar_contents() {
         assert_eq!(status_bar("mock", "m1", 2), "autobuild · mock · m1 · turns 2");
+    }
+
+    #[test]
+    fn status_bar_marks_blank_and_unknown_providers() {
+        // Doctor parity (cycles 272/121): the TUI bar rendered a
+        // blank segment for blank provider names and a bare
+        // "error" (the factory's effective name) for unknown
+        // configured names - neither says what is wrong.
+        assert_eq!(status_bar("", "m", 0), "autobuild · (default) · m · turns 0");
+        assert_eq!(status_bar("  ", "m", 0), "autobuild · (default) · m · turns 0");
+        assert_eq!(status_bar("bogus", "m", 0), "autobuild · bogus (unknown) · m · turns 0");
+        assert_eq!(status_bar("HTTP", "m", 1), "autobuild · http · m · turns 1");
     }
 }
