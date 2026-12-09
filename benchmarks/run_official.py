@@ -576,6 +576,7 @@ def main():
     ap.add_argument("--timeout", type=_positive_int, default=1800)
     ap.add_argument("--setup-timeout", type=_positive_int, default=900)
     ap.add_argument("--eval-timeout", type=_positive_int, default=900)
+    ap.add_argument("--strict", action="store_true", help="exit 1 unless all instances resolved (run_bench parity)")
     ap.add_argument("--prune-work", action="store_true",
                     help="remove each instance's work dir (clone + venv) after its record is persisted; repeat trials then re-clone. Default off: dirs are retained for trial reuse.")
     args = ap.parse_args()
@@ -695,7 +696,9 @@ def main():
     write_atomic(out, json.dumps(summary, indent=2))
     print(f"\nresolved {summary['resolved']}/{summary['instances']} · "
           f"tokens {summary['total_tokens']} · cost ${summary['total_cost_usd']} · -> {out}")
-    return 0
+    # --strict parity with run_bench: scripts/CI gating on a
+    # cohort must not need to parse the JSON to learn it failed.
+    return 1 if (args.strict and summary['resolved'] < summary['instances']) else 0
 
 
 if __name__ == "__main__":

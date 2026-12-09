@@ -5325,6 +5325,27 @@
   agent script rerun green (5 PASS) plus an
   independent probe passed. Scorecard:
   342/347 projects.
+- run_official gains --strict: mapped from
+  the SWE-bench leaderboards (swebench.com,
+  fetched this cycle) — published results are
+  argued from executed outcomes, and a cohort
+  runner must be able to fail a gate. Auditing
+  runner parity found run_bench's --strict
+  (exit 1 unless all pass) had no counterpart:
+  run_official always exited 0, so scripts/CI
+  could only learn of a failed cohort by
+  parsing JSON. It now accepts --strict and
+  returns 1 when resolved < instances (default
+  unchanged: exit 0). Verified without a real
+  cohort via a monkeypatched import harness
+  (strict+unresolved=1, plain+unresolved=0,
+  strict+resolved=0). Suites unchanged 268
+  default / 294 http (no Rust change); mock
+  bench 0/2 documented. Dogfood cycle 347
+  recorded: strict harness probe (tools 14,
+  tok 73733+15633, cached 46320); agent script
+  rerun green plus an independent harness
+  passed. Scorecard: 343/348 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

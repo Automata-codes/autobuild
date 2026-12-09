@@ -4857,6 +4857,20 @@
       "cost_usd": 0,
       "commit": "e9ea5dc",
       "features": "CLI --help parity guard test (every accepted long flag + subcommand listed; every advertised --flag real, EXAMPLES scoped out) extending cycle-345 slash guard; mutation-proven (--tui renamed in help -> named failure, restored); no product behavior change; fresh-project build (live CLI help probe)"
+    },
+    {
+      "cycle": 347,
+      "date": "2026-12-09",
+      "project": "Strict-mode probe (strictprobe.py, stdlib): run_official --strict exit parity via import harness",
+      "checker": "agent script rerun green (help parity + 3 exit cases) plus independent harness before dispatch: strict+unresolved=1, plain+unresolved=0, strict+resolved=0; suites unchanged 268/294 (no Rust change)",
+      "result": "pass",
+      "perf_ms": 56525,
+      "tools": 14,
+      "prompt_tokens": 73733,
+      "completion_tokens": 15633,
+      "cost_usd": 0,
+      "commit": "a6c0b28",
+      "features": "run_official gains --strict (exit 1 unless all instances resolved), mirroring run_bench so CI/scripts can gate a cohort without parsing JSON; default behavior unchanged (exit 0); fresh-project build (strict harness probe)"
     }
   ]
 }
