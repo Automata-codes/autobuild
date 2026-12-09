@@ -615,6 +615,20 @@
       "cost_usd": 0,
       "commit": "866bd15",
       "features": "direct list/grep truncation cap markers (parity with model/MCP paths); fresh-project build (seeded picker)"
+    },
+    {
+      "cycle": 44,
+      "date": "2026-12-08",
+      "project": "Duration parser/formatter CLI (durparse.py, stdlib) from scratch",
+      "checker": "unseen valid/invalid grammars (repeats, spacing, signs/decimals) + canonical format recomputation, round-trips, CLI errors",
+      "result": "pass",
+      "perf_ms": 115053,
+      "tools": 7,
+      "prompt_tokens": 51035,
+      "completion_tokens": 47583,
+      "cost_usd": 0,
+      "commit": "cc9fed2",
+      "features": "streaming read_range (8KiB chunks, stop at page end, char offsets); pass after 1 correction iteration (attempt 1 died on repeated empty replies with no file; retry passed); totals summed across both runs"
     }
   ]
 }

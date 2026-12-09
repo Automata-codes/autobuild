@@ -468,6 +468,21 @@
   Dogfood cycle 43 recorded: seeded random picker CLI from
   scratch (tools 6, tok 23904+11351, cached 17836), external
   checker passed. Scorecard: 44/44 projects.
+- Streaming `read_range`: paged reads now decode in 8 KiB
+  chunks and stop once `offset + max_chars` characters have
+  been produced, instead of `fs::read`-ing the entire file
+  (a huge log/object cost full-size allocation and an
+  EOF-wait for a single small page). Character-offset
+  semantics preserved (multibyte sequences straddling chunk
+  boundaries are held for refill; invalid bytes decode to one
+  replacement char per byte). Test
+  `read_range_stops_without_reading_to_eof` (FIFO writer held
+  open 3s: RED waited 3.0s, GREEN returns the page instantly);
+  98 tests green, zero warnings. Dogfood cycle 44 recorded
+  honestly: duration parser CLI — attempt 1 died on repeated
+  empty replies (no file created), correction retry passed
+  external checker; totals summed (tools 7, tok
+  51035+47583). Scorecard: 45/45 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

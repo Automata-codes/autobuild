@@ -71,23 +71,96 @@ pub fn read_file(workspace: &Path, rel: &str, max_bytes: usize) -> Result<String
     Ok(String::from_utf8_lossy(slice).to_string())
 }
 
-/// Paged read for large files: `max_bytes` starting at byte `offset`.
+/// Paged read for large files: at most `max_chars` starting at
+/// character `offset`, streamed in 8 KiB chunks and stopping as
+/// soon as the page is filled — the old implementation read the
+/// entire file into memory before skipping (a huge log/object
+/// cost full-size allocation + EOF wait for one small page).
+/// Offsets/limits are in CHARACTERS (what the model sees and can
+/// count), not bytes: byte paging split multibyte characters
+/// into replacement chars and made page arithmetic unreliable.
+/// Invalid bytes decode to one replacement char per byte (lossy
+/// whole-file decoding can group some invalid sequences; page
+/// boundaries on malformed binary are approximate by nature).
 pub fn read_range(
     workspace: &Path,
     rel: &str,
     offset: usize,
     max_chars: usize,
 ) -> Result<String, ToolError> {
+    use std::io::Read as _;
     let path = resolve_inside(workspace, rel)?;
     if !path.exists() {
         return Err(ToolError::NotFound(path));
     }
-    let bytes = std::fs::read(&path).map_err(ToolError::Io)?;
-    let text = String::from_utf8_lossy(&bytes);
-    // Offsets/limits are in CHARACTERS (what the model sees and can
-    // count), not bytes: byte paging split multibyte characters
-    // into replacement chars and made page arithmetic unreliable.
-    Ok(text.chars().skip(offset).take(max_chars).collect())
+    let file = std::fs::File::open(&path).map_err(ToolError::Io)?;
+    let mut reader = std::io::BufReader::with_capacity(8192, file);
+    let target = offset.saturating_add(max_chars);
+    let mut out = String::new();
+    let mut seen: usize = 0;
+    let mut buf: Vec<u8> = Vec::new();
+    let mut pos: usize = 0;
+    let mut eof = false;
+    while seen < target {
+        if pos >= buf.len() {
+            if eof {
+                break;
+            }
+            buf.clear();
+            pos = 0;
+            let mut chunk = [0u8; 8192];
+            match reader.read(&mut chunk) {
+                Ok(0) => eof = true,
+                Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                Err(e) => return Err(ToolError::Io(e)),
+            }
+            continue;
+        }
+        let b0 = buf[pos];
+        let expected = if b0 < 0x80 {
+            1
+        } else if (0xC0..=0xDF).contains(&b0) {
+            2
+        } else if (0xE0..=0xEF).contains(&b0) {
+            3
+        } else if (0xF0..=0xF7).contains(&b0) {
+            4
+        } else {
+            1
+        };
+        if pos + expected > buf.len() {
+            if eof {
+                // Incomplete trailing sequence: one replacement char.
+                if seen >= offset {
+                    out.push('\u{FFFD}');
+                }
+                break;
+            }
+            // Character straddles the chunk boundary: keep the tail
+            // and refill so the full sequence can be decoded.
+            let tail: Vec<u8> = buf[pos..].to_vec();
+            buf.clear();
+            buf.extend_from_slice(&tail);
+            pos = 0;
+            let mut chunk = [0u8; 8192];
+            match reader.read(&mut chunk) {
+                Ok(0) => eof = true,
+                Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                Err(e) => return Err(ToolError::Io(e)),
+            }
+            continue;
+        }
+        let (ch, consumed) = match std::str::from_utf8(&buf[pos..pos + expected]) {
+            Ok(s) => (s.chars().next().unwrap_or('\u{FFFD}'), expected),
+            Err(_) => ('\u{FFFD}', 1),
+        };
+        pos += consumed;
+        if seen >= offset {
+            out.push(ch);
+        }
+        seen += 1;
+    }
+    Ok(out)
 }
 
 /// Write is only for callers that recorded explicit user approval.
@@ -360,6 +433,40 @@ mod tests {
     #[test]
     fn write_needs_approval() {
         assert!(write_file(Path::new("/tmp"), "x.txt", "hi", false).is_err());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn read_range_stops_without_reading_to_eof() {
+        // Paging must stream: asking for 3 chars must not require
+        // consuming the whole input. A FIFO whose writer stays
+        // open for 3s exposes whole-file reads as a hang-until-EOF.
+        use std::io::Write as _;
+        let dir = std::env::temp_dir().join(format!("ab-rangefifo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let fifo = dir.join("big.txt");
+        let st = std::process::Command::new("mkfifo")
+            .arg(&fifo)
+            .status()
+            .unwrap();
+        assert!(st.success());
+        let writer_path = fifo.clone();
+        std::thread::spawn(move || {
+            if let Ok(mut f) = std::fs::OpenOptions::new().write(true).open(&writer_path) {
+                let _ = f.write_all(b"0123456789");
+                let _ = f.flush();
+                std::thread::sleep(std::time::Duration::from_secs(3));
+            }
+        });
+        let start = std::time::Instant::now();
+        let out = read_range(&dir, "big.txt", 2, 3).unwrap();
+        assert_eq!(out, "234");
+        assert!(
+            start.elapsed() < std::time::Duration::from_millis(1500),
+            "paged read waited for EOF instead of streaming: {:?}",
+            start.elapsed()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
