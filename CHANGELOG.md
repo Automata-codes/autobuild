@@ -5695,6 +5695,32 @@
   agent script rerun green (3 PASS) plus an
   independent probe passed. Scorecard:
   357/363 projects.
+- Grep gains a limit parameter: mapped from
+  Anthropic's tool-writing guidance
+  (anthropic.com/engineering/writing-tools-for-agents,
+  fetched previous cycle) — pagination/range
+  selection with sensible defaults steers
+  agents to token-efficient strategies. Grep
+  had only a fixed internal cap (50 agent /
+  100 MCP); both surfaces now accept an
+  optional limit through one shared helper
+  (missing -> surface default, 0 -> 500 hard
+  max, clamped 1..=500), the tool schema
+  documents it, and the truncation marker
+  states the EFFECTIVE limit instead of a
+  hard-coded constant. Direct-grammar grep
+  keeps its terse fixed form. Tests:
+  `grep_effective_limit_clamps_to_hard_max` +
+  `grep_tool_honors_limit_argument`. Suites
+  276 default / 302 http green (zero
+  warnings); release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 363
+  recorded: live MCP probe (tools 4, tok
+  17814+6749, cached 13508); agent script
+  rerun green (3 PASS) plus independent MCP
+  probes passed (schema, paging, default,
+  limit=0 hard-max). Scorecard: 358/364
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

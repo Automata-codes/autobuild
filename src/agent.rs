@@ -1269,13 +1269,14 @@ impl<'a> Agent<'a> {
                         .or_else(|| arg_string(args, "needle"))
                         .or_else(|| arg_string(args, "query"))
                         .ok_or("missing arg: pattern")?;
-                    tools::grep_capped(ws, &pattern, 50)
+                    let limit = tools::grep_effective_limit(arg_u64(args, "limit"), 50);
+                    tools::grep_capped(ws, &pattern, limit)
                         .map(|(h, truncated)| {
                             let n = tools::real_hit_count(&h);
                             if h.is_empty() {
                                 "(no matches)".to_string()
                             } else if truncated {
-                                format!("{}\n{}", tools::cap_marker(n + 1, 50, "matches"), h.join("\n"))
+                                format!("{}\n{}", tools::cap_marker(n + 1, limit, "matches"), h.join("\n"))
                             } else {
                                 h.join("\n")
                             }
@@ -4469,6 +4470,42 @@ mod tests {
             "grep cap not marked:\n{out}"
         );
         assert!(!out.contains("needle line 59"), "grep cap not actually applied:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grep_tool_honors_limit_argument() {
+        // Token-efficiency steering (tool-writing principles):
+        // the model can request a smaller (or larger, bounded)
+        // grep page instead of always receiving the fixed
+        // default cap; the truncation marker must state the
+        // EFFECTIVE limit, not the historical constant.
+        let dir = std::env::temp_dir().join(format!("ab-greplimit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let lines: Vec<String> = (0..5).map(|i| format!("needle line {i}")).collect();
+        std::fs::write(dir.join("many.py"), lines.join("\n")).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: r#"{"pattern":"needle line","limit":2}"#.to_string(),
+        };
+        let out = agent.execute_tool(&call, true, &mut cache);
+        assert!(out.contains("needle line 0"), "first hit lost:\n{out}");
+        assert!(out.contains("needle line 1"), "second hit lost:\n{out}");
+        assert!(!out.contains("needle line 2"), "limit not applied:\n{out}");
+        assert!(
+            out.contains("[truncated: showing first 2 of at least"),
+            "marker must state effective limit 2:\n{out}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

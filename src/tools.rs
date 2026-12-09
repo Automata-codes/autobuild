@@ -505,6 +505,20 @@ pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, T
 /// completion => a result of exactly `max` hits is complete and
 /// must not be marked truncated. The probe costs a full scan
 /// only in the exactly-at-cap case (still walk/size bounded).
+/// Effective grep page size from an optional model-supplied
+/// limit: missing -> surface default (50 agent / 100 MCP),
+/// 0 -> the 500 hard max (no-limit convention, still bounded),
+/// otherwise clamped to 1..=500. Token-efficiency steering:
+/// callers can ask for smaller pages instead of always
+/// receiving the default cap.
+pub fn grep_effective_limit(requested: Option<u64>, default: usize) -> usize {
+    match requested {
+        None => default,
+        Some(0) => 500,
+        Some(n) => (n as usize).clamp(1, 500),
+    }
+}
+
 pub fn grep_capped(
     workspace: &Path,
     needle: &str,
@@ -873,6 +887,19 @@ mod tests {
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "edited content\n");
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grep_effective_limit_clamps_to_hard_max() {
+        // Pagination steering with a hard ceiling: missing ->
+        // surface default, 0 -> hard max (no-limit convention),
+        // anything else clamped into 1..=500.
+        assert_eq!(grep_effective_limit(None, 50), 50);
+        assert_eq!(grep_effective_limit(None, 100), 100);
+        assert_eq!(grep_effective_limit(Some(0), 50), 500);
+        assert_eq!(grep_effective_limit(Some(1), 50), 1);
+        assert_eq!(grep_effective_limit(Some(7), 50), 7);
+        assert_eq!(grep_effective_limit(Some(99999), 50), 500);
     }
 
     #[test]

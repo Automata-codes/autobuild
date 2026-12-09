@@ -123,7 +123,7 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         ToolDef {
             name: "grep",
             description: "Search workspace text for a literal string. Returns path:line:content matches. Use to find definitions/usages before editing. Case-sensitive literal substring, not a regex. Skipped files (binary/symlink/unreadable/oversized) are reported as [skipped ...] markers in the result.",
-            parameters: r#"{"type":"object","properties":{"pattern":{"type":"string"}},"required":["pattern"]}"#,
+            parameters: r#"{"type":"object","properties":{"pattern":{"type":"string"},"limit":{"type":"integer","description":"Max matches to return (default 50; 0 = max 500)"}},"required":["pattern"]}"#,
         },
         ToolDef {
             name: "run_shell",

@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -5081,6 +5081,20 @@
       "cost_usd": 0,
       "commit": "bb8518e",
       "features": "direct write with empty content is now a syntax error teaching the form (mirrors Edit syntax arm) instead of silently truncating the target to zero bytes; Write syntax added to direct_failed lesson prefixes; no-colon form still falls through to model loop by filter design; fresh-project build (live write probe)"
+    },
+    {
+      "cycle": 363,
+      "date": "2026-12-09",
+      "project": "MCP grep-limit probe (mcpprobe.py, stdlib) against live mcp-serve",
+      "checker": "agent script rerun green (3 PASS) plus independent MCP probes: schema exposes limit, limit=2 pages to 2 hits with showing-first-2 marker, default returns all 5 without marker, limit=0 returns all 5 via hard max",
+      "result": "pass",
+      "perf_ms": 16750,
+      "tools": 4,
+      "prompt_tokens": 17814,
+      "completion_tokens": 6749,
+      "cost_usd": 0,
+      "commit": "f4d633b",
+      "features": "grep tools gain optional limit parameter (shared grep_effective_limit: missing->default 50 agent/100 MCP, 0->500 hard max, clamped 1..500) with truncation marker stating the effective limit; tool schema updated in agent + MCP surfaces; fresh-project build (live MCP probe)"
     }
   ]
 }
