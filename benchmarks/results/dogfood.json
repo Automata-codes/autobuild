@@ -5053,6 +5053,20 @@
       "cost_usd": 0,
       "commit": "4fee755",
       "features": "research-only audit (no product change): reasoning-budget/prefix audit per OpenAI reasoning guide - live-probed 16384 reasoning-max budget + length-retry retained, every prefix change now quantified (cycles 358-359); fresh-project build (dice probabilities)"
+    },
+    {
+      "cycle": 361,
+      "date": "2026-12-09",
+      "project": "Exact-rational temperature converter CLI (tempconv.py, stdlib) from scratch",
+      "checker": "independent Kelvin-base Fraction oracle: 300 random decimals x all unit pairs byte-exact, anchors incl -40 crossover and absolute zero, 12 invalid classes with first-offender tokens, usage exits",
+      "result": "pass",
+      "perf_ms": 132229,
+      "tools": 5,
+      "prompt_tokens": 23014,
+      "completion_tokens": 6182,
+      "cost_usd": 0,
+      "commit": "4fee755",
+      "features": "research-only retention audit (no product change): live 6-pair retention expiry is gradual/order-exact (seeded_count decrements only on seeded fronts, label disappearance coincides with resumed content actually leaving context, store totals operator-visible via sessions=) - no silent-drop gap beyond quantified seed window; fresh-project build (temperature converter)"
     }
   ]
 }

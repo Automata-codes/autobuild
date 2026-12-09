@@ -5651,6 +5651,28 @@
   brute-force enumeration and independent
   Fraction DP (incl. 50d200 sum-to-1). Scorecard:
   355/361 projects.
+- Research-only retention audit (no product
+  change): mapped from OpenAI's conversation
+  state guidance (developers.openai.com/api/docs/guides/conversation-state,
+  fetched this cycle) — manual replay keeps
+  alternating history with every item preserved.
+  Autobuild's bounded replay (last 6 pairs)
+  was audited for silent live expiry: retention
+  removes oldest-first so seeded_count
+  decrements exactly on seeded fronts (and
+  saturates at zero), the untrusted label
+  disappears only when resumed content has
+  actually left the window, and store totals
+  stay operator-visible via sessions=. No
+  silent-drop gap beyond the quantified seed
+  window (cycle 359); no churn edits. Dogfood
+  cycle 361 recorded: exact-rational
+  temperature converter from scratch (tools
+  5, tok 23014+6182, cached 18360) — PASS vs
+  an independent Kelvin-base Fraction oracle
+  (300 random decimals x all unit pairs,
+  absolute-zero anchors, invalid classes).
+  Scorecard: 356/362 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
