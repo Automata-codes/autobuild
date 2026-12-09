@@ -5468,6 +5468,27 @@
   rerun green (2 PASS) plus an independent
   nested probe passed. Scorecard: 347/353
   projects.
+- Dogfood header gains Wilson CI: mapped from
+  the Terminal-Bench leaderboards
+  (tbench.ai, fetched this cycle) — resolution
+  rate is reported with its 95% confidence
+  interval alongside tokens and cost, never a
+  bare percent. The official comparison
+  already did this (compare.py Wilson); the
+  dogfood scorecard header now matches: "(98%;
+  95% Wilson CI 96%-99%)" for 347/353, same
+  formula, empty-scorecard case unchanged.
+  Also audited this cycle: direct-grammar
+  failure prefixes cover every dispatch
+  failure class (list is infallible by capped
+  walk) — no gap. Suites unchanged 271
+  default / 297 http (Python-only change);
+  mock bench 0/2 documented. Dogfood cycle
+  353 recorded: Wilson probe (tools 10, tok
+  65284+6870, cached 32892); agent script
+  rerun green (3 PASS) plus independent
+  recomputation passed. Scorecard: 348/354
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
