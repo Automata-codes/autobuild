@@ -1904,6 +1904,21 @@
   recorded: icosagonal pyramid calculator CLI from scratch
   (tools 4, tok 17315+5889, cached 12868), external checker
   passed. Scorecard: 165/165 projects.
+- Depth-aware MCP notification detection: notification
+  silence used a substring scan for `"id"` anywhere in the
+  line, so a notification with a nested `"id"` key in
+  params/arguments was answered (id:null error) — and a
+  `tools/call` notification with a nested `"id"` argument
+  executed despite no acknowledgment. Detection now uses
+  the same depth-aware top-level scan as `extract_id`.
+  Test `notification_with_nested_id_key_stays_silent`
+  (silent + no write for nested-id notifications; real
+  requests with nested ids still answer); suites 186
+  default / 194 http green, plus live stdio smoke (only
+  the ping responded, no file written). Dogfood cycle 165
+  recorded: icosagonal prism calculator CLI from scratch
+  (tools 5, tok 19612+4706, cached 15800), external checker
+  passed. Scorecard: 166/166 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

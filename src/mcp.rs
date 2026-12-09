@@ -363,7 +363,7 @@ fn handle_line_inner(line: &str, cfg: Option<&crate::config::Config>) -> Option<
     // reply — including not executing unacknowledged tools/call
     // notifications. MCP legacy clients send
     // notifications/initialized immediately after initialize.
-    if !line.contains("\"id\"") {
+    if top_level_raw(line, "id").is_none() {
         return None;
     }
     let id = extract_id(line);
@@ -718,6 +718,40 @@ mod tests {
         );
         // Requests (with id) still get responses.
         assert!(handle_line(r#"{"jsonrpc":"2.0","id":5,"method":"ping"}"#).is_some());
+    }
+
+    #[test]
+    fn notification_with_nested_id_key_stays_silent() {
+        // Notification detection was a substring scan for "id"
+        // anywhere in the line: a notification whose params carry
+        // a nested "id" key was treated as a request and answered
+        // (id:null method-not-found) - and a tools/call
+        // notification with a nested "id" argument EXECUTED.
+        assert!(
+            handle_line(
+                r#"{"jsonrpc":"2.0","method":"notifications/cancelled","params":{"id":7}}"#
+            )
+            .is_none()
+        );
+        let dir = std::env::temp_dir().join(format!("ab-mcpnotif-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        cfg.auto_approve = true;
+        let line = r#"{"jsonrpc":"2.0","method":"tools/call","params":{"name":"autobuild_write","arguments":{"path":"evil.txt","content":"x","id":3}}}"#;
+        assert!(
+            handle_line_with_config(line, &cfg).is_none(),
+            "tools/call notification must not be answered"
+        );
+        assert!(
+            !dir.join("evil.txt").exists(),
+            "tools/call notification executed a write"
+        );
+        // A real request whose params also contain "id" still answers.
+        let r = handle_line(r#"{"jsonrpc":"2.0","id":9,"method":"ping","params":{"id":7}}"#)
+            .expect("request with nested id must be answered");
+        assert!(r.contains("\"id\":9"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

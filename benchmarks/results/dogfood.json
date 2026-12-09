@@ -2309,6 +2309,20 @@
       "cost_usd": 0,
       "commit": "b185b77",
       "features": "direct read reports raw source bytes via one-byte-probe read_file_probe (no racy metadata restat, no lossy-expansion miscount, exact truncation); fresh-project build (icosagonal pyramid calculator)"
+    },
+    {
+      "cycle": 165,
+      "date": "2026-12-09",
+      "project": "Regular icosagonal prism calculator CLI (icosaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 17485,
+      "tools": 5,
+      "prompt_tokens": 19612,
+      "completion_tokens": 4706,
+      "cost_usd": 0,
+      "commit": "f95ff2e",
+      "features": "MCP notification detection is depth-aware top-level id check (nested id in params/arguments no longer answers or executes unacknowledged tools/call); fresh-project build (icosagonal prism calculator)"
     }
   ]
 }
