@@ -275,6 +275,26 @@ def main() -> int:
     if dups:
         raise SystemExit(f"duplicate task id(s): {dups}")
     results = []
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    def build_summary():
+        passed = sum(r["pass"] for r in results)
+        return {
+            "provider": args.provider,
+            "model": args.model,
+            "passed": passed,
+            "total": len(results),
+            "pass_rate": round(passed / len(results), 3) if results else 0,
+            "mean_seconds": round(sum(r["seconds"] for r in results) / len(results), 1) if results else 0,
+            "mean_tool_calls": round(sum(r.get("tool_calls", 0) for r in results) / len(results), 1) if results else 0,
+            "total_tool_errors": sum(r.get("tool_errors", 0) for r in results),
+            "total_tokens": sum(r.get("prompt_tokens", 0) + r.get("completion_tokens", 0) for r in results),
+            "total_cost_usd": round(sum(r.get("cost_usd", 0.0) for r in results), 6),
+            "max_turns": args.max_turns,
+            "results": results,
+        }
+
     print(f"{'TASK':<22} {'RESULT':<8} {'SECS':>6}")
     for tid in task_ids:
         try:
@@ -302,24 +322,13 @@ def main() -> int:
             }
         results.append(r)
         print(f"{tid:<22} {'PASS' if r['pass'] else 'FAIL':<8} {r['seconds']:>6}", flush=True)
+        # Incremental persistence: a hard kill/interrupt mid-cohort
+        # keeps every completed task's result (the summary used
+        # to exist only in memory until the final write).
+        write_atomic(out, json.dumps(build_summary(), indent=2))
 
-    passed = sum(r["pass"] for r in results)
-    summary = {
-        "provider": args.provider,
-        "model": args.model,
-        "passed": passed,
-        "total": len(results),
-        "pass_rate": round(passed / len(results), 3) if results else 0,
-        "mean_seconds": round(sum(r["seconds"] for r in results) / len(results), 1) if results else 0,
-        "mean_tool_calls": round(sum(r.get("tool_calls", 0) for r in results) / len(results), 1) if results else 0,
-        "total_tool_errors": sum(r.get("tool_errors", 0) for r in results),
-        "total_tokens": sum(r.get("prompt_tokens", 0) + r.get("completion_tokens", 0) for r in results),
-        "total_cost_usd": round(sum(r.get("cost_usd", 0.0) for r in results), 6),
-        "max_turns": args.max_turns,
-        "results": results,
-    }
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
+    summary = build_summary()
+    passed = summary["passed"]
     write_atomic(out, json.dumps(summary, indent=2))
     print(f"\npass@1 {passed}/{len(results)} ({summary['pass_rate']:.0%}) · "
           f"mean {summary['mean_seconds']}s · results: {out}")

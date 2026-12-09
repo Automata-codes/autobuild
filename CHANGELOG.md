@@ -3052,6 +3052,24 @@
   JSONL log analyzer CLI from scratch (tools 6, tok
   27921+7162, cached 17580), external checker passed.
   Scorecard: 234/234 projects.
+- Bench summary persisted incrementally: `run_bench`
+  kept results only in memory until the final write, so
+  a hard interrupt mid-cohort (SIGINT is not caught by
+  the per-task `except Exception`) lost every completed
+  task — reproduced with a wrapper binary that hangs
+  on task 2: after SIGINT no summary file existed at
+  all. The runner now rebuilds the summary (same
+  aggregates as the final write) and atomically writes
+  it after each task, so `--out` always holds every
+  completed result; the final write is unchanged.
+  Evidence: same interrupt scenario now preserves the
+  first task's record in a valid summary; normal
+  completion produces the identical two-task summary.
+  Suites 210 default / 221 http green (scripts-only
+  change); mock bench 0/2 documented. Dogfood cycle
+  234 recorded: busy-interval merger CLI from scratch
+  (tools 8, tok 36996+9441, cached 27168), external
+  checker passed. Scorecard: 235/235 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

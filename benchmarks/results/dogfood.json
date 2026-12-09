@@ -3275,6 +3275,20 @@
       "cost_usd": 0,
       "commit": "f8eebe8",
       "features": "run_official test-candidate walk bounded at 250k entries and done once for all ids (was unbounded rglob rescanned per bare id: 270k-entry fixture 1.0s for 2 ids, now 0.4s single capped walk); fresh-project build (JSONL log analyzer)"
+    },
+    {
+      "cycle": 234,
+      "date": "2026-12-09",
+      "project": "Busy-interval merger CLI (busy.py, stdlib) from scratch",
+      "checker": "independent minute-coverage reference over 60 random interval sets, all-minutes parse/format roundtrip, malformed-line positions, CLI formats",
+      "result": "pass",
+      "perf_ms": 30075,
+      "tools": 8,
+      "prompt_tokens": 36996,
+      "completion_tokens": 9441,
+      "cost_usd": 0,
+      "commit": "579441a",
+      "features": "run_bench writes summary incrementally after each task (was end-only: SIGINT mid-cohort lost completed results - reproduced with hanging wrapper binary; now first result survives interrupt); fresh-project build (busy-interval merger)"
     }
   ]
 }
