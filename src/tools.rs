@@ -447,7 +447,11 @@ pub fn grep_capped(
     let mut skipped_symlinked = 0usize;
     let mut skipped_unreadable = 0usize;
     let (entries, walk_truncated, unreadable_dirs) = walk_files_capped(workspace, 4096);
-    for p in entries {
+    // Set when the at-cap probe finds one more match: the scan
+    // stops there (disclosed via this flag), but accumulated
+    // skip markers below are still appended first.
+    let mut probed_past_cap = false;
+    'scan: for p in entries {
         if !p.is_file() {
             continue;
         }
@@ -478,7 +482,8 @@ pub fn grep_capped(
             if line.contains(needle) {
                 if hits.len() >= max {
                     // One more match past the cap: truncated.
-                    return Ok((hits, true));
+                    probed_past_cap = true;
+                    break 'scan;
                 }
                 hits.push(format!(
                     "{}:{}: {}",
@@ -517,7 +522,7 @@ pub fn grep_capped(
             "[skipped {unreadable_dirs} unreadable director(ies) during search; narrow the search or page through results]"
         ));
     }
-    Ok((hits, false))
+    Ok((hits, probed_past_cap))
 }
 
 /// Create a temp file exclusively (`create_new`): never follow a
@@ -1069,6 +1074,29 @@ mod tests {
         assert!(
             hits.iter().any(|h| h.starts_with("[skipped 1 unreadable director(ies)")),
             "unreadable-dir skip not marked in grep: {hits:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grep_at_cap_keeps_skip_markers() {
+        // The at-cap probe early-returned (hits, true) before
+        // any [skipped ...] markers were appended, discarding
+        // skip accounting accumulated up to the cap. Truncated
+        // results must carry the markers too (counts as-scanned
+        // to the disclosed stop; real_hit_count excludes them).
+        let dir = std::env::temp_dir().join(format!("ab-grepatcap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("aaa.bin"), b"needle\x00binary\n").unwrap();
+        for i in 0..5 {
+            std::fs::write(dir.join(format!("f{i}.txt")), format!("needle line{i}\n")).unwrap();
+        }
+        let (hits, truncated) = grep_capped(&dir, "needle", 3).unwrap();
+        assert!(truncated, "over-cap result not marked truncated: {hits:?}");
+        assert_eq!(real_hit_count(&hits), 3, "cap count wrong: {hits:?}");
+        assert!(
+            hits.iter().any(|h| h.starts_with("[skipped 1 binary file(s)")),
+            "at-cap return dropped skip markers: {hits:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

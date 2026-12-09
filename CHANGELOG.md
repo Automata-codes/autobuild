@@ -1291,6 +1291,21 @@
   calculator CLI from scratch (tools 4, tok 15138+4939,
   cached 11460), external checker passed. Scorecard:
   114/114 projects.
+- Grep at-cap skip markers preserved: the one-more-match
+  probe in `grep_capped` used to early-return
+  `(hits, true)`, discarding every `[skipped …]` marker
+  accumulated up to the cap (size/binary/symlink/unreadable
+  files, walk cap, unreadable dirs). It now breaks out
+  labeled and falls through the shared marker-append path,
+  returning the probe flag with markers intact (counts
+  as-scanned to the disclosed stop; callers already exclude
+  markers via `real_hit_count`). Exactly-at-cap completeness
+  semantics unchanged. Test
+  `grep_at_cap_keeps_skip_markers`; suites 158 default /
+  165 http green. Dogfood cycle 114 recorded: hemisphere
+  calculator CLI from scratch (tools 5, tok 16543+6776,
+  cached 13112), external checker passed. Scorecard:
+  115/115 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

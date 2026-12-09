@@ -1595,6 +1595,20 @@
       "cost_usd": 0,
       "commit": "a6f69c1",
       "features": "pre-retrieval skip accounting parity (binary/symlinked/unreadable file counts in skip marker, mirroring grep cycles 109-111); fresh-project build (regular icosahedron calculator)"
+    },
+    {
+      "cycle": 114,
+      "date": "2026-12-08",
+      "project": "Hemisphere calculator CLI (hemi.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random radii, half-sphere identities, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 19501,
+      "tools": 5,
+      "prompt_tokens": 16543,
+      "completion_tokens": 6776,
+      "cost_usd": 0,
+      "commit": "9cdf140",
+      "features": "grep at-cap probe keeps accumulated skip markers (labeled break falls through marker appends; truncated flag preserved); fresh-project build (hemisphere calculator)"
     }
   ]
 }
