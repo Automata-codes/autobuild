@@ -1316,6 +1316,9 @@ pub(crate) fn resolve_lessons_path(
 /// the newest progress entries at the tail — losing either loses
 /// half the handoff.
 fn lessons_excerpt_from_trimmed(t: &str) -> Option<String> {
+    // A leading BOM is not whitespace (trim() keeps it) and
+    // would land verbatim at the head of the injected excerpt.
+    let t = t.strip_prefix('\u{feff}').unwrap_or(t);
     if t.is_empty() {
         None
     } else if t.chars().count() <= 6000 {
@@ -1381,7 +1384,7 @@ pub fn load_lessons_excerpt(
                 Ok(n) => {
                     let s = String::from_utf8_lossy(&chunk[..n]);
                     for ch in s.chars() {
-                        if !started && ch.is_whitespace() {
+                        if !started && (ch.is_whitespace() || ch == '\u{feff}') {
                             continue;
                         }
                         started = true;
@@ -2089,6 +2092,23 @@ mod tests {
         assert!(excerpt.contains("TAILMARKER"), "tail lost:\n{excerpt}");
         assert!(excerpt.chars().count() <= 6050, "excerpt unbounded: {}", excerpt.chars().count());
         assert!(excerpt.contains("middle truncated"), "no truncation marker");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lessons_excerpt_strips_leading_bom() {
+        // A BOM-prefixed lessons file (Windows editor) injected
+        // U+FEFF verbatim at the head of the excerpt: trim()
+        // does not remove it (not whitespace). Strip it like
+        // the config parser (cycle 180).
+        let dir = std::env::temp_dir().join(format!("ab-lessonsbom-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("lessons.md"), "\u{feff}LESSON-ALPHA\n").unwrap();
+        let got = load_lessons_excerpt(&dir, "lessons.md", true).expect("lessons lost");
+        assert!(
+            got.starts_with("LESSON-ALPHA"),
+            "BOM leaked into excerpt head: {got:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

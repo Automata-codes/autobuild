@@ -2201,6 +2201,23 @@
   CLI from scratch (tools 5, tok 27716+6241, cached
   14904), external checker passed. Scorecard: 183/183
   projects.
+- Lessons excerpt strips a leading UTF-8 BOM; session/MCP
+  BOM pins: a BOM-prefixed lessons file injected U+FEFF
+  verbatim at the excerpt head (trim does not remove it),
+  in both the fast path and the slow-path head reader.
+  Both now skip/strip exactly one leading U+FEFF.
+  Completing the BOM audit (cycles 180–182), the session
+  transcript loader and MCP dispatcher were probed and
+  found already tolerant (their scanners skip the BOM as
+  an ordinary pre-brace char) — pinned with regression
+  tests so the tolerance is intentional, not accidental.
+  Tests `lessons_excerpt_strips_leading_bom`,
+  `bom_prefixed_transcript_still_loads`,
+  `bom_prefixed_request_still_dispatches`; suites 198
+  default / 207 http green. Dogfood cycle 183 recorded:
+  enneacosagonal prism calculator CLI from scratch (tools
+  4, tok 16444+7321, cached 12356), external checker
+  passed. Scorecard: 184/184 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

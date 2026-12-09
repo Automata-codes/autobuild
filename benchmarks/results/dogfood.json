@@ -2561,6 +2561,20 @@
       "cost_usd": 0,
       "commit": "4305be9",
       "features": "provider response parser tolerates a leading UTF-8 BOM (valid replies from BOM-emitting endpoints no longer fail as not-JSON); fresh-project build (enneacosagonal pyramid calculator)"
+    },
+    {
+      "cycle": 183,
+      "date": "2026-12-09",
+      "project": "Regular enneacosagonal prism calculator CLI (enneaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 16753,
+      "tools": 4,
+      "prompt_tokens": 16444,
+      "completion_tokens": 7321,
+      "cost_usd": 0,
+      "commit": "72693e6",
+      "features": "lessons excerpt strips leading UTF-8 BOM (fast and slow paths); BOM regression pins for session transcript and MCP dispatch (already tolerant); fresh-project build (enneacosagonal prism calculator)"
     }
   ]
 }

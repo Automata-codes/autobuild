@@ -755,6 +755,16 @@ mod tests {
     }
 
     #[test]
+    fn bom_prefixed_request_still_dispatches() {
+        // A client may prefix the UTF-8 JSON line with a BOM;
+        // the depth-aware scanner skips it as an ordinary char
+        // before the opening brace, so dispatch must not change.
+        let r = handle_line("\u{feff}{\"jsonrpc\":\"2.0\",\"id\":5,\"method\":\"ping\"}")
+            .expect("BOM-prefixed ping must be answered");
+        assert!(r.contains("\"id\":5"), "{r}");
+    }
+
+    #[test]
     fn initialize_tools_and_unknown() {
         let r = handle_line(r#"{"jsonrpc":"2.0","id":7,"method":"initialize"}"#).unwrap();
         assert!(r.contains("\"id\":7") && r.contains("Autobuild"));

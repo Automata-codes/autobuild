@@ -339,6 +339,24 @@ mod tests {
     }
 
     #[test]
+    fn bom_prefixed_transcript_still_loads() {
+        // A foreign/hand-edited transcript may start with a
+        // UTF-8 BOM; the first entry must not vanish from
+        // count/load (BOM is only a stream-start signature).
+        let dir = std::env::temp_dir().join(format!("ab-sessbom-{}", std::process::id()));
+        let store = SessionStore::new(&dir);
+        store.append("user", "q1").unwrap();
+        store.append("assistant", "a1").unwrap();
+        let bytes = std::fs::read(&store.path).unwrap();
+        let mut bommed = vec![0xef, 0xbb, 0xbf];
+        bommed.extend_from_slice(&bytes);
+        std::fs::write(&store.path, bommed).unwrap();
+        assert_eq!(store.count(), 2, "BOM first entry not counted");
+        assert_eq!(store.load_recent(12).len(), 2, "BOM first entry not loaded");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn load_recent_keeps_only_tail() {
         // Resume only ever sends the last 6 turns: loading must not
         // materialize the whole transcript (or count it by reading
