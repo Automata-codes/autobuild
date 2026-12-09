@@ -4269,6 +4269,20 @@
       "cost_usd": 0,
       "commit": "9b665c7",
       "features": "finish deferred once when a mutating run leaves resumed NOTES.md stale (end-of-session clean state): fired live ([9/10] Progress notes stale) and the agent updated NOTES.md before finishing; notes-free workspaces never nudge; fresh-project build (pomodoro CLI)"
+    },
+    {
+      "cycle": 305,
+      "date": "2026-12-09",
+      "project": "MCP protocol smoke-checker client (mcpcheck.py, stdlib) against live mcp-serve",
+      "checker": "agent script rerun green (19 PASS) plus independent probe: initialize/tools-list gating text, read ok, write+run denied by default (no file created), notification silence, write+run succeed under AUTOBUILD_UNATTENDED/ALLOW_SHELL env consent",
+      "result": "pass",
+      "perf_ms": 41376,
+      "tools": 6,
+      "prompt_tokens": 35005,
+      "completion_tokens": 11622,
+      "cost_usd": 0,
+      "commit": "52a7dea",
+      "features": "MCP tools/list descriptions disclose transport gating (auto_approve for write/edit, allow_shell for run) so clients learn consent requirements before calling; fresh-project build (live MCP client checker)"
     }
   ]
 }

@@ -4312,6 +4312,33 @@
   fired live in the transcript and the agent
   updated NOTES.md before finishing; external
   checker passed. Scorecard: 301/305 projects.
+- MCP descriptions disclose gating: mapped
+  from Anthropic's tool-use documentation
+  (https://docs.anthropic.com/en/docs/build-with-claude/tool-use,
+  fetched this cycle) — the model determines
+  tool calls from the request and the tool's
+  description, so descriptions steer selection.
+  tools/list was generated from the canonical
+  definitions (cycle ~287 parity), but said
+  nothing about this server's consent gates: an
+  MCP client model learned write/edit need
+  auto_approve and shell needs allow_shell only
+  by failing a call. `tools_list_json` now
+  appends the gating requirement to the
+  autobuild_write/edit/run descriptions (model-
+  loop definitions stay neutral — approval there
+  is a per-run flag, not server config). Test
+  `tools_list_discloses_mcp_gating` pins it.
+  Suites 238 default / 263 http green; release
+  http build ok; mock bench 0/2 documented.
+  Dogfood cycle 305 recorded: live MCP protocol
+  smoke-checker built and driven against
+  mcp-serve (tools 6, tok 35005+11622, cached
+  25388); agent script rerun green plus an
+  independent probe (gating text, denied-by-
+  default, allowed under env consent,
+  notification silence) passed. Scorecard:
+  302/306 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

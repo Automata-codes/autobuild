@@ -189,10 +189,27 @@ fn tools_list_json() -> String {
         if i > 0 {
             out.push(',');
         }
+        // Transport gating disclosed in the description (tool
+        // selection is description-steered): write/edit need the
+        // server's auto_approve config, shell needs allow_shell -
+        // the client should learn this from tools/list, not from
+        // a denied call. The model-loop definitions stay neutral
+        // (approval there is a per-run flag, not server config).
+        let description = match mcp_name {
+            "autobuild_write" | "autobuild_edit" => format!(
+                "{} Requires the server's auto_approve config; calls are denied otherwise.",
+                def.description
+            ),
+            "autobuild_run" => format!(
+                "{} Requires the server's allow_shell config; calls are denied otherwise.",
+                def.description
+            ),
+            _ => def.description.to_string(),
+        };
         out.push_str(&format!(
             "{{\"name\":\"{}\",\"description\":\"{}\",\"inputSchema\":{}}}",
             json_escape(mcp_name),
-            json_escape(def.description),
+            json_escape(&description),
             def.parameters
         ));
     }
@@ -656,6 +673,17 @@ mod tests {
         // Single source of truth: the edit_file description update
         // (similar-lines errors) must propagate to MCP clients.
         assert!(r.contains("similar lines"), "description drift:\n{r}");
+    }
+
+    #[test]
+    fn tools_list_discloses_mcp_gating() {
+        // Model tool selection is steered by descriptions
+        // (Anthropic tool-use docs): an MCP client model should
+        // learn write/edit need auto_approve and shell needs
+        // allow_shell from tools/list, not by failing a call.
+        let r = handle_line(r#"{"id":10,"method":"tools/list"}"#).unwrap();
+        assert!(r.contains("auto_approve"), "write/edit gating undisclosed:\n{r}");
+        assert!(r.contains("allow_shell"), "shell gating undisclosed:\n{r}");
     }
 
     #[test]
