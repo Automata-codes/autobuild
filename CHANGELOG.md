@@ -3795,6 +3795,21 @@
   recorded: Hangman engine from scratch (tools 5,
   tok 22796+8319, cached 18104), external checker
   passed. Scorecard: 276/280 projects.
+- Official runner refuses spaced models at startup:
+  cycle 265 refused blank `AUTOBUILD_MODEL`, but a
+  whitespace/control-containing value passed and
+  failed deep in instance 1's agent run (the binary
+  refuses it pre-send since cycle 257; stub-
+  reproduced). Startup now mirrors the binary's
+  model guard (`malformed model: ... without
+  whitespace or control characters`) beside the
+  blank check; unset (default) and padded-but-valid
+  values proceed. Suites 221 default / 246 http
+  green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 280 recorded: run-length
+  codec from scratch (tools 8, tok 39368+5789,
+  cached 33940), external checker passed. Scorecard:
+  277/281 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

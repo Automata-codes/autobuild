@@ -614,10 +614,19 @@ def main():
     # The autobuild agent's model comes from AUTOBUILD_MODEL
     # (defaulting inside run_autobuild); a blank value would only
     # fail inside instance 1's agent run (run_bench cycle-264 pattern).
-    if args.agent == "autobuild" and not os.environ.get(
-        "AUTOBUILD_MODEL", "stealth/tinsel-alpha"
-    ).strip():
-        raise SystemExit("empty model: set AUTOBUILD_MODEL to a provider model id")
+    if args.agent == "autobuild":
+        model = os.environ.get("AUTOBUILD_MODEL", "stealth/tinsel-alpha")
+        if not model.strip():
+            raise SystemExit("empty model: set AUTOBUILD_MODEL to a provider model id")
+        # The binary also refuses spaced/control models pre-send
+        # (cycle 257); refuse here instead of per-instance.
+        import unicodedata
+
+        if any(ch.isspace() or unicodedata.category(ch) == "Cc" for ch in model.strip()):
+            raise SystemExit(
+                "malformed model: AUTOBUILD_MODEL must be a provider model id "
+                "without whitespace or control characters"
+            )
 
     records = []
     out = Path(args.out)

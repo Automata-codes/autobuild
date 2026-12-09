@@ -3919,6 +3919,20 @@
       "cost_usd": 0,
       "commit": "38c4ce0",
       "features": "doctor key line marks whitespace/control keys as malformed (present but unusable) instead of implying an active credential; fresh-project build (Hangman engine)"
+    },
+    {
+      "cycle": 280,
+      "date": "2026-12-09",
+      "project": "Run-length codec CLI (rle.py, stdlib) from scratch",
+      "checker": "independent reference codec: known vectors, 400 random round-trips incl. digits/#/spaces/unicode, strict decode rejections, expansion cap at exactly 10^7 vs over, CLI formats",
+      "result": "pass",
+      "perf_ms": 21566,
+      "tools": 8,
+      "prompt_tokens": 39368,
+      "completion_tokens": 5789,
+      "cost_usd": 0,
+      "commit": "8dc9bc0",
+      "features": "run_official refuses spaced/control AUTOBUILD_MODEL at startup (malformed model), mirroring the binary guard instead of failing instance 1 deep in its agent run; fresh-project build (RLE codec)"
     }
   ]
 }
