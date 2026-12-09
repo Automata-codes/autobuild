@@ -10,6 +10,7 @@ pub enum Action {
     Help,
     Version,
     McpServe,
+    Traces,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -164,6 +165,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             // here and dispatch post-loop only when sole word,
             // so `help me fix bug` stays a task prompt.
             x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("doctor") => out.action = Action::Doctor,
+            x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("traces") => out.action = Action::Traces,
             x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("init") => out.action = Action::Init,
             x if prompt_parts.is_empty()
                 && (x.eq_ignore_ascii_case("serve") || x.eq_ignore_ascii_case("mcp-serve")) =>
@@ -174,7 +176,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
         }
         i += 1;
     }
-    if matches!(out.action, Action::Doctor | Action::Init | Action::McpServe)
+    if matches!(out.action, Action::Doctor | Action::Init | Action::McpServe | Action::Traces)
         && !prompt_parts.is_empty()
     {
         return Err(format!(
@@ -210,7 +212,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
     if out.approved
         && matches!(
             out.action,
-            Action::Doctor | Action::Init | Action::McpServe | Action::Help | Action::Version
+            Action::Doctor | Action::Init | Action::McpServe | Action::Traces | Action::Help | Action::Version
         )
     {
         return Err(
@@ -230,7 +232,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
     if let Some(flag) = run_only_flag {
         if matches!(
             out.action,
-            Action::Init | Action::McpServe | Action::Help | Action::Version
+            Action::Init | Action::McpServe | Action::Traces | Action::Help | Action::Version
         ) {
             return Err(format!(
                 "{flag} only applies to interactive, one-shot, and doctor runs (drop it here)"
@@ -255,7 +257,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
     if let Some(flag) = config_flag {
         if matches!(
             out.action,
-            Action::Init | Action::McpServe | Action::Help | Action::Version
+            Action::Init | Action::McpServe | Action::Traces | Action::Help | Action::Version
         ) {
             return Err(format!(
                 "{flag} only applies to interactive, one-shot, and doctor runs (drop it here)"
@@ -274,7 +276,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
         None
     };
     if let Some(flag) = gate_flag {
-        if matches!(out.action, Action::Init | Action::Help | Action::Version) {
+        if matches!(out.action, Action::Init | Action::Traces | Action::Help | Action::Version) {
             return Err(format!(
                 "{flag} only applies to interactive, one-shot, doctor, and mcp-serve runs (drop it here)"
             ));
@@ -375,6 +377,19 @@ mod tests {
             parse_args(&v(&["fix", "doctor", "bug"])).unwrap().action,
             Action::Once("fix doctor bug".into())
         );
+    }
+
+    #[test]
+    fn traces_subcommand_parses_and_rejects_run_flags() {
+        // Trace export (observability): sole word like doctor,
+        // no run-only or config flags ride along silently.
+        assert_eq!(parse_args(&v(&["traces"])).unwrap().action, Action::Traces);
+        assert_eq!(parse_args(&v(&["TRACES"])).unwrap().action, Action::Traces);
+        assert!(parse_args(&v(&["traces", "extra"])).is_err());
+        assert!(parse_args(&v(&["traces", "--yes"])).is_err());
+        assert!(parse_args(&v(&["traces", "--model", "x"])).is_err());
+        assert!(parse_args(&v(&["traces", "--verify", "cargo test"])).is_err());
+        assert!(parse_args(&v(&["--tui", "traces"])).is_err());
     }
 
     #[test]

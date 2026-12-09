@@ -6175,6 +6175,31 @@
   independent binary-read Counter oracle
   (120 random files, tie expansion, 200k-line
   identity). Scorecard: 380/386 projects.
+- Session traces are exportable: mapped from
+  the Agents API tracing guide
+  (developers.openai.com/api/docs/guides/agents-api/tracing,
+  fetched this cycle) — traces are inspectable
+  per turn and exportable for other tools
+  (paginated, permission-gated). The session
+  transcript existed on disk but had no operator
+  surface; `autobuild traces` now exports it as
+  JSONL with the house bounds: blocked stores
+  refuse by name, a 64MiB counting cap refuses
+  over-large stores instead of partially
+  exporting, missing stores export empty with
+  success, and flag compatibility is strict
+  like init (no run-only flags ride along).
+  Tests: CLI parse/flag matrix +
+  `traces_export_missing_store_succeeds_empty`
+  + `traces_export_blocked_store_refuses`;
+  --help parity guard extended. Suites 291
+  default / 317 http green (zero warnings);
+  release http build ok; mock bench 0/2
+  documented. Dogfood cycle 386 recorded:
+  live traces probe (tools 5, errors 0, tok
+  22615+6478, cached 17336); agent script
+  rerun green (4 PASS) plus independent
+  probes passed. Scorecard: 381/387 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

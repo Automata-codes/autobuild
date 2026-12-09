@@ -16,6 +16,7 @@ USAGE
   autobuild --tui                framed terminal session
   autobuild \"<prompt>\"           one-shot task, e.g. autobuild \"list files\"
   autobuild doctor               config + workspace health
+  autobuild traces               export session transcript as JSONL
   autobuild init                 create ./.autobuild/config + NOTES.md scaffold here
   autobuild mcp-serve            MCP-style server on stdio (tools/list + gated tools/call)
   autobuild --help | --version
@@ -138,6 +139,7 @@ fn main() -> ExitCode {
             mcp::serve(&cfg);
             ExitCode::SUCCESS
         }
+        Action::Traces => export_traces(&cfg),
         Action::Interactive => {
             if parsed.tui {
                 session::interactive_tui(&cfg);
@@ -247,6 +249,37 @@ mod tests {
     }
 
     #[test]
+    fn traces_export_missing_store_succeeds_empty() {
+        // No store yet: empty trace is a success (nothing to
+        // export), matching doctor's absent-is-normal stance.
+        let dir = std::env::temp_dir().join(format!("ab-tracesempty-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        assert_eq!(export_traces(&cfg), ExitCode::SUCCESS);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn traces_export_blocked_store_refuses() {
+        // Blocked (FIFO) store: refuse by name, export nothing,
+        // FAILURE - never a partial or empty-looking success.
+        let dir = std::env::temp_dir().join(format!("ab-tracesblock-{}", std::process::id()));
+        let sessions = dir.join(".autobuild").join("sessions");
+        std::fs::create_dir_all(&sessions).unwrap();
+        let st = std::process::Command::new("mkfifo")
+            .arg(sessions.join("session.jsonl"))
+            .status()
+            .expect("mkfifo available");
+        assert!(st.success(), "mkfifo failed");
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        assert_eq!(export_traces(&cfg), ExitCode::FAILURE);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn help_text_matches_current_behavior() {
         // Help is an interface too (SWE-agent ACI thesis): stale
         // descriptions mislead. Init also seeds NOTES.md (cycle
@@ -276,7 +309,7 @@ mod tests {
             "--help", "--version", "--yes", "--allow-shell", "--unattended", "--tui",
             "--model", "--provider", "--max-turns", "--endpoint", "--verify", "--lessons",
         ];
-        const SUBCOMMANDS: [&str; 5] = ["doctor", "init", "mcp-serve", "help", "version"];
+        const SUBCOMMANDS: [&str; 6] = ["doctor", "init", "mcp-serve", "traces", "help", "version"];
         for flag in LONG_FLAGS {
             assert!(HELP.contains(flag), "help omits flag {flag}:\n{HELP}");
         }
@@ -398,6 +431,46 @@ fn seed_notes_scaffold(workspace: &std::path::Path) {
             b"# NOTES\n\n## Status\n\n(new project - record what is done here as work progresses)\n\n## Feature checklist\n\n- [ ] (list each required behavior here; check off only after verifying it end-to-end)\n\n## Remaining\n\n## Decisions / dead ends\n",
         );
     }
+}
+
+/// `autobuild traces`: export the on-disk session transcript as
+/// JSONL (one {"role":...,"content":...} object per line) for
+/// inspection in other tools. Bounded like every other store
+/// read: a blocked store exports nothing with a named refusal;
+/// a store past the 64MiB counting cap is refused by name
+/// rather than partially exported. Missing store exports
+/// nothing and succeeds (empty trace).
+fn export_traces(cfg: &Config) -> ExitCode {
+    let store = autobuild_lib::session_store::SessionStore::new(&cfg.workspace);
+    if store.blocked() {
+        let mut err = std::io::stderr().lock();
+        out_line(
+            &mut err,
+            "traces: session store blocked (symlinked or non-regular path); nothing exported",
+        );
+        return ExitCode::FAILURE;
+    }
+    let (_n, capped) = store.count_capped(64 * 1024 * 1024);
+    if capped {
+        let mut err = std::io::stderr().lock();
+        out_line(
+            &mut err,
+            "traces: session store exceeds the 64MiB export cap; nothing exported",
+        );
+        return ExitCode::FAILURE;
+    }
+    let mut out = std::io::stdout().lock();
+    for (role, content) in store.load_recent(usize::MAX) {
+        let line = format!(
+            "{{\"role\":\"{}\",\"content\":\"{}\"}}",
+            mcp::json_escape(&role),
+            mcp::json_escape(&content)
+        );
+        if !out_line(&mut out, &line) {
+            return ExitCode::FAILURE;
+        }
+    }
+    ExitCode::SUCCESS
 }
 
 fn init_project(cfg: &Config) -> std::io::Result<InitOutcome> {

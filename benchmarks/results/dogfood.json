@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -5418,6 +5418,21 @@
       "cost_usd": 0,
       "commit": "64c8732",
       "features": "research-only marker audit (no product change): shell readback marker already exact ([... N bytes omitted ...] with computed count), completing quantified-elision coverage across every cap surface; fresh-project build (streaming top-k)"
+    },
+    {
+      "cycle": 386,
+      "date": "2026-12-09",
+      "project": "Session-trace export probe (traceprobe.py, stdlib) against live traces subcommand",
+      "checker": "agent script rerun green (4 PASS) plus independent probes: populated store exports 6 parsed-equal JSONL entries, empty store rc0 empty, FIFO-blocked store rc!=0 named refusal, extra args and --yes rejected",
+      "result": "pass",
+      "perf_ms": 21609,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 22615,
+      "completion_tokens": 6478,
+      "cost_usd": 0,
+      "commit": "b43ddcd",
+      "features": "autobuild traces subcommand exports the session transcript as JSONL (bounded: blocked refused, 64MiB counting cap, strict flag compatibility like init); traces are inspectable/exportable locally mirroring dashboard trace export; fresh-project build (live traces probe)"
     }
   ]
 }
