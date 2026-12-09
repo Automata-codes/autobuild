@@ -405,12 +405,14 @@ pub fn real_hit_count(lines: &[String]) -> usize {
 }
 
 /// Workspace text search: `path:line: content`, bounded. Files
-/// over 1 MiB and binary files are skipped for boundedness, and
-/// symlinked files for jail safety, but accounted: trailing
-/// `[skipped N file(s) over 1MiB …]` / `[skipped N binary
-/// file(s) …]` / `[skipped N symlinked file(s) …]` marker lines
-/// (never their content) keep "no matches" from being false
-/// ground truth when the needle may live in an unsearched file.
+/// over 1 MiB and binary files are skipped for boundedness,
+/// symlinked files for jail safety, and unreadable files
+/// (metadata/read failures) unavoidably, but accounted:
+/// trailing `[skipped N file(s) over 1MiB …]` / `[skipped N
+/// binary file(s) …]` / `[skipped N symlinked file(s) …]` /
+/// `[skipped N unreadable file(s) …]` marker lines (never
+/// their content) keep "no matches" from being false ground
+/// truth when the needle may live in an unsearched file.
 pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, ToolError> {
     grep_capped(workspace, needle, max).map(|(h, _)| h)
 }
@@ -433,6 +435,7 @@ pub fn grep_capped(
     let mut skipped_large = 0usize;
     let mut skipped_binary = 0usize;
     let mut skipped_symlinked = 0usize;
+    let mut skipped_unreadable = 0usize;
     let (entries, walk_truncated) = walk_files_capped(workspace, 4096);
     for p in entries {
         if !p.is_file() {
@@ -444,12 +447,18 @@ pub fn grep_capped(
             skipped_symlinked += 1;
             continue;
         }
-        let Ok(meta) = p.metadata() else { continue };
+        let Ok(meta) = p.metadata() else {
+            skipped_unreadable += 1;
+            continue;
+        };
         if meta.len() > 1_048_576 {
             skipped_large += 1;
             continue;
         }
-        let Ok(bytes) = std::fs::read(&p) else { continue };
+        let Ok(bytes) = std::fs::read(&p) else {
+            skipped_unreadable += 1;
+            continue;
+        };
         if looks_binary(&bytes) {
             skipped_binary += 1;
             continue;
@@ -483,6 +492,11 @@ pub fn grep_capped(
     if skipped_symlinked > 0 {
         hits.push(format!(
             "[skipped {skipped_symlinked} symlinked file(s) during search; narrow the search or page through results]"
+        ));
+    }
+    if skipped_unreadable > 0 {
+        hits.push(format!(
+            "[skipped {skipped_unreadable} unreadable file(s) during search; narrow the search or page through results]"
         ));
     }
     if walk_truncated {
@@ -961,6 +975,42 @@ mod tests {
         assert!(
             hits.iter().any(|h| h.starts_with("[skipped 1 symlinked file(s)")),
             "symlink skip not marked: {hits:?}"
+        );
+        assert_eq!(real_hit_count(&hits), 1, "marker inflated the hit count");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn grep_marks_files_skipped_for_unreadable() {
+        // Files failing metadata/read (permissions, races) were
+        // skipped silently - the last unaccounted grep skip.
+        // A needle in an unreadable file reported clean
+        // no-matches. Count them with a [skipped ...] marker.
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = std::env::temp_dir().join(format!("ab-grepunread-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("small.txt"), "needle small\n").unwrap();
+        let secret = dir.join("secret.txt");
+        std::fs::write(&secret, "needle secret\n").unwrap();
+        std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::read(&secret).is_ok() {
+            // Running privileged (root): mode bits don't block
+            // reads, so the unreadable path cannot be exercised.
+            let _ = std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o644));
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let hits = grep(&dir, "needle", 50).unwrap();
+        let _ = std::fs::set_permissions(&secret, std::fs::Permissions::from_mode(0o644));
+        assert!(hits.iter().any(|h| h.contains("needle small")), "{hits:?}");
+        assert!(
+            !hits.iter().any(|h| h.contains("needle secret")),
+            "unreadable content was searched: {hits:?}"
+        );
+        assert!(
+            hits.iter().any(|h| h.starts_with("[skipped 1 unreadable file(s)")),
+            "unreadable skip not marked: {hits:?}"
         );
         assert_eq!(real_hit_count(&hits), 1, "marker inflated the hit count");
         let _ = std::fs::remove_dir_all(&dir);

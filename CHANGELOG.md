@@ -1250,6 +1250,18 @@
   cycle 110 recorded: regular octahedron calculator CLI
   from scratch (tools 4, tok 14938+4407, cached 11332),
   external checker passed. Scorecard: 111/111 projects.
+- Grep unreadable-skip accounting: files whose metadata or
+  read fails (permissions, races) are now counted and
+  disclosed with a `[skipped N unreadable file(s) during
+  search; …]` marker line in `grep_capped`, completing the
+  skip accounting: size, binary, symlink, walk cap, and now
+  unreadable files are all disclosed (count only, never
+  content). Test `grep_marks_files_skipped_for_unreadable`
+  (unix, self-skips when running privileged where mode bits
+  do not block reads); suites 154 default / 161 http green.
+  Dogfood cycle 111 recorded: hollow cylinder calculator
+  CLI from scratch (tools 7, tok 42970+24108, cached 36220),
+  external checker passed. Scorecard: 112/112 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
