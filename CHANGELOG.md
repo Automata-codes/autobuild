@@ -1575,6 +1575,14 @@
   pentagonal pyramid calculator CLI from scratch (tools 8,
   tok 43919+11803, cached 36500), external checker passed.
   Scorecard: 137/137 projects.
+- Quiet compare.py output: regeneration now prints a
+  one-line confirmation instead of dumping the entire
+  507-line comparison (466 official record rows) to stdout
+  on every run; `comparison.md`/`comparison.json` outputs
+  are byte-identical (hash-verified in the probe harness).
+  Dogfood cycle 137 recorded: octagonal pyramid calculator
+  CLI from scratch (tools 4, tok 18249+5589, cached 13508),
+  external checker passed. Scorecard: 138/138 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

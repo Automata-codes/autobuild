@@ -148,7 +148,9 @@ def main():
     text = "\n".join(lines) + "\n"
     (RESULTS / "comparison.md").write_text(text)
     (RESULTS / "comparison.json").write_text(json.dumps({"rows": rows, "detail": detail}, indent=2))
-    print(text)
+    # Confirmation only: dumping the whole comparison (500+ record
+    # rows) to stdout floods automation logs; files are the output.
+    print(f"wrote {RESULTS / 'comparison.md'} ({len(lines)} lines) and comparison.json")
 
 
 if __name__ == "__main__":

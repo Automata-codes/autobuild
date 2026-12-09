@@ -1917,6 +1917,20 @@
       "cost_usd": 0,
       "commit": "abf2d82",
       "features": "merge_official candidate validation (typed agent/instance, trial>=1 int, finite numerics, bool resolved; clean refusal unwritten); fresh-project build (pentagonal pyramid calculator)"
+    },
+    {
+      "cycle": 137,
+      "date": "2026-12-08",
+      "project": "Regular octagonal pyramid calculator CLI (octpyr.py, stdlib) from scratch",
+      "checker": "independent sqrt/trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18579,
+      "tools": 4,
+      "prompt_tokens": 18249,
+      "completion_tokens": 5589,
+      "cost_usd": 0,
+      "commit": "459ec27",
+      "features": "compare.py prints one-line confirmation instead of dumping 507-line comparison to stdout (files byte-identical); fresh-project build (octagonal pyramid calculator)"
     }
   ]
 }
