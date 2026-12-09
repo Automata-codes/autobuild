@@ -1056,14 +1056,39 @@ impl<'a> Agent<'a> {
             "Stopped after reaching max turns ({}); work may be incomplete — inspect the workspace and continue the task.",
             self.cfg.max_turns
         );
+        // Outcome taxonomy: exhaustion while the verify gate
+        // was blocking the finish (last verify failure is on
+        // the current mutation counts) is a distinct class
+        // from stopping mid-work - label it so the next
+        // session knows verification, not effort, ran out.
+        let (verify_blocked, verify_code) = match &verify_failure_sig {
+            Some((m, s, code, _)) if *m == mutations && *s == shell_mutations => (true, *code),
+            _ => (false, None),
+        };
+        let (label, verify_part) = if verify_blocked {
+            let code_s = verify_code
+                .map(|c| c.to_string())
+                .unwrap_or_else(|| "signal".to_string());
+            (
+                "incomplete(verify_failed)".to_string(),
+                format!(
+                    "verify failed (exit {code_s}): {} | ",
+                    truncate(&self.cfg.verify_command, 80)
+                ),
+            )
+        } else {
+            ("incomplete(max_turns)".to_string(), String::new())
+        };
+        let label = label.as_str();
         append_lesson(
             &self.cfg.workspace,
             &self.cfg.lessons_file,
             self.cfg.lessons_trusted,
-            "incomplete(max_turns)",
+            label,
             prompt,
             &format!(
-                "{} | tools={executed} mutations={mutations}{}",
+                "{}{} | tools={executed} mutations={mutations}{}",
+                verify_part,
                 truncate(&first_line(&summary), 160),
                 shell_part(shell_mutations)
             ),
@@ -2916,6 +2941,50 @@ mod tests {
             !r.summary.contains("Verified"),
             "exploratory shell wrongly armed gate: {}",
             r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn max_turns_lesson_distinguishes_verify_blocked() {
+        // Outcome taxonomy (SDK runner: max-turn limits,
+        // guardrail exceptions, and tool errors are distinct
+        // classes): a run exhausted while the verify gate was
+        // blocking the finish must not be labelled plain
+        // incomplete(max_turns) - the next session reading
+        // lessons cannot tell "stopped mid-work" from
+        // "verification never passed on the final state".
+        let dir = std::env::temp_dir().join(format!("ab-verifylabel-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        std::fs::write(dir.join(".autobuild/lessons.md"), "seed\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut replies = vec![edit_reply("hello", "goodbye")];
+        for _ in 0..8 {
+            replies.push(crate::provider::AssistantReply::text("Done."));
+        }
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies)),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 4;
+        cfg.allow_shell = true;
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        cfg.verify_command = "false".to_string();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("change a.txt", true);
+        assert!(r.summary.contains("max turns"), "{}", r.summary);
+        let after = std::fs::read_to_string(dir.join(".autobuild/lessons.md")).unwrap();
+        assert!(
+            after.contains("incomplete(verify_failed)"),
+            "verify-blocked exhaustion mislabelled:\n{after}"
+        );
+        assert!(after.contains("exit 1"), "verify exit code missing:\n{after}");
+        assert!(
+            !after.contains("incomplete(max_turns)"),
+            "plain max_turns label leaked into verify-blocked run:\n{after}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

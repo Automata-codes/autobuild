@@ -5439,6 +5439,35 @@
   leap centuries, 15 invalid classes) with no
   forbidden imports in the product file.
   Scorecard: 346/352 projects.
+- Label verify-blocked exhaustion distinctly:
+  mapped from the Agents SDK runner guidance
+  (developers.openai.com/api/docs/guides/agents/running-agents,
+  fetched this cycle) — runtime failures,
+  guardrail blocks, and tool errors are
+  distinct outcome classes and must be handled
+  (and recorded) deliberately. Autobuild's
+  lessons taxonomy had completed /
+  provider_error / incomplete(max_turns) /
+  incomplete(empty_replies), but a run that
+  exhausted its turns because the verify gate
+  kept blocking the finish was labelled plain
+  incomplete(max_turns) — indistinguishable
+  from stopping mid-work. When the last verify
+  failure is on the current mutation counts,
+  the lesson now records
+  incomplete(verify_failed) with the command
+  and exit code; plain mid-work exhaustion is
+  unchanged (byte-identical label/detail).
+  Test `max_turns_lesson_distinguishes_verify_blocked`
+  pins label, exit detail, and absence of the
+  plain label. Suites 271 default / 297 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 352 recorded: live
+  lessons-label probe (tools 4, tok
+  16996+4777, cached 12356); agent script
+  rerun green (2 PASS) plus an independent
+  nested probe passed. Scorecard: 347/353
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

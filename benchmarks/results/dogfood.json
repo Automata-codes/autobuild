@@ -4927,6 +4927,20 @@
       "cost_usd": 0,
       "commit": "d04df32",
       "features": "system prompt gains independent-verification guidance (derive expectations by a second method - closed form/hand anchor/different algorithm - never mirror the implementation) generalizing cycle-349 shared-blind-spot failure; fresh-project build (weekday CLI vs datetime oracle)"
+    },
+    {
+      "cycle": 352,
+      "date": "2026-12-09",
+      "project": "Lessons-label probe (labelprobe.py, stdlib) against live nested verify-gated runs",
+      "checker": "agent script rerun green (2 PASS) plus independent nested probe: verify=false run recorded incomplete(verify_failed) with exit 1 detail and no max_turns label; verify=true run recorded completed",
+      "result": "pass",
+      "perf_ms": 31243,
+      "tools": 4,
+      "prompt_tokens": 16996,
+      "completion_tokens": 4777,
+      "cost_usd": 0,
+      "commit": "40fbe20",
+      "features": "outcome taxonomy completed: max-turns exhaustion while the verify gate blocks the finish (last failure sig on current mutation counts) now records incomplete(verify_failed) with command+exit detail instead of plain incomplete(max_turns); plain mid-work exhaustion unchanged; fresh-project build (live label probe)"
     }
   ]
 }
