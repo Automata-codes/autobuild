@@ -5125,6 +5125,30 @@
   independent probe (43 shown + (+67) == 110,
   all frame lines 72 chars). Scorecard:
   334/339 projects.
+- Doctor shows session-store state: mapped
+  from SWE-bench (Jimenez et al.,
+  arXiv:2310.06770, fetched this cycle) —
+  executed-state evaluation requires the
+  harness state itself to be visible. The
+  splash marks blocked stores (cycle 336) but
+  doctor, the capability-transparency surface,
+  said nothing about sessions. It now appends
+  a "sessions=" segment only when .autobuild
+  exists (absent is the norm and stays silent,
+  like config_files/notes): exact capped count
+  ("N entr(ies) on disk", "+" form past the
+  16MiB scan cap), or "blocked (resume
+  disabled)" for symlinked/non-regular session
+  paths - never a misleading zero. Test
+  `doctor_shows_session_store_state` pins all
+  four states (absent/empty/populated/blocked).
+  Suites 262 default / 288 http green (zero
+  warnings); release http build ok; mock bench
+  0/2 documented. Dogfood cycle 339 recorded:
+  live doctor probe (tools 6, tok 25829+5433,
+  cached 20652); agent script rerun green
+  (4 PASS) plus an independent probe passed.
+  Scorecard: 335/340 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

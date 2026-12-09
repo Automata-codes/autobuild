@@ -795,8 +795,28 @@ pub fn doctor(cfg: &Config) -> String {
     // will enter every run's context. Presence-only segment
     // (absent is the norm, like config_files).
     let notes_suffix = notes_suffix_for(&cfg.workspace);
+    // Session-store state (splash parity, cycle 336): absent
+    // .autobuild stays silent (the norm); a present store
+    // shows its exact capped count, and a blocked store
+    // (symlinked/non-regular session path) says blocked -
+    // never a misleading zero indistinguishable from empty.
+    let sessions_suffix = if cfg.workspace.join(".autobuild").exists() {
+        let store = crate::session_store::SessionStore::new(&cfg.workspace);
+        if store.blocked() {
+            " sessions=blocked (resume disabled)".to_string()
+        } else {
+            let (n, capped) = store.count_capped(16 * 1024 * 1024);
+            if capped {
+                format!(" sessions={n}+ entr(ies) on disk (first 16MiB counted)")
+            } else {
+                format!(" sessions={n} entr(ies) on disk")
+            }
+        }
+    } else {
+        String::new()
+    };
     format!(
-        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}",
+        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}",
         workspace_display_for(&cfg.workspace),
         provider,
         model_display_for(&cfg.model),
@@ -1212,6 +1232,52 @@ mod tests {
             "jailed-out lessons mislabelled missing: {line}"
         );
         assert!(!line.contains("(missing)"), "jailed-out lessons called missing: {line}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn doctor_shows_session_store_state() {
+        // Splash marks blocked stores (cycle 336); doctor - the
+        // capability-transparency surface - said nothing about
+        // sessions at all: absent stays silent (the norm, like
+        // config_files/notes), an empty store must read as an
+        // honest zero, and a blocked store must never read as 0.
+        let dir = std::env::temp_dir().join(format!("ab-docsess-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let line = doctor(&cfg);
+        assert!(!line.contains("sessions="), "phantom sessions segment: {line}");
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let line = doctor(&cfg);
+        assert!(
+            line.contains("sessions=0 entr(ies) on disk"),
+            "empty store unmarked: {line}"
+        );
+        // Populated: two parseable entries.
+        let sessions = dir.join(".autobuild").join("sessions");
+        std::fs::create_dir_all(&sessions).unwrap();
+        std::fs::write(
+            sessions.join("session.jsonl"),
+            "{\"role\":\"user\",\"content\":\"hi\"}\n{\"role\":\"assistant\",\"content\":\"yo\"}\n",
+        )
+        .unwrap();
+        let line = doctor(&cfg);
+        assert!(
+            line.contains("sessions=2 entr(ies) on disk"),
+            "populated store count wrong: {line}"
+        );
+        // Blocked (FIFO at the session path): blocked, not zero.
+        std::fs::remove_file(sessions.join("session.jsonl")).unwrap();
+        let st = std::process::Command::new("mkfifo")
+            .arg(sessions.join("session.jsonl"))
+            .status()
+            .expect("mkfifo available");
+        assert!(st.success(), "mkfifo failed");
+        let line = doctor(&cfg);
+        assert!(line.contains("sessions=blocked"), "blocked store unmarked: {line}");
+        assert!(!line.contains("sessions=0"), "blocked store mislabeled as empty: {line}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

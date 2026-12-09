@@ -4745,6 +4745,20 @@
       "cost_usd": 0,
       "commit": "f4fa3fd",
       "features": "TUI fit() quantified: truncated frame lines show exact dropped-char count as (+N) suffix funded by popping kept chars within the same cell budget (bare ellipsis only when suffix cannot fit); wide-char cell invariant preserved; fresh-project build (live TUI probe)"
+    },
+    {
+      "cycle": 339,
+      "date": "2026-12-09",
+      "project": "Doctor session-state probe (doctorprobe.py, stdlib) against live doctor subcommand",
+      "checker": "agent script rerun green (4 PASS) plus independent probes: absent workspace silent, init-empty sessions=0, one REPL turn sessions=2, FIFO session file sessions=blocked without sessions=0",
+      "result": "pass",
+      "perf_ms": 19531,
+      "tools": 6,
+      "prompt_tokens": 25829,
+      "completion_tokens": 5433,
+      "cost_usd": 0,
+      "commit": "abfa7a7",
+      "features": "doctor shows session-store state (sessions= segment only when .autobuild present, mirroring notes/config suffix precedent): exact capped count or blocked (resume disabled), never a misleading zero; splash parity extended to capability surface; fresh-project build (live doctor probe)"
     }
   ]
 }
