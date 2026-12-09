@@ -5759,6 +5759,25 @@
   unicodedata-width reference (CJK/combining
   widths, escapes, separator specs, malformed
   line numbers). Scorecard: 360/366 projects.
+- Research-only result-surface audit (no
+  product change): mapped from the Agents SDK
+  results guide (developers.openai.com/api/docs/guides/agents/results,
+  fetched this cycle) — a result is the
+  handoff/continuation surface, not just the
+  final answer. Autobuild's TurnResult already
+  carries plan, summary, tool output, diff
+  preview, and token/cost usage beyond the
+  final text; the one missing SDK surface,
+  resumable approval state (interruptions +
+  serialized snapshot), belongs to per-command
+  approvals already on the v0.4 roadmap and
+  was not forced into a small cycle. Dogfood
+  cycle 366 recorded: JSON path query CLI from
+  scratch (tools 5, tok 33271+15918, cached
+  23096) — PASS vs an independent recursive
+  evaluator (wildcards, dead branches, unicode,
+  malformed-query classes). Scorecard:
+  361/367 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

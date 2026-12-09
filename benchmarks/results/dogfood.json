@@ -5123,6 +5123,20 @@
       "cost_usd": 0,
       "commit": "7105976",
       "features": "research-only evaluator audit (no product change): LLM-as-judge bias (prefers own-style text, prompt-sensitive per cookbook) confirms programmatic-oracle-only evaluation (verify gate, external checkers, no judge) as the right Autobuild posture; fresh-project build (markdown table formatter)"
+    },
+    {
+      "cycle": 366,
+      "date": "2026-12-09",
+      "project": "JSON path query CLI (jsonq.py, stdlib) from scratch",
+      "checker": "independent recursive-descent evaluator: 16 queries over nested doc byte-exact (wildcards, missing branches silent exit 0, unicode unescaped), scalar roots, 15 malformed-query classes, invalid JSON/missing file, usage exits",
+      "result": "pass",
+      "perf_ms": 46061,
+      "tools": 5,
+      "prompt_tokens": 33271,
+      "completion_tokens": 15918,
+      "cost_usd": 0,
+      "commit": "f6b36d1",
+      "features": "research-only result-surface audit (no product change): TurnResult already carries plan/summary/output/preview/usage diagnostics beyond final answer; resumable approval state deferred with v0.4 per-command approvals roadmap; fresh-project build (JSON query CLI)"
     }
   ]
 }
