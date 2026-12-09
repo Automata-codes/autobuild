@@ -502,6 +502,31 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
     })
 }
 
+/// Maximum provider success-response body bytes (matches the
+/// old ureq into_string() default limit, but enforced by an
+/// explicit bounded read so oversize fails fast and clearly).
+#[cfg(feature = "http")]
+const MAX_PROVIDER_RESPONSE_BYTES: usize = 10 * 1024 * 1024;
+
+/// Bounded success-body read: stops at `max_bytes + 1` instead
+/// of blocking until Content-Length arrives (drip-feed) or
+/// ureq's opaque limit error. Oversize is a clear error.
+#[cfg(feature = "http")]
+fn read_bounded_response(resp: ureq::Response, max_bytes: usize) -> Result<String, String> {
+    use std::io::Read as _;
+    let mut buf = Vec::new();
+    resp.into_reader()
+        .take(max_bytes as u64 + 1)
+        .read_to_end(&mut buf)
+        .map_err(|e| format!("provider read failed: {e}"))?;
+    if buf.len() > max_bytes {
+        return Err(format!(
+            "provider response too large (>{max_bytes} bytes)"
+        ));
+    }
+    String::from_utf8(buf).map_err(|e| format!("provider response is not valid UTF-8: {e}"))
+}
+
 #[cfg(feature = "http")]
 fn http_chat(
     p: &HttpProvider,
@@ -610,9 +635,7 @@ fn http_chat(
                 // Read/parse failures on a 200 are transient-class:
                 // retry them with the same budget instead of letting
                 // `?` escape the loop and kill the turn.
-                let parsed = resp
-                    .into_string()
-                    .map_err(|e| format!("provider read failed: {e}"))
+                let parsed = read_bounded_response(resp, MAX_PROVIDER_RESPONSE_BYTES)
                     .and_then(|text| parse_chat_response(&text));
                 match parsed {
                     Ok(reply) => return Ok(reply),
@@ -872,6 +895,46 @@ mod tests {
         );
         assert!(err.contains("status 500"), "{err}");
         assert!(err.contains("xxxx"), "error body prefix lost: {err}");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn success_response_readback_is_bounded() {
+        // 200 bodies were read with into_string() (ureq's 10MiB
+        // default): a drip-feed blocks until Content-Length
+        // arrives or timeout, and oversize fails opaquely into
+        // the transient-retry path. The bounded reader must
+        // stop at the cap with a clear too-large error, and
+        // pass through bodies under the cap unchanged.
+        use std::io::{Read as _, Write as _};
+        fn serve_once(body: Vec<u8>) -> u16 {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            std::thread::spawn(move || {
+                let Ok((mut sock, _)) = listener.accept() else { return };
+                let mut buf = [0u8; 8192];
+                let _ = sock.read(&mut buf);
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(head.as_bytes());
+                let _ = sock.write_all(&body);
+                let _ = sock.flush();
+            });
+            port
+        }
+        // Over-cap body: clear error, promptly.
+        let port = serve_once(vec![b'x'; 65_536]);
+        let resp = ureq::get(&format!("http://127.0.0.1:{port}/x")).call().unwrap();
+        let started = std::time::Instant::now();
+        let err = read_bounded_response(resp, 1024).unwrap_err();
+        assert!(err.contains("too large"), "oversize error opaque: {err}");
+        assert!(started.elapsed() < std::time::Duration::from_secs(10), "bounded read blocked");
+        // Under-cap body: unchanged.
+        let port = serve_once(b"hello bounded world".to_vec());
+        let resp = ureq::get(&format!("http://127.0.0.1:{port}/x")).call().unwrap();
+        assert_eq!(read_bounded_response(resp, 1024).unwrap(), "hello bounded world");
     }
 
     #[cfg(feature = "http")]

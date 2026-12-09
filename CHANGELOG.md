@@ -1644,6 +1644,19 @@
   142 recorded: triangular pyramid calculator CLI from
   scratch (tools 4, tok 17020+5796, cached 12740), external
   checker passed. Scorecard: 143/143 projects.
+- Bounded provider success reads: 200-response bodies are
+  now read via `read_bounded_response` (take(cap+1), 10MiB
+  `MAX_PROVIDER_RESPONSE_BYTES`, clear "too large" error)
+  instead of ureq `into_string()`, which blocked on
+  drip-feeds until Content-Length arrived and failed
+  opaquely past its implicit limit into the retry path —
+  parity with the error-body bounded read. Test
+  `success_response_readback_is_bounded` (local server,
+  over-cap prompt error + under-cap passthrough); suites
+  169 default / 176 http green. Dogfood cycle 143
+  recorded: square frustum calculator CLI from scratch
+  (tools 4, tok 17432+5683, cached 13124), external checker
+  passed. Scorecard: 144/144 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

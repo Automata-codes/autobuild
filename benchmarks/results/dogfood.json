@@ -2001,6 +2001,20 @@
       "cost_usd": 0,
       "commit": "4b66e48",
       "features": "repo sweep green (three pre-existing upstream-name mentions reworded in changelog/provider comment; sweep CLEAN 0.05s); fresh-project build (triangular pyramid calculator)"
+    },
+    {
+      "cycle": 143,
+      "date": "2026-12-08",
+      "project": "Square frustum calculator CLI (sqfrustum.py, stdlib) from scratch",
+      "checker": "independent formula recomputation over 300 random A/a/h cases, prism/pyramid limits, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 13903,
+      "tools": 4,
+      "prompt_tokens": 17432,
+      "completion_tokens": 5683,
+      "cost_usd": 0,
+      "commit": "959e438",
+      "features": "bounded provider success-response read (read_bounded_response 10MiB cap, clear too-large error, drip-feed safe); fresh-project build (square frustum calculator)"
     }
   ]
 }
