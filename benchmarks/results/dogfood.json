@@ -2043,6 +2043,20 @@
       "cost_usd": 0,
       "commit": "aef28c9",
       "features": "tui frame width clamped above (1000; border allocation bounded); fresh-project build (icosagonal pyramid calculator)"
+    },
+    {
+      "cycle": 146,
+      "date": "2026-12-09",
+      "project": "Trapezoidal prism calculator CLI (trapprism.py, stdlib) from scratch",
+      "checker": "independent formula recomputation over 300 random a/b/t/h cases, rectangle limit, a<->b symmetry, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 19904,
+      "tools": 4,
+      "prompt_tokens": 19430,
+      "completion_tokens": 9241,
+      "cost_usd": 0,
+      "commit": "339698d",
+      "features": "hex_to_rgb checked slicing (multibyte hex strings return None instead of panicking); fresh-project build (trapezoidal prism calculator)"
     }
   ]
 }

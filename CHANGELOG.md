@@ -1684,6 +1684,15 @@
   recorded: icosagonal pyramid calculator CLI from scratch
   (tools 5, tok 25177+7347, cached 19256), external checker
   passed. Scorecard: 146/146 projects.
+- Panic-free hex parsing: `theme::hex_to_rgb` byte-sliced
+  pairs after only a byte-length check, so a 6-byte string
+  with a multibyte char spanning a slice boundary (e.g.
+  `#aéabc`) panicked instead of returning `None`. Slicing
+  now uses checked `get()`. Test extended `hex_parsing`;
+  suites 171 default / 179 http green. Dogfood cycle 146
+  recorded: trapezoidal prism calculator CLI from scratch
+  (tools 4, tok 19430+9241, cached 13508), external checker
+  passed. Scorecard: 147/147 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

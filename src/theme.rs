@@ -63,9 +63,9 @@ pub fn hex_to_rgb(hex: &str) -> Option<(u8, u8, u8)> {
     if h.len() != 6 {
         return None;
     }
-    let r = u8::from_str_radix(&h[0..2], 16).ok()?;
-    let g = u8::from_str_radix(&h[2..4], 16).ok()?;
-    let b = u8::from_str_radix(&h[4..6], 16).ok()?;
+    let r = u8::from_str_radix(h.get(0..2)?, 16).ok()?;
+    let g = u8::from_str_radix(h.get(2..4)?, 16).ok()?;
+    let b = u8::from_str_radix(h.get(4..6)?, 16).ok()?;
     Some((r, g, b))
 }
 
@@ -156,6 +156,10 @@ mod tests {
         assert_eq!(hex_to_rgb("#0c0e10"), Some((12, 14, 16)));
         assert_eq!(hex_to_rgb("nope"), None);
         assert_eq!(hex_to_rgb("#abc"), None);
+        // 6-byte strings with multibyte chars spanning a slice
+        // boundary must return None, not panic.
+        assert_eq!(hex_to_rgb("#aéabc"), None);
+        assert_eq!(hex_to_rgb("#éabcd"), None);
     }
 
     #[test]
