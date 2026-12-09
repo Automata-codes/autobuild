@@ -596,6 +596,21 @@ def main():
         return 2
 
     records = []
+    out = Path(args.out)
+    out.parent.mkdir(parents=True, exist_ok=True)
+
+    def build_summary():
+        return {
+            "agent": args.agent,
+            "instances": len(records),
+            "resolved": sum(1 for r in records if r.get("resolved")),
+            "infra_fail": sum(1 for r in records if r.get("status") == "infra_fail"),
+            "total_seconds": round(sum(r.get("agent_seconds", 0) for r in records), 1),
+            "total_tokens": sum(r.get("prompt_tokens", 0) + r.get("completion_tokens", 0) for r in records),
+            "total_cost_usd": round(sum(r.get("cost_usd", 0.0) for r in records), 6),
+            "records": records,
+        }
+
     for inst in instances:
         print(f"== {inst['instance_id']} ({args.agent}) ==", flush=True)
         try:
@@ -619,19 +634,12 @@ def main():
               f"agent={rec.get('agent_seconds')}s tools={rec.get('tool_calls')} "
               f"tokens={rec.get('prompt_tokens', 0)+rec.get('completion_tokens', 0)} "
               f"cost=${rec.get('cost_usd', 0)}", flush=True)
+        # Incremental persistence (run_bench cycle-234 pattern):
+        # instances take minutes each; an interrupt must keep
+        # every completed record, not lose the whole cohort.
+        write_atomic(out, json.dumps(build_summary(), indent=2))
 
-    summary = {
-        "agent": args.agent,
-        "instances": len(records),
-        "resolved": sum(1 for r in records if r.get("resolved")),
-        "infra_fail": sum(1 for r in records if r.get("status") == "infra_fail"),
-        "total_seconds": round(sum(r.get("agent_seconds", 0) for r in records), 1),
-        "total_tokens": sum(r.get("prompt_tokens", 0) + r.get("completion_tokens", 0) for r in records),
-        "total_cost_usd": round(sum(r.get("cost_usd", 0.0) for r in records), 6),
-        "records": records,
-    }
-    out = Path(args.out)
-    out.parent.mkdir(parents=True, exist_ok=True)
+    summary = build_summary()
     write_atomic(out, json.dumps(summary, indent=2))
     print(f"\nresolved {summary['resolved']}/{summary['instances']} · "
           f"tokens {summary['total_tokens']} · cost ${summary['total_cost_usd']} · -> {out}")

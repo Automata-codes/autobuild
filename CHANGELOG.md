@@ -3070,6 +3070,27 @@
   234 recorded: busy-interval merger CLI from scratch
   (tools 8, tok 36996+9441, cached 27168), external
   checker passed. Scorecard: 235/235 projects.
+- Official summary persisted incrementally per
+  instance: `run_official` had the same end-only write
+  as run_bench had before cycle 234 — worse here,
+  since instances take minutes each (clone + agent +
+  eval), so an interrupt lost potentially hours of
+  cohort records. Reproduced with a stubbed
+  `run_instance` (instance 1 returns, instance 2
+  raises KeyboardInterrupt, which the per-instance
+  `except Exception` cannot catch): no output file
+  existed. The runner now rebuilds the summary via
+  `build_summary()` and atomically writes it after
+  every instance; the final write and report are
+  unchanged. Evidence: same interrupt scenario now
+  preserves instance 1's record with consistent
+  aggregates; stubbed normal completion produces the
+  identical two-instance summary. Suites 210 default /
+  221 http green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 235 recorded: unit
+  conversion CLI from scratch (tools 6, tok
+  29253+12287, cached 23212), external checker passed.
+  Scorecard: 236/236 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
