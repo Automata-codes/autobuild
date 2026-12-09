@@ -116,6 +116,11 @@ pub fn tool_definitions() -> Vec<ToolDef> {
             parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"content":{"type":"string","description":"Full new file content"}},"required":["path","content"]}"#,
         },
         ToolDef {
+            name: "append_file",
+            description: "Append text to a workspace file, creating it if missing, without rewriting the whole file. Use for logs and incremental additions; prefer write_file for wholesale rewrites and edit_file for targeted changes. Requires approval.",
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"content":{"type":"string","description":"Text to append"}},"required":["path","content"]}"#,
+        },
+        ToolDef {
             name: "edit_file",
             description: "Replace an exact string in a workspace file. The find string must match the file exactly as read (including whitespace) and occur exactly once; prefer a unique anchor. If it occurs multiple times the edit fails untouched unless replace_all=true. If it is not found, the error lists the most similar lines — copy the exact text from there.",
             parameters: r#"{"type":"object","properties":{"path":{"type":"string"},"find":{"type":"string","description":"Exact text to replace (must occur exactly once unless replace_all)"},"replace":{"type":"string"},"replace_all":{"type":"boolean","description":"Replace every occurrence (default false)"}},"required":["path","find","replace"]}"#,

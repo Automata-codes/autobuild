@@ -203,6 +203,7 @@ fn splash_tools_line() -> String {
             "list_files" => "list".to_string(),
             "read_file" => "read".to_string(),
             "write_file" => "write".to_string(),
+            "append_file" => "append".to_string(),
             "edit_file" => "edit".to_string(),
             "grep" => "grep".to_string(),
             "run_shell" => "run".to_string(),
@@ -227,6 +228,7 @@ fn tools_syntax_line() -> String {
             "list_files" => "list (read)".to_string(),
             "read_file" => "read <path>".to_string(),
             "write_file" => "write <path>: <text> --yes".to_string(),
+            "append_file" => "append <path>: <text> --yes".to_string(),
             "edit_file" => "edit <path>: a => b --yes".to_string(),
             "grep" => "grep <term>".to_string(),
             "run_shell" => "run <cmd> (shell opt-in)".to_string(),
@@ -1010,10 +1012,10 @@ mod tests {
         // name must appear exactly once.
         let line = splash_tools_line();
         assert!(line.starts_with("tools: "), "{line}");
-        for short in ["list", "read", "grep", "edit", "write", "run"] {
+        for short in ["list", "read", "grep", "edit", "write", "append", "run"] {
             assert!(line.contains(short), "missing {short}: {line}");
         }
-        assert_eq!(line.matches(" · ").count(), 5, "{line}");
+        assert_eq!(line.matches(" · ").count(), 6, "{line}");
     }
 
     #[test]
@@ -1028,13 +1030,14 @@ mod tests {
             "list (read)",
             "read <path>",
             "write <path>: <text> --yes",
+            "append <path>: <text> --yes",
             "edit <path>: a => b --yes",
             "grep <term>",
             "run <cmd> (shell opt-in)",
         ] {
             assert!(line.contains(frag), "missing {frag}: {line}");
         }
-        assert_eq!(line.matches(" · ").count(), 5, "{line}");
+        assert_eq!(line.matches(" · ").count(), 6, "{line}");
     }
 
     #[test]
@@ -1455,7 +1458,7 @@ mod tests {
         assert!(line.contains("effort=max"), "{line}");
         assert!(line.contains("verify=off"), "{line}");
         assert!(line.contains("lessons=off"), "{line}");
-        assert!(line.contains("tools=6"), "{line}");
+        assert!(line.contains("tools=7"), "{line}");
         assert!(line.contains("shell_timeout=180"), "{line}");
         cfg.verify_command = "cargo test".to_string();
         cfg.lessons_file = ".autobuild/lessons.md".to_string();

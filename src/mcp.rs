@@ -181,6 +181,7 @@ fn tools_list_json() -> String {
             "list_files" => ("autobuild_list", "List Files"),
             "read_file" => ("autobuild_read", "Read File"),
             "write_file" => ("autobuild_write", "Write File"),
+            "append_file" => ("autobuild_append", "Append File"),
             "edit_file" => ("autobuild_edit", "Edit File"),
             "grep" => ("autobuild_grep", "Search Workspace"),
             "run_shell" => ("autobuild_run", "Run Shell Command"),
@@ -196,7 +197,7 @@ fn tools_list_json() -> String {
         // a denied call. The model-loop definitions stay neutral
         // (approval there is a per-run flag, not server config).
         let description = match mcp_name {
-            "autobuild_write" | "autobuild_edit" => format!(
+            "autobuild_write" | "autobuild_edit" | "autobuild_append" => format!(
                 "{} Requires the server's auto_approve config; calls are denied otherwise.",
                 def.description
             ),
@@ -222,6 +223,7 @@ fn tools_list_json() -> String {
                 "{\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":false}"
             }
             "autobuild_edit" => "{\"destructiveHint\":true,\"openWorldHint\":false}",
+            "autobuild_append" => "{\"destructiveHint\":true,\"openWorldHint\":false}",
             "autobuild_run" => "{\"destructiveHint\":true,\"openWorldHint\":true}",
             _ => "",
         };
@@ -282,10 +284,11 @@ fn extract_arguments(line: &str) -> String {
     }
 }
 
-const KNOWN_TOOLS: [&str; 6] = [
+const KNOWN_TOOLS: [&str; 7] = [
     "autobuild_list",
     "autobuild_read",
     "autobuild_write",
+    "autobuild_append",
     "autobuild_edit",
     "autobuild_grep",
     "autobuild_run",
@@ -353,6 +356,19 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             let content = arg_string(args, "content").ok_or("missing arg: content")?;
             crate::tools::write_file(ws, &path, &content, true)
                 .map(|p| format!("wrote {}", p.display()))
+                .map_err(|e| e.to_string())
+        }
+        "autobuild_append" => {
+            if !cfg.auto_approve {
+                return Err(
+                    "denied: append requires approval (launch mcp-serve with auto_approve config)"
+                        .to_string(),
+                );
+            }
+            let path = arg_string(args, "path").ok_or("missing arg: path")?;
+            let content = arg_string(args, "content").ok_or("missing arg: content")?;
+            crate::tools::append_file(ws, &path, &content, true)
+                .map(|p| format!("appended {}", p.display()))
                 .map_err(|e| e.to_string())
         }
         "autobuild_edit" => {
@@ -800,8 +816,9 @@ mod tests {
     fn tools_list_includes_input_schema_from_definitions() {
         let r = handle_line(r#"{"id":9,"method":"tools/list"}"#).unwrap();
         assert!(r.contains("\"inputSchema\""), "tools/list lacks inputSchema:\n{r}");
-        assert_eq!(r.matches("\"name\":\"autobuild_").count(), 6, "{r}");
+        assert_eq!(r.matches("\"name\":\"autobuild_").count(), 7, "{r}");
         assert!(r.contains("\"name\":\"autobuild_edit\""), "{r}");
+        assert!(r.contains("\"name\":\"autobuild_append\""), "{r}");
         // Single source of truth: the edit_file description update
         // (similar-lines errors) must propagate to MCP clients.
         assert!(r.contains("similar lines"), "description drift:\n{r}");
@@ -815,7 +832,8 @@ mod tests {
         // without one they fall back to the raw autobuild_*
         // machine names. Every tool must carry one.
         let r = handle_line(r#"{"id":11,"method":"tools/list"}"#).unwrap();
-        assert_eq!(r.matches("\"title\":\"").count(), 6, "missing titles:\n{r}");
+        assert_eq!(r.matches("\"title\":\"").count(), 7, "missing titles:\n{r}");
+        assert!(r.contains("\"title\":\"Append File\""), "{r}");
         assert!(r.contains("\"title\":\"Read File\""), "{r}");
         assert!(r.contains("\"title\":\"Run Shell Command\""), "{r}");
     }
@@ -873,9 +891,9 @@ mod tests {
         // destructive + open-world.
         let r = handle_line(r#"{"id":12,"method":"tools/list"}"#).unwrap();
         assert_eq!(r.matches("\"readOnlyHint\":true").count(), 3, "{r}");
-        assert_eq!(r.matches("\"destructiveHint\":true").count(), 3, "{r}");
+        assert_eq!(r.matches("\"destructiveHint\":true").count(), 4, "{r}");
         assert_eq!(r.matches("\"idempotentHint\":true").count(), 1, "{r}");
-        assert_eq!(r.matches("\"openWorldHint\":false").count(), 5, "{r}");
+        assert_eq!(r.matches("\"openWorldHint\":false").count(), 6, "{r}");
         assert_eq!(r.matches("\"openWorldHint\":true").count(), 1, "{r}");
     }
 

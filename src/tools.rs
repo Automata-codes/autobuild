@@ -337,6 +337,57 @@ pub fn write_file(
     Ok(path)
 }
 
+/// Append to a workspace file (creating it if missing) without
+/// rewriting the whole file - the incremental counterpart of
+/// write_file for logs and growing files. Same approval gate
+/// and jail as write; the resulting size is bounded by the
+/// 16MiB edit cap, refused by name before anything is written.
+/// Existing non-regular targets (FIFO/device) are refused by
+/// metadata instead of blocking on open.
+pub fn append_file(
+    workspace: &Path,
+    rel: &str,
+    content: &str,
+    approved: bool,
+) -> Result<PathBuf, ToolError> {
+    if !approved {
+        return Err(ToolError::Denied(
+            "append requires approval (--yes, --unattended, or auto_approve config)".into(),
+        ));
+    }
+    let path = resolve_inside(workspace, rel)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(ToolError::Io)?;
+    }
+    const APPEND_CAP: u64 = 16 * 1024 * 1024;
+    let mut existing_len: u64 = 0;
+    if let Ok(meta) = std::fs::symlink_metadata(&path) {
+        if !meta.file_type().is_file() {
+            return Err(ToolError::Denied(format!(
+                "not a regular file: {}",
+                path.display()
+            )));
+        }
+        existing_len = meta.len();
+    }
+    if existing_len + content.len() as u64 > APPEND_CAP {
+        return Err(ToolError::Denied(format!(
+            "append refused: {} is {} bytes and the append would exceed the 16MiB append cap (rewrite in parts with write_file instead)",
+            path.display(),
+            existing_len
+        )));
+    }
+    let mut f = std::fs::OpenOptions::new()
+        .create(true)
+        .append(true)
+        .open(&path)
+        .map_err(ToolError::Io)?;
+    use std::io::Write as _;
+    f.write_all(content.as_bytes()).map_err(ToolError::Io)?;
+    f.sync_all().map_err(ToolError::Io)?;
+    Ok(path)
+}
+
 /// Actionable pattern-not-found message: the pattern (bounded) plus
 /// the file lines most similar by token overlap, so the model can
 /// correct the find string in the same turn instead of spending a
@@ -922,6 +973,42 @@ mod tests {
         assert_eq!(grep_effective_limit(Some(1), 50), 1);
         assert_eq!(grep_effective_limit(Some(7), 50), 7);
         assert_eq!(grep_effective_limit(Some(99999), 50), 500);
+    }
+
+    #[test]
+    fn append_creates_appends_and_refuses_unapproved() {
+        // Append is the missing write shape: logs/incremental
+        // additions otherwise force a whole-file rewrite (or a
+        // shell redirect around the sandbox). Same approval
+        // gate and jail as write; creates when missing.
+        let dir = std::env::temp_dir().join(format!("ab-append-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let denied = append_file(&dir, "log.txt", "one\n", false).unwrap_err().to_string();
+        assert!(denied.contains("--yes"), "remedy missing: {denied}");
+        assert!(!dir.join("log.txt").exists(), "unapproved append created file");
+        append_file(&dir, "log.txt", "one\n", true).unwrap();
+        append_file(&dir, "log.txt", "two\n", true).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("log.txt")).unwrap(), "one\ntwo\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn append_refuses_over_cap() {
+        // Bounded like the 16MiB edit cap: resulting size past
+        // the cap is refused by name before touching the file.
+        let dir = std::env::temp_dir().join(format!("ab-appendcap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let f = std::fs::File::create(dir.join("big.txt")).unwrap();
+        f.set_len(16 * 1024 * 1024).unwrap();
+        drop(f);
+        let err = append_file(&dir, "big.txt", "x", true).unwrap_err().to_string();
+        assert!(err.contains("16MiB append cap"), "cap refusal unnamed: {err}");
+        assert_eq!(
+            std::fs::metadata(dir.join("big.txt")).unwrap().len(),
+            16 * 1024 * 1024,
+            "refused append modified the file"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

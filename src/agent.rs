@@ -271,6 +271,18 @@ impl<'a> Agent<'a> {
         } else {
             None
         };
+        let append_rest = if first_word == "append" {
+            extract_after_ci(prompt, "append ").filter(|rest| {
+                rest.split_once(": ").map(|(p, _)| {
+                    let pt = p.trim();
+                    pt.split_whitespace().count() <= 3
+                        && looks_like_path(pt)
+                        && !sentence_article(second_word, rest)
+                }).unwrap_or(false)
+            })
+        } else {
+            None
+        };
         let run_rest = if first_word == "run" && looks_like_command(second_word) {
             extract_after_ci(prompt, "run ")
         } else {
@@ -424,6 +436,47 @@ impl<'a> Agent<'a> {
                 }
                 _ => ("Write syntax: write <path>: <content>".to_string(), None),
             }
+        } else if let Some(rest) = append_rest {
+            // Parity with write (cycle 362): empty content is a
+            // syntax error teaching the form, never a silent
+            // no-op success that looks like an append happened.
+            let parsed = rest.split_once(": ").and_then(|(p, c)| {
+                let pt = p.trim();
+                let path = if pt.split_whitespace().count() <= 3 && looks_like_path(pt) {
+                    pt.to_string()
+                } else {
+                    first_token(p)
+                };
+                let content = c.trim().to_string();
+                if content.is_empty() {
+                    None
+                } else {
+                    Some((path, content))
+                }
+            });
+            match parsed {
+                Some((path, content)) => {
+                    plan.push(format!("Append {path} ({} bytes)", content.len()));
+                    if approved_eff {
+                        tool_calls = 1;
+                    }
+                    match tools::append_file(ws, &path, &content, approved_eff) {
+                        Ok(p) => (
+                            format!("Appended {}.", p.display()),
+                            Some("approval recorded".into()),
+                        ),
+                        Err(e) => {
+                            let hint = if approved_eff {
+                                ""
+                            } else {
+                                ". Re-run with --yes to approve."
+                            };
+                            (format!("Not appended: {e}{hint}"), None)
+                        }
+                    }
+                }
+                None => ("Append syntax: append <path>: <content>".to_string(), None),
+            }
         } else if let Some(rest) = run_rest {
             plan.push("Run shell command (opt-in only)".into());
             tool_calls = 1;
@@ -453,6 +506,8 @@ impl<'a> Agent<'a> {
             "Shell blocked:",
             "Edit syntax:",
             "Write syntax:",
+            "Not appended:",
+            "Append syntax:",
         ]
         .iter()
         .any(|p| summary.starts_with(p));
@@ -1044,12 +1099,12 @@ impl<'a> Agent<'a> {
                     }
                     r
                 };
-                if (call.name == "write_file" || call.name == "edit_file")
+                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file")
                     && !result.starts_with("ERROR")
                 {
                     mutations += 1;
                 }
-                if (call.name == "write_file" || call.name == "edit_file")
+                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file")
                     && !result.starts_with("ERROR")
                     && arg_string(&call.arguments, "path")
                         .map(|p| p.trim_start_matches("./") == "NOTES.md")
@@ -1060,7 +1115,7 @@ impl<'a> Agent<'a> {
                 if call.name == "run_shell" && !readonly && !result.starts_with("ERROR") {
                     shell_mutations += 1;
                 }
-                if (call.name == "write_file" || call.name == "edit_file")
+                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file")
                     && result.starts_with("ERROR")
                 {
                     // A failed edit (pattern/path not found) must not
@@ -1253,6 +1308,14 @@ impl<'a> Agent<'a> {
                         .map_err(|e| e.to_string())?;
                     cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&path))));
                     Ok(format!("wrote {} ({} bytes)", p.display(), content.len()))
+                }
+                "append_file" => {
+                    let path = arg_string(args, "path").ok_or("missing arg: path")?;
+                    let content = arg_string(args, "content").unwrap_or_default();
+                    let p = tools::append_file(ws, &path, &content, approved)
+                        .map_err(|e| e.to_string())?;
+                    cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&path))));
+                    Ok(format!("appended {} ({} bytes)", p.display(), content.len()))
                 }
                 "edit_file" => {
                     let path = arg_string(args, "path").ok_or("missing arg: path")?;
@@ -2360,6 +2423,38 @@ mod tests {
         );
         let lessons = std::fs::read_to_string(dir.join(".autobuild/lessons.md")).unwrap_or_default();
         assert!(lessons.contains("direct_failed"), "syntax failure not recorded: {lessons}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_append_creates_appends_and_rejects_empty() {
+        // Direct grammar parity with write (cycle 362):
+        // `append <path>: <content>` appends without rewriting;
+        // empty content is a syntax error, never a truncation.
+        let dir = std::env::temp_dir().join(format!("ab-directappend-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        std::fs::write(dir.join("log.txt"), "one\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("append log.txt: two", true);
+        assert!(r.summary.starts_with("Appended"), "append failed: {}", r.summary);
+        assert_eq!(std::fs::read_to_string(dir.join("log.txt")).unwrap(), "one\ntwo");
+        let r = agent.run("append log.txt: ", true);
+        assert!(
+            r.summary.starts_with("Append syntax:"),
+            "empty append not a syntax error: {}",
+            r.summary
+        );
+        assert_eq!(std::fs::read_to_string(dir.join("log.txt")).unwrap(), "one\ntwo");
+        let lessons = std::fs::read_to_string(dir.join(".autobuild/lessons.md")).unwrap_or_default();
+        assert!(lessons.contains("direct_failed"), "append syntax failure not recorded: {lessons}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

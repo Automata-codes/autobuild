@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -5253,6 +5253,21 @@
       "cost_usd": 0,
       "commit": "fbf7c4f",
       "features": "research-only evaluator-optimizer audit (no product change): clear-criteria + feedback-loop fit is exactly the programmatic verify gate (ground-truth execution feedback, not model judgement); fresh-project build (weighted scheduler)"
+    },
+    {
+      "cycle": 375,
+      "date": "2026-12-09",
+      "project": "Append-tool probe (appendprobe.py, stdlib) against live direct grammar + MCP",
+      "checker": "agent script rerun green (5 PASS) plus independent probes: direct append creates/appends, empty content is Append syntax with file unchanged, unapproved denied with real remedies, MCP schema+gating denial with file untouched",
+      "result": "pass",
+      "perf_ms": 118857,
+      "tools": 17,
+      "tool_errors": 0,
+      "prompt_tokens": 164262,
+      "completion_tokens": 11819,
+      "cost_usd": 0,
+      "commit": "a52c5f2",
+      "features": "new append_file tool on all surfaces (model tool, direct grammar, MCP autobuild_append): approval-gated, jailed, non-regular refused by metadata, 16MiB resulting-size cap named before write, mutation/notes accounting parity with write/edit, empty direct content is syntax error; fresh-project build (live append probe)"
     }
   ]
 }

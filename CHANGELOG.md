@@ -5948,6 +5948,32 @@
   random instances: output equals max-weight
   tie-broken optimum). Scorecard: 369/375
   projects.
+- Agents gain an append_file tool: mapped
+  from OpenAI's tools guide
+  (developers.openai.com/api/docs/guides/tools,
+  fetched this cycle) — tool surfaces should
+  match the workflow's natural operations.
+  Appending (logs, incremental notes) forced a
+  whole-file rewrite or a shell redirect around
+  the sandbox. append_file now exists on all
+  three surfaces (model tool, direct grammar,
+  MCP autobuild_append) with the same approval
+  gate and honest remedies as write (cycle
+  356), workspace jail, non-regular targets
+  refused by metadata, a named 16MiB
+  resulting-size cap checked before writing,
+  mutation/notes accounting parity, and empty
+  direct content as Append syntax (cycle 362
+  parity). Six surface-pinning tests updated
+  (doctor tools=7, splash/syntax lines, MCP
+  lists/annotations). Suites 283 default / 309
+  http green (zero warnings); release http
+  build ok; mock bench 0/2 documented. Dogfood
+  cycle 375 recorded: live append probe
+  (tools 17, errors 0, tok 164262+11819,
+  cached 74664); agent script rerun green
+  (5 PASS) plus independent probes passed.
+  Scorecard: 370/376 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
