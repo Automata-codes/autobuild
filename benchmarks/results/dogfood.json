@@ -1413,6 +1413,20 @@
       "cost_usd": 0,
       "commit": "5c2d508",
       "features": "blank identity config values ignored (model/provider/endpoint) + blank CLI space-form values rejected; pass after correction (attempt 1 used exit 2 for invalid values instead of 1); totals summed"
+    },
+    {
+      "cycle": 101,
+      "date": "2026-12-08",
+      "project": "Cuboid calculator CLI (cuboid.py, stdlib) from scratch",
+      "checker": "independent formula recomputation over 300 random boxes, 3-4-12 exacts, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 23682,
+      "tools": 6,
+      "prompt_tokens": 25920,
+      "completion_tokens": 9650,
+      "cost_usd": 0,
+      "commit": "2a261bd",
+      "features": "identity config values trimmed in Config::set (env/CLI whitespace forgiven); fresh-project build (cuboid calculator)"
     }
   ]
 }

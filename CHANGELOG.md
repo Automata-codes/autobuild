@@ -1130,6 +1130,16 @@
   attempt 1 used exit 2 for invalid values (spec: 1; usage
   stays 2), correction run fixed exit codes; totals summed
   (tools 9, tok 36070+16413). Scorecard: 101/101 projects.
+- Trimmed identity config values: `Config::set` trims
+  model/provider/endpoint values before storing (file values
+  were already trimmed by parse_kv; env/CLI values arrived
+  verbatim, so `"  other/model  "` was sent to the provider
+  with spaces and failed obscurely). Blank-trimmed values
+  retain the cycle-100 keep-current guard. Test
+  `identity_values_are_trimmed`; 144 tests green. Dogfood
+  cycle 101 recorded: cuboid calculator CLI from scratch
+  (tools 6, tok 25920+9650, cached 19756), external checker
+  passed. Scorecard: 102/102 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

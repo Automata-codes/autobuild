@@ -142,10 +142,16 @@ impl Config {
     }
 
     pub fn set(&mut self, key: &str, value: &str) {
-        // Blank identity values (empty env/config entries) keep
-        // the current working value instead of failing obscurely
-        // at the provider on first request.
-        if matches!(key, "model" | "provider" | "endpoint") && value.trim().is_empty() {
+        // Identity values are trimmed (env/CLI sources arrive
+        // verbatim, unlike parse_kv-trimmed file values), and
+        // blank ones keep the current working value instead of
+        // failing obscurely at the provider on first request.
+        let value = if matches!(key, "model" | "provider" | "endpoint") {
+            value.trim()
+        } else {
+            value
+        };
+        if matches!(key, "model" | "provider" | "endpoint") && value.is_empty() {
             return;
         }
         self.values.insert(key.to_string(), value.to_string());
@@ -294,6 +300,20 @@ mod tests {
         assert_eq!(c.shell_timeout, 1);
         c.set("max_turns", "bogus");
         assert_eq!(c.max_turns, 1, "unparseable keeps current value");
+    }
+
+    #[test]
+    fn identity_values_are_trimmed() {
+        // File values are trimmed by parse_kv, but env/CLI values
+        // arrive verbatim: "  other/model  " was stored (and sent
+        // to the provider) with spaces, failing obscurely.
+        let mut c = Config::default();
+        c.set("model", "  other/model  ");
+        assert_eq!(c.model, "other/model");
+        c.set("provider", " HTTP ");
+        assert_eq!(c.provider, "HTTP");
+        c.set("endpoint", "  https://example.invalid/v1  ");
+        assert_eq!(c.endpoint, "https://example.invalid/v1");
     }
 
     #[test]
