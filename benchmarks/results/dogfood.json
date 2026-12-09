@@ -1651,6 +1651,20 @@
       "cost_usd": 0,
       "commit": "1cc4d2e",
       "features": "seed_history accumulates consecutive user turns (bounded 4000 chars) + trims roles (no dropped prompts on resume); fresh-project build (elliptical cylinder calculator)"
+    },
+    {
+      "cycle": 118,
+      "date": "2026-12-08",
+      "project": "Half-cylinder calculator CLI (halfcyl.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random r/h cases, half-cylinder identities, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 13992,
+      "tools": 4,
+      "prompt_tokens": 16688,
+      "completion_tokens": 4853,
+      "cost_usd": 0,
+      "commit": "460cc94",
+      "features": "seed_history accumulates consecutive assistant turns too (symmetric pairing, orphan replies still dropped, bounded); fresh-project build (half-cylinder calculator)"
     }
   ]
 }

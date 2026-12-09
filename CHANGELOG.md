@@ -1344,6 +1344,18 @@
   elliptical cylinder calculator CLI from scratch (tools 5,
   tok 25482+7590, cached 19896), external checker passed.
   Scorecard: 118/118 projects.
+- Symmetric seeded pairing: `seed_history` now accumulates
+  consecutive assistant turns into the pending reply as
+  well (same bounded accumulate helper as cycle 117's user
+  side), pairing when the next user turn arrives or the
+  transcript ends; orphan leading replies still drop
+  unpairable, and unpaired trailing prompts still drop
+  half-open. Test extended
+  `seed_history_pairs_turns_and_caps_at_six`; suites 159
+  default / 166 http green, zero warnings. Dogfood cycle
+  118 recorded: half-cylinder calculator CLI from scratch
+  (tools 4, tok 16688+4853, cached 12484), external checker
+  passed. Scorecard: 119/119 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -98,42 +98,53 @@ impl<'a> Agent<'a> {
     /// rot). Returns how many turns were seeded. Unpaired trailing
     /// user turns are dropped rather than sent half-open.
     pub fn seed_history(&mut self, turns: Vec<(String, String)>) -> usize {
-        let mut pairs: Vec<(String, String)> = Vec::new();
-        let mut pending: Option<String> = None;
-        for (role, content) in turns {
-            match role.trim().to_ascii_lowercase().as_str() {
-                // Consecutive user turns accumulate (multi-input
-                // transcripts) instead of overwriting: both
-                // prompts belong to the one answer that follows.
-                // Bounded so a pathological run cannot grow the
-                // pending prompt without limit before pairing.
-                "user" => {
-                    pending = Some(match pending {
-                        Some(prev) => {
-                            let joined = format!("{prev}\n{content}");
-                            if joined.chars().count() > 4000 {
-                                compact_head_tail(&joined, 4000)
-                            } else {
-                                joined
-                            }
-                        }
-                        None => content,
+        // Pairing with accumulation on both sides: consecutive
+        // turns of the same role join into one pending side
+        // (bounded at 4000 chars, head+tail compacted) instead
+        // of overwriting/dropping. A reply pairs with the
+        // accumulated prompt when the next user turn arrives or
+        // the transcript ends; orphan replies (no prompt) drop.
+        fn accumulate(slot: &mut Option<String>, content: String) {
+            match slot.take() {
+                Some(prev) => {
+                    let joined = format!("{prev}\n{content}");
+                    *slot = Some(if joined.chars().count() > 4000 {
+                        compact_head_tail(&joined, 4000)
+                    } else {
+                        joined
                     });
                 }
-                "assistant" => {
-                    if let Some(u) = pending.take() {
-                        // Bound each seeded turn: resumed history is
-                        // re-sent every turn, so one huge pasted
-                        // prompt must not flood the fresh context.
-                        pairs.push((
-                            compact_head_tail(&u, 2000),
-                            compact_head_tail(&content, 2000),
-                        ));
-                    }
+                None => *slot = Some(content),
+            }
+        }
+        let mut pairs: Vec<(String, String)> = Vec::new();
+        let mut pending_user: Option<String> = None;
+        let mut pending_reply: Option<String> = None;
+        // Bound each seeded turn at pairing: resumed history is
+        // re-sent every turn, so one huge pasted prompt must not
+        // flood the fresh context.
+        macro_rules! flush_pair {
+            () => {
+                if let (Some(u), Some(a)) = (pending_user.take(), pending_reply.take()) {
+                    pairs.push((compact_head_tail(&u, 2000), compact_head_tail(&a, 2000)));
                 }
+            };
+        }
+        for (role, content) in turns {
+            match role.trim().to_ascii_lowercase().as_str() {
+                "user" => {
+                    // A reply already gathered answers the prompt
+                    // accumulated before it: pair it off first.
+                    if pending_reply.is_some() {
+                        flush_pair!();
+                    }
+                    accumulate(&mut pending_user, content);
+                }
+                "assistant" => accumulate(&mut pending_reply, content),
                 _ => {}
             }
         }
+        flush_pair!();
         let skip = pairs.len().saturating_sub(6);
         self.history = pairs.into_iter().skip(skip).collect();
         self.history_from_disk = !self.history.is_empty();
@@ -2184,6 +2195,29 @@ mod tests {
             agent.history[0],
             ("first\nsecond".to_string(), "reply".to_string())
         );
+        // Symmetric: consecutive assistant turns accumulate into
+        // the one reply for the pending prompt instead of all
+        // but the first being dropped at pairing.
+        assert_eq!(
+            agent.seed_history(vec![
+                ("user".to_string(), "q".to_string()),
+                ("assistant".to_string(), "a1".to_string()),
+                ("assistant".to_string(), "a2".to_string()),
+            ]),
+            1
+        );
+        assert_eq!(agent.history[0], ("q".to_string(), "a1\na2".to_string()));
+        // Orphan leading assistants (mid-pair resume slice) still
+        // cannot pair: dropped, next real pair intact.
+        assert_eq!(
+            agent.seed_history(vec![
+                ("assistant".to_string(), "orphan".to_string()),
+                ("user".to_string(), "q".to_string()),
+                ("assistant".to_string(), "a".to_string()),
+            ]),
+            1
+        );
+        assert_eq!(agent.history[0], ("q".to_string(), "a".to_string()));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
