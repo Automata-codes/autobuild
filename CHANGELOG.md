@@ -3582,6 +3582,25 @@
   password generator from scratch (tools 7, tok
   42678+10996, cached 26656), external checker passed.
   Scorecard: 263/266 projects.
+- Bench refuses incomplete tasks at startup: a
+  selected task missing `prompt.txt` or `check.py`
+  was only discovered after the agent's full turn
+  ran (missing prompt → per-task isolation FAIL;
+  missing check.py → agent turn spent, then checker
+  spawn failure recorded as ordinary FAIL). Startup
+  now validates both files for every selected task
+  and refuses by name (`task file(s) missing: [...]`)
+  alongside the unknown/duplicate selector checks
+  (cycles 203–204). Evidence (patched TASKS_DIR):
+  missing check.py and missing prompt.txt both
+  refuse instantly post-fix; a complete stub task
+  runs and passes. Suites 213 default / 237 http
+  green (scripts-only change); mock bench 0/2
+  documented. Dogfood cycle 266 recorded:
+  tic-tac-toe board analyzer from scratch (tools 8,
+  tok 42031+10627, cached 24468), external checker
+  passed (exhaustive 3^9 comparison). Scorecard:
+  264/267 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

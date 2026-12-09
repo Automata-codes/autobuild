@@ -3723,6 +3723,20 @@
       "cost_usd": 0,
       "commit": "43fa622",
       "features": "run_official refuses blank AUTOBUILD_MODEL for the autobuild agent at startup (was: failed deep in instance 1 agent run); fresh-project build (password generator)"
+    },
+    {
+      "cycle": 266,
+      "date": "2026-12-09",
+      "project": "Tic-tac-toe board analyzer CLI (tictactoe.py, stdlib) from scratch",
+      "checker": "independent reference implementation compared exhaustively over all 3^9=19683 boards (state + winner), known boards, parse/type errors, CLI formats with invalid-state exit 0",
+      "result": "pass",
+      "perf_ms": 30882,
+      "tools": 8,
+      "prompt_tokens": 42031,
+      "completion_tokens": 10627,
+      "cost_usd": 0,
+      "commit": "17ef9d0",
+      "features": "run_bench refuses selected tasks missing prompt.txt/check.py at startup (was: discovers missing check.py only after a full agent turn, as ordinary task FAIL); fresh-project build (tic-tac-toe analyzer)"
     }
   ]
 }

@@ -287,6 +287,17 @@ def main() -> int:
         seen_tasks.add(t)
     if dups:
         raise SystemExit(f"duplicate task id(s): {dups}")
+    # A task missing prompt.txt/check.py would otherwise burn a
+    # full agent turn before failing as an ordinary task FAIL;
+    # refuse incomplete tasks by name up front.
+    incomplete = [
+        f"{t}/{req}"
+        for t in task_ids
+        for req in ("prompt.txt", "check.py")
+        if not (TASKS_DIR / t / req).is_file()
+    ]
+    if incomplete:
+        raise SystemExit(f"task file(s) missing: {incomplete}")
     # Fail fast on a missing/non-executable agent binary: without
     # this, every task records an identical runner-exception FAIL
     # and the cohort exits 0 with a bogus 0/N summary (measured).
