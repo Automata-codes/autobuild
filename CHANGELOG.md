@@ -1202,6 +1202,17 @@
   square pyramid calculator CLI from scratch (tools 10,
   tok 60016+17951, cached 45948), external checker passed.
   Scorecard: 107/107 projects.
+- Semicolon config comments: `parse_kv` now also skips
+  whole-line `;` comments (indented or not), matching
+  configparser's default comment prefixes `#` and `;`.
+  Previously a `;`-comment containing `=` leaked in as a
+  bogus key in the values map. Inline `;` inside a value
+  (e.g. `verify_command=a;b`) is preserved. Test
+  `semicolon_comment_lines_are_skipped`; suites 150 default
+  / 157 http green. Dogfood cycle 107 recorded: triangular
+  prism calculator CLI from scratch (tools 5,
+  tok 21952+5729, cached 17464), external checker passed.
+  Scorecard: 108/108 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

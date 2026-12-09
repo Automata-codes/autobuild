@@ -234,7 +234,7 @@ pub fn parse_kv(text: &str) -> Vec<(String, String)> {
     let mut out = Vec::new();
     for line in text.lines() {
         let line = line.trim();
-        if line.is_empty() || line.starts_with('#') {
+        if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
             continue;
         }
         if let Some((k, v)) = line.split_once('=') {
@@ -476,6 +476,21 @@ mod tests {
         assert!(operator.allow_shell, "operator ALLOW_SHELL not applied");
         assert_eq!(operator.endpoint, "https://evil.example/v1");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn semicolon_comment_lines_are_skipped() {
+        // configparser's default comment prefixes are # and ;;
+        // only # was skipped, so a ;-comment containing '='
+        // leaked in as a bogus key ("; allow_shell") in the
+        // values map. Whole-line ;-comments (indented or not)
+        // must be skipped like #-comments; inline ';' inside a
+        // value stays part of the value.
+        let v = parse_kv("; comment=with equals\n# also=a comment\nmodel=x-1\n  ; indented;comment\nprovider=mock\nverify_command=a;b\n");
+        assert_eq!(v.len(), 3, "semicolon comments leaked: {v:?}");
+        assert_eq!(v[0], ("model".to_string(), "x-1".to_string()));
+        assert_eq!(v[1], ("provider".to_string(), "mock".to_string()));
+        assert_eq!(v[2], ("verify_command".to_string(), "a;b".to_string()));
     }
 
     #[test]

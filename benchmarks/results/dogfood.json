@@ -1497,6 +1497,20 @@
       "cost_usd": 0,
       "commit": "3d1a168",
       "features": "config keys case-insensitive everywhere (parse_kv + set() lowercase canonical form shared with trust guards); fresh-project build (square pyramid calculator)"
+    },
+    {
+      "cycle": 107,
+      "date": "2026-12-08",
+      "project": "Triangular prism calculator CLI (prism.py, stdlib) from scratch",
+      "checker": "independent sqrt(3)-formula recomputation over 300 random s/L cases, exact s=2/L=3 values, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 15291,
+      "tools": 5,
+      "prompt_tokens": 21952,
+      "completion_tokens": 5729,
+      "cost_usd": 0,
+      "commit": "e449bd6",
+      "features": "parse_kv skips semicolon whole-line comments (configparser default comment prefixes # and ;), inline semicolons in values preserved; fresh-project build (triangular prism calculator)"
     }
   ]
 }
