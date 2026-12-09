@@ -31,10 +31,22 @@ or a bare JSON list of records.
 import argparse
 import json
 import math
+import os
 import sys
 from pathlib import Path
 
 DEFAULT_OUT = Path(__file__).resolve().parent / "results" / "official.json"
+
+
+def write_atomic(path: Path, text: str) -> None:
+    """Temp+fsync+rename: an interrupted merge never truncates
+    official.json (the append-only source of truth)."""
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
 
 
 def load_doc(path: Path) -> dict:
@@ -166,7 +178,7 @@ def main(argv=None) -> int:
     doc["records"] = records
     doc["summary_by_agent"] = recompute_summary(records)
     out_path.parent.mkdir(parents=True, exist_ok=True)
-    out_path.write_text(json.dumps(doc, indent=2))
+    write_atomic(out_path, json.dumps(doc, indent=2))
     print(f"merged {appended} record(s), skipped {skipped} exact duplicate(s); "
           f"{len(records)} total in {out_path}")
     return 0

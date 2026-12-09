@@ -10,6 +10,7 @@ The self-hosted comparison is full-loop vs loop-off ablation vs
 no-model baseline on identical tasks, plus the official subset.
 """
 import json
+import os
 from pathlib import Path
 
 RESULTS = Path(__file__).resolve().parent / "results"
@@ -20,6 +21,17 @@ CONFIGS = [
     ("Baseline: offline mock provider — v2 (4)", "v2-mock.json"),
     ("Baseline: offline mock provider — v1 subset (2)", "mock-baseline.json"),
 ]
+
+
+def write_atomic(path: Path, text: str) -> None:
+    """Temp+fsync+rename: an interrupted regeneration never
+    leaves a truncated comparison.md/.json behind."""
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
 
 
 def wilson(k, n, z=1.96):
@@ -146,8 +158,11 @@ def main():
                        f"({dupes} superseded duplicate(s) excluded from rates). Repeat "
                        "trials (t2+) are listed in the table; see OFFICIAL.md variance notes.")
     text = "\n".join(lines) + "\n"
-    (RESULTS / "comparison.md").write_text(text)
-    (RESULTS / "comparison.json").write_text(json.dumps({"rows": rows, "detail": detail}, indent=2))
+    write_atomic(RESULTS / "comparison.md", text)
+    write_atomic(
+        RESULTS / "comparison.json",
+        json.dumps({"rows": rows, "detail": detail}, indent=2),
+    )
     # Confirmation only: dumping the whole comparison (500+ record
     # rows) to stdout floods automation logs; files are the output.
     print(f"wrote {RESULTS / 'comparison.md'} ({len(lines)} lines) and comparison.json")

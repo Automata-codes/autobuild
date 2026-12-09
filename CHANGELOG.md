@@ -1583,6 +1583,18 @@
   Dogfood cycle 137 recorded: octagonal pyramid calculator
   CLI from scratch (tools 4, tok 18249+5589, cached 13508),
   external checker passed. Scorecard: 138/138 projects.
+- Atomic benchmark writes: `record_dogfood`,
+  `merge_official`, and `compare` now write via
+  temp-file + fsync + rename (mirroring the agent's
+  cycle-70 atomic policy) instead of truncate-then-write,
+  so an interrupted run can no longer corrupt
+  `dogfood.json`, `official.json`, or the comparison
+  outputs. Regenerations verified byte-identical; merge
+  and compare probe harnesses still green. Rust suites
+  unchanged 169 default / 176 http. Dogfood cycle 138
+  recorded: rectangular pyramid calculator CLI from
+  scratch (tools 8, tok 54014+18505, cached 44424),
+  external checker passed. Scorecard: 139/139 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

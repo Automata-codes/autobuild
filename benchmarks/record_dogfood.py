@@ -17,6 +17,7 @@ append-only and honest.
 """
 import json
 import math
+import os
 import re
 import sys
 from datetime import datetime
@@ -32,6 +33,18 @@ REQUIRED = [
     "commit", "features",
 ]
 INT_KEYS = ["cycle", "perf_ms", "tools", "prompt_tokens", "completion_tokens"]
+
+
+def write_atomic(path: Path, text: str) -> None:
+    """Temp+fsync+rename: an interrupted write never truncates
+    the source-of-truth JSON (mirrors the agent's cycle-70
+    atomic-write policy for product files)."""
+    tmp = path.with_name(path.name + ".tmp")
+    with tmp.open("w") as f:
+        f.write(text)
+        f.flush()
+        os.fsync(f.fileno())
+    os.replace(tmp, path)
 
 
 def load() -> dict:
@@ -130,9 +143,9 @@ def main() -> int:
         if any(r["cycle"] == rec["cycle"] for r in records):
             raise SystemExit(f"duplicate cycle {rec['cycle']} (cycles are unique ids)")
         records.append(rec)
-        JSON_PATH.write_text(json.dumps({"records": records}, indent=2) + "\n")
+        write_atomic(JSON_PATH, json.dumps({"records": records}, indent=2) + "\n")
         print(f"appended cycle {rec['cycle']}: {rec['project']}")
-    MD_PATH.write_text(render(records))
+    write_atomic(MD_PATH, render(records))
     print(f"wrote {MD_PATH.relative_to(ROOT)} ({len(records)} records)")
     return 0
 

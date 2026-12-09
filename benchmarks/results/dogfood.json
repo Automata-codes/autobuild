@@ -1931,6 +1931,20 @@
       "cost_usd": 0,
       "commit": "459ec27",
       "features": "compare.py prints one-line confirmation instead of dumping 507-line comparison to stdout (files byte-identical); fresh-project build (octagonal pyramid calculator)"
+    },
+    {
+      "cycle": 138,
+      "date": "2026-12-08",
+      "project": "Rectangular pyramid calculator CLI (rectpyr.py, stdlib) from scratch",
+      "checker": "independent pi-free formula recomputation over 300 random a/b/h cases, square-base reduction, symmetry, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 46177,
+      "tools": 8,
+      "prompt_tokens": 54014,
+      "completion_tokens": 18505,
+      "cost_usd": 0,
+      "commit": "58372a5",
+      "features": "benchmark writers atomic (temp+fsync+rename in record_dogfood/merge_official/compare; regenerations byte-identical); fresh-project build (rectangular pyramid calculator)"
     }
   ]
 }
