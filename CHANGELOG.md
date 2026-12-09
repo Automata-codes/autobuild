@@ -1782,6 +1782,17 @@
   calculator CLI from scratch (tools 9, tok 35695+7190,
   cached 29856), external checker passed. Scorecard:
   155/155 projects.
+- `--tui` requires interactive mode: combining `--tui`
+  with a one-shot prompt or a subcommand was silently
+  ignored (neither path frames). It now errors with
+  guidance instead, consistent with strict-flag handling
+  (cycles 81–82); `--tui` after `--` stays literal prompt
+  text. Test `tui_flag_requires_interactive_mode`; suites
+  176 default / 184 http green, plus live combo smoke.
+  Dogfood cycle 155 recorded: pentadecagonal pyramid
+  calculator CLI from scratch (tools 4, tok 17562+6134,
+  cached 12996), external checker passed. Scorecard:
+  156/156 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

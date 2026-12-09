@@ -2169,6 +2169,20 @@
       "cost_usd": 0,
       "commit": "0eaf544",
       "features": "empty HOME treated as absent in home_dir (no relative .autocodes trusted merge from cwd); fresh-project build (hexadecagonal pyramid calculator)"
+    },
+    {
+      "cycle": 155,
+      "date": "2026-12-09",
+      "project": "Regular pentadecagonal pyramid calculator CLI (pentadecpyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 16180,
+      "tools": 4,
+      "prompt_tokens": 17562,
+      "completion_tokens": 6134,
+      "cost_usd": 0,
+      "commit": "4490759",
+      "features": "--tui rejected outside interactive mode (strict flag combo error instead of silent ignore); fresh-project build (pentadecagonal pyramid calculator)"
     }
   ]
 }

@@ -196,6 +196,14 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
     if !prompt_parts.is_empty() && out.action == Action::Interactive {
         out.action = Action::Once(prompt_parts.join(" "));
     }
+    // --tui frames only the interactive session; combined with
+    // a prompt/subcommand it was silently ignored. Reject.
+    if out.tui && out.action != Action::Interactive {
+        return Err(
+            "--tui is only for interactive sessions (drop it for one-shot and subcommand runs)"
+                .into(),
+        );
+    }
     Ok(out)
 }
 
@@ -290,6 +298,27 @@ mod tests {
         assert_eq!(
             parse_args(&v(&["fix", "doctor", "bug"])).unwrap().action,
             Action::Once("fix doctor bug".into())
+        );
+    }
+
+    #[test]
+    fn tui_flag_requires_interactive_mode() {
+        // --tui frames only the interactive session. Combined
+        // with a prompt or subcommand it was silently ignored
+        // (one-shot/doctor output never frames). Reject the
+        // combination instead of ignoring the flag.
+        let a = parse_args(&v(&["--tui"])).unwrap();
+        assert_eq!(a.action, Action::Interactive);
+        assert!(a.tui);
+        assert!(parse_args(&v(&["--tui", "fix", "bug"])).is_err());
+        assert!(parse_args(&v(&["doctor", "--tui"])).is_err());
+        assert!(parse_args(&v(&["--tui", "doctor"])).is_err());
+        assert!(parse_args(&v(&["--tui", "--", "fix bug"])).is_err());
+        // --tui after -- is literal prompt text, not the flag.
+        assert!(!parse_args(&v(&["--", "--tui"])).unwrap().tui);
+        assert_eq!(
+            parse_args(&v(&["--", "--tui"])).unwrap().action,
+            Action::Once("--tui".into())
         );
     }
 
