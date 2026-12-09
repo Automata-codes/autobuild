@@ -898,7 +898,8 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     let mut per_token: Vec<usize> = vec![0; tokens.len()];
     let mut scored: Vec<(String, usize)> = Vec::new();
     let mut skipped_large = 0usize;
-    for path in tools::walk_files(ws, 4096) {
+    let (entries, walk_truncated) = tools::walk_files_capped(ws, 4096);
+    for path in entries {
         if !path.is_file() {
             continue;
         }
@@ -944,10 +945,17 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     // HEAD of the retrieved context: beginning-of-context is the
     // best-attended position, and a token living only in a skipped
     // file must not leave the model believing retrieval was complete.
-    let marker = if skipped_large > 0 {
-        format!("[skipped {skipped_large} file(s) over 1MiB during pre-retrieval; use grep/read_file on likely paths]")
-    } else {
+    let mut skip_parts: Vec<String> = Vec::new();
+    if skipped_large > 0 {
+        skip_parts.push(format!("skipped {skipped_large} file(s) over 1MiB during pre-retrieval"));
+    }
+    if walk_truncated {
+        skip_parts.push("search stopped at the 4096-entry walk cap".to_string());
+    }
+    let marker = if skip_parts.is_empty() {
         String::new()
+    } else {
+        format!("[{}; use grep/read_file on likely paths]", skip_parts.join("; "))
     };
     if scored.is_empty() {
         return marker;

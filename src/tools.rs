@@ -23,6 +23,15 @@ pub fn list_files(workspace: &Path, max: usize) -> Result<Vec<String>, ToolError
 
 /// Sorted walk of workspace entries (files + dirs), skipping build/VCS noise.
 pub fn walk_files(workspace: &Path, max: usize) -> Vec<PathBuf> {
+    walk_files_capped(workspace, max).0
+}
+
+/// Like `walk_files`, but also reports whether the walk stopped
+/// at the entry cap with entries undiscovered (remaining paths in
+/// the current directory or unvisited directories on the stack).
+/// Search/retrieval callers surface this so a capped scan never
+/// looks like a complete one.
+pub fn walk_files_capped(workspace: &Path, max: usize) -> (Vec<PathBuf>, bool) {
     let mut out = Vec::new();
     let mut stack = vec![workspace.to_path_buf()];
     while let Some(dir) = stack.pop() {
@@ -31,7 +40,8 @@ pub fn walk_files(workspace: &Path, max: usize) -> Vec<PathBuf> {
         };
         let mut paths: Vec<PathBuf> = entries.flatten().map(|e| e.path()).collect();
         paths.sort();
-        for p in paths {
+        let paths_len = paths.len();
+        for (idx, p) in paths.into_iter().enumerate() {
             let name = p
                 .file_name()
                 .unwrap_or_default()
@@ -52,12 +62,14 @@ pub fn walk_files(workspace: &Path, max: usize) -> Vec<PathBuf> {
                 stack.push(p);
             }
             if out.len() >= max {
-                return out;
+                let truncated = idx + 1 < paths_len || !stack.is_empty();
+                out.sort();
+                return (out, truncated);
             }
         }
     }
     out.sort();
-    out
+    (out, false)
 }
 
 /// Read at most `max_bytes`, lossy UTF-8, for agent context.
@@ -297,7 +309,8 @@ pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, T
     }
     let mut hits = Vec::new();
     let mut skipped_large = 0usize;
-    for p in walk_files(workspace, 4096) {
+    let (entries, walk_truncated) = walk_files_capped(workspace, 4096);
+    for p in entries {
         if !p.is_file() {
             continue;
         }
@@ -329,6 +342,9 @@ pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, T
         hits.push(format!(
             "[skipped {skipped_large} file(s) over 1MiB during search; narrow the search or page through results]"
         ));
+    }
+    if walk_truncated {
+        hits.push("[skipped search stopped at the 4096-entry walk cap; narrow the search]".to_string());
     }
     Ok(hits)
 }
@@ -636,6 +652,29 @@ mod tests {
             "grep followed a symlink outside the workspace: {hits:?}"
         );
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn grep_marks_walk_cap_truncation() {
+        // The 4096-entry walk cap silently bounded grep: a needle
+        // in a file past the cap reported as absent. A completed
+        // (capped) scan must account for the walk truncation.
+        let dir = std::env::temp_dir().join(format!("ab-grepwalk-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 0..4100 {
+            std::fs::write(dir.join(format!("f{i:04}.txt")), "x\n").unwrap();
+        }
+        std::fs::write(dir.join("zzneedle.txt"), "zzneedle here\n").unwrap();
+        let hits = grep(&dir, "zzneedle", 50).unwrap();
+        assert!(
+            hits.iter().any(|h| h.starts_with("[skipped search stopped at the 4096-entry walk cap")),
+            "walk-cap truncation not marked: {hits:?}"
+        );
+        assert!(
+            !hits.iter().any(|h| h.contains("zzneedle here")),
+            "content past the walk cap was searched: {hits:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

@@ -557,6 +557,19 @@
   Dogfood cycle 50 recorded: run-length encoding CLI from
   scratch (tools 5, tok 21668+6582, cached 13496), external
   checker passed. Scorecard: 51/51 projects.
+- Walk-cap accounting: new `walk_files_capped` reports whether
+  a walk stopped at its entry cap with entries undiscovered.
+  `grep` (4,096 entries) appends
+  `[skipped search stopped at the 4096-entry walk cap; …]`
+  after a completed capped scan, and pre-retrieval folds the
+  same fact into its head marker — a needle past the cap can
+  no longer report as absent from a "complete" search. Exact
+  exception: a walk ending exactly at the cap with nothing
+  undiscovered reports untruncated. Test
+  `grep_marks_walk_cap_truncation` (4,100 files, target last);
+  105 tests green. Dogfood cycle 51 recorded: Base32 codec
+  CLI from scratch (tools 10, tok 53591+17955, cached 36220),
+  external checker passed. Scorecard: 52/52 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

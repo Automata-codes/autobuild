@@ -713,6 +713,20 @@
       "cost_usd": 0,
       "commit": "2717fac",
       "features": "pre-retrieval oversized-skip marker at head of retrieved context; fresh-project build (RLE codec)"
+    },
+    {
+      "cycle": 51,
+      "date": "2026-12-08",
+      "project": "Base32 codec CLI (b32.py, RFC4648) from scratch",
+      "checker": "stdlib base64 recomputation lengths 0..65/100/255/256/1000 + vectors, mixed-case decode, padding/whitespace rejections, CLI errors",
+      "result": "pass",
+      "perf_ms": 49387,
+      "tools": 10,
+      "prompt_tokens": 53591,
+      "completion_tokens": 17955,
+      "cost_usd": 0,
+      "commit": "b445e4d",
+      "features": "walk-cap accounting (walk_files_capped; grep + pre-retrieval markers); fresh-project build (Base32 codec)"
     }
   ]
 }
