@@ -1427,6 +1427,20 @@
       "cost_usd": 0,
       "commit": "2a261bd",
       "features": "identity config values trimmed in Config::set (env/CLI whitespace forgiven); fresh-project build (cuboid calculator)"
+    },
+    {
+      "cycle": 102,
+      "date": "2026-12-08",
+      "project": "Torus calculator CLI (torus.py, stdlib) from scratch",
+      "checker": "independent pi-squared formula recomputation over 300 random R/r cases, round-trips, scaling laws, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 100030,
+      "tools": 9,
+      "prompt_tokens": 61940,
+      "completion_tokens": 38612,
+      "cost_usd": 0,
+      "commit": "3673c67",
+      "features": "verify/lessons config values trimmed in Config::set (env/CLI padding forgiven, blank keeps off semantics); fresh-project build (torus calculator)"
     }
   ]
 }

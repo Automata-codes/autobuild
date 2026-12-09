@@ -1140,6 +1140,17 @@
   cycle 101 recorded: cuboid calculator CLI from scratch
   (tools 6, tok 25920+9650, cached 19756), external checker
   passed. Scorecard: 102/102 projects.
+- Trimmed verify/lessons config values: `Config::set` now
+  also trims `verify_command`/`verify` and
+  `lessons_file`/`lessons` values (env/CLI sources arrive
+  verbatim; only file values were parse_kv-trimmed, so a
+  padded lessons path failed to open). Blank-trimmed values
+  keep their "" = off meaning. Test
+  `verify_and_lessons_values_are_trimmed`; suites 145
+  default / 152 http green. Dogfood cycle 102 recorded:
+  torus calculator CLI from scratch (tools 9,
+  tok 61940+38612, cached 52184), external checker passed.
+  Scorecard: 103/103 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

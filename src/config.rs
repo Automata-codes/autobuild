@@ -142,11 +142,17 @@ impl Config {
     }
 
     pub fn set(&mut self, key: &str, value: &str) {
-        // Identity values are trimmed (env/CLI sources arrive
-        // verbatim, unlike parse_kv-trimmed file values), and
-        // blank ones keep the current working value instead of
-        // failing obscurely at the provider on first request.
-        let value = if matches!(key, "model" | "provider" | "endpoint") {
+        // Identity and path/command values are trimmed (env/CLI
+        // sources arrive verbatim, unlike parse_kv-trimmed file
+        // values), and blank identity ones keep the current
+        // working value instead of failing obscurely at the
+        // provider on first request. Blank verify/lessons keep
+        // their "" = off meaning after trimming.
+        let value = if matches!(
+            key,
+            "model" | "provider" | "endpoint" | "verify_command" | "verify" | "lessons_file"
+                | "lessons"
+        ) {
             value.trim()
         } else {
             value
@@ -314,6 +320,28 @@ mod tests {
         assert_eq!(c.provider, "HTTP");
         c.set("endpoint", "  https://example.invalid/v1  ");
         assert_eq!(c.endpoint, "https://example.invalid/v1");
+    }
+
+    #[test]
+    fn verify_and_lessons_values_are_trimmed() {
+        // Env/CLI sources arrive verbatim (only parse_kv-trimmed
+        // file values were clean): a padded lessons path failed
+        // to open, and a padded verify command kept its padding
+        // in doctor/records. Trim like the identity values from
+        // cycle 101; blank still means "off" ("").
+        let mut c = Config::default();
+        c.set("verify_command", "  cargo test  ");
+        assert_eq!(c.verify_command, "cargo test");
+        c.set("verify", "  make check ");
+        assert_eq!(c.verify_command, "make check");
+        c.set("lessons_file", "  notes/lessons.md  ");
+        assert_eq!(c.lessons_file, "notes/lessons.md");
+        c.set("lessons", "  other.md ");
+        assert_eq!(c.lessons_file, "other.md");
+        c.set("verify_command", "   ");
+        assert_eq!(c.verify_command, "");
+        c.set("lessons_file", "");
+        assert_eq!(c.lessons_file, "");
     }
 
     #[test]
