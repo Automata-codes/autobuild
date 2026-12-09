@@ -5906,6 +5906,29 @@
   minutes-accumulation oracle (midnight wrap,
   zero-break, bounds, invalid classes).
   Scorecard: 367/373 projects.
+- Research-only evals audit (no product
+  change): mapped from Anthropic's
+  "Demystifying evals for AI agents"
+  (anthropic.com/engineering/demystifying-evals-for-ai-agents,
+  fetched this cycle) — deterministic
+  code-based graders are the natural fit for
+  coding agents; grade outcomes/end-state over
+  prescribed paths; pass@1 (first-try) is the
+  coding-relevant headline while pass^k suits
+  consistency-critical surfaces; a saturated
+  suite tracks regressions but stops measuring
+  capability. Autobuild already runs exactly
+  this posture (trial-1 headlines with Wilson
+  CIs, external deterministic checkers,
+  capability signal carried by the 33% official
+  suite while the 98% dogfood suite sits in
+  regression territory). No evidenced gap.
+  Dogfood cycle 373 recorded: activity
+  selection CLI from scratch (tools 8, errors
+  0, tok 42881+14617, cached 36628) — PASS vs
+  brute-force subset enumeration (300 random
+  instances: greedy equals tie-broken spec and
+  subset-maximum). Scorecard: 368/374 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

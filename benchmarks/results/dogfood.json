@@ -5223,6 +5223,21 @@
       "cost_usd": 0,
       "commit": "aa5cc49",
       "features": "research-only eval-structure audit (no product change): fixed assertions + executable correctness checks + before/after same-case comparison already match loop discipline (append-only records, external checkers never tuned per change); fresh-project build (pomodoro scheduler)"
+    },
+    {
+      "cycle": 373,
+      "date": "2026-12-09",
+      "project": "Activity-selection CLI (sched.py, stdlib) from scratch",
+      "checker": "independent brute-force subsets (300 random instances n<=12: greedy result equals spec tie-break AND subset-maximum size), hand cases (touching intervals, equal ends), 10 malformed-line classes with exact line numbers, invalid UTF-8, missing file",
+      "result": "pass",
+      "perf_ms": 71433,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 42881,
+      "completion_tokens": 14617,
+      "cost_usd": 0,
+      "commit": "4c8583c",
+      "features": "research-only evals audit (no product change): pass@1 trial-1 headlines, deterministic code-based graders, outcome-over-transcript grading and saturation awareness already match loop design; fresh-project build (activity scheduler)"
     }
   ]
 }
