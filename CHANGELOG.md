@@ -3964,6 +3964,22 @@
   passed (first checker draft missed a box conflict
   in its own fixture; corrected). Scorecard: 286/290
   projects.
+- Failure lessons carry the reason: cycle-289
+  `direct_failed` entries recorded only counts
+  (tools/mutations), so the next run learned *that*
+  a direct command failed but not *why* (pattern
+  absent vs approval missing vs file missing) —
+  Reflexion reflections are verbal precisely so the
+  buffer carries the cause. The detail now prefixes
+  the failure summary's first line (truncated to
+  160 chars, key-scrubbed by the existing append
+  path) before the counts. Test extended in
+  `direct_grammar_failures_append_lessons`. Suites
+  226 default / 251 http green; release http build
+  ok; mock bench 0/2 documented. Dogfood cycle 290
+  recorded: Wordle scorer from scratch (tools 5,
+  tok 26467+6329, cached 19128), external checker
+  passed. Scorecard: 287/291 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

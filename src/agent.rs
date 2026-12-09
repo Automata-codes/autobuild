@@ -410,7 +410,10 @@ impl<'a> Agent<'a> {
                 self.cfg.lessons_trusted,
                 "direct_failed",
                 prompt,
-                &format!("tools={tool_calls} mutations=0"),
+                &format!(
+                    "{} | tools={tool_calls} mutations=0",
+                    truncate(&first_line(&summary), 160)
+                ),
                 self.cfg.api_key().as_deref(),
             );
         }
@@ -1869,6 +1872,10 @@ mod tests {
         let excerpt = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true)
             .expect("direct failure must record a lesson");
         assert!(excerpt.contains("direct_failed"), "lesson text: {excerpt}");
+        // The reflection must carry WHY it failed (the absent
+        // pattern), not just counts - otherwise the next run
+        // cannot avoid repeating the same mistake.
+        assert!(excerpt.contains("Not edited"), "lesson lacks failure reason: {excerpt}");
         // A successful direct edit appends nothing (signal, not noise).
         let mut agent = Agent::new(&cfg);
         let r = agent.run("edit a.txt: hello => world", true);

@@ -4059,6 +4059,20 @@
       "cost_usd": 0,
       "commit": "550722d",
       "features": "direct-grammar failures append direct_failed lessons to the episodic buffer (Reflexion coverage for trials outside the model loop; successes unrecorded); fresh-project build (Sudoku validator)"
+    },
+    {
+      "cycle": 290,
+      "date": "2026-12-09",
+      "project": "Wordle guess scorer CLI (wordle.py, stdlib) from scratch",
+      "checker": "independent two-pass multiset reference: hand cases (duplicate-letter multiplicity), exhaustive abc-alphabet secrets x fixed guesses plus 2000 random pairs, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 38784,
+      "tools": 5,
+      "prompt_tokens": 26467,
+      "completion_tokens": 6329,
+      "cost_usd": 0,
+      "commit": "9c2fa2b",
+      "features": "direct_failed lessons now carry the failure summary first line (truncated 160, key-scrubbed) so the episodic buffer reflects WHY it failed, not only counts; fresh-project build (Wordle scorer)"
     }
   ]
 }
