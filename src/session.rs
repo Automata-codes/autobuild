@@ -517,7 +517,14 @@ fn redact_url_credentials(url: &str) -> String {
 /// cleartext http:// is marked "(plaintext)" because the
 /// API key travels unencrypted. Pure for testability.
 fn endpoint_display_for(endpoint: &str, dialed: bool) -> String {
-    let shown = clip_display_line(&redact_url_credentials(endpoint), 120);
+    // An empty/whitespace endpoint must not render as a blank
+    // (indistinguishable from a rendering bug); mark it so the
+    // existing (unused)/(plaintext) suffixes still read sensibly.
+    let shown = if endpoint.trim().is_empty() {
+        "(empty)".to_string()
+    } else {
+        clip_display_line(&redact_url_credentials(endpoint), 120)
+    };
     if !dialed {
         format!("{shown} (unused)")
     } else if endpoint
@@ -1118,6 +1125,15 @@ mod tests {
             endpoint_display_for("http://example.invalid/v1", false),
             "http://example.invalid/v1 (unused)"
         );
+    }
+
+    #[test]
+    fn endpoint_display_marks_empty_endpoint() {
+        // An empty/whitespace endpoint printed as a blank in
+        // doctor//model, indistinguishable from a rendering bug.
+        assert_eq!(endpoint_display_for("", true), "(empty)");
+        assert_eq!(endpoint_display_for("   ", true), "(empty)");
+        assert_eq!(endpoint_display_for("", false), "(empty) (unused)");
     }
 
     #[test]

@@ -3647,6 +3647,19 @@
   runs took the Capitalized branch instead of the
   specified ALL-CAPS branch (`I` -> `Iway` vs
   `IWAY`; 251/500 random texts contain such a run).
+- Doctor marks empty endpoints explicitly: an
+  empty/whitespace endpoint rendered as a blank in
+  doctor//model output, indistinguishable from a
+  rendering bug. `endpoint_display_for` now shows
+  `(empty)` (keeping the `(unused)` suffix semantics;
+  the plaintext branch cannot fire on empty). Test
+  `endpoint_display_marks_empty_endpoint` pins all
+  three dialed/unused shapes. Suites 214 default /
+  239 http green; release http build ok; mock bench
+  0/2 documented. Dogfood cycle 270 recorded:
+  Pomodoro session planner from scratch (tools 5,
+  tok 31240+7670, cached 8376), external checker
+  passed. Scorecard: 267/271 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

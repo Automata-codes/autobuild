@@ -3779,6 +3779,20 @@
       "cost_usd": 0,
       "commit": "93bec53",
       "features": "control characters in provider endpoint/model/api-key fail fast (malformed ...) at the http_chat seam, completing config-shape guards; fresh-project build (Pig Latin) failed only on single-uppercase-letter case branch"
+    },
+    {
+      "cycle": 270,
+      "date": "2026-12-09",
+      "project": "Pomodoro session planner CLI (pomodoro.py, stdlib) from scratch",
+      "checker": "independent arithmetic reference: 300 random parameter sets vs plan_segments/total_minutes with contiguity invariants, long-break placement at cycles 4/8, midnight-crossing formatting, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 23577,
+      "tools": 5,
+      "prompt_tokens": 31240,
+      "completion_tokens": 7670,
+      "cost_usd": 0,
+      "commit": "e66d65c",
+      "features": "doctor//model endpoint display marks empty endpoints as (empty) instead of a blank (unit-pinned; blank reachable only via direct Config construction since CLI/env blank handling keeps defaults); fresh-project build (Pomodoro planner)"
     }
   ]
 }
