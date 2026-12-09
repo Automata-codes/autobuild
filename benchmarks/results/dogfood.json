@@ -2575,6 +2575,20 @@
       "cost_usd": 0,
       "commit": "72693e6",
       "features": "lessons excerpt strips leading UTF-8 BOM (fast and slow paths); BOM regression pins for session transcript and MCP dispatch (already tolerant); fresh-project build (enneacosagonal prism calculator)"
+    },
+    {
+      "cycle": 184,
+      "date": "2026-12-09",
+      "project": "Regular triacontagonal pyramid calculator CLI (triapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18959,
+      "tools": 5,
+      "prompt_tokens": 21851,
+      "completion_tokens": 6415,
+      "cost_usd": 0,
+      "commit": "e7a9c11",
+      "features": "doctor and /model mark dialed cleartext http endpoints as (plaintext) (unused endpoints keep (unused)); fresh-project build (triacontagonal pyramid calculator)"
     }
   ]
 }

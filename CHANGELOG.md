@@ -2218,6 +2218,21 @@
   enneacosagonal prism calculator CLI from scratch (tools
   4, tok 16444+7321, cached 12356), external checker
   passed. Scorecard: 184/184 projects.
+- Doctor/`/model` mark plaintext endpoints: an endpoint
+  actually dialed over cleartext `http://` sends the API
+  key unencrypted, but both surfaces printed it bare like
+  the default https endpoint (only the unused case was
+  marked, cycles 126–127). A shared pure helper
+  (`endpoint_display_for`) now marks dialed http endpoints
+  `(plaintext)` (case-insensitive scheme), keeps
+  `(unused)` for endpoints never dialed, and leaves https
+  bare. Test `endpoint_display_marks_plaintext_when_
+  dialed`; suites 199 default / 208 http green, plus live
+  doctor smokes (key present → `(plaintext)`, absent →
+  `(unused)`). Dogfood cycle 184 recorded: triacontagonal
+  pyramid calculator CLI from scratch (tools 5, tok
+  21851+6415, cached 12728), external checker passed.
+  Scorecard: 185/185 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

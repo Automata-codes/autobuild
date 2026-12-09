@@ -290,12 +290,8 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                 // provider (the effective name in parens);
                 // mark it unused for mock/error alike, as
                 // doctor does (cycle 126).
-                let endpoint_display = clip_display_line(&cfg.endpoint, 120);
-                let endpoint_display = if agent.provider_name() == "http" {
-                    endpoint_display
-                } else {
-                    format!("{endpoint_display} (unused)")
-                };
+                let endpoint_display =
+                    endpoint_display_for(&cfg.endpoint, agent.provider_name() == "http");
                 // Configured-name unknown mark, parity with
                 // doctor (cycle 121): "(error)" alone does not
                 // say which values are expected.
@@ -427,6 +423,25 @@ fn doctor_key_line(has_key: bool, effective_http: bool) -> String {
     }
 }
 
+/// Doctor//model endpoint segment: an endpoint that is never
+/// dialed is marked "(unused)"; one that IS dialed over
+/// cleartext http:// is marked "(plaintext)" because the
+/// API key travels unencrypted. Pure for testability.
+fn endpoint_display_for(endpoint: &str, dialed: bool) -> String {
+    let shown = clip_display_line(endpoint, 120);
+    if !dialed {
+        format!("{shown} (unused)")
+    } else if endpoint
+        .trim_start()
+        .to_ascii_lowercase()
+        .starts_with("http://")
+    {
+        format!("{shown} (plaintext)")
+    } else {
+        shown
+    }
+}
+
 pub fn doctor(cfg: &Config) -> String {
     let has_key = cfg.api_key().is_some();
     // Effective http path, mirroring the factory arms: an
@@ -510,13 +525,9 @@ pub fn doctor(cfg: &Config) -> String {
         format!("{effort} (not sent)")
     };
     // The endpoint is only dialed on the same HttpProvider arm
-    // effort is sent on; mark it unused everywhere else.
-    let endpoint_display = clip_display_line(&cfg.endpoint, 120);
-    let endpoint_display = if effort_sent {
-        endpoint_display
-    } else {
-        format!("{endpoint_display} (unused)")
-    };
+    // effort is sent on; mark it unused everywhere else (and
+    // plaintext when dialed over cleartext http://).
+    let endpoint_display = endpoint_display_for(&cfg.endpoint, effort_sent);
     format!(
         "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s",
         clip_display_line(&cfg.workspace.display().to_string(), 120),
@@ -962,6 +973,30 @@ mod tests {
         cfg.provider = "htpt".to_string();
         let line = doctor(&cfg);
         assert!(line.contains("(unused)"), "error-provider endpoint unmarked: {line}");
+    }
+
+    #[test]
+    fn endpoint_display_marks_plaintext_when_dialed() {
+        // A dialed http:// endpoint sends the API key in
+        // cleartext; doctor and /model printed it bare like
+        // the default https endpoint. Mark it (only when
+        // actually dialed - unused endpoints keep "(unused)").
+        assert_eq!(
+            endpoint_display_for("http://example.invalid/v1", true),
+            "http://example.invalid/v1 (plaintext)"
+        );
+        assert_eq!(
+            endpoint_display_for("HTTP://example.invalid/v1", true),
+            "HTTP://example.invalid/v1 (plaintext)"
+        );
+        assert_eq!(
+            endpoint_display_for("https://example.invalid/v1", true),
+            "https://example.invalid/v1"
+        );
+        assert_eq!(
+            endpoint_display_for("http://example.invalid/v1", false),
+            "http://example.invalid/v1 (unused)"
+        );
     }
 
     #[test]
