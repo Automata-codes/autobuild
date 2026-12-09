@@ -231,7 +231,7 @@ pub fn retry_delay_ms(
     match status {
         Some(400 | 401 | 403 | 404 | 422) => None,
         Some(429) => Some(match retry_after_secs {
-            Some(s) => (s * 1000).min(30_000),
+            Some(s) => s.saturating_mul(1000).min(30_000),
             None => [2_000, 8_000][attempt],
         }),
         _ => Some([1_000, 4_000][attempt]),
@@ -1192,6 +1192,10 @@ mod tests {
         assert_eq!(retry_delay_ms(Some(429), 1, None), Some(8_000));
         assert_eq!(retry_delay_ms(Some(429), 0, Some(7)), Some(7_000));
         assert_eq!(retry_delay_ms(Some(429), 0, Some(120)), Some(30_000));
+        // Unbounded delay-seconds (legal per RFC 9110/MDN) must
+        // saturate into the same cap, not overflow s*1000
+        // (debug panic / wrapped release delay).
+        assert_eq!(retry_delay_ms(Some(429), 0, Some(u64::MAX)), Some(30_000));
         // Transient server/transport failures: gentler exponential backoff.
         assert_eq!(retry_delay_ms(Some(500), 0, None), Some(1_000));
         assert_eq!(retry_delay_ms(Some(503), 1, None), Some(4_000));

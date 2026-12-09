@@ -2813,6 +2813,20 @@
       "cost_usd": 0,
       "commit": "44edc26",
       "features": "official runner validates the instances file at load (clean named refusals for invalid JSON, non-list data, missing required keys instead of KeyError mid-run); fresh-project build (octatriacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 201,
+      "date": "2026-12-09",
+      "project": "Regular octatriacontagonal prism calculator CLI (octatriaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 22794,
+      "tools": 4,
+      "prompt_tokens": 17559,
+      "completion_tokens": 9018,
+      "cost_usd": 0,
+      "commit": "454b0b2",
+      "features": "retry-delay computation saturates instead of overflowing (unbounded Retry-After delay-seconds clamp to the 30s cap); fresh-project build (octatriacontagonal prism calculator)"
     }
   ]
 }

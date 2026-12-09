@@ -2493,6 +2493,20 @@
   octatriacontagonal pyramid calculator CLI from scratch
   (tools 4, tok 17784+6125, cached 13252), external
   checker passed. Scorecard: 201/201 projects.
+- Retry-delay computation saturates: `retry_delay_ms`
+  computed `(s * 1000).min(30_000)` on the unbounded
+  `Retry-After` delay-seconds value (RFC 9110 defines no
+  upper bound; MDN confirms a non-negative decimal
+  integer). A header like `18446744073709551615`
+  overflowed the multiply — debug panic, wrapped small
+  delay in release. Now `saturating_mul(1000)` clamps
+  into the existing 30s cap for any input. Assertion
+  added to `retry_policy_fails_fast_on_deterministic_
+  and_backs_off_on_429`; suites 206 default / 217 http
+  green. Dogfood cycle 201 recorded: octatriacontagonal
+  prism calculator CLI from scratch (tools 4, tok
+  17559+9018, cached 13752), external checker passed.
+  Scorecard: 202/202 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
