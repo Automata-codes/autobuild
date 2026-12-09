@@ -2841,6 +2841,20 @@
       "cost_usd": 0,
       "commit": "ad3fb69",
       "features": "benchmark runner numeric flags require positive values at parse time (zero/negative timeouts and trial rejected instead of silent instant-timeout bogus FAILs); fresh-project build (enneatriacontagonal pyramid calculator)"
+    },
+    {
+      "cycle": 203,
+      "date": "2026-12-09",
+      "project": "Regular enneatriacontagonal prism calculator CLI (enneatriaprism.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, apothem decomposition identity, scaling, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18381,
+      "tools": 4,
+      "prompt_tokens": 16054,
+      "completion_tokens": 5871,
+      "cost_usd": 0,
+      "commit": "5363c0b",
+      "features": "runner selectors validated up front (unknown --tasks/--instances ids and empty instances data refuse by name instead of mid-cohort crash or empty-cohort overwrite); fresh-project build (enneatriacontagonal prism calculator)"
     }
   ]
 }

@@ -210,6 +210,13 @@ def main() -> int:
     args = ap.parse_args()
 
     task_ids = args.tasks or sorted(p.name for p in TASKS_DIR.iterdir() if p.is_dir())
+    # Refuse unknown task ids up front: a typo otherwise crashes
+    # run_task on the missing prompt.txt mid-cohort, losing every
+    # earlier task's in-memory results (summary writes at end).
+    unknown = [t for t in task_ids if not (TASKS_DIR / t).is_dir()]
+    if unknown:
+        available = sorted(p.name for p in TASKS_DIR.iterdir() if p.is_dir())
+        raise SystemExit(f"unknown task id(s): {unknown} (available: {available})")
     results = []
     print(f"{'TASK':<22} {'RESULT':<8} {'SECS':>6}")
     for tid in task_ids:

@@ -125,6 +125,8 @@ def load_instances(path) -> list:
         raise SystemExit(f"{path}: invalid JSON: {e}")
     if not isinstance(data, list):
         raise SystemExit(f"{path}: expected a JSON list of instances")
+    if not data:
+        raise SystemExit(f"{path}: no instances in data file")
     for i, inst in enumerate(data):
         if not isinstance(inst, dict):
             raise SystemExit(f"{path}: instance {i} is not a JSON object")
@@ -434,6 +436,16 @@ def main():
 
     instances = load_instances(args.data)
     if args.instances:
+        # Refuse unknown ids up front: an empty filter result
+        # would otherwise glide to the final write and replace
+        # the output records file with an empty cohort.
+        known = {i["instance_id"] for i in instances}
+        unknown = [x for x in args.instances if x not in known]
+        if unknown:
+            raise SystemExit(
+                f"unknown instance id(s) in --instances: {unknown} "
+                f"(data has {len(instances)} instances)"
+            )
         instances = [i for i in instances if i["instance_id"] in args.instances]
     if args.agent == "autobuild" and not os.environ.get("AUTOBUILD_API_KEY"):
         print("BLOCKED: AUTOBUILD_API_KEY not set (env only, never hardcoded)")

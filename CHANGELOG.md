@@ -2521,6 +2521,22 @@
   recorded: enneatriacontagonal pyramid calculator CLI
   from scratch (tools 5, tok 24239+7003, cached 19000),
   external checker passed. Scorecard: 203/203 projects.
+- Runner selectors validated up front: an unknown
+  `--tasks` id crashed `run_bench` with a
+  `FileNotFoundError` traceback mid-cohort, losing every
+  earlier task's in-memory results (the summary writes
+  only at the end); an unknown `--instances` id filtered
+  `run_official` to an empty cohort that then overwrote
+  the output records file with `instances=0` at exit 0 —
+  verified live on a sentinel fixture (records destroyed
+  pre-fix, preserved post-fix). Both runners now refuse
+  unknown selectors by name before running anything, and
+  an empty instances list is refused at load. Suites 206
+  default / 217 http green (scripts-only change); mock
+  bench 0/2 documented. Dogfood cycle 203 recorded:
+  enneatriacontagonal prism calculator CLI from scratch
+  (tools 4, tok 16054+5871, cached 12100), external
+  checker passed. Scorecard: 204/204 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
