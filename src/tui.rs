@@ -56,7 +56,9 @@ fn fit(s: &str, width: usize) -> String {
 }
 
 pub fn frame(title: &str, body: &str, status: &str, width: usize) -> String {
-    let width = width.max(20);
+    // Clamp both bounds: the border allocates width-2 dashes,
+    // so an unbounded width is unbounded allocation.
+    let width = width.max(20).min(1000);
     let bar = format!("+{}+", "-".repeat(width - 2));
     let mut out = vec![bar.clone(), fit(title, width), fit(&"-".repeat(width - 4), width)];
     // Bound body lines (fit() bounds width only): head+tail kept,
@@ -135,6 +137,23 @@ mod tests {
         assert!(f.contains("line99"), "body tail lost:\n{f}");
         assert!(f.contains("lines elided"), "no elision marker:\n{f}");
         assert!(!f.contains("line50"), "body middle not elided:\n{f}");
+    }
+
+    #[test]
+    fn frame_width_is_clamped_above() {
+        // Width was clamped only below (max(20)): the border
+        // allocates width-2 dashes unchecked, so a huge width
+        // (bogus terminal size, future caller) means unbounded
+        // allocation before any rendering happens.
+        let f = frame("T", "hello", "ok", 1_000_000);
+        assert!(
+            f.lines().all(|l| l.chars().count() <= 1002),
+            "frame width unbounded above: {}",
+            f.lines().next().map(|l| l.chars().count()).unwrap_or(0)
+        );
+        // Normal widths unchanged.
+        let f = frame("T", "hello", "ok", 72);
+        assert!(f.lines().all(|l| l.chars().count() == 72), "{f}");
     }
 
     #[test]

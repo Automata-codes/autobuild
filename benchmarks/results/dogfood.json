@@ -2029,6 +2029,20 @@
       "cost_usd": 0,
       "commit": "9b64a0a",
       "features": "shell timeout kills whole process group (process_group(0) + libc killpg syscall; external kill binary mis-signaled groups here); fresh-project build (icosagonal prism calculator)"
+    },
+    {
+      "cycle": 145,
+      "date": "2026-12-09",
+      "project": "Regular icosagonal pyramid calculator CLI (icospyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18965,
+      "tools": 5,
+      "prompt_tokens": 25177,
+      "completion_tokens": 7347,
+      "cost_usd": 0,
+      "commit": "aef28c9",
+      "features": "tui frame width clamped above (1000; border allocation bounded); fresh-project build (icosagonal pyramid calculator)"
     }
   ]
 }

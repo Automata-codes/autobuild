@@ -1675,6 +1675,15 @@
   icosagonal prism calculator CLI from scratch (tools 5,
   tok 24632+6673, cached 17720), external checker passed.
   Scorecard: 145/145 projects.
+- Clamped TUI frame width above: `tui::frame` clamped
+  width only at the bottom (`max(20)`); the border
+  allocates `width - 2` dashes unchecked, so a bogus huge
+  width meant unbounded allocation. Width now clamps to
+  `20..=1000`. Test `frame_width_is_clamped_above`; suites
+  171 default / 179 http green. Dogfood cycle 145
+  recorded: icosagonal pyramid calculator CLI from scratch
+  (tools 5, tok 25177+7347, cached 19256), external checker
+  passed. Scorecard: 146/146 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
