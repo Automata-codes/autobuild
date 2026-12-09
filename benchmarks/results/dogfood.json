@@ -3569,6 +3569,20 @@
       "cost_usd": 0,
       "commit": "882b469",
       "features": "schemeless provider endpoint fails fast by name (must start with http:// or https://) instead of opaque ureq retries; fresh-project build (Vigenere cipher)"
+    },
+    {
+      "cycle": 255,
+      "date": "2026-12-09",
+      "project": "Grade converter CLI (grade.py, stdlib) from scratch",
+      "checker": "hand-written boundary table at every threshold (bound and 0.01 below) for letter+points, average GPA with Fraction-computed rounding expectation, type/range/finite errors, CLI formats",
+      "result": "pass",
+      "perf_ms": 45531,
+      "tools": 6,
+      "prompt_tokens": 33510,
+      "completion_tokens": 17747,
+      "cost_usd": 0,
+      "commit": "187dd02",
+      "features": "hostless or whitespace-containing provider endpoints fail fast (malformed endpoint) at the same seam as cycles 252-254 guards; fresh-project build (grade converter)"
     }
   ]
 }

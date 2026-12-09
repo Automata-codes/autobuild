@@ -571,6 +571,19 @@ fn http_chat(
                 .to_string(),
         );
     }
+    // Scheme present but nothing after it, or whitespace inside
+    // the URL: same opaque-retry shape as the guards above.
+    let after_scheme = endpoint_lc
+        .split_once("://")
+        .map(|(_, rest)| rest)
+        .unwrap_or("");
+    if after_scheme.is_empty() || p.endpoint.trim().chars().any(char::is_whitespace) {
+        return Err(
+            "malformed endpoint: expected http:// or https:// followed by a host \
+             (set AUTOBUILD_ENDPOINT or --endpoint)"
+                .to_string(),
+        );
+    }
     if p.model.trim().is_empty() {
         return Err(
             "empty model: set AUTOBUILD_MODEL or --model to a provider model id".to_string(),
@@ -1251,6 +1264,29 @@ mod tests {
             assert!(
                 started.elapsed() < std::time::Duration::from_secs(2),
                 "schemeless endpoint must fail fast, took {:?}",
+                started.elapsed()
+            );
+        }
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn hostless_or_spaced_endpoint_fails_fast() {
+        // Same seam as cycles 252-254: scheme present but no host
+        // ("http://") or embedded whitespace ("https://exa mple")
+        // otherwise burns all ureq attempts on URL errors.
+        for endpoint in ["http://", "https://", "https://exam ple.com/chat", "http://exa mple"] {
+            let p = HttpProvider {
+                endpoint: endpoint.to_string(),
+                model: "some-model".into(),
+                api_key: "test-key".into(),
+            };
+            let started = std::time::Instant::now();
+            let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+            assert!(err.contains("malformed endpoint"), "endpoint {endpoint}: {err}");
+            assert!(
+                started.elapsed() < std::time::Duration::from_secs(2),
+                "malformed endpoint must fail fast, took {:?}",
                 started.elapsed()
             );
         }

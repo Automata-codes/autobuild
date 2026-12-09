@@ -3408,6 +3408,21 @@
   passed (first checker draft mis-cased one
   expectation; agent was correct). Scorecard: 253/255
   projects.
+- Hostless/spaced endpoints fail fast by name: the
+  scheme guard (cycle 254) still let `http://` with
+  no host and URLs with embedded whitespace burn all
+  ureq attempts (RED measured 5.0s). The guard now
+  also requires a non-empty host part and no
+  whitespace anywhere in the endpoint, refusing with
+  `malformed endpoint: expected http:// or https://
+  followed by a host ...`. Test
+  `hostless_or_spaced_endpoint_fails_fast` pins four
+  shapes + <2s bound. Suites 212 default / 230 http
+  green; release http build ok; mock bench 0/2
+  documented. Dogfood cycle 255 recorded: grade
+  converter CLI from scratch (tools 6, tok
+  33510+17747, cached 25644), external checker passed.
+  Scorecard: 254/256 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
