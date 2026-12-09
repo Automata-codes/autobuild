@@ -4899,6 +4899,20 @@
       "cost_usd": 0,
       "commit": "a275c32",
       "features": "research-only audit: git-commit checkpoint guidance correctly absent (commits would vanish from benchmark git-diff patch capture; NOTES.md/checklist is the clean-state mechanism) and Voyager-style executable skill library deferred (no eval evidence, large); dogfood FAIL recorded (phantom month); fresh-project build (amortization CLI)"
+    },
+    {
+      "cycle": 350,
+      "date": "2026-12-09",
+      "project": "Loan amortization CLI retry (amortize.py, stdlib) from scratch",
+      "checker": "independent reference simulation at full precision: 9 valid cases byte-exact incl single-month loan (failed cycle 349) and 300k@6% anchor, 13 error cases correct",
+      "result": "pass",
+      "perf_ms": 72175,
+      "tools": 11,
+      "prompt_tokens": 71738,
+      "completion_tokens": 22692,
+      "cost_usd": 0,
+      "commit": "b7c05ac",
+      "features": "system prompt gains numeric-loop hygiene (snap within epsilon and clamp at target; test immediate-stop boundary) mapped from cycle-349 phantom-month failure; agent applied relative-epsilon snap unprompted by spec; fresh-project build (amortization retry passes)"
     }
   ]
 }

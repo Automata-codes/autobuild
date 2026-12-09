@@ -5390,6 +5390,29 @@
   snap (the agent's own verifier shared the
   loop shape and missed it). Scorecard:
   344/350 projects.
+- Prompt gains numeric-loop hygiene: mapped
+  from the cycle-349 dogfood failure above —
+  executed-state evaluation found a defect the
+  agent's self-verification structurally could
+  not see (its reference shared the loop). The
+  generic lesson now lives in the system
+  prompt: loops terminating on a computed
+  value reaching zero/a target must snap
+  within a small epsilon and clamp, never loop
+  on raw float residue, and the immediate-stop
+  boundary case must be tested. Test
+  `system_prompt_warns_about_float_loop_termination`
+  pins the guidance. Suites 269 default / 295
+  http green; release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 350
+  recorded: amortization retry from scratch
+  (tools 11, tok 71738+22692, cached 39664) —
+  PASS: the agent added a relative-epsilon
+  snap (principal*1e-9) and the independent
+  checker passes all 9 valid cases byte-exact
+  including the single-month case that failed
+  cycle 349, plus 13 error cases. Scorecard:
+  345/351 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

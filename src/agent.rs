@@ -66,6 +66,7 @@ How to work:
 - Prefer edit_file for small changes (exact find string from a read), write_file for new files.
 - Paths are workspace-relative. Stay inside the workspace.
 - After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested. Run the existing test file(s) most relevant to the files you changed (grep tests for the module/class names you touched) — ad-hoc snippets alone are not verification. If a relevant test fails, read its assertion, fix the code, and re-run that same test.
+- Numeric loops: when iteration ends on a computed value reaching zero or a target, snap values within a small epsilon to the target and clamp — looping on raw float residue creates phantom extra iterations (e.g. an extra zero cycle) that rounded output hides. Test the boundary case where the loop should stop immediately.
 - A patch that fixes the reported issue but breaks existing tests is a FAILURE. Before finishing, run the closest existing test files/modules in full (not only your repro), and fix regressions you introduced. If a failure looks pre-existing, check whether it touches your changed files before dismissing it.
 - If a tool returns ERROR, change approach (re-read the file, use a different anchor) instead of repeating the identical call.
 - Minimal scope: no unrelated refactors, no invented APIs — read the actual signatures.
@@ -2233,6 +2234,20 @@ mod tests {
             SYSTEM_PROMPT_TEMPLATE.contains("briefly state")
                 && SYSTEM_PROMPT_TEMPLATE.contains("hypothesis"),
             "system prompt lacks reasoning-trace guidance"
+        );
+    }
+
+    #[test]
+    fn system_prompt_warns_about_float_loop_termination() {
+        // Dogfood cycle 349: a single-month amortization looped
+        // on float residue (`while balance > 0`, no epsilon
+        // snap) and emitted a phantom zero month; the agent's
+        // own verifier shared the loop shape and missed it.
+        // Generic numeric-loop hygiene belongs in the prompt:
+        // snap-and-clamp at the target, never raw equality.
+        assert!(
+            SYSTEM_PROMPT_TEMPLATE.contains("epsilon"),
+            "system prompt lacks float-termination hygiene"
         );
     }
 
