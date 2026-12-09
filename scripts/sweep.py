@@ -7,6 +7,7 @@ intentionally excluded — honest attribution lives there, never in
 the product surface.
 Usage: python3 scripts/sweep.py [root]
 """
+import os
 import pathlib
 import sys
 
@@ -17,22 +18,44 @@ SKIP_FILES = {"NOTICE", "sweep.py"}
 
 hits = []
 unreadable = []
-for path in ROOT.rglob("*"):
-    if not path.is_file() or any(part in SKIP_DIRS for part in path.relative_to(ROOT).parts):
-        continue
-    if path.name in SKIP_FILES:
-        continue
-    try:
-        text = path.read_text(errors="ignore")
-    except OSError:
-        # Fail closed: an unreadable product file must not let
-        # the sweep pass blind (it may contain banned terms).
-        unreadable.append(f"{path.relative_to(ROOT)}")
-        continue
-    low = text.lower()
-    for term in AVOID:
-        if term in low:
-            hits.append(f"{path.relative_to(ROOT)}: contains '{term}'")
+
+
+def on_walk_error(err):
+    # Fail closed on unreadable directories too: os.walk would
+    # otherwise drop them (and everything inside) silently.
+    name = getattr(err, "filename", None)
+    if name:
+        try:
+            unreadable.append(f"{pathlib.Path(name).relative_to(ROOT)}")
+            return
+        except ValueError:
+            pass
+    unreadable.append(str(err))
+
+
+# Prune skipped dirs during traversal (rglob enumerated all of
+# target/ before per-file filtering, making whole-repo sweeps
+# crawl). Symlinked dirs are listed but not descended
+# (followlinks=False): their targets are outside the tree.
+for dirpath, dirnames, filenames in os.walk(ROOT, onerror=on_walk_error):
+    dirnames[:] = sorted(d for d in dirnames if d not in SKIP_DIRS)
+    for name in sorted(filenames):
+        if name in SKIP_FILES:
+            continue
+        path = pathlib.Path(dirpath) / name
+        if not path.is_file():
+            continue
+        try:
+            text = path.read_text(errors="ignore")
+        except OSError:
+            # Fail closed: an unreadable product file must not let
+            # the sweep pass blind (it may contain banned terms).
+            unreadable.append(f"{path.relative_to(ROOT)}")
+            continue
+        low = text.lower()
+        for term in AVOID:
+            if term in low:
+                hits.append(f"{path.relative_to(ROOT)}: contains '{term}'")
 
 if hits:
     print("SWEEP FAILED — upstream traces in product files:")

@@ -1615,6 +1615,23 @@
   nonagonal pyramid calculator CLI from scratch (tools 6,
   tok 27202+8846, cached 21804), external checker passed.
   Scorecard: 141/141 projects.
+- Pruned sweep traversal: `scripts/sweep.py` now walks
+  with `os.walk`, pruning skipped dirs in-walk (sorted,
+  deterministic) instead of enumerating all of `target/`
+  via `rglob` before per-file filtering — a whole-repo
+  sweep dropped from >10 minutes to 0.06s. Unreadable
+  directories are collected through walk errors and fail
+  closed as `SWEEP INCOMPLETE` (previously dropped
+  silently with everything inside them). Symlinked dirs
+  are not descended. Note: the repo sweep currently
+  reports pre-existing upstream-name mentions in
+  historical changelog entries and a provider comment —
+  unchanged by this traversal fix (the old code reached
+  the same verdict, just slowly); remediating those
+  mentions is a separate decision, not done here.
+  Dogfood cycle 141 recorded: decagonal pyramid calculator
+  CLI from scratch (tools 6, tok 26402+5752, cached 22060),
+  external checker passed. Scorecard: 142/142 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

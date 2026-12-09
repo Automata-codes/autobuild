@@ -1973,6 +1973,20 @@
       "cost_usd": 0,
       "commit": "e68a5aa",
       "features": "sweep.py fails closed on unreadable product files (SWEEP INCOMPLETE exit 1, capped listing); fresh-project build (nonagonal pyramid calculator)"
+    },
+    {
+      "cycle": 141,
+      "date": "2026-12-08",
+      "project": "Regular decagonal pyramid calculator CLI (decpyr.py, stdlib) from scratch",
+      "checker": "independent sqrt/trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 18185,
+      "tools": 6,
+      "prompt_tokens": 26402,
+      "completion_tokens": 5752,
+      "cost_usd": 0,
+      "commit": "8b02186",
+      "features": "sweep traversal prunes skipped dirs in-walk + unreadable dirs fail closed via onerror (repo sweep 0.06s vs >10min; pre-existing upstream-name hits in historical changelog/provider comment unchanged); fresh-project build (decagonal pyramid calculator)"
     }
   ]
 }
