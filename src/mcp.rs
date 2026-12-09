@@ -177,14 +177,14 @@ fn extract_method(line: &str) -> Option<String> {
 fn tools_list_json() -> String {
     let mut out = String::from("[");
     for (i, def) in crate::provider::tool_definitions().iter().enumerate() {
-        let mcp_name = match def.name {
-            "list_files" => "autobuild_list",
-            "read_file" => "autobuild_read",
-            "write_file" => "autobuild_write",
-            "edit_file" => "autobuild_edit",
-            "grep" => "autobuild_grep",
-            "run_shell" => "autobuild_run",
-            other => other,
+        let (mcp_name, title) = match def.name {
+            "list_files" => ("autobuild_list", "List Files"),
+            "read_file" => ("autobuild_read", "Read File"),
+            "write_file" => ("autobuild_write", "Write File"),
+            "edit_file" => ("autobuild_edit", "Edit File"),
+            "grep" => ("autobuild_grep", "Search Workspace"),
+            "run_shell" => ("autobuild_run", "Run Shell Command"),
+            other => (other, other),
         };
         if i > 0 {
             out.push(',');
@@ -207,8 +207,9 @@ fn tools_list_json() -> String {
             _ => def.description.to_string(),
         };
         out.push_str(&format!(
-            "{{\"name\":\"{}\",\"description\":\"{}\",\"inputSchema\":{}}}",
+            "{{\"name\":\"{}\",\"title\":\"{}\",\"description\":\"{}\",\"inputSchema\":{}}}",
             json_escape(mcp_name),
+            json_escape(title),
             json_escape(&description),
             def.parameters
         ));
@@ -673,6 +674,19 @@ mod tests {
         // Single source of truth: the edit_file description update
         // (similar-lines errors) must propagate to MCP clients.
         assert!(r.contains("similar lines"), "description drift:\n{r}");
+    }
+
+    #[test]
+    fn tools_list_includes_human_readable_titles() {
+        // MCP spec (2025-06-18, server/tools): a Tool definition
+        // includes an optional human-readable `title` for
+        // display. Clients render titles in tool pickers;
+        // without one they fall back to the raw autobuild_*
+        // machine names. Every tool must carry one.
+        let r = handle_line(r#"{"id":11,"method":"tools/list"}"#).unwrap();
+        assert_eq!(r.matches("\"title\":\"").count(), 6, "missing titles:\n{r}");
+        assert!(r.contains("\"title\":\"Read File\""), "{r}");
+        assert!(r.contains("\"title\":\"Run Shell Command\""), "{r}");
     }
 
     #[test]

@@ -4283,6 +4283,20 @@
       "cost_usd": 0,
       "commit": "52a7dea",
       "features": "MCP tools/list descriptions disclose transport gating (auto_approve for write/edit, allow_shell for run) so clients learn consent requirements before calling; fresh-project build (live MCP client checker)"
+    },
+    {
+      "cycle": 306,
+      "date": "2026-12-09",
+      "project": "MCP tool-browser client (mcptools.py, stdlib) against live mcp-serve",
+      "checker": "agent script rerun green (5 PASS + sorted name/title table) plus independent probe: exact spec titles for all 6 tools, read/grep calls return workspace content",
+      "result": "pass",
+      "perf_ms": 29387,
+      "tools": 9,
+      "prompt_tokens": 63796,
+      "completion_tokens": 9473,
+      "cost_usd": 0,
+      "commit": "ffa57b1",
+      "features": "MCP tools/list carries spec human-readable titles (List Files/Read File/Write File/Edit File/Search Workspace/Run Shell Command) for client display; fresh-project build (live MCP tool browser)"
     }
   ]
 }

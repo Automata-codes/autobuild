@@ -4339,6 +4339,30 @@
   default, allowed under env consent,
   notification silence) passed. Scorecard:
   302/306 projects.
+- MCP tools carry human-readable titles:
+  mapped from the MCP specification
+  (https://modelcontextprotocol.io/specification/2025-06-18/server/tools,
+  fetched this cycle) — a Tool definition
+  includes `title`, the human-readable name for
+  display purposes, which clients render in tool
+  pickers. Autobuild's tools/list emitted only
+  machine names (autobuild_read etc.); without
+  titles, clients fall back to raw identifiers.
+  Every generated entry now carries a title
+  (List Files, Read File, Write File, Edit File,
+  Search Workspace, Run Shell Command) mapped
+  alongside the canonical name in
+  `tools_list_json`. Test
+  `tools_list_includes_human_readable_titles`
+  pins count + spot values. Suites 239 default
+  / 264 http green; release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 306
+  recorded: MCP tool-browser client built and
+  driven against mcp-serve (tools 9, tok
+  63796+9473, cached 42632); agent script rerun
+  green plus an independent probe (exact titles
+  for all 6 tools, read/grep content) passed.
+  Scorecard: 303/307 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
