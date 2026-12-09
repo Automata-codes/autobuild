@@ -180,15 +180,18 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
         return;
     }
     let store = SessionStore::new(&cfg.workspace);
-    if cfg.workspace.join(".autobuild").exists()
-        && writeln!(
-            out,
-            "  {}",
-            theme::paint(theme::TEXT_FAINT, &format!("session store: {} entr(ies) on disk", store.count()))
-        )
-        .is_err()
-    {
-        return;
+    if cfg.workspace.join(".autobuild").exists() {
+        // Capped count: a huge transcript must not tax every
+        // startup with a full scan just for the splash line.
+        let (n, capped) = store.count_capped(16 * 1024 * 1024);
+        let label = if capped {
+            format!("session store: {n}+ entr(ies) on disk (first 16MiB counted)")
+        } else {
+            format!("session store: {n} entr(ies) on disk")
+        };
+        if writeln!(out, "  {}", theme::paint(theme::TEXT_FAINT, &label)).is_err() {
+            return;
+        }
     }
     let mut agent = Agent::new(cfg);
     // Resume: turns persisted by earlier processes re-enter history

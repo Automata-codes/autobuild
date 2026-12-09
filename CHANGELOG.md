@@ -1879,6 +1879,18 @@
   nonadecagonal pyramid calculator CLI from scratch (tools
   6, tok 26864+8347, cached 19628), external checker passed.
   Scorecard: 163/163 projects.
+- Capped session counting: `SessionStore::count_capped`
+  bounds the startup scan (16MiB at the splash) with a
+  truncated flag instead of streaming the whole append-only
+  transcript through two extraction scans per line; a final
+  over-cap line at EOF still counts exactly, and the splash
+  shows `N+` with "(first 16MiB counted)" when truncated.
+  `count()` keeps exact semantics via the shared inner
+  scan. Test `count_capped_bounds_startup_scan`; suites
+  184 default / 192 http green. Dogfood cycle 163 recorded:
+  conical wedge calculator CLI from scratch (tools 6,
+  tok 30332+10327, cached 23468), external checker passed.
+  Scorecard: 164/164 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

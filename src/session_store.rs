@@ -74,25 +74,52 @@ impl SessionStore {
     }
 
     pub fn count(&self) -> usize {
+        self.count_inner(u64::MAX).0
+    }
+
+    /// Count parseable entries scanning at most `max_bytes` of
+    /// the transcript. Returns (count, truncated): when the cap
+    /// stops the scan early the count is a lower bound and
+    /// truncated is true. A final over-cap line that ends the
+    /// file is still counted (not truncated). Startup display
+    /// uses this so a huge transcript cannot tax every launch.
+    pub fn count_capped(&self, max_bytes: u64) -> (usize, bool) {
+        self.count_inner(max_bytes)
+    }
+
+    fn count_inner(&self, max_bytes: u64) -> (usize, bool) {
         if is_symlink_path(&self.path) {
-            return 0;
+            return (0, false);
         }
         // Stream lines instead of reading the whole transcript into
         // one String just to count entries on every startup.
         let Ok(file) = std::fs::File::open(&self.path) else {
-            return 0;
+            return (0, false);
         };
-        std::io::BufReader::new(file)
-            .split(b'\n')
-            .filter_map(|l| l.ok())
-            .map(|b| String::from_utf8_lossy(&b).into_owned())
+        let mut count = 0usize;
+        let mut consumed: u64 = 0;
+        let mut it = std::io::BufReader::new(file).split(b'\n').peekable();
+        while let Some(raw) = it.next() {
+            let Ok(raw) = raw else { continue };
+            consumed += raw.len() as u64 + 1;
+            let over_cap = consumed > max_bytes;
+            if over_cap && it.peek().is_some() {
+                return (count, true);
+            }
+            let line = String::from_utf8_lossy(&raw).into_owned();
             // Count parseable entries only (same validity as
             // load_recent): a torn final append from an
             // interrupted write is not an entry on disk.
-            .filter(|l| {
-                extract_string(l, "role").is_some() && extract_string(l, "content").is_some()
-            })
-            .count()
+            if extract_string(&line, "role").is_some()
+                && extract_string(&line, "content").is_some()
+            {
+                count += 1;
+            }
+            if over_cap {
+                return (count, false);
+            }
+        }
+        (count, false)
     }
 
     pub fn load(&self) -> Vec<(String, String)> {
@@ -430,6 +457,31 @@ mod tests {
         assert!(recent2[0].1.starts_with("tail-0-"), "wrong tail start: {:.20}", recent2[0].1);
         assert!(recent2[11].1.starts_with("tail-11-"));
         let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[test]
+    fn count_capped_bounds_startup_scan() {
+        // count() streamed the whole transcript (two extraction
+        // scans per line) on every REPL start just to print
+        // "N entr(ies)". Capped counting must stay exact on
+        // small files, count a final over-cap line when it is
+        // the last line, and flag truncation when more lines
+        // follow beyond the cap.
+        let dir = std::env::temp_dir().join(format!("ab-sesscount-{}", std::process::id()));
+        let store = SessionStore::new(&dir);
+        store.append("user", "q1").unwrap();
+        store.append("assistant", "a1").unwrap();
+        store.append("user", "q2").unwrap();
+        assert_eq!(store.count_capped(16 * 1024 * 1024), (3, false));
+        assert_eq!(store.count_capped(10), (0, true));
+        assert_eq!(store.count(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
+        // Single huge final line over cap: counted, not truncated.
+        let dir2 = std::env::temp_dir().join(format!("ab-sesscount2-{}", std::process::id()));
+        let store2 = SessionStore::new(&dir2);
+        store2.append("user", &"x".repeat(1000)).unwrap();
+        assert_eq!(store2.count_capped(10), (1, false));
         let _ = std::fs::remove_dir_all(&dir2);
     }
 

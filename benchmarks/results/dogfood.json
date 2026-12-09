@@ -2281,6 +2281,20 @@
       "cost_usd": 0,
       "commit": "d9ce326",
       "features": "live history pairs compacted on push (2000-char head+tail, matching seeded pairs); fresh-project build (nonadecagonal pyramid calculator)"
+    },
+    {
+      "cycle": 163,
+      "date": "2026-12-09",
+      "project": "Conical wedge calculator CLI (conewedge.py, stdlib) from scratch",
+      "checker": "independent pi-formula recomputation over 300 random R/theta/h cases, full-cone limit (incl. flat-face special case), fraction identities, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 30740,
+      "tools": 6,
+      "prompt_tokens": 30332,
+      "completion_tokens": 10327,
+      "cost_usd": 0,
+      "commit": "7737a74",
+      "features": "session count_capped (16MiB startup scan bound for splash; truncated flag, final-line exactness); fresh-project build (conical wedge calculator)"
     }
   ]
 }
