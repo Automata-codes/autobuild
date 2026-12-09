@@ -2817,6 +2817,24 @@
   calculator CLI from scratch (tools 9, tok 56430+13281,
   cached 45704), external checker passed. Scorecard:
   222/222 projects.
+- Instances test-id sets validated at load: presence/
+  type/content checks (cycles 200–221) still accepted
+  duplicate ids within `FAIL_TO_PASS`/`PASS_TO_PASS`
+  (double-counted downstream) and, worse, the same test in
+  both lists — demanding it must flip to pass AND must
+  already pass, a contradictory verdict (all reproduced
+  pre-fix). Load now refuses within-list duplicates and
+  any FAIL_TO_PASS ∩ PASS_TO_PASS overlap by
+  file/index/field/value. Evidence: all three fixtures
+  refused post-fix; disjoint sets and a missing
+  PASS_TO_PASS still load. Suites 210 default / 221 http
+  green (scripts-only change); mock bench 0/2 documented.
+  Dogfood cycle 222 recorded: hex/HSL color converter CLI
+  from scratch (tools 6, tok 42055+28744, cached 32380),
+  external checker passed vs colorsys reference (first
+  checker draft wrongly equated hue 10 with hue 350;
+  corrected — the agent matched the reference exactly).
+  Scorecard: 223/223 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

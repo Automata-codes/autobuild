@@ -155,6 +155,18 @@ def load_instances(path) -> list:
             v = inst.get(k)
             if v is not None and any(not x.strip() for x in v):
                 raise SystemExit(f"{path}: instance {i} {k!r} must contain only non-empty strings")
+        # Set semantics: duplicate ids within a list double-count
+        # downstream, and a test in both lists demands contradictory
+        # outcomes (must flip to pass AND must already pass).
+        for k in ("FAIL_TO_PASS", "PASS_TO_PASS"):
+            v = inst.get(k) or []
+            if len(set(v)) != len(v):
+                raise SystemExit(f"{path}: instance {i} {k!r} must not contain duplicate test ids")
+        overlap = sorted(set(inst["FAIL_TO_PASS"]) & set(inst.get("PASS_TO_PASS") or []))
+        if overlap:
+            raise SystemExit(
+                f"{path}: instance {i} FAIL_TO_PASS and PASS_TO_PASS overlap on {overlap!r}"
+            )
         # instance_id becomes a directory name under the work
         # root (work_root / iid): require a single path component
         # so crafted data cannot escape the work root.
