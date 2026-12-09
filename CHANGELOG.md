@@ -878,6 +878,17 @@
   Dogfood cycle 78 recorded: readability scorer CLI from
   scratch (tools 6, tok 27852+10040, cached 22432), external
   checker passed. Scorecard: 79/79 projects.
+- Provenance-specific lessons labels: episodic lessons from
+  an operator source keep the "experience notes" label, while
+  lessons reached via an untrusted workspace-configured path
+  (`lessons_trusted=false`, e.g. repo config in a clone) are
+  now labelled untrusted data in the prompt, with the trust
+  state also shown in the plan entry. Previously both carried
+  the identical generic label. Test
+  `untrusted_lessons_labelled_untrusted`; 126 tests green.
+  Dogfood cycle 79 recorded: recipe scaler CLI from scratch
+  (tools 8, tok 46504+23485, cached 38012), external checker
+  passed. Scorecard: 80/80 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

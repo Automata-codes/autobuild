@@ -1105,6 +1105,20 @@
       "cost_usd": 0,
       "commit": "57ba093",
       "features": "seeded-history provenance disclaimer (history_from_disk flag, untrusted label before seeded turns); fresh-project build (readability)"
+    },
+    {
+      "cycle": 79,
+      "date": "2026-12-08",
+      "project": "Recipe scaler CLI (scale.py, Fraction-exact) from scratch",
+      "checker": "independent exact-Fraction recomputation over 300 random amount/serving cases (ties-up 1/8 rounding), validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 62799,
+      "tools": 8,
+      "prompt_tokens": 46504,
+      "completion_tokens": 23485,
+      "cost_usd": 0,
+      "commit": "8b80d56",
+      "features": "provenance-specific lessons labels (trusted vs untrusted) + plan marker; fresh-project build (recipe scaler)"
     }
   ]
 }
