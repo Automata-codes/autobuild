@@ -5528,6 +5528,31 @@
   agent script rerun green (4 PASS) plus
   independent recomputation passed. Scorecard:
   350/356 projects.
+- Approval errors name only real remedies:
+  mapped from the Agents SDK guardrails guide
+  (developers.openai.com/api/docs/guides/agents/guardrails-approvals,
+  fetched this cycle) — validation belongs at
+  the tool creating the side effect, and an
+  approval denial must state the real path to
+  approval. Autobuild's write/edit Denied
+  errors promised approval via "--yes or
+  interactive confirm", but no per-call
+  interactive confirm flow exists anywhere in
+  the product (approval is run-level: --yes,
+  --unattended, auto_approve config) — a model
+  could retry expecting a prompt that never
+  comes. Both messages now name only the real
+  remedies, matching the already-honest MCP
+  variants. Test
+  `approval_errors_name_only_real_remedies`
+  pins remedy-present and phantom-absent.
+  Suites 272 default / 298 http green; release
+  http build ok; mock bench 0/2 documented.
+  Dogfood cycle 356 recorded: live approval
+  probe (tools 4, tok 14492+3308, cached
+  11588); agent script rerun green (3 PASS)
+  plus an independent probe passed. Scorecard:
+  351/357 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

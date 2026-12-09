@@ -326,7 +326,7 @@ pub fn write_file(
 ) -> Result<PathBuf, ToolError> {
     if !approved {
         return Err(ToolError::Denied(
-            "write requires approval (--yes or interactive confirm)".into(),
+            "write requires approval (--yes, --unattended, or auto_approve config)".into(),
         ));
     }
     let path = resolve_inside(workspace, rel)?;
@@ -398,7 +398,7 @@ pub fn edit_replace(
 ) -> Result<(PathBuf, usize), ToolError> {
     if !approved {
         return Err(ToolError::Denied(
-            "edit requires approval (--yes or interactive confirm)".into(),
+            "edit requires approval (--yes, --unattended, or auto_approve config)".into(),
         ));
     }
     if find.is_empty() {
@@ -878,6 +878,31 @@ mod tests {
     #[test]
     fn write_needs_approval() {
         assert!(write_file(Path::new("/tmp"), "x.txt", "hi", false).is_err());
+    }
+
+    #[test]
+    fn approval_errors_name_only_real_remedies() {
+        // Guardrails guide honesty: approval errors must name
+        // remedies that exist. "--yes or interactive confirm"
+        // promised a per-call confirm flow the product never
+        // had (approval is run-level: --yes / auto_approve /
+        // unattended) - the model would retry expecting a
+        // prompt that never comes.
+        let dir = std::env::temp_dir().join(format!("ab-approve-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let w = write_file(&dir, "x.txt", "hi", false).unwrap_err().to_string();
+        let e = edit_replace(&dir, "a.txt", "hello", "bye", false, false)
+            .unwrap_err()
+            .to_string();
+        for msg in [&w, &e] {
+            assert!(msg.contains("--yes"), "remedy missing: {msg}");
+            assert!(
+                !msg.contains("interactive confirm"),
+                "phantom interactive confirm promised: {msg}"
+            );
+        }
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[cfg(unix)]
