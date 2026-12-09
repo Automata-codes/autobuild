@@ -2474,6 +2474,25 @@
   calculator CLI from scratch (tools 6, tok 29070+11697,
   cached 23840), external checker passed. Scorecard:
   200/200 projects.
+- Official runner validates the instances file at load:
+  the SWE-bench data file was parsed inline and its
+  required keys (`instance_id`, `repo`, `base_commit`,
+  `problem_statement`, `test_patch`, `FAIL_TO_PASS`)
+  dereferenced during the first instance — a malformed
+  file died with a raw `KeyError` after setup had begun.
+  `load_instances` now refuses cleanly up front: invalid
+  JSON, non-list top level, non-object entries, and the
+  first missing required key, each naming the file (and
+  index). `PASS_TO_PASS` stays optional via `.get`.
+  Evidence: missing-key, non-list, and invalid-JSON
+  fixtures all refuse by name (exit 1, no traceback).
+  Suites 206 default / 217 http green (scripts-only
+  change; one http flake — a timing-sensitive stub test
+  under load — passed on immediate rerun). Mock bench
+  0/2 documented. Dogfood cycle 200 recorded:
+  octatriacontagonal pyramid calculator CLI from scratch
+  (tools 4, tok 17784+6125, cached 13252), external
+  checker passed. Scorecard: 201/201 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

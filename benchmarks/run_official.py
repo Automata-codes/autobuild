@@ -94,6 +94,35 @@ def redact(text: str) -> str:
     return text.replace(key, "***") if key else text
 
 
+REQUIRED_INSTANCE_KEYS = (
+    "instance_id", "repo", "base_commit", "problem_statement",
+    "test_patch", "FAIL_TO_PASS",
+)
+
+
+def load_instances(path) -> list:
+    """Load the SWE-bench instances file with named refusals.
+
+    Malformed operator-supplied data (invalid JSON, non-list
+    top level, entries missing keys run_instance dereferences)
+    must fail cleanly up front instead of a KeyError traceback
+    on the first instance, after setup work has begun."""
+    path = Path(path)
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"))
+    except json.JSONDecodeError as e:
+        raise SystemExit(f"{path}: invalid JSON: {e}")
+    if not isinstance(data, list):
+        raise SystemExit(f"{path}: expected a JSON list of instances")
+    for i, inst in enumerate(data):
+        if not isinstance(inst, dict):
+            raise SystemExit(f"{path}: instance {i} is not a JSON object")
+        for k in REQUIRED_INSTANCE_KEYS:
+            if k not in inst:
+                raise SystemExit(f"{path}: instance {i} missing {k!r}")
+    return data
+
+
 def run(cmd, cwd=None, env=None, timeout=600, pass_key=False):
     # Group-kill on timeout (cycle 148 helper): eval/git
     # grandchildren must not linger into the next instance.
@@ -392,7 +421,7 @@ def main():
     ap.add_argument("--eval-timeout", type=int, default=900)
     args = ap.parse_args()
 
-    instances = json.loads(Path(args.data).read_text(encoding="utf-8-sig"))
+    instances = load_instances(args.data)
     if args.instances:
         instances = [i for i in instances if i["instance_id"] in args.instances]
     if args.agent == "autobuild" and not os.environ.get("AUTOBUILD_API_KEY"):

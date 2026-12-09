@@ -2799,6 +2799,20 @@
       "cost_usd": 0,
       "commit": "df317ea",
       "features": "comparison generator validates results-file shapes at load (clean named refusals for invalid JSON, non-object docs, malformed results/records instead of tracebacks); fresh-project build (heptatriacontagonal prism calculator)"
+    },
+    {
+      "cycle": 200,
+      "date": "2026-12-09",
+      "project": "Regular octatriacontagonal pyramid calculator CLI (octatriapyr.py, stdlib) from scratch",
+      "checker": "independent trig-formula recomputation over 300 random s/h cases, prism-third relation, flat case, round-trips, validation, CLI formats",
+      "result": "pass",
+      "perf_ms": 16589,
+      "tools": 4,
+      "prompt_tokens": 17784,
+      "completion_tokens": 6125,
+      "cost_usd": 0,
+      "commit": "44edc26",
+      "features": "official runner validates the instances file at load (clean named refusals for invalid JSON, non-list data, missing required keys instead of KeyError mid-run); fresh-project build (octatriacontagonal pyramid calculator)"
     }
   ]
 }
