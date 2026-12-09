@@ -319,7 +319,8 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_read" => {
             let path = arg_string(args, "path").ok_or("missing arg: path")?;
             let offset = arg_u64(args, "offset").unwrap_or(0) as usize;
-            crate::tools::read_range_capped(ws, &path, offset, 8192)
+            let limit = crate::tools::read_effective_limit(arg_u64(args, "limit"));
+            crate::tools::read_range_capped(ws, &path, offset, limit)
                 .map(|(text, has_more)| {
                     if has_more {
                         let shown = text.chars().count();

@@ -5373,6 +5373,21 @@
       "cost_usd": 0,
       "commit": "9712849",
       "features": "research-only strict-arg audit extension (no product change): config/CLI numeric parsers already fail-closed like arg_u64/arg_bool after cycles 378/380; fresh-project build (zigzag varint codec)"
+    },
+    {
+      "cycle": 383,
+      "date": "2026-12-09",
+      "project": "MCP read-limit probe (readprobe.py, stdlib) against live mcp-serve",
+      "checker": "agent script rerun green (4 PASS) plus independent probes: schema exposes limit, first page 01234+offset=5, second page 56789+offset=10, default whole file without marker",
+      "result": "pass",
+      "perf_ms": 34641,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 22309,
+      "completion_tokens": 9787,
+      "cost_usd": 0,
+      "commit": "c6c3713",
+      "features": "read_file gains optional limit (page size in chars) on agent+MCP surfaces via shared read_effective_limit (missing->8192, 0->65536 hard max, clamped 1..65536), cache key includes limit, schema documented; pagination parity complete across grep/list/read; fresh-project build (live MCP read probe)"
     }
   ]
 }

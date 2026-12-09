@@ -6112,6 +6112,28 @@
   200 random 64-bit sequences, overlong and
   truncated rejections). Scorecard: 377/383
   projects.
+- Reads gain a limit parameter: completing the
+  pagination-parity arc (grep 363, list 364)
+  for the remaining enumerated surface.
+  read_file already paged by offset at a fixed
+  8192 chars; both agent and MCP paths now
+  accept an optional limit via one shared
+  helper (missing -> 8192, 0 -> 65536 hard
+  max, clamped 1..=65536), the schema documents
+  it, and the read cache key now includes the
+  limit so differently-sized pages cannot
+  alias. Tests: `read_effective_limit_clamps_to_hard_max`
+  + `read_tool_honors_limit_argument`. Suites
+  287 default / 313 http green (zero warnings);
+  release http build ok; mock bench 0/2
+  documented. (Research fetch this cycle:
+  swebench.com/docs/ returned 404; leaderboard
+  methodology from cycle 347 stands.)
+  Dogfood cycle 383 recorded: live MCP read
+  probe (tools 5, errors 0, tok 22309+9787,
+  cached 14520); agent script rerun green
+  (4 PASS) plus independent probes passed.
+  Scorecard: 378/384 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -1276,13 +1276,15 @@ impl<'a> Agent<'a> {
                 "read_file" => {
                     let path = arg_string(args, "path").ok_or("missing arg: path")?;
                     let offset = arg_u64(args, "offset").unwrap_or(0) as usize;
-                    let cache_key = format!("{}@{offset}", normalize_cache_path(&path));
+                    let limit = tools::read_effective_limit(arg_u64(args, "limit"));
+                    let cache_key =
+                        format!("{}@{offset}#{limit}", normalize_cache_path(&path));
                     if offset == 0 {
                         if let Some(hit) = cache.get(&cache_key) {
                             return Ok(hit.clone());
                         }
                     }
-                    let (text, has_more) = tools::read_range_capped(ws, &path, offset, 8_192)
+                    let (text, has_more) = tools::read_range_capped(ws, &path, offset, limit)
                         .map_err(|e| e.to_string())?;
                     let text = if has_more {
                         let shown = text.chars().count();
@@ -4658,6 +4660,34 @@ mod tests {
             out.contains("[truncated: showing first 3"),
             "marker must state effective limit 3:\n{out}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_tool_honors_limit_argument() {
+        // Page-size steering parity with grep/list limits:
+        // explicit limit sizes the page; the more-available
+        // marker carries the next offset for that page size.
+        let dir = std::env::temp_dir().join(format!("ab-readlimit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("data.txt"), "0123456789ABCDEFGHIJ").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "read_file".to_string(),
+            arguments: r#"{"path":"data.txt","limit":5}"#.to_string(),
+        };
+        let out = agent.execute_tool(&call, true, &mut cache);
+        assert!(out.starts_with("01234"), "limit page wrong: {out}");
+        assert!(out.contains("offset=5"), "next-offset marker missing: {out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
