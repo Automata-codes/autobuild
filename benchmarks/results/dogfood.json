@@ -5283,6 +5283,21 @@
       "cost_usd": 0,
       "commit": "5cf1b6b",
       "features": "README tool table + quick-start document append (cycle-375 surface parity); structured-outputs audit: schema-constrained final answers not adopted (provider-agnostic free-text summaries + programmatic gates retained); first outer attempt failed instantly when cycle-375 agent cargo test --release (default features) clobbered http release binary - rebuilt --features http and reran green; fresh-project build (docs parity probe)"
+    },
+    {
+      "cycle": 377,
+      "date": "2026-12-09",
+      "project": "Greedy word-wrap CLI (wrap.py, stdlib) from scratch",
+      "checker": "independent greedy wrapper: 11 hand cases + 200 random texts byte-exact (long-word hard splits, paragraph collapse, width=1, unicode), line-length/no-trailing-space invariants, invalid widths, missing/invalid-UTF8 file, usage exits",
+      "result": "pass",
+      "perf_ms": 56787,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 41950,
+      "completion_tokens": 10935,
+      "cost_usd": 0,
+      "commit": "4df1c8e",
+      "features": "research-only strict-mode audit (no product change): provider-side strict schemas unavailable on this transport; client-side arg validation at dispatch (named missing-arg errors, clamped limits) retained; fresh-project build (word wrap)"
     }
   ]
 }

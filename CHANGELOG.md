@@ -5997,6 +5997,23 @@
   feature-less build; rebuilt --features http
   (doctor http_feature=on verified) and reran
   green. Scorecard: 371/377 projects.
+- Research-only strict-mode audit (no product
+  change): mapped from OpenAI's structured
+  outputs guide (fetched previous cycle) —
+  strict schemas constrain model output
+  provider-side. Autobuild's transport
+  (Chat Completions via OpenRouter) has no
+  strict-mode equivalent, and its client-side
+  contract already enforces at dispatch:
+  named missing-arg errors, clamped numeric
+  params (cycles 363-364), jail/cap refusals
+  with real remedies. No evidenced gap.
+  Dogfood cycle 377 recorded: greedy word-wrap
+  CLI from scratch (tools 7, errors 0, tok
+  41950+10935, cached 32160) — PASS vs an
+  independent greedy wrapper (11 hand cases +
+  200 random texts byte-exact, invariants
+  checked). Scorecard: 372/378 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
