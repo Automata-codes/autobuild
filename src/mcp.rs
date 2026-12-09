@@ -206,12 +206,37 @@ fn tools_list_json() -> String {
             ),
             _ => def.description.to_string(),
         };
+        // Behavior annotations (MCP ToolAnnotations hints):
+        // faithfully describe each tool's effects so clients can
+        // drive confirmation UX. Reads are read-only and closed-
+        // world (workspace jail); write is destructive but
+        // idempotent; edit is destructive, not idempotent (a
+        // repeated find no longer matches); shell is destructive
+        // and open-world. Defaults omitted where they already
+        // say the right thing.
+        let annotations = match mcp_name {
+            "autobuild_list" | "autobuild_read" | "autobuild_grep" => {
+                "{\"readOnlyHint\":true,\"openWorldHint\":false}"
+            }
+            "autobuild_write" => {
+                "{\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":false}"
+            }
+            "autobuild_edit" => "{\"destructiveHint\":true,\"openWorldHint\":false}",
+            "autobuild_run" => "{\"destructiveHint\":true,\"openWorldHint\":true}",
+            _ => "",
+        };
+        let annotations_suffix = if annotations.is_empty() {
+            String::new()
+        } else {
+            format!(",\"annotations\":{annotations}")
+        };
         out.push_str(&format!(
-            "{{\"name\":\"{}\",\"title\":\"{}\",\"description\":\"{}\",\"inputSchema\":{}}}",
+            "{{\"name\":\"{}\",\"title\":\"{}\",\"description\":\"{}\",\"inputSchema\":{}{}}}",
             json_escape(mcp_name),
             json_escape(title),
             json_escape(&description),
-            def.parameters
+            def.parameters,
+            annotations_suffix
         ));
     }
     out.push(']');
@@ -768,6 +793,21 @@ mod tests {
             r.contains("\"instructions\":\"") && r.contains("auto_approve"),
             "instructions missing or gating-free: {r}"
         );
+    }
+
+    #[test]
+    fn tools_list_carries_behavior_annotations() {
+        // MCP ToolAnnotations hints (schema reference): clients
+        // use them for confirmation UX. They must faithfully
+        // describe each tool: reads are read-only + closed-world,
+        // write/edit destructive (write idempotent), shell
+        // destructive + open-world.
+        let r = handle_line(r#"{"id":12,"method":"tools/list"}"#).unwrap();
+        assert_eq!(r.matches("\"readOnlyHint\":true").count(), 3, "{r}");
+        assert_eq!(r.matches("\"destructiveHint\":true").count(), 3, "{r}");
+        assert_eq!(r.matches("\"idempotentHint\":true").count(), 1, "{r}");
+        assert_eq!(r.matches("\"openWorldHint\":false").count(), 5, "{r}");
+        assert_eq!(r.matches("\"openWorldHint\":true").count(), 1, "{r}");
     }
 
     #[test]

@@ -4485,6 +4485,31 @@
   19558+6402, cached 15044); agent script rerun
   green plus an independent probe passed.
   Scorecard: 308/312 projects.
+- MCP tools carry behavior annotations: mapped
+  from the MCP schema reference
+  (https://modelcontextprotocol.io/specification/2025-06-18/schema,
+  fetched this cycle) — ToolAnnotations hints
+  (readOnlyHint, destructiveHint, idempotentHint,
+  openWorldHint) describe tool behavior to
+  clients for confirmation UX. Autobuild's
+  tools/list emitted none, so clients could not
+  distinguish read-only from destructive or
+  open-world tools without descriptions alone.
+  Each entry now carries faithful hints:
+  list/read/grep read-only + closed-world;
+  write destructive + idempotent + closed-world;
+  edit destructive + closed-world; run
+  destructive + open-world. Test
+  `tools_list_carries_behavior_annotations`
+  pins exact hint counts per category. Suites
+  244 default / 269 http green; release http
+  build ok; mock bench 0/2 documented. Dogfood
+  cycle 312 recorded: live MCP reference-doc
+  generator built and driven against mcp-serve
+  (tools 4, tok 20988+8641, cached 15556);
+  agent script rerun green plus byte-compare of
+  TOOLS.md against an independent rendering
+  passed. Scorecard: 309/313 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

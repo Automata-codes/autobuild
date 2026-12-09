@@ -4367,6 +4367,20 @@
       "cost_usd": 0,
       "commit": "8952e33",
       "features": "initialize result completed per lifecycle spec (serverInfo.title + instructions with gating guidance); SEP-1303 audit confirmed missing-arg isError shape already compliant (no change); fresh-project build (live MCP initialize checker)"
+    },
+    {
+      "cycle": 312,
+      "date": "2026-12-09",
+      "project": "MCP reference-doc generator (mcpdoc.py generating TOOLS.md from live mcp-serve)",
+      "checker": "agent script rerun green (7 PASS) plus byte-compare of TOOLS.md against an independently rendered reference from a fresh live probe (header/instructions/6 sorted tool blocks with required/annotations/gating lines)",
+      "result": "pass",
+      "perf_ms": 21039,
+      "tools": 4,
+      "prompt_tokens": 20988,
+      "completion_tokens": 8641,
+      "cost_usd": 0,
+      "commit": "50fe0f9",
+      "features": "MCP tools carry ToolAnnotations behavior hints (readOnlyHint/openWorldHint/destructiveHint/idempotentHint per spec schema) faithfully describing each tool; fresh-project build (live MCP doc generator)"
     }
   ]
 }
