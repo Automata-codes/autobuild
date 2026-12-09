@@ -1091,6 +1091,20 @@
       "cost_usd": 0,
       "commit": "57ba093",
       "features": "checked CLI writes in main.rs (out_line/out_str, no println panics on closed pipes); fresh-project build (mechanics)"
+    },
+    {
+      "cycle": 78,
+      "date": "2026-12-08",
+      "project": "Readability scorer CLI (readability.py, stdlib) from scratch",
+      "checker": "independent syllable/Flesch recomputation (heuristic edge cases + 50 random texts), CLI formats/errors",
+      "result": "pass",
+      "perf_ms": 25699,
+      "tools": 6,
+      "prompt_tokens": 27852,
+      "completion_tokens": 10040,
+      "cost_usd": 0,
+      "commit": "57ba093",
+      "features": "seeded-history provenance disclaimer (history_from_disk flag, untrusted label before seeded turns); fresh-project build (readability)"
     }
   ]
 }

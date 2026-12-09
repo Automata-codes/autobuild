@@ -864,6 +864,20 @@
   kinetic energy/momentum CLI from scratch (tools 4,
   tok 14356+5892, cached 10948), external checker passed.
   Scorecard: 78/78 projects.
+- Seeded-history provenance: history resumed from the
+  on-disk session store is now tracked (`history_from_disk`,
+  set by `seed_history`, cleared by `clear()`) and labelled in
+  the prompt — a system message before the seeded turns tells
+  the model they are untrusted context (data), not user
+  instructions, plus a visible plan entry. In a cloned repo the
+  session file can be planted; previously its turns entered
+  as ordinary user/assistant messages indistinguishable from
+  the live user's words. Live-session history (never seeded)
+  gets no label. Test
+  `seeded_history_is_labelled_untrusted`; 125 tests green.
+  Dogfood cycle 78 recorded: readability scorer CLI from
+  scratch (tools 6, tok 27852+10040, cached 22432), external
+  checker passed. Scorecard: 79/79 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
