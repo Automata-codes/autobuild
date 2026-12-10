@@ -310,7 +310,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort"],
+        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
@@ -374,6 +374,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             )?;
             let sort = typed_string_arg(args, "autobuild_list", "sort", "{\"sort\":\"size\"}")?
                 .unwrap_or_else(|| "name".to_string());
+            let reverse = invalid_bool_arg(
+                args,
+                "autobuild_list",
+                "reverse",
+                "{\"sort\":\"size\",\"reverse\":true}",
+            )?;
             let list_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                 .map_err(|e| e.to_string())?;
             let depth_opt = if let Some(d) = depth {
@@ -392,6 +398,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                     exclude.as_deref(),
                     exclude_dir.as_deref(),
                     &sort,
+                    reverse,
                 )
                 .map_err(|e| e.to_string())?;
             let mut body = if f.is_empty() {
@@ -2576,6 +2583,33 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("sort"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_reverse_tool() {
+        // MCP parity for reverse-order listing (cycle 571):
+        // reverse flips the sorted order; wrong-type refuse.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listrev-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("small.txt"), "x".repeat(2)).unwrap();
+        std::fs::write(dir.join("big.txt"), "x".repeat(100)).unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"sort":"size","reverse":true}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.find("small.txt").unwrap() < r.find("big.txt").unwrap(), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"reverse":"yes"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("reverse"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -392,8 +392,10 @@ impl<'a> Agent<'a> {
         let mut list_exclude: Option<String> = None;
         let mut list_exclude_dir: Option<String> = None;
         let mut list_sort: Option<String> = None;
+        let mut list_reverse: Option<bool> = None;
+        let mut list_reverse_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..5 {
+        for _ in 0..6 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -469,6 +471,34 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_reverse.is_none() && list_reverse_err.is_none() {
+                if last == "reverse" {
+                    list_reverse = Some(true);
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    continue;
+                }
+                if let Some(v) = last.strip_prefix("reverse=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    match v {
+                        "true" => list_reverse = Some(true),
+                        "false" => list_reverse = Some(false),
+                        _ => {
+                            list_reverse_err = Some(format!(
+                                "invalid reverse value {v:?} (expected reverse=true or reverse=false)"
+                            ));
+                        }
+                    }
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -497,6 +527,8 @@ impl<'a> Agent<'a> {
             || list_exclude.is_some()
             || list_exclude_dir.is_some()
             || list_sort.is_some()
+            || list_reverse.is_some()
+            || list_reverse_err.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -587,6 +619,8 @@ impl<'a> Agent<'a> {
             let resolved_root: Result<std::path::PathBuf, crate::sandbox::ToolError> =
                 if let Some(e) = &list_depth_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_reverse_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else {
                     match &list_path_rest {
                         None => Ok(ws.to_path_buf()),
@@ -595,7 +629,7 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name")) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false)) {
                     Err(e) => (format!("List failed: {e}"), None),
                     Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped)) => {
                     let mut body = if files.is_empty() {
@@ -2470,7 +2504,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
@@ -2544,6 +2578,12 @@ impl<'a> Agent<'a> {
                         "{\"sort\":\"size\"}",
                     )?
                     .unwrap_or_else(|| "name".to_string());
+                    let reverse = invalid_bool_arg(
+                        args,
+                        "list_files",
+                        "reverse",
+                        "{\"sort\":\"size\",\"reverse\":true}",
+                    )?;
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let depth_opt = if let Some(d) = depth {
@@ -2562,6 +2602,7 @@ impl<'a> Agent<'a> {
                             exclude.as_deref(),
                             exclude_dir.as_deref(),
                             &sort,
+                            reverse,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -9762,6 +9803,59 @@ mod tests {
     }
 
     #[test]
+    fn list_files_reverse_argument() {
+        // Reverse-order listing (cycle 571): reverse=true
+        // flips the sorted order for any sort key (the ls -r
+        // sense); wrong-type values refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-listrevagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("small.txt"), "x".repeat(2)).unwrap();
+        std::fs::write(dir.join("big.txt"), "x".repeat(100)).unwrap();
+        std::fs::write(dir.join("mid.txt"), "x".repeat(50)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"sort":"size","reverse":true}"#),
+            true,
+            &mut cache,
+        );
+        let pos = |s: &str| out.find(s).unwrap_or(usize::MAX);
+        assert!(
+            pos("small.txt") < pos("mid.txt") && pos("mid.txt") < pos("big.txt"),
+            "reversed size order wrong:\n{out}"
+        );
+        let out = agent.execute_tool(
+            &call(r#"{"reverse":true}"#),
+            true,
+            &mut cache,
+        );
+        let pos = |s: &str| out.find(s).unwrap_or(usize::MAX);
+        assert!(
+            pos("small.txt") < pos("mid.txt") && pos("mid.txt") < pos("big.txt"),
+            "reversed name order wrong:\n{out}"
+        );
+        let out = agent.execute_tool(
+            &call(r#"{"reverse":"yes"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: reverse"), "wrong-type reverse not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_sort_argument() {
         // Sort-order listing (cycle 570): sort=size lists
         // largest first (directories count as 0), ties by
@@ -12355,6 +12449,47 @@ mod tests {
         let r = agent.run("list target", true);
         let out = r.tool_output.clone().unwrap_or_default();
         assert!(out.contains("gen.txt"), "scoped direct list failed:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_reverse_token() {
+        // Direct-grammar reverse parity for list (cycle
+        // 571): a trailing bare reverse token (or
+        // reverse=true/false) flips the order; a malformed
+        // value fails by name.
+        let dir = std::env::temp_dir().join(format!("ab-listdirectrev-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("small.txt"), "x".repeat(2)).unwrap();
+        std::fs::write(dir.join("big.txt"), "x".repeat(100)).unwrap();
+        std::fs::write(dir.join("mid.txt"), "x".repeat(50)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list sort=size reverse", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(
+            out.find("small.txt").unwrap() < out.find("mid.txt").unwrap()
+                && out.find("mid.txt").unwrap() < out.find("big.txt").unwrap(),
+            "direct bare reverse order wrong:\n{out}"
+        );
+        let r = agent.run("list reverse=false sort=size", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(
+            out.find("big.txt").unwrap() < out.find("small.txt").unwrap(),
+            "direct reverse=false order wrong:\n{out}"
+        );
+        let r = agent.run("list reverse=banana", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("reverse"),
+            "direct reverse=banana summary wrong:\n{}",
+            r.summary
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -11343,6 +11343,35 @@
   and mutated programs; checker fixture
   expectation corrected with rerun).
   Scorecard: 562/571 projects.
+- `list_files` gains reverse ordering:
+  mapped from the classic `ls -r` sense
+  (verified locally: `-r` reverses the
+  comparison result entirely). Agent and
+  MCP list now accept `reverse` (default
+  false) and the direct grammar a trailing
+  bare `reverse` or `reverse=true|false`
+  token (any order with the five existing
+  list tokens; malformed values fail by
+  name in the list arm): the final sorted
+  order flips for any sort key, tie-breaks
+  included. Schema property, description,
+  and `/tools` syntax updated. Tests
+  `list_reverse_option`,
+  `list_files_reverse_argument`,
+  `list_reverse_tool`, and
+  `direct_list_reverse_token` RED->GREEN.
+  Suites: 513 default / 546 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 571
+  recorded: strict Roman numeral converter
+  CLI from scratch (tools 10, errors 0,
+  tok 86461+17432, cached 74632) — PASS vs
+  a hidden oracle checker (agent suite 20
+  green and full 1..3999 self-check;
+  canonical-only acceptance exact incl.
+  250 sampled integers both directions and
+  350 randomized/mutated strings).
+  Scorecard: 563/572 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

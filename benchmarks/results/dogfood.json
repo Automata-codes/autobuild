@@ -8193,6 +8193,21 @@
       "cost_usd": 0,
       "commit": "69325ff",
       "features": "list_files gains sort order: optional sort (name default|size|mtime) on agent+MCP list plus trailing sort=<key> token on the direct grammar (any order with depth=/include=/exclude=/exclude_dir=; token loop widened to five kinds), ordering walked+filtered entries by descending byte size (directories count as 0) or descending modification time with ascending-path tie-breaks via symlink_metadata (no target following), applied over the walked window with the usual truncation disclosure; invalid sort values refuse by name (the ls -S/-t senses, verified locally). Schema property, description, and /tools syntax updated. Tests list_sort_option, list_files_sort_argument, list_sort_tool, direct_list_sort_token RED->GREEN (three expectations corrected: basename-vs-path ordering, include-first counting, subdir mtime pinning); fresh-project build (Brainfuck interpreter CLI); hidden-checker fixture expectation corrected (reused ++. program outputs one byte) with rerun, agent correct on the point"
+    },
+    {
+      "cycle": 571,
+      "date": "2026-12-10",
+      "project": "Roman numeral converter CLI roman.py + tests from scratch",
+      "checker": "agent suite green (20 tests; agent also verified full 1..3999 range against its oracle) plus hidden oracle checker: independent greedy renderer and subtractive-scan parser with canonical re-render validation matched exact outputs on boundary values (1/4/9/40/90/400/900/944/3888/3999), 250 sampled integers both directions, 200 randomized strings, and 150 mutations with oracle-decided validity",
+      "result": "pass",
+      "perf_ms": 85714,
+      "tools": 10,
+      "tool_errors": 0,
+      "prompt_tokens": 86461,
+      "completion_tokens": 17432,
+      "cost_usd": 0,
+      "commit": "f2dc39e",
+      "features": "list_files gains reverse ordering: optional reverse on agent+MCP list plus trailing bare reverse / reverse=true|false tokens on the direct grammar (any order with the five existing list tokens; malformed values fail by name in the list arm), flipping the final sorted order entirely for any sort key (the ls -r sense, verified locally). Schema property, description, and /tools syntax updated. Tests list_reverse_option, list_files_reverse_argument, list_reverse_tool, direct_list_reverse_token RED->GREEN; fresh-project build (strict Roman numeral converter; hidden checker avoided the ambiguous -1 argument form rather than asserting on it)"
     }
   ]
 }
