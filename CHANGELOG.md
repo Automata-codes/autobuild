@@ -11089,6 +11089,38 @@
   lists incl. OR-rule/starred-step/Feb-29
   edges and 60 randomized expressions).
   Scorecard: 555/564 projects.
+- `list_files` gains include-glob filter:
+  mapped from the GNU grep `--include`
+  basename-glob semantics (man7.org, fetched
+  cycle 556; basename matching also verified
+  locally against `find -name`). Agent and
+  MCP list now accept `include` and the
+  direct grammar a trailing `include=<glob>`
+  token (either order with `depth=`): only
+  entries whose NAME matches the glob are
+  listed (files and directories alike, via
+  the new `list_files_capped_filtered` seam
+  that the unfiltered capped/shallow listings
+  now delegate to unchanged), exclusions are
+  disclosed by a marker naming the pattern,
+  and empty/unterminated patterns refuse by
+  name. Schema property, description, and
+  `/tools` syntax updated. Tests
+  `list_include_option`,
+  `list_files_include_argument`,
+  `list_include_tool`, and
+  `direct_list_include_token` RED->GREEN.
+  Suites: 486 default / 519 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 564
+  recorded: duration parser/formatter CLI
+  from scratch (tools 7, errors 0, tok
+  64890+48065, cached 39968) — PASS vs a
+  hidden oracle checker (agent suite 15
+  green; exact outputs across compact/ISO
+  dialects incl. randomized round-trips and
+  mutation-invalid cases).
+  Scorecard: 556/565 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

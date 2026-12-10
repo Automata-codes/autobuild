@@ -383,36 +383,57 @@ impl<'a> Agent<'a> {
         // Optional trailing depth=<n> token (cycle 543): limits
         // the listing to n levels; a malformed value fails by
         // name in the list arm instead of being swallowed into
-        // the path guess.
+        // the path guess. Optional trailing include=<glob>
+        // token (cycle 564) likewise scopes entries by name;
+        // the two tokens may appear in either order.
         let mut list_depth: Option<usize> = None;
         let mut list_depth_err: Option<String> = None;
+        let mut list_include: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        if let Some(r) = &list_rest_raw {
+        for _ in 0..2 {
+            let Some(r) = list_path_part.clone() else {
+                break;
+            };
             let (head, last) = match r.rsplit_once(char::is_whitespace) {
                 Some((h, l)) => (h.trim(), l),
                 None => ("", r.as_str()),
             };
-            if let Some(v) = last.strip_prefix("depth=") {
-                list_path_part = if head.is_empty() {
-                    None
-                } else {
-                    Some(head.to_string())
-                };
-                if !v.is_empty() && v.len() <= 9 && v.chars().all(|c| c.is_ascii_digit()) {
-                    let n = v.parse::<usize>().unwrap_or(0);
-                    if n >= 1 {
-                        list_depth = Some(n);
+            if list_depth.is_none() && list_depth_err.is_none() {
+                if let Some(v) = last.strip_prefix("depth=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    if !v.is_empty() && v.len() <= 9 && v.chars().all(|c| c.is_ascii_digit()) {
+                        let n = v.parse::<usize>().unwrap_or(0);
+                        if n >= 1 {
+                            list_depth = Some(n);
+                        } else {
+                            list_depth_err = Some(format!(
+                                "invalid depth value {v:?} (expected depth=<number>=1..>)"
+                            ));
+                        }
                     } else {
                         list_depth_err = Some(format!(
                             "invalid depth value {v:?} (expected depth=<number>=1..>)"
                         ));
                     }
-                } else {
-                    list_depth_err = Some(format!(
-                        "invalid depth value {v:?} (expected depth=<number>=1..>)"
-                    ));
+                    continue;
                 }
             }
+            if list_include.is_none() {
+                if let Some(v) = last.strip_prefix("include=") {
+                    list_include = Some(v.to_string());
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    continue;
+                }
+            }
+            break;
         }
         let list_path_rest = list_path_part.filter(|r| {
             !r.is_empty()
@@ -436,6 +457,7 @@ impl<'a> Agent<'a> {
         let is_list_cmd = list_path_rest.is_some()
             || list_depth.is_some()
             || list_depth_err.is_some()
+            || list_include.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -534,9 +556,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => {
-                    let (files, truncated, unreadable_dirs, pruned_dirs) =
-                        tools::list_files_capped_depth(&root, 200, list_depth);
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref()) {
+                    Err(e) => (format!("List failed: {e}"), None),
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -561,12 +583,20 @@ impl<'a> Agent<'a> {
                             "\n[skipped {pruned_dirs} pruned entrie(s) (target/.git/__pycache__/.autobuild are not listed); pass an explicit path to list inside one]"
                         ));
                     }
+                    if include_skipped > 0 {
+                        if let Some(p) = &list_include {
+                            body.push_str(&format!(
+                                "\n[skipped {include_skipped} file(s) not matching include pattern {p:?}; pass a wider pattern or omit include]"
+                            ));
+                        }
+                    }
                     plan.push(format!("Report {} paths", files.len()));
                     let summary = match &list_path_rest {
                         Some(p) => format!("Directory {p} contains {} entries.", files.len()),
                         None => format!("Workspace contains {} entries.", files.len()),
                     };
                     (summary, Some(body))
+                    }
                 }
             }
         } else if let Some(rest) = grep_rest {
@@ -2317,7 +2347,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
@@ -2366,15 +2396,29 @@ impl<'a> Agent<'a> {
                     if depth == Some(0) {
                         return Err("invalid arg: depth (list_files depth must be >= 1; e.g. {\"path\":\"src\",\"depth\":2})".to_string());
                     }
+                    let include = typed_string_arg(
+                        args,
+                        "list_files",
+                        "include",
+                        "{\"include\":\"*.rs\"}",
+                    )?;
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    let (f, truncated, unreadable_dirs, pruned_dirs) = if let Some(d) = depth {
-                        tools::list_files_capped_depth(&list_root, limit, Some(d as usize))
+                    let depth_opt = if let Some(d) = depth {
+                        Some(d as usize)
                     } else if recursive {
-                        tools::list_files_capped(&list_root, limit)
+                        None
                     } else {
-                        tools::list_files_shallow(&list_root, limit)
+                        Some(1)
                     };
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped) =
+                        tools::list_files_capped_filtered(
+                            &list_root,
+                            limit,
+                            depth_opt,
+                            include.as_deref(),
+                        )
+                        .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
                         "(no entries)".to_string()
                     } else {
@@ -2392,6 +2436,13 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n[skipped {pruned_dirs} pruned entrie(s) (target/.git/__pycache__/.autobuild are not listed); pass an explicit path to list inside one]"
                         ));
+                    }
+                    if include_skipped > 0 {
+                        if let Some(p) = &include {
+                            body.push_str(&format!(
+                                "\n[skipped {include_skipped} file(s) not matching include pattern {p:?}; pass a wider pattern or omit include]"
+                            ));
+                        }
                     }
                     Ok(body)
                 }
@@ -9360,6 +9411,56 @@ mod tests {
     }
 
     #[test]
+    fn list_files_include_argument() {
+        // Include-glob listing (cycle 564): only entries
+        // whose name matches the glob are listed (the same
+        // basename glob as grep include); exclusions are
+        // disclosed by a marker.
+        let dir = std::env::temp_dir().join(format!("ab-listincagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/c.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/d.txt"), "x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"include":"*.rs"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("a.rs"), "included rs entry missing:\n{out}");
+        assert!(out.contains("c.rs"), "nested included rs missing:\n{out}");
+        assert!(!out.contains("b.txt"), "excluded txt listed:\n{out}");
+        assert!(out.contains("not matching include pattern"), "exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"include":5}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: include"), "wrong-type include not refused:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"include":"["}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("include"), "unterminated glob not refused by name:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_depth_argument() {
         // Depth-limited listing (cycle 543): depth=N lists N
         // levels; depth=0 and depth+recursive refuse by name.
@@ -11602,6 +11703,37 @@ mod tests {
         let r = agent.run("list target", true);
         let out = r.tool_output.clone().unwrap_or_default();
         assert!(out.contains("gen.txt"), "scoped direct list failed:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_include_token() {
+        // Direct-grammar include= parity for list (cycle
+        // 564): a trailing include=<glob> token scopes the
+        // listing to matching entry names.
+        let dir = std::env::temp_dir().join(format!("ab-listdirectinc-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/c.rs"), "x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list include=*.rs", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("a.rs"), "direct list include= rs missing:\n{out}");
+        assert!(out.contains("c.rs"), "direct list include= nested rs missing:\n{out}");
+        assert!(!out.contains("b.txt"), "direct list include= listed txt:\n{out}");
+        assert!(
+            r.summary.contains("2 entries"),
+            "direct list include= summary count wrong:\n{}",
+            r.summary
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

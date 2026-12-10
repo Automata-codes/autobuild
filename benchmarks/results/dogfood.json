@@ -8088,6 +8088,21 @@
       "cost_usd": 0,
       "commit": "40f159d",
       "features": "grep gains exclude-dir filter: optional exclude_dir (default none) on agent+MCP grep plus exclude_dir=<glob> leading token on the direct grammar, skipping files under any ancestor directory whose name matches the glob relative to the search root (the GNU --exclude-dir basename sense at any depth, verified locally; the search root itself is never excluded); applied after include and exclude glob filters, disclosed by its own marker, excluded files never searched (so files_without_match never lists them); empty/unterminated patterns refuse by name. Schema property and /tools syntax updated. Tests grep_exclude_dir_option, grep_tool_exclude_dir_argument, grep_exclude_dir_tool, direct_grep_exclude_dir_token RED->GREEN; fresh-project build (cron next-fire calculator)"
+    },
+    {
+      "cycle": 564,
+      "date": "2026-12-10",
+      "project": "Duration parser/formatter CLI durparse.py + tests from scratch",
+      "checker": "agent suite green (15 tests, ~490 randomized oracle cases in-suite) plus hidden oracle checker: independent spec parser/renderer matched exact outputs on hand cases (compact repeats, ISO week/day/time forms, negatives, zero) and randomized cases (80 second-counts in both render modes, generated valid compact/ISO strings, 150 mutations with oracle-decided validity); duration/seconds/usage error taxonomy exact",
+      "result": "pass",
+      "perf_ms": 211597,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 64890,
+      "completion_tokens": 48065,
+      "cost_usd": 0,
+      "commit": "4557711",
+      "features": "list_files gains include-glob filter: optional include on agent+MCP list plus trailing include=<glob> token on the direct list grammar (either order with depth=), listing only entries whose NAME matches the glob (the same basename glob as grep include, cycles 560-563, now applied to files and directories alike in the new list_files_capped_filtered seam; the unfiltered capped/shallow listings delegate to it unchanged); exclusions disclosed by a marker naming the pattern; empty/unterminated patterns refuse by name. Schema property, description, and /tools syntax updated. Tests list_include_option, list_files_include_argument, list_include_tool, direct_list_include_token RED->GREEN; fresh-project build (duration parser/formatter CLI)"
     }
   ]
 }
