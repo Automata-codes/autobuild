@@ -11696,6 +11696,34 @@
   green; exact output incl. 110 randomized
   texts with random --top values).
   Scorecard: 572/582 projects.
+- `list_files` gains empty filter: mapped
+  from `find -empty` (verified locally).
+  Agent and MCP list now accept
+  `empty_only` and the direct grammar a bare
+  or `=true|false` trailing token (any
+  order with the existing list tokens;
+  malformed values fail by name): non-empty
+  entries are skipped after the mtime range
+  with an eleventh exact count in
+  `list_files_capped_filtered` and a shared
+  `list_empty_marker` disclosure. Emptiness
+  is zero-byte regular files and entry-less
+  directories via `symlink_metadata`
+  (symlinks never followed, never empty).
+  Schema property, description, and `/tools`
+  syntax updated. Tests `list_empty_option`,
+  `list_files_empty_argument`, `list_empty_tool`,
+  and `direct_list_empty_token` RED->GREEN.
+  Suites: 544 default / 577 http green;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 582 recorded:
+  IPv4 subnet calculator from scratch
+  (tools 6, errors 0, tok 53939+17576,
+  cached 39096) — PASS vs a hidden oracle
+  checker (agent suite 24 green; exact
+  output incl. 120 randomized CIDRs, all
+  33 prefixes, 150 mutations).
+  Scorecard: 573/583 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

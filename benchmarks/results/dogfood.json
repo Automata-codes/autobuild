@@ -8358,6 +8358,21 @@
       "cost_usd": 0,
       "commit": "20b4d1f",
       "features": "list_files gains mtime-range filter: optional min_mtime/max_mtime (inclusive epoch seconds, the find -newermt sense with inclusive bounds) on agent+MCP list plus trailing min_mtime=/max_mtime= tokens on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after the type filter with a tenth exact count in list_files_capped_filtered and a shared list_mtime_marker disclosure; inverted ranges refuse by name; metadata is now fetched whenever mtime bounds are present even under name sort. Schema properties, description, and /tools syntax updated. Tests list_mtime_option, list_files_mtime_argument, list_mtime_tool, direct_list_mtime_token RED->GREEN (one test-helper fix: directory mtime needs a read-only fd fallback). Suites now 540 default / 573 http green; release http build ok; mock oracles OK then 0/2. Dogfood: word-frequency CLI (tools 8, errors 0, tok 64725+18588, cached 53536, reasoning 13105) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 582,
+      "date": "2026-12-10",
+      "project": "IPv4 subnet calculator subnet.py (strict CIDR) + tests from scratch",
+      "checker": "agent suite green (24 tests) plus hidden oracle checker: independent integer-math parser/calculator matched exact 8-line output on hand cases (all prefix classes /0../32 edges), 26 invalid CIDR forms (leading zeros, range, arity, whitespace, non-ASCII digits), 120 randomized valid CIDRs, all 33 prefixes, and 150 mutated strings with oracle-decided validity; checker expectation for dash-letter token after -- corrected to the agent-consistent usage-error reading (cf. cycle 579) with rerun",
+      "result": "pass",
+      "perf_ms": 48193,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 53939,
+      "completion_tokens": 17576,
+      "cost_usd": 0,
+      "commit": "39054c9",
+      "features": "list_files gains empty filter: optional empty_only (the find -empty sense) on agent+MCP list plus bare/=true/=false trailing token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after the mtime range with an eleventh exact count in list_files_capped_filtered and a shared list_empty_marker disclosure; emptiness is zero-byte regular files and entry-less directories via symlink_metadata (symlinks never followed, never empty). Schema property, description, and /tools syntax updated. Tests list_empty_option, list_files_empty_argument, list_empty_tool, direct_list_empty_token RED->GREEN. Suites now 544 default / 577 http green; release http build ok; mock oracles OK then 0/2. Dogfood: IPv4 subnet calculator (tools 6, errors 0, tok 53939+17576, cached 39096, reasoning 12324) PASS vs hidden oracle"
     }
   ]
 }

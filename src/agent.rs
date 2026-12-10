@@ -403,8 +403,10 @@ impl<'a> Agent<'a> {
         let mut list_min_mtime: Option<u64> = None;
         let mut list_max_mtime: Option<u64> = None;
         let mut list_mtime_err: Option<String> = None;
+        let mut list_empty_only: Option<bool> = None;
+        let mut list_empty_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..14 {
+        for _ in 0..16 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -652,6 +654,34 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_empty_only.is_none() && list_empty_err.is_none() {
+                if last == "empty_only" {
+                    list_empty_only = Some(true);
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    continue;
+                }
+                if let Some(v) = last.strip_prefix("empty_only=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    match v {
+                        "true" => list_empty_only = Some(true),
+                        "false" => list_empty_only = Some(false),
+                        _ => {
+                            list_empty_err = Some(format!(
+                                "invalid empty_only value {v:?} (expected empty_only=true or empty_only=false)"
+                            ));
+                        }
+                    }
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -691,6 +721,8 @@ impl<'a> Agent<'a> {
             || list_min_mtime.is_some()
             || list_max_mtime.is_some()
             || list_mtime_err.is_some()
+            || list_empty_only.is_some()
+            || list_empty_err.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -799,6 +831,8 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_mtime_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_empty_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else {
                     match &list_path_rest {
                         None => Ok(ws.to_path_buf()),
@@ -807,9 +841,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false)) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -871,6 +905,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_mtime_marker(list_min_mtime, list_max_mtime, mtime_skipped)
+                        ));
+                    }
+                    if empty_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_empty_marker(empty_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -2762,7 +2802,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -2880,6 +2920,12 @@ impl<'a> Agent<'a> {
                         "max_mtime",
                         "{\"max_mtime\":1800000000}",
                     )?;
+                    let empty_only = invalid_bool_arg(
+                        args,
+                        "list_files",
+                        "empty_only",
+                        "{\"empty_only\":true}",
+                    )?;
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let depth_opt = if let Some(d) = depth {
@@ -2889,7 +2935,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -2905,6 +2951,7 @@ impl<'a> Agent<'a> {
                             dirs_only,
                             min_mtime,
                             max_mtime,
+                            empty_only,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -2962,6 +3009,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_mtime_marker(min_mtime, max_mtime, mtime_skipped)
+                        ));
+                    }
+                    if empty_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_empty_marker(empty_skipped)
                         ));
                     }
                     Ok(body)
@@ -10347,6 +10400,39 @@ mod tests {
     }
 
     #[test]
+    fn list_files_empty_argument() {
+        // Empty-entry listing (cycle 582): empty_only keeps
+        // zero-byte files and entry-less directories with
+        // disclosure; wrong-typed values refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-listemptyagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("emptydir")).unwrap();
+        std::fs::write(dir.join("empty.txt"), "").unwrap();
+        std::fs::write(dir.join("nonempty.txt"), "x").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"empty_only":true}"#), true, &mut cache);
+        assert!(out.contains("empty.txt"), "empty_only kept missing:\n{out}");
+        assert!(out.lines().any(|l| l.ends_with("emptydir/")), "empty_only dir missing:\n{out}");
+        assert!(!out.contains("nonempty.txt"), "empty_only leaked nonempty:\n{out}");
+        assert!(out.contains("empty filter"), "empty exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"empty_only":"yes"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: empty_only"), "wrong-type empty_only not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_reverse_argument() {
         // Reverse-order listing (cycle 571): reverse=true
         // flips the sorted order for any sort key (the ls -r
@@ -13337,6 +13423,38 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("min_mtime"),
             "direct min_mtime=x summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_empty_token() {
+        // Direct-grammar empty parity for list (cycle 582):
+        // trailing bare empty_only scopes to empty entries;
+        // malformed values fail by name.
+        let dir = std::env::temp_dir().join(format!("ab-listdirectempty-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("emptydir")).unwrap();
+        std::fs::write(dir.join("empty.txt"), "").unwrap();
+        std::fs::write(dir.join("nonempty.txt"), "x").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list empty_only", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("empty.txt"), "direct empty_only kept missing:\n{out}");
+        assert!(out.lines().any(|l| l.ends_with("emptydir/")), "direct empty_only dir missing:\n{out}");
+        assert!(!out.contains("nonempty.txt"), "direct empty_only leaked nonempty:\n{out}");
+        assert!(out.contains("empty filter"), "direct empty exclusion undisclosed:\n{out}");
+        let r = agent.run("list empty_only=x", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("empty_only"),
+            "direct empty_only=x summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
