@@ -7923,6 +7923,21 @@
       "cost_usd": 0,
       "commit": "d01d15d",
       "features": "grep gains per-file match cap: optional max_per_file (default 0=unlimited, clamped 0..=500 via grep_max_per_file_effective) on agent+MCP grep plus -m<n>/-m <n> tokens on the direct grammar; shown matches per file are capped while the global limit still applies (global truncation probe unchanged - per-file suppression alone never marks global truncation), suppression disclosed by a [per-file cap: ...] marker line; files_only+max_per_file refuses by name at the tools seam. Metrics are from the completion run: the first agent run timed out at 1200s with buffered output lost (4 test failures remained, all in the agent test oracle/expectations per its diagnosis); a continuation run in the same workspace fixed them and finished green (tools 22 includes 3 genuine refusals: outside-workspace read of the spec file + 2 exploration-budget hits). Checker AoT double-append oracle bug corrected with rerun (agent correct); fresh-project build (TOML subset parser)"
+    },
+    {
+      "cycle": 553,
+      "date": "2026-12-10",
+      "project": "ELF header parser CLI elf.py + tests from scratch",
+      "checker": "agent suite green (32 tests) plus hidden oracle checker: struct-pack synthesized headers matched exact JSON across all four class/endian combinations (incl. >2^32 entry points), name-table boundaries and nulls, magic/class/data/version rejections, exact 52/64-byte minima vs truncations, 120 randomized headers/mutations, and the real /bin/ls binary classified identically (ELFCLASS64/ELFDATA2LSB/x86-64/DYN)",
+      "result": "pass",
+      "perf_ms": 52288,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 46765,
+      "completion_tokens": 18047,
+      "cost_usd": 0,
+      "commit": "3a131ec",
+      "features": "grep gains asymmetric context: optional context_before/context_after (default 0, clamped 0..=10) on agent+MCP grep plus -B<n>/-A<n> tokens on the direct grammar, bounding each side independently (the fetched manual -B/-A senses completing cycle 537 symmetric -C); symmetric context combined with either side refuses by name at the tools seam (mirrors offset/line), files_only refuses with any context style; schema properties + /tools syntax updated. Tests grep_asymmetric_context_option, grep_tool_asymmetric_context_argument, grep_asymmetric_context_tool, direct_grep_asymmetric_context_flags RED->GREEN; fresh-project build (ELF header parser)"
     }
   ]
 }

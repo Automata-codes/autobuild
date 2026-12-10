@@ -597,7 +597,7 @@ impl<'a> Agent<'a> {
             // the direct surface, cycles 531/537). Anything
             // else stops flag parsing, so dash-led needles
             // (e.g. "-insulated") stay literal.
-            let (needle, case_insensitive, context, word, invert, files_only, max_per_file) = {
+            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after) = {
                 let mut s = needle.as_str();
                 let mut ci = false;
                 let mut ctx = 0usize;
@@ -605,6 +605,8 @@ impl<'a> Agent<'a> {
                 let mut invert = false;
                 let mut files_only = false;
                 let mut mpf = 0usize;
+                let mut ctx_before = 0usize;
+                let mut ctx_after = 0usize;
                 loop {
                     let t = s.trim_start();
                     if let Some(r) = t.strip_prefix("-i ") {
@@ -670,6 +672,52 @@ impl<'a> Agent<'a> {
                             }
                         }
                     }
+                    if let Some(r) = t.strip_prefix("-B") {
+                        let ndig: String =
+                            r.chars().take_while(|c| c.is_ascii_digit()).collect();
+                        if !ndig.is_empty() && ndig.len() <= 9 {
+                            ctx_before = tools::grep_context_effective(Some(
+                                ndig.parse().unwrap_or(0),
+                            ));
+                            s = &r[ndig.len()..];
+                            continue;
+                        }
+                        if r.starts_with(char::is_whitespace) {
+                            let after = r.trim_start();
+                            let ndig2: String =
+                                after.chars().take_while(|c| c.is_ascii_digit()).collect();
+                            if !ndig2.is_empty() && ndig2.len() <= 9 {
+                                ctx_before = tools::grep_context_effective(Some(
+                                    ndig2.parse().unwrap_or(0),
+                                ));
+                                s = &after[ndig2.len()..];
+                                continue;
+                            }
+                        }
+                    }
+                    if let Some(r) = t.strip_prefix("-A") {
+                        let ndig: String =
+                            r.chars().take_while(|c| c.is_ascii_digit()).collect();
+                        if !ndig.is_empty() && ndig.len() <= 9 {
+                            ctx_after = tools::grep_context_effective(Some(
+                                ndig.parse().unwrap_or(0),
+                            ));
+                            s = &r[ndig.len()..];
+                            continue;
+                        }
+                        if r.starts_with(char::is_whitespace) {
+                            let after = r.trim_start();
+                            let ndig2: String =
+                                after.chars().take_while(|c| c.is_ascii_digit()).collect();
+                            if !ndig2.is_empty() && ndig2.len() <= 9 {
+                                ctx_after = tools::grep_context_effective(Some(
+                                    ndig2.parse().unwrap_or(0),
+                                ));
+                                s = &after[ndig2.len()..];
+                                continue;
+                            }
+                        }
+                    }
                     if let Some(r) = t.strip_prefix("-C") {
                         let ndig: String =
                             r.chars().take_while(|c| c.is_ascii_digit()).collect();
@@ -696,7 +744,7 @@ impl<'a> Agent<'a> {
                     s = t;
                     break;
                 }
-                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf)
+                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after)
             };
             plan.push(match &scope_path {
                 Some(p) => format!("Search {p} text for {needle:?} (read-only)"),
@@ -710,7 +758,7 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
-                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file) {
+                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after) {
                     Ok((hits, truncated, n)) => {
                         let unit = if files_only {
                             "file(s)"
@@ -2146,7 +2194,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
             };
@@ -2488,9 +2536,21 @@ impl<'a> Agent<'a> {
                         "max_per_file",
                         "{\"pattern\":\"needle\",\"max_per_file\":1}",
                     )?);
+                    let context_before = tools::grep_context_effective(invalid_u64_arg(
+                        args,
+                        "grep",
+                        "context_before",
+                        "{\"pattern\":\"needle\",\"context_before\":2}",
+                    )?);
+                    let context_after = tools::grep_context_effective(invalid_u64_arg(
+                        args,
+                        "grep",
+                        "context_after",
+                        "{\"pattern\":\"needle\",\"context_after\":2}",
+                    )?);
                     let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file)
+                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after)
                         .map(|(h, truncated, n)| {
                             let what = if files_only { "files" } else { "matches" };
                             if h.is_empty() {
@@ -9223,6 +9283,66 @@ mod tests {
     }
 
     #[test]
+    fn grep_tool_asymmetric_context_argument() {
+        // Asymmetric context (cycle 553): context_before /
+        // context_after bound each side independently (the
+        // -B/-A senses); symmetric context combined with
+        // either refuses by name; malformed refuses.
+        let dir = std::env::temp_dir().join(format!("ab-grepasymagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.txt"),
+            "l1\nl2\nl3\nneedle here\nl5\nl6\nl7\n",
+        )
+        .unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","context_before":2}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("-2- l2"), "before-context missing:\n{out}");
+        assert!(out.contains(":4: needle here"), "match missing:\n{out}");
+        assert!(!out.contains("-5- l5"), "after-context leaked:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","context_after":1}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("-5- l5"), "after-context missing:\n{out}");
+        assert!(!out.contains("-3- l3"), "before-context leaked:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","context":1,"context_before":1}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("context_before"), "combo refusal unnamed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","context_after":"1"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(
+            out.contains("invalid arg: context_after"),
+            "malformed context_after not refused:\n{out}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn grep_tool_max_per_file_argument() {
         // Per-file match cap (cycle 552): max_per_file bounds
         // shown matches per file while the global limit still
@@ -10781,6 +10901,32 @@ mod tests {
             "malformed depth not refused by name:\n{}",
             r.summary
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grep_asymmetric_context_flags() {
+        // Direct-grammar -A/-B parity (cycle 553): leading
+        // -B<n> / -A<n> tokens bound context per side.
+        let dir = std::env::temp_dir().join(format!("ab-grepdirectasym-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "l1\nl2\nneedle here\nl4\nl5\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep -B1 needle", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("-2- l2"), "direct -B1 lost before-context:\n{out}");
+        assert!(!out.contains("-4- l4"), "direct -B1 leaked after-context:\n{out}");
+        let r = agent.run("grep -A1 needle", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("-4- l4"), "direct -A1 lost after-context:\n{out}");
+        assert!(!out.contains("-2- l2"), "direct -A1 leaked before-context:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

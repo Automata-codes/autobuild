@@ -10691,6 +10691,38 @@
   the completion run's, checker AoT
   oracle bug corrected with rerun).
   Scorecard: 544/553 projects.
+- `grep` gains asymmetric context: mapped
+  from the primary grep manual (fetched
+  cycle 538) — `-B`/`-A` bound leading and
+  trailing context independently, the
+  per-side refinement of cycle 537's
+  symmetric `-C`. Agent and MCP grep now
+  accept `context_before`/`context_after`
+  (default 0, clamped 0..=10) and the
+  direct grammar `-B<n>`/`-A<n>` tokens
+  (attached or separate); symmetric
+  `context` combined with either side
+  refuses by name at the tools seam
+  (mirroring offset/line), and
+  `files_only` refuses with any context
+  style (its message now names all three).
+  Schema properties and `/tools` syntax
+  updated. Tests
+  `grep_asymmetric_context_option`,
+  `grep_tool_asymmetric_context_argument`,
+  `grep_asymmetric_context_tool`, and
+  `direct_grep_asymmetric_context_flags`
+  RED->GREEN. Suites: 442 default / 475
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 553 recorded: ELF header parser
+  CLI from scratch (tools 5, errors 0,
+  tok 46765+18047, cached 23224) — PASS
+  vs a hidden oracle checker (agent suite
+  32 green; checker generator u16-range
+  bug corrected with rerun, real
+  `/bin/ls` classified identically).
+  Scorecard: 545/554 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
