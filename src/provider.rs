@@ -128,12 +128,12 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         ToolDef {
             name: "edit_file",
             description: "Replace an exact string in a workspace file. The find string must match the file exactly as read (including whitespace) and occur exactly once; prefer a unique anchor. If it occurs multiple times the edit fails untouched unless replace_all=true. If it is not found, the error lists the most similar lines — copy the exact text from there. Requires approval.",
-            parameters: r#"{"type":"object","properties":{"path":{"type":"string"},"find":{"type":"string","description":"Exact text to replace (must occur exactly once unless replace_all)"},"replace":{"type":"string"},"replace_all":{"type":"boolean","description":"Replace every occurrence (default false)"}},"required":["path","find","replace"],"additionalProperties":false}"#,
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"find":{"type":"string","description":"Exact text to replace (must occur exactly once unless replace_all)"},"replace":{"type":"string","description":"Text substituted for the exact found text"},"replace_all":{"type":"boolean","description":"Replace every occurrence (default false)"}},"required":["path","find","replace"],"additionalProperties":false}"#,
         },
         ToolDef {
             name: "grep",
             description: "Search workspace text for a literal string. Returns path:line:content matches. Use to find definitions/usages before editing. Case-sensitive literal substring, not a regex. Pass path to search only that workspace-relative subdirectory (default: whole workspace) — narrow large trees instead of scanning everything. Skipped files (binary/symlink/unreadable/oversized) are reported as [skipped ...] markers in the result.",
-            parameters: r#"{"type":"object","properties":{"pattern":{"type":"string"},"path":{"type":"string","description":"Workspace-relative subdirectory to search (default: workspace root); must be an existing directory inside the workspace"},"limit":{"type":"integer","description":"Max matches to return (default 50; 0 = max 500)"}},"required":["pattern"],"additionalProperties":false}"#,
+            parameters: r#"{"type":"object","properties":{"pattern":{"type":"string","description":"Literal case-sensitive string to search for (not a regex)"},"path":{"type":"string","description":"Workspace-relative subdirectory to search (default: workspace root); must be an existing directory inside the workspace"},"limit":{"type":"integer","description":"Max matches to return (default 50; 0 = max 500)"}},"required":["pattern"],"additionalProperties":false}"#,
         },
         ToolDef {
             name: "run_shell",
@@ -2406,6 +2406,25 @@ mod tests {
         assert!(append.description.contains("approval"), "{}", append.description);
         assert!(shell.description.contains("[stderr]"), "{}", shell.description);
         assert!(read.description.contains("past end"), "{}", read.description);
+        // Every schema property carries a description (define-
+        // tools guidance: the poor example omits it and leaves
+        // the model guessing). edit path/replace and grep
+        // pattern were the bare ones.
+        assert!(
+            edit.parameters.contains("\"path\":{\"type\":\"string\",\"description\":\"Workspace-relative path\"}"),
+            "edit path undescribed: {}",
+            edit.parameters
+        );
+        assert!(
+            edit.parameters.contains("\"replace\":{\"type\":\"string\",\"description\":\"Text substituted"),
+            "edit replace undescribed: {}",
+            edit.parameters
+        );
+        assert!(
+            grep.parameters.contains("\"pattern\":{\"type\":\"string\",\"description\":\"Literal"),
+            "grep pattern undescribed: {}",
+            grep.parameters
+        );
         // Closed object schemas: structured-output/tool schemas
         // declare additionalProperties:false so unknown argument
         // names are outside the contract, not silently tolerated.

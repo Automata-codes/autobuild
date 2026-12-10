@@ -7293,6 +7293,21 @@
       "cost_usd": 0,
       "commit": "23c5ee6",
       "features": "effectively-empty checkers refuse at startup by name: checker_effectively_empty AST-parses check.py and treats empty/whitespace/comment-only/docstring-only files as empty (all exit 0 vacuously - whitespace/comment forms slipped past the old size==0 check and would pass every agent); unparseable files keep old fail-at-checker behavior; new CheckerEmptinessTests (4 tests), bench unit tests 47->51 green; fresh-project build (grade calculator)"
+    },
+    {
+      "cycle": 511,
+      "date": "2026-12-10",
+      "project": "Deterministic Hangman CLI hangman.py + tests from scratch",
+      "checker": "agent suite green (27 tests) plus hidden oracle checker: independent game oracle matched exact JSON on handcrafted cases (win on final guess, loss at 6 misses with later guesses ignored, repeats not double-counted, empty guesses, 20-letter boundary) and 60 randomized word/guess games; validation order and all error classes verified; first checker run had a bracket typo, corrected and rerun",
+      "result": "pass",
+      "perf_ms": 28936,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 27236,
+      "completion_tokens": 9018,
+      "cost_usd": 0,
+      "commit": "9a6d23a",
+      "features": "every tool schema property now carries a description: edit_file path/replace and grep pattern were bare {type:string} properties (define-tools guidance: undescribed parameters leave the model guessing); added Workspace-relative path, Text substituted for the exact found text, and Literal case-sensitive string (not a regex) descriptions, inherited by the MCP tool list from the same definitions; assertions extended in tool_definitions_document_boundaries; fresh-project build (hangman CLI)"
     }
   ]
 }

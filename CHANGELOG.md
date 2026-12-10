@@ -9446,6 +9446,30 @@
   hidden Fraction oracle checker (agent
   suite 33 green). Scorecard: 503/511
   projects.
+- Every schema property is described:
+  mapped from define-tools guidance
+  (primary provider docs, fetched this
+  cycle) — the good-example tool describes
+  every parameter; undescribed ones leave
+  the model guessing. Three properties were
+  bare: `edit_file.path`, `edit_file.replace`,
+  and `grep.pattern`. They now carry
+  descriptions (workspace-relative path;
+  text substituted for the found text;
+  literal case-sensitive string, not a
+  regex), inherited by the MCP tool list
+  from the same definitions. Assertions
+  extended in `tool_definitions_document_boundaries`
+  RED->GREEN. Suites: 377 default / 410 http
+  green (unchanged counts); release http
+  build ok; mock bench with oracles OK then
+  0/2. Dogfood cycle 511 recorded:
+  deterministic Hangman CLI from scratch
+  (tools 5, errors 0, tok 27236+9018, cached
+  20664) — PASS vs a hidden oracle checker
+  (agent suite 27 green; one checker bracket
+  typo corrected and rerun). Scorecard:
+  504/512 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
