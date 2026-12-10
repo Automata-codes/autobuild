@@ -291,6 +291,7 @@ impl<'a> Agent<'a> {
         };
         let mut usage = (0u64, 0u64, 0.0f64, 0u64, 0u64);
         let mut direct_path = true;
+        let mut direct_run_exploratory = false;
         let (mut summary, tool_output) = if is_list_cmd {
             plan.push("Inspect workspace tree (read-only)".into());
             tool_calls = 1;
@@ -480,6 +481,7 @@ impl<'a> Agent<'a> {
                 None => ("Append syntax: append <path>: <content>".to_string(), None),
             }
         } else if let Some(rest) = run_rest {
+            direct_run_exploratory = is_exploratory_shell(rest.trim());
             plan.push("Run shell command (opt-in only)".into());
             tool_calls = 1;
             match tools::run_shell_status(ws, rest.trim(), self.cfg.allow_shell, self.cfg.shell_timeout)
@@ -513,11 +515,14 @@ impl<'a> Agent<'a> {
         // is labelled NOT RUN. Read-only direct commands and
         // failed mutations never arm it.
         let mut direct_verify_failed = false;
+        // Loop parity (cycle 296): an exploratory shell command
+        // (cat/ls/grep/head…) changes nothing and must not arm
+        // the gate; only substantive runs count as mutations.
         let direct_mutated = direct_path
             && (summary.starts_with("Edited ")
                 || summary.starts_with("Wrote ")
                 || summary.starts_with("Appended ")
-                || summary.starts_with("Command finished."));
+                || (summary.starts_with("Command finished.") && !direct_run_exploratory));
         if direct_mutated && !self.cfg.verify_command.is_empty() {
             plan.push(format!("Verify: {}", self.cfg.verify_command));
             let consent = self.cfg.allow_shell || self.cfg.verify_trusted;
@@ -3329,6 +3334,36 @@ mod tests {
         let r = agent.run("read a.txt", true);
         assert!(!r.summary.contains("Verified"), "{}", r.summary);
         assert!(!dir.join("should_not_exist").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_exploratory_run_does_not_arm_verify() {
+        // Parity with the model loop (cycle 296): the gate arms
+        // on edits and substantive shell runs, not exploration.
+        // Direct grammar armed on ANY successful `run`, so
+        // `run cat a.txt` executed (and could fail) the verify
+        // command despite changing nothing.
+        let dir = std::env::temp_dir().join(format!("ab-directexpl-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.allow_shell = true;
+        cfg.verify_command = "grep -q fixed a.txt".to_string();
+        cfg.verify_trusted = true;
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("run cat a.txt", true);
+        assert_eq!(r.summary, "Command finished.", "exploratory run armed verify: {}", r.summary);
+        // A substantive shell run still arms it.
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("run python3 -c \"open('a.txt','w').write('fixed')\"", true);
+        assert!(r.summary.starts_with("Command finished."), "{}", r.summary);
+        assert!(
+            r.summary.contains("Verified: `grep -q fixed a.txt` passed."),
+            "substantive direct run skipped verify: {}",
+            r.summary
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

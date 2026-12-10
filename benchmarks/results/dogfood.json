@@ -6198,6 +6198,21 @@
       "cost_usd": 0,
       "commit": "50ec599",
       "features": "trial-1 headline discloses infra-fails: compare.py trial1_by_agent helper (last-record-wins dedupe, repeat trials excluded) counts deduped infra_fail per agent and the generated headline annotates them (3+3 in current data, denominators/CIs unchanged; comparison.md diff is only the two headline lines); 4 new test_compare tests; fresh-project build (Rust todo CLI)"
+    },
+    {
+      "cycle": 438,
+      "date": "2026-12-09",
+      "project": "JSON structural diff CLI jsondiff.py + tests from scratch",
+      "checker": "agent suite green plus hidden oracle (independent recursive differ): scalar/nested/array diffs, whole-subtree +/- lines, key-path escaping incl unicode/empty/quotes, bool-vs-int distinct, 1 vs 1.0 equal, key-order independence, 1000-line cap with exact remainder at 1000 and 1005 diffs, invalid/missing/non-UTF-8/directory files named per position, 30 randomized document pairs matched exactly; two checker harness bugs corrected openly first (raw-vs-value string ambiguity in fixture writer)",
+      "result": "pass",
+      "perf_ms": 58880,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 39761,
+      "completion_tokens": 19878,
+      "cost_usd": 0,
+      "commit": "145f833",
+      "features": "direct-grammar verify parity: exploratory direct run commands (cat/ls/grep/head class, same classifier as the loop) no longer arm the verify gate, substantive direct runs still do; new test direct_exploratory_run_does_not_arm_verify; fresh-project build (JSON diff CLI)"
     }
   ]
 }

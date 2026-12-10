@@ -7535,6 +7535,31 @@
   hidden checker (seeded-store escapes,
   malformed shapes, id non-reuse; cargo test
   24 green). Scorecard: 430/438 projects.
+- Direct exploratory runs don't arm verify:
+  mapped from deterministic-check guidance
+  (provider harness best-practices page,
+  fetched this cycle) — a check the harness
+  enforces should fire on changes, and the
+  loop already distinguishes exploration
+  from mutation (cycle 296). The direct
+  grammar path added in cycle 429 armed the
+  gate on ANY successful `run`, so
+  `run cat a.txt` executed (and could fail)
+  verify despite changing nothing. Direct
+  runs now classify with the same
+  is_exploratory_shell predicate: exploratory
+  commands never arm, substantive runs still
+  do. Test `direct_exploratory_run_does_not_arm_verify`
+  RED->GREEN. Suites: 323 default / 351 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 438
+  recorded: JSON structural diff CLI from
+  scratch (tools 5, errors 0, tok
+  39761+19878, cached 27320) — PASS vs a
+  hidden recursive-differ oracle (cap counts,
+  type categories, randomized pairs; two
+  checker harness bugs corrected openly).
+  Scorecard: 431/439 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
