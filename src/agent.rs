@@ -2934,10 +2934,13 @@ pub(crate) fn first_unchecked_checklist_item(text: &str) -> Option<String> {
 /// Collapse repeated lesson lines at injection time (the file
 /// itself stays append-only): identical kind+task+detail
 /// reflections differing only by their `[secs]` stamp fold to
-/// the first occurrence with an honest `(×N)` count, so a
+/// the most recent occurrence with an honest `(×N)` count, so a
 /// failure repeated every run cannot flood the bounded excerpt
-/// and crowd out diverse reflections. Non-lesson lines (freeform
-/// notes, window fragments, markers) pass through untouched.
+/// and crowd out diverse reflections. Keeping the LAST copy (not
+/// the first) means a recently-recurred failure survives the
+/// head+tail excerpt in the tail window instead of being elided
+/// with its first occurrence. Non-lesson lines (freeform notes,
+/// window fragments, markers) pass through untouched.
 fn dedup_lesson_lines(text: &str) -> String {
     fn lesson_key(line: &str) -> Option<&str> {
         let rest = line.strip_prefix("- [")?;
@@ -2948,19 +2951,22 @@ fn dedup_lesson_lines(text: &str) -> String {
         }
         after.strip_prefix("] ")
     }
-    let mut out: Vec<String> = Vec::new();
+    let mut out: Vec<Option<String>> = Vec::new();
     let mut seen: Vec<(String, usize, usize)> = Vec::new();
     for line in text.lines() {
         match lesson_key(line) {
             Some(key) => {
                 if let Some(entry) = seen.iter_mut().find(|e| e.0 == key) {
                     entry.1 += 1;
+                    out[entry.2] = None;
+                    entry.2 = out.len();
+                    out.push(Some(line.to_string()));
                 } else {
                     seen.push((key.to_string(), 1, out.len()));
-                    out.push(line.to_string());
+                    out.push(Some(line.to_string()));
                 }
             }
-            None => out.push(line.to_string()),
+            None => out.push(Some(line.to_string())),
         }
     }
     if seen.iter().all(|(_, count, _)| *count == 1) {
@@ -2971,10 +2977,15 @@ fn dedup_lesson_lines(text: &str) -> String {
     }
     for (_key, count, idx) in seen {
         if count > 1 {
-            out[idx] = format!("{} (×{})", out[idx], count);
+            if let Some(s) = &mut out[idx] {
+                *s = format!("{s} (×{})", count);
+            }
         }
     }
-    out.join("\n")
+    out.into_iter()
+        .filter_map(|x| x)
+        .collect::<Vec<String>>()
+        .join("\n")
 }
 
 fn lessons_excerpt_from_trimmed(t: &str) -> Option<String> {
@@ -5545,8 +5556,8 @@ mod tests {
         // Repeated identical failures (same kind+task+detail,
         // differing only by the [secs] stamp) flooded the bounded
         // excerpt with copies, crowding out diverse reflections.
-        // Injection collapses them to the first line with an
-        // honest (×N) count; the file itself stays append-only.
+        // Injection collapses them to the most recent line with
+        // an honest (×N) count; the file itself stays append-only.
         let dir = std::env::temp_dir().join(format!("ab-lessonsdup-{}", std::process::id()));
         std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
         let body = "- [100] direct_failed: fix parser (Not edited: pattern absent)\n\
@@ -5565,6 +5576,40 @@ mod tests {
         // Append-only file untouched by injection dedup.
         let raw = std::fs::read_to_string(dir.join(".autobuild").join("lessons.md")).unwrap();
         assert_eq!(raw.matches("direct_failed: fix parser").count(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lessons_dedup_keeps_most_recent_occurrence() {
+        // Freshness: dedup folds repeats to ONE line before the
+        // head+tail excerpt. Folding to the first occurrence let
+        // a recently-recurred failure vanish entirely when the
+        // first copy fell in the elided middle (the recurrence in
+        // the tail had been dropped as a duplicate). The retained
+        // copy must be the most recent occurrence (×N kept).
+        let dir = std::env::temp_dir().join(format!("ab-lessonsfresh-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let repeated = "direct_failed: fix parser (Not edited: pattern absent)";
+        let mut body = String::new();
+        for i in 0..80 {
+            body.push_str(&format!("- [{}] completed: filler-a{i} (ok)\n", 1000 + i));
+        }
+        body.push_str(&format!("- [2000] {repeated}\n"));
+        for i in 0..160 {
+            body.push_str(&format!("- [{}] completed: filler-b{i} (ok)\n", 3000 + i));
+        }
+        body.push_str(&format!("- [9000] {repeated}\n"));
+        assert!(body.chars().count() > 6000, "fixture must force elision");
+        std::fs::write(dir.join(".autobuild").join("lessons.md"), &body).unwrap();
+        let got = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true).expect("lessons lost");
+        assert_eq!(got.matches("direct_failed: fix parser").count(), 1, "{got}");
+        assert!(got.contains("(×2)"), "duplicate count unmarked: {got}");
+        let marker = got.find("middle truncated").expect("elision marker");
+        let lesson = got.find("direct_failed: fix parser").expect("lesson present");
+        assert!(
+            lesson > marker,
+            "retained copy must be the recent occurrence in the tail:\n{got}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

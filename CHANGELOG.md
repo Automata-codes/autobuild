@@ -8244,6 +8244,32 @@
   — PASS vs a hidden checker (baseline 6/8
   tests failing; agent suite 26 green).
   Scorecard: 457/465 projects.
+- Lessons dedup keeps the most recent copy:
+  mapped from episodic-reflection guidance
+  (primary paper, fetched this cycle) —
+  agents store reflective text in episodic
+  memory to improve later trials. Our
+  injection dedup folded repeated reflections
+  to their FIRST occurrence before the
+  head+tail excerpt, so a failure that
+  recurred recently could vanish entirely
+  (first copy elided in the middle, recent
+  copy dropped as a duplicate). Dedup now
+  retains the most recent occurrence with
+  the same honest `(×N)` count, in both
+  excerpt paths (the deep-path window dedup
+  shares the helper); duplicate-free text
+  stays byte-identical and the file remains
+  append-only. Test
+  `lessons_dedup_keeps_most_recent_occurrence`
+  RED->GREEN. Suites: 348 default / 377 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 465
+  recorded: markdown static-site generator
+  from scratch (tools 5, errors 0, tok
+  39260+19166, cached 30648) — PASS vs a
+  hidden exact-HTML checker (agent suite 30
+  green). Scorecard: 458/466 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

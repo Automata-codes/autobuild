@@ -6603,6 +6603,21 @@
       "cost_usd": 0,
       "commit": "634e869",
       "features": "proactive reads-survivor freshness: on every truncating proactive turn the pre-cut recent-reads block now replaces (never stacks) any existing survivor at the end of context, so it tracks the most recently accessed files instead of freezing at the first survivor; non-truncating turns untouched and a survivor stays when no read qualifies; new loop-level test proactive_compaction_refreshes_reads_survivor verified RED under the old logic and GREEN after; fresh-project-style bugfix build in /tmp/ab-fix464"
+    },
+    {
+      "cycle": 465,
+      "date": "2026-12-10",
+      "project": "Markdown static-site generator sitegen.py + tests from scratch",
+      "checker": "agent suite green (30 tests) plus hidden exact-HTML checker: headings/paragraphs/lists/fences byte-exact pages, inline code/link/bold/italic escaping, unmatched markers literal, title fallback, CRLF normalization, unclosed fence, index listing, ignored non-md/subdirs, CLI arg/path/UTF-8 errors",
+      "result": "pass",
+      "perf_ms": 51880,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 39260,
+      "completion_tokens": 19166,
+      "cost_usd": 0,
+      "commit": "75d6c57",
+      "features": "lessons dedup freshness: repeated reflections now fold to the most recent occurrence (keeping the honest xN count) instead of the first, so a recently-recurred failure survives head+tail excerpting in the tail instead of being elided with its first copy; duplicate-free text remains byte-identical; new test lessons_dedup_keeps_most_recent_occurrence; fresh-project build (static-site generator)"
     }
   ]
 }
