@@ -8357,6 +8357,35 @@
   spaced paths, float-trap prices, and
   randomized CSVs exact). Scorecard: 461/469
   projects.
+- Direct `list <path>` scopes the listing:
+  mapped from tool-definition guidance
+  (primary tool-use docs, fetched this
+  cycle) — descriptions and parameters must
+  explain behavior so every surface steers
+  consistently. The model/MCP `list_files`
+  gained a narrowing `path`, but the typed
+  direct grammar only understood bare
+  `list` for the whole workspace; `list src`
+  fell through to a model round-trip. Now
+  `list <path>` / `ls <path>` with a single
+  path-like token lists just that jailed
+  subtree direct (Directory-scoped summary,
+  empty-directory body), while missing/file/
+  escape targets fail by name as
+  `List failed:` and record a lesson like
+  other direct failures. Bare-word and
+  natural-language requests still fall
+  through to the model. Test
+  `direct_list_with_path_scopes_listing`
+  RED->GREEN. Suites: 351 default / 380 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 469
+  recorded: Rust word-frequency CLI from
+  scratch (tools 13, errors 0, tok
+  129204+38105, cached 77272) — PASS vs a
+  hidden checker (agent suite 45 green; one
+  checker-harness argv bug corrected and
+  rerun). Scorecard: 462/470 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

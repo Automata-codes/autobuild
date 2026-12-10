@@ -297,7 +297,37 @@ impl<'a> Agent<'a> {
         // Natural requests ("Write a script that…", "Read the file and
         // fix it") fall through to the model loop instead of being
         // misparsed as one-shot commands.
-        let is_list_cmd = trimmed == "list"
+        // Scoped direct listing: `list <path>` / `ls <path>` with a
+        // single path-like token (slash/dot bearing, per the strict
+        // grammar precedent) lists just that subtree, mirroring the
+        // list_files path argument. Bare-word rests stay model-loop.
+        let list_path_rest = if first_word == "list" || first_word == "ls" {
+            extract_after_ci(prompt, "list ")
+                .or_else(|| extract_after_ci(prompt, "ls "))
+                .map(|r| r.trim().to_string())
+                .filter(|r| {
+                    !r.is_empty()
+                        && !r.contains(char::is_whitespace)
+                        && looks_like_path(r)
+                        && !matches!(
+                            r.to_ascii_lowercase().as_str(),
+                            "files"
+                                | "file"
+                                | "everything"
+                                | "all"
+                                | "workspace"
+                                | "repo"
+                                | "repository"
+                                | "dir"
+                                | "directory"
+                                | "contents"
+                        )
+                })
+        } else {
+            None
+        };
+        let is_list_cmd = list_path_rest.is_some()
+            || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
                 && matches!(second_word, "files" | "file" | "everything" | "all" | "workspace" | "repo" | "repository" | "dir" | "directory" | "contents"));
@@ -384,24 +414,43 @@ impl<'a> Agent<'a> {
         let (mut summary, tool_output) = if is_list_cmd {
             plan.push("Inspect workspace tree (read-only)".into());
             tool_calls = 1;
-            let (files, truncated, unreadable_dirs) = tools::list_files_capped(ws, 200);
-            let mut body = if files.is_empty() {
-                "(empty workspace)".to_string()
-            } else if truncated {
-                // Exact-cap marker (cycle 24/43 parity): a capped
-                // listing must not look complete — and a complete
-                // listing of exactly 200 must not look capped.
-                format!("{}\n{}", tools::cap_marker(files.len(), 200, "entries"), files.join("\n"))
-            } else {
-                files.join("\n")
-            };
-            if unreadable_dirs > 0 {
-                body.push_str(&format!(
-                    "\n[skipped {unreadable_dirs} unreadable director(ies); narrow the listing]"
-                ));
+            let resolved_root: Result<std::path::PathBuf, crate::sandbox::ToolError> =
+                match &list_path_rest {
+                    None => Ok(ws.to_path_buf()),
+                    Some(p) => tools::resolve_dir_in_workspace(ws, Some(p)),
+                };
+            match resolved_root {
+                Err(e) => (format!("List failed: {e}"), None),
+                Ok(root) => {
+                    let (files, truncated, unreadable_dirs) =
+                        tools::list_files_capped(&root, 200);
+                    let mut body = if files.is_empty() {
+                        if list_path_rest.is_some() {
+                            "(empty directory)".to_string()
+                        } else {
+                            "(empty workspace)".to_string()
+                        }
+                    } else if truncated {
+                        // Exact-cap marker (cycle 24/43 parity): a capped
+                        // listing must not look complete — and a complete
+                        // listing of exactly 200 must not look capped.
+                        format!("{}\n{}", tools::cap_marker(files.len(), 200, "entries"), files.join("\n"))
+                    } else {
+                        files.join("\n")
+                    };
+                    if unreadable_dirs > 0 {
+                        body.push_str(&format!(
+                            "\n[skipped {unreadable_dirs} unreadable director(ies); narrow the listing]"
+                        ));
+                    }
+                    plan.push(format!("Report {} paths", files.len()));
+                    let summary = match &list_path_rest {
+                        Some(p) => format!("Directory {p} contains {} entries.", files.len()),
+                        None => format!("Workspace contains {} entries.", files.len()),
+                    };
+                    (summary, Some(body))
+                }
             }
-            plan.push(format!("Report {} paths", files.len()));
-            (format!("Workspace contains {} entries.", files.len()), Some(body))
         } else if let Some(rest) = grep_rest {
             let needle = rest.trim().to_string();
             plan.push(format!("Search workspace text for {needle:?} (read-only)"));
@@ -664,6 +713,7 @@ impl<'a> Agent<'a> {
             "Not edited:",
             "Not written:",
             "Read failed:",
+            "List failed:",
             "Search failed:",
             "Shell blocked:",
             "Edit syntax:",
@@ -7945,6 +7995,54 @@ mod tests {
         assert!(
             !mout.contains("[truncated:"),
             "model grep falsely marked truncated:\n{mout}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_with_path_scopes_listing() {
+        // Direct-grammar parity with the list_files path argument:
+        // `list <dir>` (slash-bearing, path-like token only, per
+        // the strict direct-grammar precedent) lists just that
+        // subtree without a model round-trip; bad targets fail by
+        // name instead of silently listing the root.
+        let dir = std::env::temp_dir().join(format!("ab-listdirect-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("pkg/sub")).unwrap();
+        std::fs::create_dir_all(dir.join("other")).unwrap();
+        std::fs::write(dir.join("pkg/sub/one.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("other/top.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("root.txt"), "x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list pkg/sub", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("one.rs"), "scoped direct list lost entry:\n{out}");
+        assert!(!out.contains("top.txt"), "direct list not scoped:\n{out}");
+        assert!(!out.contains("root.txt"), "direct list not scoped:\n{out}");
+        assert!(
+            r.summary.contains("Directory pkg/sub contains 1 entries"),
+            "scoped summary missing:\n{}",
+            r.summary
+        );
+        let r = agent.run("ls pkg/sub", true);
+        assert!(r.tool_output.clone().unwrap_or_default().contains("one.rs"), "ls form broke");
+        let r = agent.run("list no/such", true);
+        assert!(
+            r.summary.starts_with("List failed:") && r.summary.contains("not a directory"),
+            "missing dir not refused by name:\n{}",
+            r.summary
+        );
+        let r = agent.run("list ../outside", true);
+        assert!(
+            r.summary.starts_with("List failed:") && r.summary.contains("outside workspace"),
+            "escape not refused by name:\n{}",
+            r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -6663,6 +6663,21 @@
       "cost_usd": 0,
       "commit": "9102a86",
       "features": "grep path narrowing: optional jailed workspace-relative subdirectory arg on agent and MCP grep (shared generalized resolve_dir_in_workspace helper, also now backing list_files), so searches can confine scan and hits to one subtree; escapes/files/wrong-types refused by name; closed schemas and description updated; new test grep_tool_honors_path_argument; fresh diagnosis build (unquoted shell arg + float money bugs fixed by agent)"
+    },
+    {
+      "cycle": 469,
+      "date": "2026-12-10",
+      "project": "Rust word-frequency CLI wordfreq + unit/integration tests from scratch",
+      "checker": "agent suite green (17 unit + 28 integration) plus hidden checker: cargo test/build offline, exact tokenization/count/tie-break output vs independent regex oracle (30 randomized texts), unicode folding, --top limits and all --top error classes, stdin and invalid-UTF-8 stdin, file/dir/non-UTF-8 errors, arg-count errors; first checker run had a harness bug (bare string passed as argv), corrected and rerun in full",
+      "result": "pass",
+      "perf_ms": 106883,
+      "tools": 13,
+      "tool_errors": 0,
+      "prompt_tokens": 129204,
+      "completion_tokens": 38105,
+      "cost_usd": 0,
+      "commit": "b4cf182",
+      "features": "direct-list path parity: typed list/ls <path> (single path-like token) now scopes the direct listing to that jailed subdirectory with Directory-scoped summary and named List failed: refusals (missing/file/escape) recorded as lessons, mirroring list_files path on model/MCP surfaces while natural-language requests still fall through to the model; new test direct_list_with_path_scopes_listing; fresh-project build (Rust wordfreq)"
     }
   ]
 }
