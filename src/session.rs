@@ -299,6 +299,20 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
     {
         return;
     }
+    if undo_depth == 0
+        && crate::agent::undo_journal_blocked(&cfg.workspace)
+        && writeln!(
+            out,
+            "  {}",
+            theme::paint(
+                theme::TEXT_FAINT,
+                "undo: blocked (journal unreadable) — /undo disabled"
+            )
+        )
+        .is_err()
+    {
+        return;
+    }
     let mut agent = Agent::new(cfg);
     // Resume: turns persisted by earlier processes re-enter history
     // (bounded to the last 6) instead of starting with amnesia.
@@ -1062,6 +1076,8 @@ fn doctor_with_usage(
     let undo_depth = crate::agent::load_undo_frames(&cfg.workspace).len();
     let undo_suffix = if undo_depth > 0 {
         format!(" undo={undo_depth} turn(s) undoable (/undo)")
+    } else if crate::agent::undo_journal_blocked(&cfg.workspace) {
+        " undo: blocked (journal unreadable) (/undo)".to_string()
     } else {
         String::new()
     };
@@ -1383,6 +1399,38 @@ mod tests {
         run_session_io(&mut input, &mut out, &cfg, false);
         let text = String::from_utf8_lossy(&out).into_owned();
         assert!(text.contains("undo: 1 turn(s) undoable"), "undo state unmarked:\n{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn splash_marks_blocked_undo_journal() {
+        // Splash parity with doctor: an unreadable undo
+        // journal is named blocked at startup, not silently
+        // absent like a workspace that never journaled.
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ab-splashundoblock-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let journal = dir.join(".autobuild/undo.jsonl");
+        std::fs::write(
+            &journal,
+            "{\"path\":\"a.txt\",\"exists\":true,\"data_b64\":\"aGVsbG8K\"}\n{\"frame\":true}\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::File::open(&journal).is_ok() {
+            let _ = std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o644));
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut input = std::io::Cursor::new(b"/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("undo: blocked"), "blocked journal unmarked on splash:\n{text}");
+        let _ = std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o644));
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -1772,6 +1820,37 @@ mod tests {
         .unwrap();
         let line = doctor(&cfg);
         assert!(line.contains("undo=1"), "undo depth unmarked: {line}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn doctor_marks_blocked_undo_journal() {
+        // A permission-denied journal file must not read as
+        // "no journal": doctor names it blocked (the cycle-544
+        // session-store honesty class, undo variant).
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ab-doctorundoblock-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let journal = dir.join(".autobuild/undo.jsonl");
+        std::fs::write(
+            &journal,
+            "{\"path\":\"a.txt\",\"exists\":true,\"data_b64\":\"aGVsbG8K\"}\n{\"frame\":true}\n",
+        )
+        .unwrap();
+        std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::File::open(&journal).is_ok() {
+            // Privileged (root): mode bits do not block reads.
+            let _ = std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o644));
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let line = doctor(&cfg);
+        assert!(line.contains("undo: blocked"), "blocked journal unmarked: {line}");
+        assert!(!line.contains("undo="), "blocked journal mislabeled with depth: {line}");
+        let _ = std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o644));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

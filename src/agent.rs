@@ -2475,7 +2475,7 @@ fn undo_journal_path(ws: &Path) -> std::path::PathBuf {
     ws.join(".autobuild").join("undo.jsonl")
 }
 
-fn undo_journal_blocked(ws: &Path) -> bool {
+pub(crate) fn undo_journal_blocked(ws: &Path) -> bool {
     let dir = ws.join(".autobuild");
     if dir
         .symlink_metadata()
@@ -2492,7 +2492,14 @@ fn undo_journal_blocked(ws: &Path) -> bool {
     {
         return true;
     }
-    path.exists() && !path.is_file()
+    if path.exists() && !path.is_file() {
+        return true;
+    }
+    // Permission-denied regular journal (cycle 547): exists
+    // but cannot be opened - blocked, not silently absent.
+    // The open is attempted only after the symlink and
+    // non-regular checks above, so a FIFO can never block.
+    path.exists() && std::fs::File::open(&path).is_err()
 }
 
 fn b64_encode(bytes: &[u8]) -> String {
@@ -5840,6 +5847,32 @@ mod tests {
             tools.iter().any(|t| t.contains("+ fresh line")),
             "write result lacks diff:\n{tools:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn undo_journal_unreadable_is_blocked() {
+        // Permission-denied journal (cycle 547): blocked()
+        // names it so doctor/splash can say blocked instead
+        // of silently showing no undo history; loading still
+        // degrades to empty frames.
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ab-undoperm-{}", std::process::id()));
+        append_undo_journal(&dir, &[("a.txt".to_string(), Some(b"hi\n".to_vec()))]);
+        let path = undo_journal_path(&dir);
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::File::open(&path).is_ok() {
+            let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644));
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        assert!(undo_journal_blocked(&dir), "unreadable journal not blocked");
+        assert!(
+            load_undo_frames(&dir).is_empty(),
+            "unreadable journal loaded frames"
+        );
+        let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

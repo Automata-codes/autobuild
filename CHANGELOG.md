@@ -10509,6 +10509,40 @@
   codes unpinned — agent used uniform 2,
   accepted either with the note recorded).
   Scorecard: 538/547 projects.
+- Unreadable undo journals are blocked,
+  not absent: mapped from the cycle-544
+  session-store fix — the same silent-
+  zero class lived in the undo journal.
+  `undo_journal_blocked` covered symlinked
+  and non-regular paths, but a permission-
+  denied regular journal read as "no
+  journal": doctor omitted the undo
+  segment and the splash stayed silent,
+  indistinguishable from a workspace that
+  never journaled. The predicate now also
+  covers existing files that cannot be
+  opened (evaluated only after the
+  symlink/non-regular checks, so a FIFO
+  can never block on open), doctor gains
+  an `undo: blocked (journal unreadable)`
+  segment, and the splash a matching line;
+  loading still degrades to empty frames,
+  now named instead of silent. Tests
+  `undo_journal_unreadable_is_blocked`,
+  `doctor_marks_blocked_undo_journal`,
+  and `splash_marks_blocked_undo_journal`
+  RED->GREEN. Suites: 428 default / 461
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 547 recorded: JWT HS256 CLI from
+  scratch (tools 5, errors 0, tok
+  47290+21302, cached 34872) — PASS vs a
+  hidden oracle checker (agent suite 18
+  green; a hedged derivation line in the
+  prompt conflated an 8-digit value — the
+  expected 6-digit code was correct and
+  the agent verified it against its
+  oracle). Scorecard: 539/548 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
