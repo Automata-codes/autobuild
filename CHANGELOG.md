@@ -8416,6 +8416,33 @@
   green; one checker-harness argv bug
   corrected and rerun). Scorecard: 463/471
   projects.
+- Direct `list src` scopes by bare word:
+  mapped from reasoning-and-acting guidance
+  (primary paper, fetched this cycle) —
+  interleaving reasoning with actions on
+  the environment benefits when the action
+  forms match how users actually phrase
+  them. Direct `list <path>` required a
+  slash/dot-bearing token, so the most
+  natural typed form (`list src`) fell
+  through to a model round-trip. The rest
+  token now also qualifies when it names an
+  existing in-workspace directory (checked
+  through the same jailed resolver), while
+  non-directory bare words and natural
+  phrases still reach the model loop.
+  Test additions in
+  `direct_list_with_path_scopes_listing`
+  RED->GREEN. Suites: 352 default / 381 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 471
+  recorded: stateful expense-tracker package
+  + CLI from scratch (tools 11, errors 0, tok
+  92733+35696, cached 63008) — PASS vs a
+  hidden checker (agent suite 61 green; one
+  checker-harness argument-order bug
+  corrected and rerun). Scorecard: 464/472
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

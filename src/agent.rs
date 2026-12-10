@@ -300,7 +300,9 @@ impl<'a> Agent<'a> {
         // Scoped direct listing: `list <path>` / `ls <path>` with a
         // single path-like token (slash/dot bearing, per the strict
         // grammar precedent) lists just that subtree, mirroring the
-        // list_files path argument. Bare-word rests stay model-loop.
+        // list_files path argument. A bare word naming an existing
+        // in-workspace directory (`list src`) scopes too; other
+        // bare-word rests stay model-loop.
         let list_path_rest = if first_word == "list" || first_word == "ls" {
             extract_after_ci(prompt, "list ")
                 .or_else(|| extract_after_ci(prompt, "ls "))
@@ -308,7 +310,8 @@ impl<'a> Agent<'a> {
                 .filter(|r| {
                     !r.is_empty()
                         && !r.contains(char::is_whitespace)
-                        && looks_like_path(r)
+                        && (looks_like_path(r)
+                            || tools::resolve_dir_in_workspace(ws, Some(r)).is_ok())
                         && !matches!(
                             r.to_ascii_lowercase().as_str(),
                             "files"
@@ -8086,6 +8089,8 @@ mod tests {
         std::fs::create_dir_all(dir.join("pkg/sub")).unwrap();
         std::fs::create_dir_all(dir.join("other")).unwrap();
         std::fs::write(dir.join("pkg/sub/one.rs"), "x\n").unwrap();
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(dir.join("src/direct.rs"), "x\n").unwrap();
         std::fs::write(dir.join("other/top.txt"), "x\n").unwrap();
         std::fs::write(dir.join("root.txt"), "x\n").unwrap();
         let mut cfg = Config::default();
@@ -8108,6 +8113,18 @@ mod tests {
         );
         let r = agent.run("ls pkg/sub", true);
         assert!(r.tool_output.clone().unwrap_or_default().contains("one.rs"), "ls form broke");
+        // Bare-word existing directory: `list src` is the most
+        // natural typed form and must scope direct too (accepted
+        // via in-workspace directory existence, not token shape).
+        let r = agent.run("list src", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("direct.rs"), "bare-dir direct list lost entry:\n{out}");
+        assert!(!out.contains("one.rs"), "bare-dir direct list not scoped:\n{out}");
+        assert!(
+            r.summary.contains("Directory src contains 1 entries"),
+            "bare-dir summary missing:\n{}",
+            r.summary
+        );
         let r = agent.run("list no/such", true);
         assert!(
             r.summary.starts_with("List failed:") && r.summary.contains("not a directory"),

@@ -6693,6 +6693,21 @@
       "cost_usd": 0,
       "commit": "f218649",
       "features": "direct grep path parity: typed grep <needle> in <path> (path-like or existing-directory suffix after the last in) now scopes the direct search to that jailed subtree with named Search failed: refusals for missing/file/escape scopes, mirroring grep path on model/MCP surfaces while unscoped and phrase needles keep working; new test direct_grep_with_path_scopes_search; fresh-project build (csvstat)"
+    },
+    {
+      "cycle": 471,
+      "date": "2026-12-10",
+      "project": "Stateful expense tracker Python package + CLI from scratch",
+      "checker": "agent suite green (61 tests) plus hidden checker: core API direct tests (parse/date validation, add/delete/list/total semantics, id non-reuse after deleting max, copy isolation, load schema violations, atomic save with no temp leftovers) and multi-invocation CLI workflows incl. default db path, category filters, and every error class on both layers; first checker run had an argument-order bug in my harness call, corrected and rerun in full",
+      "result": "pass",
+      "perf_ms": 102990,
+      "tools": 11,
+      "tool_errors": 0,
+      "prompt_tokens": 92733,
+      "completion_tokens": 35696,
+      "cost_usd": 0,
+      "commit": "5584125",
+      "features": "bare-directory direct listing: list/ls <path> now also scopes when the single-token rest names an existing in-workspace directory (list src), not only slash/dot-bearing paths, while non-directory bare words still fall through to the model loop; new assertions in direct_list_with_path_scopes_listing; fresh-project build (expense tracker package + CLI)"
     }
   ]
 }
