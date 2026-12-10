@@ -5898,6 +5898,21 @@
       "cost_usd": 0,
       "commit": "683fcc6",
       "features": "grep alias arguments are type-checked: the first present alias (pattern > needle > query) is validated as a string, so wrong-type alias values error as invalid arg naming the alias instead of misleading missing-arg or silent fallback; test wrong_type_grep_alias_is_invalid_not_missing; fresh-project build (findtext CLI) - dogfood FAIL recorded for directory-error prefix deviation"
+    },
+    {
+      "cycle": 418,
+      "date": "2026-12-09",
+      "project": "Retry-classifier CLI retryclass.py + tests from scratch",
+      "checker": "agent suite green (38 tests) plus hidden oracle: every status class, all six billing codes fail-fast, Retry-After capping 0..1000, transport null, malformed-line classes with exact numbers, missing/non-UTF-8 files; one checker fixture-name collision corrected (missing-keys case overwrote missing-file fixture)",
+      "result": "pass",
+      "perf_ms": 46361,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 41057,
+      "completion_tokens": 10860,
+      "cost_usd": 0,
+      "commit": "19d7ae9",
+      "features": "billing/spend/quota 429s fail fast: non_retryable_429_code inspects the error body code/type so credit/spend/usage-limit responses are not retried (rate-limit 429s still back off with Retry-After); test billing_429_fails_fast_without_retrying (live loopback server, exactly 1 request); fresh-project build (retry classifier CLI)"
     }
   ]
 }

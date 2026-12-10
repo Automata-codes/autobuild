@@ -6986,6 +6986,32 @@
   `error:` prefix where the spec quoted the
   bare `invalid value: <dir>` message.
   Scorecard: 410/418 projects.
+- Billing 429s fail fast, never retry: mapped
+  from the frontier error-codes guide
+  (frontier provider docs, fetched this
+  cycle) — credit-balance, spend-limit, and
+  usage-limit 429s carry distinct codes, and
+  retrying billing/spend/quota errors will
+  not restore access. Our retry loop retried
+  every 429, burning 2s+8s of backoff on
+  responses that could never succeed. The
+  bounded error body is now inspected for
+  those codes (or insufficient_quota type)
+  and fails fast; rate-limit 429s keep their
+  Retry-After backoff. Test
+  `billing_429_fails_fast_without_retrying`
+  (loopback server: exactly 1 request, was 3
+  attempts over 10s). Suites 316 default /
+  343 http green (zero warnings); release
+  http build ok; mock bench with oracles OK
+  then 0/2. Dogfood cycle 418 recorded:
+  retry-classifier CLI from scratch (tools
+  6, errors 0, tok 41057+10860, cached
+  33324) — PASS vs a hidden oracle (every
+  status class, all six billing codes,
+  Retry-After capping; one checker fixture
+  collision corrected). Scorecard:
+  411/419 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

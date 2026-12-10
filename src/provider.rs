@@ -630,6 +630,30 @@ pub fn endpoint_sendable(endpoint: &str) -> bool {
         && !trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
+/// True when a response body identifies a 429 that retrying
+/// cannot fix: billing/credit/spend/quota exhaustion. Error-code
+/// guidance is explicit that retrying those never restores
+/// access — credits or limits must change first — so the retry
+/// loop must fail fast instead of burning its backoff budget.
+#[cfg(feature = "http")]
+fn non_retryable_429_code(body: &str) -> bool {
+    let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else {
+        return false;
+    };
+    let err = &v["error"];
+    let code = err["code"].as_str().unwrap_or("");
+    let typ = err["type"].as_str().unwrap_or("");
+    matches!(
+        code,
+        "credit_balance_exhausted"
+            | "insufficient_quota"
+            | "organization_spend_limit_exceeded"
+            | "project_spend_limit_exceeded"
+            | "api_key_spend_limit_exceeded"
+            | "organization_usage_limit_exceeded"
+    ) || typ == "insufficient_quota"
+}
+
 /// Error-body excerpt for failure messages: first 500 chars of
 /// the bounded read (8KiB cap upstream), with the read total
 /// stated so the clip is quantified, not bare.
@@ -915,12 +939,16 @@ fn http_chat(
                     let _ = resp.into_reader().take(8192).read_to_end(&mut buf);
                     String::from_utf8_lossy(&buf).into_owned()
                 };
+                let billing_429 = code == 429 && non_retryable_429_code(&body);
                 let body = error_body_excerpt(&body);
                 last_err = format!(
                     "provider request failed (attempt {}): status {code}: {}",
                     attempt + 1,
                     body.replace(&p.api_key, "***")
                 );
+                if billing_429 {
+                    break;
+                }
                 match retry_delay_ms(Some(code), attempt, retry_after) {
                     Some(ms) => {
                         std::thread::sleep(std::time::Duration::from_millis(ms));
@@ -1778,6 +1806,50 @@ mod tests {
         );
         assert!(err.contains("status 500"), "{err}");
         assert!(err.contains("xxxx"), "error body prefix lost: {err}");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn billing_429_fails_fast_without_retrying() {
+        // Error-code guidance: credit/spend/quota 429s never
+        // succeed on retry (credits/limits must change first).
+        // Retrying them burns the backoff budget pointlessly.
+        use std::io::{Read as _, Write as _};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let hits = std::sync::Arc::new(AtomicUsize::new(0));
+        let hits2 = hits.clone();
+        std::thread::spawn(move || {
+            for _ in 0..3 {
+                let Ok((mut sock, _)) = listener.accept() else { return };
+                hits2.fetch_add(1, Ordering::SeqCst);
+                let mut buf = [0u8; 8192];
+                let _ = sock.read(&mut buf);
+                let body = r#"{"error":{"code":"credit_balance_exhausted","message":"no credits"}}"#;
+                let head = format!(
+                    "HTTP/1.1 429 Too Many Requests\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(head.as_bytes());
+                let _ = sock.write_all(body.as_bytes());
+                let _ = sock.flush();
+            }
+        });
+        let provider = HttpProvider {
+            endpoint: format!("http://127.0.0.1:{port}/chat"),
+            model: "test-model".to_string(),
+            api_key: "test-key".to_string(),
+        };
+        let err = provider
+            .chat(&[Message::user("hi")], &[])
+            .expect_err("billing 429 must error");
+        assert!(err.contains("429"), "{err}");
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            1,
+            "billing 429 was retried: {err}"
+        );
     }
 
     #[cfg(feature = "http")]
