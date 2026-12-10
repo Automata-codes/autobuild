@@ -1390,23 +1390,86 @@ fn normalize_cache_path(path: &str) -> &str {
     p
 }
 
+/// Decisive lines from the elided middle (errors, failures,
+/// unresolved items) worth carrying inside the kept budget:
+/// head+tail halves alone can drop the one line that matters
+/// while keeping redundant filler from both ends. Returns the
+/// segment text and how many original chars it represents.
+fn decisive_middle_segment(s: &str, budget: usize, count: usize) -> Option<(String, usize)> {
+    if budget < 40 {
+        return None;
+    }
+    let cap = budget / 4;
+    let head_end = budget / 2;
+    let tail_start = count - (budget - head_end);
+    let decisive = |line: &str| {
+        let l = line.to_lowercase();
+        ["error", "fail", "panic", "exception", "traceback", "unresolved", "todo", "fixme", "assert", "denied"]
+            .iter()
+            .any(|t| l.contains(t))
+    };
+    let mut picked: Vec<String> = Vec::new();
+    let mut picked_chars = 0usize;
+    let mut seg_len = 0usize;
+    let mut start = 0usize;
+    for chunk in s.split_inclusive('\n') {
+        let chunk_len = chunk.chars().count();
+        let line = chunk.trim_end_matches(['\n', '\r']);
+        let in_middle = start >= head_end && start + chunk_len <= tail_start;
+        if in_middle && decisive(line) {
+            let line_len = line.chars().count();
+            if picked.is_empty() && line_len > cap {
+                // One oversized decisive line: keep its prefix
+                // (the error kind usually leads the line).
+                let seg: String = line.chars().take(cap).collect();
+                return Some((seg, cap));
+            }
+            let add = if picked.is_empty() { line_len } else { line_len + 1 };
+            if seg_len + add > cap {
+                break;
+            }
+            seg_len += add;
+            picked_chars += line_len;
+            picked.push(line.to_string());
+        }
+        start += chunk_len;
+        if start >= tail_start {
+            break;
+        }
+    }
+    if picked.is_empty() {
+        None
+    } else {
+        Some((picked.join("\n"), picked_chars))
+    }
+}
+
 /// Head+tail compaction within `budget` chars: decisive lines in
 /// tool output (test failures, error tails) live at the end, so
 /// blunt head-truncation discards exactly what the model needs.
+/// Decisive lines from the elided middle are also carried within
+/// the same budget when present (cycle 397).
 fn compact_head_tail(s: &str, budget: usize) -> String {
     let count = s.chars().count();
     if count <= budget {
         return s.to_string();
     }
-    let head_n = budget / 2;
-    let tail_n = budget - head_n;
+    let (segment, seg_chars) = decisive_middle_segment(s, budget, count).unwrap_or_default();
+    let rest = budget - segment.chars().count();
+    let head_n = rest / 2;
+    let tail_n = rest - head_n;
     let head: String = s.chars().take(head_n).collect();
     let tail: String = s.chars().skip(count - tail_n).collect();
-    // Quantify the elision exactly (head+tail = budget chars kept):
+    // Quantify the elision exactly (kept original chars shown):
     // a bare [compacted] marker cannot tell the model whether 10 or
     // 100k chars were dropped, which decides re-read vs move on.
-    let elided = count - budget;
-    format!("{head}…[compacted: {elided} chars elided]…{tail}")
+    let kept = head_n + tail_n + seg_chars;
+    let elided = count - kept;
+    if segment.is_empty() {
+        format!("{head}…[compacted: {elided} chars elided]…{tail}")
+    } else {
+        format!("{head}\n{segment}\n…[compacted: {elided} chars elided]…{tail}")
+    }
 }
 
 fn compact_messages(messages: &mut Vec<Message>) {
@@ -4002,6 +4065,42 @@ mod tests {
         assert!(u.contains("ENDPROMPT"), "live user tail lost");
         assert!(a.chars().count() <= 2050, "live assistant turn unbounded: {}", a.chars().count());
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn compaction_preserves_decisive_middle_lines() {
+        // Head+tail halves can elide the one decisive middle line
+        // (an unresolved error found mid-output) while keeping
+        // redundant filler from both ends. Within the same kept
+        // budget, decisive lines from the elided middle survive
+        // (240 kept chars total: head + decisive segment + tail).
+        let decisive = "ERROR: unresolved budget overflow";
+        let s = format!(
+            "{}\n{}\n{}\nTAIL-END",
+            "h".repeat(300),
+            decisive,
+            "m".repeat(300)
+        );
+        let total = s.chars().count();
+        assert_eq!(total, 644);
+        let out = compact_head_tail(&s, 240);
+        assert!(
+            out.contains(decisive),
+            "decisive middle line lost in compaction:\n{out}"
+        );
+        assert!(out.contains("TAIL-END"), "tail lost:\n{out}");
+        // Kept original chars: the full 240 budget (head +
+        // decisive segment + tail), so elided = total - 240.
+        let elided = total - 240;
+        assert!(
+            out.contains(&format!("[compacted: {elided} chars elided]")),
+            "elision not quantified exactly:\n{out}"
+        );
+        assert!(
+            out.chars().count() <= 240 + 48,
+            "compaction over budget: {}",
+            out.chars().count()
+        );
     }
 
     #[test]

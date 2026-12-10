@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -5583,6 +5583,21 @@
       "cost_usd": 0,
       "commit": "c0baa5a",
       "features": "research-only MCP lifecycle/logging audit (no product change): initialization is client-initiated (SHOULD NOT send non-ping requests before initialize response) and the server never sends server-initiated requests or log notifications, so undeclared logging honestly answers method-not-found; fresh-project build (CSV aggregation)"
+    },
+    {
+      "cycle": 397,
+      "date": "2026-12-09",
+      "project": "Markdown-to-HTML static site generator (site.py, stdlib) from scratch",
+      "checker": "independent expected-output oracle: hand cases for every block/inline construct (escaping, code shielding, allowed/disallowed link schemes, unmatched markers, interrupted blocks), 60 randomized documents byte-exact, malformed empty heading/item exact lines with output untouched, same-path/symlink refusal, output/input error classes",
+      "result": "pass",
+      "perf_ms": 76546,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 37609,
+      "completion_tokens": 31071,
+      "cost_usd": 0,
+      "commit": "4c33f0f",
+      "features": "compaction preserves decisive middle lines within the same kept budget (error/fail/panic/unresolved/todo/assert-class lines from the elided middle carried alongside head+tail, elision still quantified exactly); test compaction_preserves_decisive_middle_lines; fresh-project build (Markdown site generator)"
     }
   ]
 }

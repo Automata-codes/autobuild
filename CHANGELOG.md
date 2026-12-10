@@ -6428,6 +6428,35 @@
   http green (zero warnings); release http
   build ok; mock bench 0/2 documented; sweep
   clean. Scorecard: 390/397 projects.
+- Compaction preserves decisive middle lines:
+  mapped from the effective-context-engineering
+  guidance (anthropic.com/engineering/effective-context-engineering-for-ai-agents)
+  and the lost-in-the-middle study
+  (arXiv:2307.03172), both fetched this cycle —
+  context is a finite attention budget; keep the
+  smallest high-signal set, preserve critical
+  details (architectural decisions, unresolved
+  bugs) and discard redundant output; relevant
+  information is best recalled at the beginning
+  or end. Autobuild's head+tail compaction could
+  elide the one decisive middle line (an
+  unresolved error found mid-output) while
+  keeping filler from both ends. It now also
+  carries decisive middle lines (error / fail /
+  panic / exception / unresolved / todo-class)
+  within the same kept budget, still quantifying
+  the exact elision. Test
+  `compaction_preserves_decisive_middle_lines`.
+  Suites 297 default / 323 http green (zero
+  warnings); release http build ok; mock bench
+  0/2 documented. Dogfood cycle 397 recorded:
+  Markdown-to-HTML generator from scratch
+  (tools 5, errors 0, tok 37609+31071, cached
+  28856) — PASS vs an independent
+  expected-output oracle (60 randomized
+  documents byte-exact, link-scheme and
+  malformed-line classes exact). Scorecard:
+  391/398 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
