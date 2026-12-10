@@ -423,8 +423,10 @@ impl<'a> Agent<'a> {
         let mut list_links_err: Option<String> = None;
         let mut list_mode: Option<u32> = None;
         let mut list_mode_err: Option<String> = None;
+        let mut list_mode_any: Option<u32> = None;
+        let mut list_mode_any_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..22 {
+        for _ in 0..24 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -768,6 +770,24 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_mode_any.is_none() && list_mode_any_err.is_none() {
+                if let Some(v) = last.strip_prefix("mode_any=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    match tools::parse_octal_mode(v) {
+                        Some(m) => list_mode_any = Some(m),
+                        None => {
+                            list_mode_any_err = Some(format!(
+                                "invalid mode_any value {v:?} (expected mode_any=<3-4 octal digits, e.g. mode_any=010>)"
+                            ));
+                        }
+                    }
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -815,6 +835,8 @@ impl<'a> Agent<'a> {
             || list_links_err.is_some()
             || list_mode.is_some()
             || list_mode_err.is_some()
+            || list_mode_any.is_some()
+            || list_mode_any_err.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -931,6 +953,8 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_mode_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_mode_any_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else {
                     match &list_path_rest {
                         None => Ok(ws.to_path_buf()),
@@ -939,9 +963,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -1027,6 +1051,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_mode_marker(list_mode, mode_skipped)
+                        ));
+                    }
+                    if mode_any_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_mode_any_marker(list_mode_any, mode_any_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -2919,7 +2949,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -3055,7 +3085,8 @@ impl<'a> Agent<'a> {
                         "min_links",
                         "{\"min_links\":2}",
                     )?;
-                    let mode = mode_arg(args, "list_files")?;
+                    let mode = octal_arg(args, "list_files", "mode")?;
+                    let mode_any = octal_arg(args, "list_files", "mode_any")?;
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let depth_opt = if let Some(d) = depth {
@@ -3065,7 +3096,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -3085,6 +3116,7 @@ impl<'a> Agent<'a> {
                             executable_only,
                             min_links,
                             mode,
+                            mode_any,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -3166,6 +3198,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_mode_marker(mode, mode_skipped)
+                        ));
+                    }
+                    if mode_any_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_mode_any_marker(mode_any, mode_any_skipped)
                         ));
                     }
                     Ok(body)
@@ -5624,16 +5662,17 @@ pub fn arg_bool(json: &str, key: &str) -> bool {
 /// Ok(value); present but malformed ("yes", 1, truex) -> Err
 /// naming tool, argument, and an example. Without presence,
 /// malformed values silently read as false.
-/// Optional exact-permission mode argument (cycle 586):
-/// a 3-4 digit octal string parsed by
-/// `tools::parse_octal_mode`; present-but-malformed and
+/// Optional octal-mode argument (cycle 586, generalized
+/// cycle 597): a 3-4 digit octal string for `key`, parsed
+/// by `tools::parse_octal_mode`; present-but-malformed and
 /// present-but-non-string values refuse by name.
-pub(crate) fn mode_arg(args: &str, tool: &str) -> Result<Option<u32>, String> {
-    match typed_string_arg(args, tool, "mode", "{\"mode\":\"755\"}")? {
+pub(crate) fn octal_arg(args: &str, tool: &str, key: &str) -> Result<Option<u32>, String> {
+    let example = format!("{{\"{key}\":\"755\"}}");
+    match typed_string_arg(args, tool, key, &example)? {
         None => Ok(None),
         Some(s) => crate::tools::parse_octal_mode(&s).map(Some).ok_or_else(|| {
             format!(
-                "invalid arg: mode ({tool} mode must be 3-4 octal digits, e.g. {{\"mode\":\"755\"}})"
+                "invalid arg: {key} ({tool} {key} must be 3-4 octal digits, e.g. {example})"
             )
         }),
     }
@@ -10754,6 +10793,43 @@ mod tests {
     }
 
     #[test]
+    fn list_files_mode_any_argument() {
+        // Any-permission listing (cycle 597): mode_any
+        // string keeps entries sharing any permission bit;
+        // malformed octal refuses by name.
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ab-listmodeanyagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("run.sh"), "x").unwrap();
+        std::fs::set_permissions(dir.join("run.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(dir.join("plain.txt"), "x").unwrap();
+        std::fs::set_permissions(dir.join("plain.txt"), std::fs::Permissions::from_mode(0o644)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"mode_any":"010"}"#), true, &mut cache);
+        assert!(out.contains("run.sh"), "mode_any kept missing:\n{out}");
+        assert!(!out.contains("plain.txt"), "mode_any leaked non-matching:\n{out}");
+        assert!(out.contains("mode bits"), "mode_any exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"mode_any":"88"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: mode_any"), "malformed mode_any not refused:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"mode_any":8}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: mode_any"), "numeric mode_any not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_reverse_argument() {
         // Reverse-order listing (cycle 571): reverse=true
         // flips the sorted order for any sort key (the ls -r
@@ -13877,6 +13953,40 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("mode"),
             "direct mode=88 summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_mode_any_token() {
+        // Direct-grammar mode_any parity for list (cycle
+        // 597): trailing mode_any=<octal> scopes by shared
+        // permission bits; malformed values fail by name.
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ab-listdirectmodeany-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("run.sh"), "x").unwrap();
+        std::fs::set_permissions(dir.join("run.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(dir.join("plain.txt"), "x").unwrap();
+        std::fs::set_permissions(dir.join("plain.txt"), std::fs::Permissions::from_mode(0o644)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list mode_any=010", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("run.sh"), "direct mode_any kept missing:\n{out}");
+        assert!(!out.contains("plain.txt"), "direct mode_any leaked non-matching:\n{out}");
+        assert!(out.contains("mode bits"), "direct mode_any exclusion undisclosed:\n{out}");
+        let r = agent.run("list mode_any=88", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("mode_any"),
+            "direct mode_any=88 summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

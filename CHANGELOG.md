@@ -12130,6 +12130,36 @@
   randomized valid addresses and 150
   mutations).
   Scorecard: 587/597 projects.
+- `list_files` gains any-permission
+  filter: mapped from `find -perm /mode`
+  (verified locally). Agent and MCP list
+  now accept `mode_any` (octal mask string
+  via the generalized `octal_arg` helper
+  shared with exact `mode`) and the direct
+  grammar a trailing `mode_any=<octal>`
+  token (any order with the existing list
+  tokens; malformed values fail by name):
+  entries sharing no permission bit with
+  the mask are skipped after exact mode
+  with a fifteenth exact count in
+  `list_files_capped_filtered` and a
+  shared `list_mode_any_marker`
+  disclosure. Schema property,
+  description, and `/tools` syntax
+  updated. Tests `list_mode_any_option`,
+  `list_files_mode_any_argument`,
+  `list_mode_any_tool`, and
+  `direct_list_mode_any_token` RED->GREEN.
+  Suites: 566 default / 600 http green;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 597 recorded:
+  date-info CLI from scratch (tools 6,
+  errors 0, tok 61025+21835, cached
+  49068) — PASS vs a hidden oracle
+  checker (agent suite 18 green; exact
+  output incl. 330 randomized/mutated
+  cases).
+  Scorecard: 588/598 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

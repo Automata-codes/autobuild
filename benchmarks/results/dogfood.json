@@ -8583,6 +8583,21 @@
       "cost_usd": 0,
       "commit": "ffb67c2",
       "features": "Bench headlines count degraded runs (cycle 596): run_bench and run_official build_summary gain reasoning_dropped_runs, and their headline lines append reasoning dropped in N run(s) only when >0 (silent otherwise, cycle-595 parity). Tests test_summary_counts_reasoning_dropped_runs / test_headline_counts_reasoning_dropped_runs RED->GREEN (stdout-captured headline + summary JSON assertions in both runners); bench unit suite 84 tests OK; mock bench summary carries reasoning_dropped_runs=0 with unchanged headline. Dogfood: IPv6 canonicalizer (tools 7, errors 0, tok 68965+13018, cached 57504, reasoning 7228) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 597,
+      "date": "2026-12-10",
+      "project": "Date-info CLI dateinfo.py (weekday/yearday/ISO week) + tests from scratch",
+      "checker": "agent suite green (18 tests) plus hidden oracle checker: stdlib datetime oracle matched exact weekday/yearday/isoweek output on hand cases (leap rules incl. 1900/2000/2100/2400, ISO week-53 boundaries, year 0001/9999 edges), 150 randomized dates across 0001-9999, 60 leap-focused cases, and 120 mutated strings with oracle-decided validity; dash-led mutation tokens corrected to the agent-consistent usage-error reading with rerun",
+      "result": "pass",
+      "perf_ms": 74747,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 61025,
+      "completion_tokens": 21835,
+      "cost_usd": 0,
+      "commit": "9dc6bd1",
+      "features": "list_files gains any-permission filter: optional mode_any (octal mask string via the generalized octal_arg helper, shared by mode) on agent+MCP list plus trailing mode_any=<octal> token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after exact mode with a fifteenth exact count in list_files_capped_filtered and a shared list_mode_any_marker disclosure; entries must share at least one permission bit (entry_mode & mask != 0), the find -perm /mode sense verified locally. Schema property, description, and /tools syntax updated. Tests list_mode_any_option, list_files_mode_any_argument, list_mode_any_tool, direct_list_mode_any_token RED->GREEN. Suites now 566 default / 600 http green; release http build ok; mock oracles OK then 0/2. Dogfood: date-info CLI (tools 6, errors 0, tok 61025+21835, cached 49068, reasoning 15184) PASS vs hidden oracle"
     }
   ]
 }
