@@ -1537,7 +1537,19 @@ impl<'a> Agent<'a> {
             // plan (bounded to its first line) instead of only
             // the mechanical tool steps.
             if !reply.tool_calls.is_empty() && !reply.content.trim().is_empty() {
-                plan.push(format!("Plan: {}", first_line(reply.content.trim())));
+                // Prefer the line that actually states a
+                // hypothesis when the model wrote one past a
+                // preamble line; otherwise the first content
+                // line (status sentences track the plan too).
+                // first_line bounds either choice to 200
+                // quantified chars.
+                let shown = reply
+                    .content
+                    .lines()
+                    .find(|l| l.to_ascii_lowercase().contains("hypothesis"))
+                    .map(|l| first_line(l))
+                    .unwrap_or_else(|| first_line(reply.content.trim()));
+                plan.push(format!("Plan: {shown}"));
             }
             let mutations_before = mutations;
             let shell_before = shell_mutations;
@@ -4603,6 +4615,42 @@ mod tests {
                 msgs[i].content.chars().count()
             );
         }
+    }
+
+    #[test]
+    fn stated_hypothesis_on_later_line_appears_in_plan() {
+        // The prompt asks for a one-sentence hypothesis before
+        // each tool batch, but models often write a preamble
+        // line first. Surfacing only line one then shows the
+        // preamble in the visible plan and drops the actual
+        // hypothesis the iteration is meant to track. Prefer
+        // the first line that states a hypothesis.
+        let dir = std::env::temp_dir().join(format!("ab-reactlate-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut first = edit_reply("hello", "goodbye");
+        first.content = "Looking at the parser now.\nHypothesis: the trailing token is dropped.\nDetails follow.".to_string();
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                first,
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("fix a.txt", true);
+        assert!(
+            r.plan
+                .iter()
+                .any(|p| p.starts_with("Plan:")
+                    && p.contains("Hypothesis: the trailing token is dropped.")),
+            "later-line hypothesis missing from visible plan: {:?}",
+            r.plan
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

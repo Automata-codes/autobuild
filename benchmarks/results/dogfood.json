@@ -7458,6 +7458,21 @@
       "cost_usd": 0,
       "commit": "98572e4",
       "features": "read-only MCP tools explicitly non-destructive/idempotent: autobuild_list/read/grep annotations now carry destructiveHint:false and idempotentHint:true instead of omitting them (spec defaults destructive=true/idempotent=false would make clients prompt-confirm read-only calls); counts in tools_list_carries_behavior_annotations updated (destructive:false x3, idempotent x4 incl write); fresh-project build (bowling scorer)"
+    },
+    {
+      "cycle": 522,
+      "date": "2026-12-10",
+      "project": "Yahtzee category scorer CLI yahtzee.py + tests from scratch",
+      "checker": "agent suite green (27 tests) plus hidden oracle checker: independent Counter/rule oracle matched exact scores for all 13 categories on handcrafted hands (full-house vs yahtzee-as-full-house=0, small straights with duplicate fifth, both large-straight directions) and 40 randomized hands x all categories; category/dice validation with order, arg errors verified",
+      "result": "pass",
+      "perf_ms": 124481,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 62471,
+      "completion_tokens": 12605,
+      "cost_usd": 0,
+      "commit": "3eb089b",
+      "features": "visible plan surfaces the stated hypothesis line: when a tool-call reply contains a line mentioning hypothesis anywhere past a preamble, the Plan: entry shows that line (bounded by first_line 200-char quantified cap) instead of the preamble first line; replies without a hypothesis line keep first-line behavior; new test stated_hypothesis_on_later_line_appears_in_plan; fresh-project build (yahtzee scorer)"
     }
   ]
 }

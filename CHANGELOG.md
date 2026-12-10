@@ -9724,6 +9724,29 @@
   checker (agent suite 24 green; one invalid
   handcrafted checker case corrected and
   rerun). Scorecard: 513/522 projects.
+- Plan surfaces the hypothesis line: mapped
+  from Self-Refine (arXiv:2303.17651,
+  fetched this cycle) — iterative refinement
+  needs the feedback/hypothesis visible in
+  the trace. The visible plan showed only
+  the first content line of each tool-call
+  reply, so a preamble line ("Looking at
+  the parser now.") displaced the actual
+  hypothesis the prompt asks for. The Plan
+  entry now prefers the first line that
+  mentions a hypothesis (bounded by the
+  existing 200-char quantified first-line
+  cap); replies without one keep first-line
+  behavior. Test
+  `stated_hypothesis_on_later_line_appears_in_plan`
+  RED->GREEN. Suites: 382 default / 415 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 522
+  recorded: Yahtzee category scorer CLI from
+  scratch (tools 8, errors 0, tok
+  62471+12605, cached 50848) — PASS vs a
+  hidden oracle checker (agent suite 27
+  green). Scorecard: 514/523 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
