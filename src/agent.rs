@@ -597,13 +597,14 @@ impl<'a> Agent<'a> {
             // the direct surface, cycles 531/537). Anything
             // else stops flag parsing, so dash-led needles
             // (e.g. "-insulated") stay literal.
-            let (needle, case_insensitive, context, word, invert, files_only) = {
+            let (needle, case_insensitive, context, word, invert, files_only, max_per_file) = {
                 let mut s = needle.as_str();
                 let mut ci = false;
                 let mut ctx = 0usize;
                 let mut word = false;
                 let mut invert = false;
                 let mut files_only = false;
+                let mut mpf = 0usize;
                 loop {
                     let t = s.trim_start();
                     if let Some(r) = t.strip_prefix("-i ") {
@@ -646,6 +647,29 @@ impl<'a> Agent<'a> {
                         s = "";
                         break;
                     }
+                    if let Some(r) = t.strip_prefix("-m") {
+                        let ndig: String =
+                            r.chars().take_while(|c| c.is_ascii_digit()).collect();
+                        if !ndig.is_empty() && ndig.len() <= 9 {
+                            mpf = tools::grep_max_per_file_effective(Some(
+                                ndig.parse().unwrap_or(0),
+                            ));
+                            s = &r[ndig.len()..];
+                            continue;
+                        }
+                        if r.starts_with(char::is_whitespace) {
+                            let after = r.trim_start();
+                            let ndig2: String =
+                                after.chars().take_while(|c| c.is_ascii_digit()).collect();
+                            if !ndig2.is_empty() && ndig2.len() <= 9 {
+                                mpf = tools::grep_max_per_file_effective(Some(
+                                    ndig2.parse().unwrap_or(0),
+                                ));
+                                s = &after[ndig2.len()..];
+                                continue;
+                            }
+                        }
+                    }
                     if let Some(r) = t.strip_prefix("-C") {
                         let ndig: String =
                             r.chars().take_while(|c| c.is_ascii_digit()).collect();
@@ -672,7 +696,7 @@ impl<'a> Agent<'a> {
                     s = t;
                     break;
                 }
-                (s.trim().to_string(), ci, ctx, word, invert, files_only)
+                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf)
             };
             plan.push(match &scope_path {
                 Some(p) => format!("Search {p} text for {needle:?} (read-only)"),
@@ -686,7 +710,7 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
-                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only) {
+                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file) {
                     Ok((hits, truncated, n)) => {
                         let unit = if files_only {
                             "file(s)"
@@ -2122,7 +2146,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
             };
@@ -2458,9 +2482,15 @@ impl<'a> Agent<'a> {
                         "files_only",
                         "{\"pattern\":\"needle\",\"files_only\":true}",
                     )?;
+                    let max_per_file = tools::grep_max_per_file_effective(invalid_u64_arg(
+                        args,
+                        "grep",
+                        "max_per_file",
+                        "{\"pattern\":\"needle\",\"max_per_file\":1}",
+                    )?);
                     let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only)
+                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file)
                         .map(|(h, truncated, n)| {
                             let what = if files_only { "files" } else { "matches" };
                             if h.is_empty() {
@@ -9193,6 +9223,64 @@ mod tests {
     }
 
     #[test]
+    fn grep_tool_max_per_file_argument() {
+        // Per-file match cap (cycle 552): max_per_file bounds
+        // shown matches per file while the global limit still
+        // applies; files_only cannot combine; malformed
+        // refuses by name.
+        let dir = std::env::temp_dir().join(format!("ab-grepmpfagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.txt"),
+            "needle a1\nneedle a2\nneedle a3\n",
+        )
+        .unwrap();
+        std::fs::write(
+            dir.join("b.txt"),
+            "needle b1\nneedle b2\n",
+        )
+        .unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"pattern":"needle"}"#), true, &mut cache);
+        assert!(out.contains("needle a3"), "default lost third match:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","max_per_file":1}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("needle a1"), "per-file cap lost a1:\n{out}");
+        assert!(out.contains("needle b1"), "per-file cap lost b1:\n{out}");
+        assert!(!out.contains("needle a2"), "per-file cap leaked a2:\n{out}");
+        assert!(!out.contains("needle b2"), "per-file cap leaked b2:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","max_per_file":"2"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: max_per_file"), "malformed max_per_file not refused:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","max_per_file":2,"files_only":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("max_per_file"), "files_only combo refusal unnamed:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn grep_tool_files_only_argument() {
         // Files-only grep (cycle 546): list paths of files
         // with selected lines instead of the lines (the -l
@@ -10693,6 +10781,30 @@ mod tests {
             "malformed depth not refused by name:\n{}",
             r.summary
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grep_max_per_file_flag() {
+        // Direct-grammar -m parity (cycle 552): leading -m<n>
+        // token caps shown matches per file.
+        let dir = std::env::temp_dir().join(format!("ab-grepdirectmpf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "needle a1\nneedle a2\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "needle b1\nneedle b2\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep -m1 needle", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("needle a1"), "direct -m lost a1:\n{out}");
+        assert!(out.contains("needle b1"), "direct -m lost b1:\n{out}");
+        assert!(!out.contains("needle a2"), "direct -m leaked a2:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

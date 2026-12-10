@@ -7908,6 +7908,21 @@
       "cost_usd": 0,
       "commit": "033b071",
       "features": "direct read grammar gains offset=<n> paging: trailing offset=/line= tokens are both parsed (any order), offset+line together refuse by name mirroring the tool contract, malformed values fail by name, offset reads use read_range_capped with the shared page/EOF/empty markers; /tools syntax reads read <path> [offset=<n>|line=<n>]. Test direct_read_offset_token RED->GREEN; fresh-project build (LEB128 codec CLI)"
+    },
+    {
+      "cycle": 552,
+      "date": "2026-12-10",
+      "project": "TOML-subset parser CLI toml.py + tests from scratch",
+      "checker": "agent suite green (45 tests, after completion run) plus hidden oracle checker: independent recursive-descent oracle matched exact canonical JSON on hand documents (scalars all types incl. hex/oct/bin ints, floats, inf/nan, basic/literal strings with escapes, arrays with comments, inline tables, dotted/quoted keys, [table] and [[array-of-tables]] navigation), 31 invalid classes (leading zeros, bad escapes, duplicates/conflicts, header redefinition, multiline strings, datetimes), and 60 randomized generated documents",
+      "result": "pass",
+      "perf_ms": 133408,
+      "tools": 22,
+      "tool_errors": 3,
+      "prompt_tokens": 186509,
+      "completion_tokens": 8021,
+      "cost_usd": 0,
+      "commit": "d01d15d",
+      "features": "grep gains per-file match cap: optional max_per_file (default 0=unlimited, clamped 0..=500 via grep_max_per_file_effective) on agent+MCP grep plus -m<n>/-m <n> tokens on the direct grammar; shown matches per file are capped while the global limit still applies (global truncation probe unchanged - per-file suppression alone never marks global truncation), suppression disclosed by a [per-file cap: ...] marker line; files_only+max_per_file refuses by name at the tools seam. Metrics are from the completion run: the first agent run timed out at 1200s with buffered output lost (4 test failures remained, all in the agent test oracle/expectations per its diagnosis); a continuation run in the same workspace fixed them and finished green (tools 22 includes 3 genuine refusals: outside-workspace read of the spec file + 2 exploration-budget hits). Checker AoT double-append oracle bug corrected with rerun (agent correct); fresh-project build (TOML subset parser)"
     }
   ]
 }

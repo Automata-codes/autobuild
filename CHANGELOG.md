@@ -10653,6 +10653,44 @@
   38712+14036, cached 20792) — PASS vs a
   hidden oracle checker (agent suite 19
   green). Scorecard: 543/552 projects.
+- `grep` gains per-file match cap: mapped
+  from the primary grep manual (fetched
+  cycle 538) — `-m NUM, --max-count=NUM`
+  stops reading a file after NUM matching
+  lines. Orientation searches ("first hit
+  per file across the repo") previously
+  flooded the global limit with one
+  chatty file's matches. Agent and MCP
+  grep now accept `max_per_file` (default
+  0 = unlimited, clamped 0..=500 via
+  `grep_max_per_file_effective`) and the
+  direct grammar `-m<n>`/`-m <n>` tokens:
+  shown matches per file are capped while
+  the global limit still applies (its
+  truncation probe is unchanged — per-file
+  suppression alone never marks global
+  truncation), suppression is disclosed by
+  a `[per-file cap: …]` marker line, and
+  `files_only`+`max_per_file` refuses by
+  name at the tools seam. Tests
+  `grep_max_per_file_option`,
+  `grep_tool_max_per_file_argument`,
+  `grep_max_per_file_tool`, and
+  `direct_grep_max_per_file_flag`
+  RED->GREEN. Suites: 438 default / 471
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 552 recorded: TOML-subset parser
+  CLI from scratch (tools 22, errors 3,
+  tok 186509+8021, cached 110864) —
+  PASS vs a hidden oracle checker (agent
+  suite 45 green; first run timed out at
+  1200s with buffered output lost and was
+  completed by a continuation run in the
+  same workspace — metrics recorded are
+  the completion run's, checker AoT
+  oracle bug corrected with rerun).
+  Scorecard: 544/553 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
