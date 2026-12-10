@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -5523,6 +5523,21 @@
       "cost_usd": 0,
       "commit": "d9c0e48",
       "features": "research-only completion audit (no product change): completions capability undeclared -> completion/complete honestly -32601 per spec error table, same posture as resources/prompts; fresh-project build (Sudoku solver)"
+    },
+    {
+      "cycle": 393,
+      "date": "2026-12-09",
+      "project": "Lights Out solver CLI (lights.py, stdlib) from scratch",
+      "checker": "independent GF(2) elimination oracle + press simulation: all solvable/unsolvable verdicts and press matrices valid on hand cases + 150 random boards; FAIL on missing-row diagnostics: agent always reports line-2 instead of first missing physical line (2x2 with 1 row -> line-2 not 3; 3 rows with 2 present -> line-2 not 4)",
+      "result": "fail",
+      "perf_ms": 80279,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 33624,
+      "completion_tokens": 15940,
+      "cost_usd": 0,
+      "commit": "35b9782",
+      "features": "research-only sampling audit (no product change): sampling is client-initiated capability, server never initiates it and no MCP client mode exists - no surface to declare; dogfood FAIL recorded (missing-row line numbers); fresh-project build (Lights Out solver)"
     }
   ]
 }

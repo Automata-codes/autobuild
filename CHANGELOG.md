@@ -6324,6 +6324,26 @@
   punched puzzles property-validated,
   consistent-but-unsolvable verified none).
   Scorecard: 387/393 projects.
+- Research-only sampling audit (no product
+  change): mapped from the MCP sampling spec
+  (modelcontextprotocol.io/specification/2025-06-18/client/sampling,
+  fetched this cycle) — sampling is a
+  client-declared capability where servers
+  request generations from clients. Autobuild
+  is only an MCP server (never initiates
+  sampling) and has no MCP client mode, so
+  there is no surface to declare or implement;
+  capability honesty arc complete (tools only).
+  Dogfood cycle 393 recorded: Lights Out
+  solver CLI from scratch (tools 5, errors 0,
+  tok 33624+15940, cached 25912) — FAIL:
+  GF(2) solver verdicts and press matrices
+  all valid vs independent elimination +
+  simulation (150 random boards), but
+  missing-row diagnostics always report
+  line-2 instead of the first missing physical
+  line (spec: physical line numbering).
+  Scorecard: 387/394 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
