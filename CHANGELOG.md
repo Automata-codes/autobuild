@@ -9348,6 +9348,31 @@
   hidden oracle checker (agent suite 58
   green; one checker harness bug corrected
   and rerun). Scorecard: 499/507 projects.
+- MCP instructions name append gating:
+  mapped from MCP tool guidance (primary
+  protocol docs, fetched this cycle) — tool
+  lists must describe behavior faithfully
+  and deterministically. The initialize
+  `instructions` still said "Write/edit
+  require the server auto_approve config":
+  append (added cycle 375) is gated
+  identically and tools/list already
+  disclosed all three, but the server-level
+  guidance lagged. It now reads
+  "Write/edit/append require...". Assertions
+  extended in
+  `initialize_includes_server_title_and_instructions`
+  and `tools_list_discloses_mcp_gating`
+  (exactly 3 auto_approve disclosures)
+  RED->GREEN. Suites: 375 default / 408 http
+  green (unchanged counts); release http
+  build ok; mock bench with oracles OK then
+  0/2. Dogfood cycle 507 recorded: greedy
+  word-wrap CLI from scratch (tools 5,
+  errors 0, tok 33379+15393, cached 24504) —
+  PASS vs a hidden oracle checker (agent
+  suite 75 green). Scorecard: 500/508
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

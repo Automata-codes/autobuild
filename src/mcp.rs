@@ -635,7 +635,7 @@ fn handle_line_inner(line: &str, cfg: Option<&crate::config::Config>) -> Option<
                 None => "2024-11-05".to_string(),
             };
             format!(
-                r#"{{"protocolVersion":"{}","capabilities":{{"tools":{{}}}},"serverInfo":{{"name":"Autobuild","title":"Autobuild","version":"{}"}},"instructions":"Workspace-scoped coding tools; paths are workspace-relative. Write/edit require the server auto_approve config; shell requires allow_shell config."}}"#,
+                r#"{{"protocolVersion":"{}","capabilities":{{"tools":{{}}}},"serverInfo":{{"name":"Autobuild","title":"Autobuild","version":"{}"}},"instructions":"Workspace-scoped coding tools; paths are workspace-relative. Write/edit/append require the server auto_approve config; shell requires allow_shell config."}}"#,
                 json_escape(&version),
                 crate::theme::VERSION
             )
@@ -1145,6 +1145,12 @@ mod tests {
             r.contains("\"instructions\":\"") && r.contains("auto_approve"),
             "instructions missing or gating-free: {r}"
         );
+        // Append is gated exactly like write/edit (cycle 375);
+        // the instructions must name it, not lag the tool list.
+        assert!(
+            r.contains("Write/edit/append require the server auto_approve config"),
+            "instructions omit append gating: {r}"
+        );
     }
 
     #[test]
@@ -1171,6 +1177,13 @@ mod tests {
         let r = handle_line(r#"{"id":10,"method":"tools/list"}"#).unwrap();
         assert!(r.contains("auto_approve"), "write/edit gating undisclosed:\n{r}");
         assert!(r.contains("allow_shell"), "shell gating undisclosed:\n{r}");
+        // All three mutating file tools (write, edit, append)
+        // disclose the same gate.
+        assert_eq!(
+            r.matches("Requires the server's auto_approve config").count(),
+            3,
+            "expected write+edit+append gating disclosures:\n{r}"
+        );
     }
 
     #[test]

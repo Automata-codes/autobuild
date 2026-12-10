@@ -7233,6 +7233,21 @@
       "cost_usd": 0,
       "commit": "282d531",
       "features": "proactive compaction waits for worthwhile savings: compact_messages computes shrink candidates first and applies them all-at-once only when cumulative savings reach 512 chars (clear_at_least analogue - mutating earlier messages breaks stable prompt prefixes, so tiny savings must not churn them); below the bar messages stay untouched and clearing retries with more elders; deep/aggressive paths unchanged; new test proactive_compaction_waits_for_worthwhile_savings; fresh-project build (log filter)"
+    },
+    {
+      "cycle": 507,
+      "date": "2026-12-10",
+      "project": "Greedy word-wrap CLI wordwrap.py + tests from scratch",
+      "checker": "agent suite green (75 tests) plus hidden oracle checker: independent greedy-wrap oracle matched exact output on handcrafted cases (width 1, hard-split long words, multi-paragraph, collapsed whitespace, empty input) and 60 randomized texts/widths; width validation, file errors, arg errors and -- separator verified",
+      "result": "pass",
+      "perf_ms": 40332,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 33379,
+      "completion_tokens": 15393,
+      "cost_usd": 0,
+      "commit": "871681b",
+      "features": "MCP initialize instructions name append gating: instructions now read Write/edit/append require the server auto_approve config (append added cycle 375 but the server-level guidance lagged the tools/list suffixes, which already disclosed all three); assertions extended in initialize_includes_server_title_and_instructions and tools_list_discloses_mcp_gating (exactly 3 auto_approve disclosures); fresh-project build (wordwrap)"
     }
   ]
 }
