@@ -299,8 +299,25 @@ const KNOWN_TOOLS: [&str; 7] = [
 /// auto_approve config and shell requires allow_shell (least
 /// privilege per MCP security guidance for local servers).
 fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<String, String> {
-    use crate::agent::{arg_string, arg_u64, missing_arg};
+    use crate::agent::{arg_string, arg_u64, missing_arg, unknown_arg, unknown_argument};
     let ws = &cfg.workspace;
+    // Closed-schema enforcement (cycle 413), mirroring the agent
+    // surface: unknown argument keys are a tool error, not
+    // silently ignored.
+    let allowed: &[&str] = match name {
+        "autobuild_list" => &["limit"],
+        "autobuild_read" => &["path", "offset", "limit"],
+        "autobuild_write" | "autobuild_append" => &["path", "content"],
+        "autobuild_edit" => &["path", "find", "replace", "replace_all"],
+        "autobuild_grep" => &["pattern", "limit"],
+        "autobuild_run" => &["command"],
+        _ => &[],
+    };
+    if !allowed.is_empty() {
+        if let Some(bad) = unknown_argument(args, allowed) {
+            return Err(unknown_arg(name, &bad, allowed));
+        }
+    }
     match name {
         "autobuild_list" => {
             let limit = crate::tools::list_effective_limit(arg_u64(args, "limit"));
@@ -788,8 +805,13 @@ mod tests {
         // own nested "name" key (valid JSON, unescaped).
         let line = r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"arguments":{"name":"autobuild_write","path":"a.txt"},"name":"autobuild_read"}}"#;
         let r = handle_line_with_config(line, &cfg).unwrap();
-        assert!(r.contains("hello world"), "misrouted away from read: {r}");
-        assert!(r.contains("\"isError\":false"), "write-gated instead of read: {r}");
+        // Routing still lands on read (the error names
+        // autobuild_read, not a write gate); closed-schema
+        // enforcement (cycle 413) then rejects the stray nested
+        // `name` argument instead of executing the read.
+        assert!(r.contains("unknown arg: name"), "misrouted away from read: {r}");
+        assert!(r.contains("autobuild_read takes"), "write-gated instead of read: {r}");
+        assert!(r.contains("\"isError\":true"), "{r}");
         // Nested "arguments" object before the real one.
         let line = r#"{"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"meta":{"arguments":{"path":"evil.txt"}},"name":"autobuild_read","arguments":{"path":"a.txt"}}}"#;
         let r = handle_line_with_config(line, &cfg).unwrap();
@@ -1251,6 +1273,25 @@ mod tests {
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("[exit 3]"), "{r}");
         assert!(r.contains("hi"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unknown_argument_is_tool_error() {
+        let dir = std::env::temp_dir().join(format!("ab-mcp-unknownarg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let cfg = crate::config::Config::default();
+        let mut cfg = cfg;
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_read","arguments":{"path":"a.txt","bogus":1}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("unknown arg: bogus"), "{r}");
+        assert!(r.contains("autobuild_read"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

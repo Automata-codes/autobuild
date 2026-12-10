@@ -6856,6 +6856,33 @@
   distinctions, ordering, bounds, invalid
   schemas, CLI classes; agent suite 84 green).
   Scorecard: 406/413 projects.
+- Unknown tool arguments are rejected, not
+  ignored: mapped from the structured-outputs
+  guidance (fetched last cycle) — closed
+  schemas declare the whole contract. Closing
+  the schemas (cycle 412) only half-enforced
+  that: the hand parser silently ignored
+  unknown keys, so a typo'd optional argument
+  (`limt`) fell back to defaults with no
+  signal, and the call executed anyway
+  (reproduced in RED tests on both surfaces).
+  A depth-aware top-level key scanner plus
+  per-tool allowlists now reject unknown keys
+  before execution (grep's deliberate
+  needle/query aliases retained agent-side),
+  on both the agent and MCP dispatch paths.
+  Tests `unknown_argument_is_rejected_not_ignored`
+  + MCP twin (quoted-fake routing pin updated
+  to the new contract). Suites 309 default /
+  335 http green (zero warnings); release http
+  build ok; mock bench with oracles OK then
+  0/2. Dogfood cycle 413 recorded:
+  strict-flag deploy CLI from scratch (tools
+  6, errors 0, tok 42146+19154, cached 32684)
+  — PASS vs hidden probes (flag-order/= forms,
+  '--' terminator, exact error classes and
+  boundaries; agent suite 70 green).
+  Scorecard: 407/414 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

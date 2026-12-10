@@ -5823,6 +5823,21 @@
       "cost_usd": 0,
       "commit": "a6354dd",
       "features": "all seven tool schemas closed with additionalProperties:false (structured-output shape discipline; strict enforcement intentionally not enabled because optional params remain unrequired and our parser stays lenient); test tool_definitions_document_boundaries extended; fresh-project build (schema validator)"
+    },
+    {
+      "cycle": 413,
+      "date": "2026-12-09",
+      "project": "Strict-flag deploy-plan CLI (deploy.py + tests) from scratch",
+      "checker": "agent suite green (70 tests) plus hidden black-box probes: defaults, flag-order independence, = forms, repeated tags/env/replicas, -- terminator with dash-leading target, every error class with exact messages/codes (unknown, missing value, invalid env/replicas/tag), env/replica boundaries",
+      "result": "pass",
+      "perf_ms": 52037,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 42146,
+      "completion_tokens": 19154,
+      "cost_usd": 0,
+      "commit": "b18c719",
+      "features": "unknown tool arguments rejected on both surfaces: depth-aware argument_keys scanner + per-tool allowlists in agent dispatch and MCP call_tool (grep aliases retained agent-side), so typo arguments error by name instead of silently defaulting; tests unknown_argument_is_rejected_not_ignored + MCP twin (quoted-fake pin updated); fresh-project build (deploy CLI)"
     }
   ]
 }

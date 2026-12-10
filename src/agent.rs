@@ -1298,6 +1298,24 @@ impl<'a> Agent<'a> {
         let ws = &self.cfg.workspace;
         let args = &call.arguments;
         let result: Result<String, String> = (|| {
+            // Closed-schema enforcement (cycle 413): unknown
+            // argument keys are rejected before execution, so a
+            // typo'd argument cannot silently fall back to
+            // defaults. grep keeps its deliberate aliases.
+            let allowed: &[&str] = match call.name.as_str() {
+                "list_files" => &["limit"],
+                "read_file" => &["path", "offset", "limit"],
+                "write_file" | "append_file" => &["path", "content"],
+                "edit_file" => &["path", "find", "replace", "replace_all"],
+                "grep" => &["pattern", "needle", "query", "limit"],
+                "run_shell" => &["command"],
+                _ => &[],
+            };
+            if !allowed.is_empty() {
+                if let Some(bad) = unknown_argument(args, allowed) {
+                    return Err(unknown_arg(&call.name, &bad, allowed));
+                }
+            }
             match call.name.as_str() {
                 "list_files" => {
                     let limit = tools::list_effective_limit(arg_u64(args, "limit"));
@@ -2335,6 +2353,77 @@ fn append_lesson(
 /// call can be formed correctly in one step.
 pub(crate) fn missing_arg(tool: &str, arg: &str, required: &str, example: &str) -> String {
     format!("missing arg: {arg} ({tool} requires: {required}; e.g. {example})")
+}
+
+/// Top-level keys of a JSON arguments object (depth-aware, like
+/// `value_start`): nested objects and string contents never
+/// contribute keys.
+pub(crate) fn argument_keys(json: &str) -> Vec<String> {
+    let mut keys = Vec::new();
+    let mut depth: i32 = 0;
+    let mut in_str = false;
+    let mut esc = false;
+    let mut str_start = 0usize;
+    let mut i = 0usize;
+    while i < json.len() {
+        let Some(c) = json[i..].chars().next() else { break };
+        let clen = c.len_utf8();
+        if in_str {
+            if esc {
+                esc = false;
+            } else if c == '\\' {
+                esc = true;
+            } else if c == '"' {
+                in_str = false;
+                if depth == 1 {
+                    let mut j = i + clen;
+                    while j < json.len() {
+                        let cj = json[j..].chars().next().unwrap_or(' ');
+                        if !cj.is_whitespace() {
+                            break;
+                        }
+                        j += cj.len_utf8();
+                    }
+                    if json[j..].starts_with(':') {
+                        if let Some(k) = parse_json_string(&json[str_start..]) {
+                            keys.push(k);
+                        }
+                    }
+                }
+            }
+            i += clen;
+            continue;
+        }
+        match c {
+            '"' => {
+                in_str = true;
+                str_start = i;
+            }
+            '{' | '[' => depth += 1,
+            '}' | ']' => depth -= 1,
+            _ => {}
+        }
+        i += clen;
+    }
+    keys
+}
+
+/// First argument key outside the tool's closed schema, if any.
+/// Closed schemas (cycle 412) are only half the contract if the
+/// runtime silently ignores unknown keys: a typo'd optional
+/// argument (`limt`) would fall back to defaults with no signal.
+pub(crate) fn unknown_argument(args: &str, allowed: &[&str]) -> Option<String> {
+    argument_keys(args)
+        .into_iter()
+        .find(|k| !allowed.contains(&k.as_str()))
+}
+
+/// Actionable unknown-argument error, mirroring `missing_arg`.
+pub(crate) fn unknown_arg(tool: &str, arg: &str, allowed: &[&str]) -> String {
+    format!(
+        "unknown arg: {arg} ({tool} takes: {}; no other arguments)",
+        allowed.join(", ")
+    )
 }
 
 /// Minimal JSON-object string-arg extraction (default build has no
@@ -3390,6 +3479,57 @@ mod tests {
             }),
             "missing-arg error not actionable: {:?}",
             tool_msgs.iter().map(|m| &m.content).collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn unknown_argument_is_rejected_not_ignored() {
+        // Closed schemas (cycle 412) are only half the contract:
+        // a typo'd optional/unknown argument (`limt`) silently
+        // fell back to defaults. Unknown keys are an error
+        // naming the key and the tool's allowed arguments, and
+        // the call must not execute.
+        let dir = std::env::temp_dir().join(format!("ab-unknownarg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let bad_call = crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![crate::provider::ToolCall {
+                id: "w1".to_string(),
+                name: "write_file".to_string(),
+                arguments: r#"{"path":"a.txt","content":"x","limt":3}"#.to_string(),
+            }],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            cost_usd: 0.0,
+            finish_reason: None,
+        };
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                bad_call,
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let _ = agent.run("write a file", true);
+        assert!(
+            !dir.join("a.txt").exists(),
+            "call with unknown argument executed anyway"
+        );
+        let all = seen.lock().unwrap();
+        assert!(
+            all.iter().any(|m| {
+                m.role == "tool"
+                    && m.content.contains("unknown arg: limt")
+                    && m.content.contains("write_file")
+            }),
+            "unknown-arg error not surfaced: {:?}",
+            all.iter().filter(|m| m.role == "tool").map(|m| &m.content).collect::<Vec<_>>()
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
