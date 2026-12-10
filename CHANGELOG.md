@@ -11055,6 +11055,40 @@
   byte-exact diffs incl. 70 randomized
   repetitive-line pairs, no difflib).
   Scorecard: 554/563 projects.
+- `grep` gains exclude-dir filter: mapped
+  from GNU grep(1) (man7.org, fetched cycle
+  556) — `--exclude-dir=GLOB` excludes
+  directories matching the glob during
+  recursive search (verified locally:
+  basename matching at any depth). Agent
+  and MCP grep now accept `exclude_dir`
+  (default none) and the direct grammar a
+  leading `exclude_dir=<glob>` token: a
+  file is out of scope when any ancestor
+  directory name relative to the search
+  root (the root itself excluded) matches
+  the glob, applied after the include and
+  exclude file filters and disclosed by
+  its own marker; excluded files are never
+  searched (so `files_without_match` never
+  lists them), and empty/unterminated
+  patterns refuse by name. Schema property
+  and `/tools` syntax updated. Tests
+  `grep_exclude_dir_option`,
+  `grep_tool_exclude_dir_argument`,
+  `grep_exclude_dir_tool`, and
+  `direct_grep_exclude_dir_token`
+  RED->GREEN. Suites: 482 default / 515
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 563 recorded: cron next-fire
+  calculator CLI from scratch (tools 5,
+  errors 0, tok 46599+20874, cached
+  29496) — PASS vs a hidden oracle checker
+  (agent suite 21 green; exact fire-time
+  lists incl. OR-rule/starred-step/Feb-29
+  edges and 60 randomized expressions).
+  Scorecard: 555/564 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

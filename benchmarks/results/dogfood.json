@@ -8073,6 +8073,21 @@
       "cost_usd": 0,
       "commit": "b184adb",
       "features": "grep gains byte-offset mode: optional byte_offset (default false) on agent+MCP grep plus -b on the direct grammar, prefixing output lines with the 0-based byte offset after the line number (path:line:offset: content; context lines path-line-offset- content; only-matching uses the matching part offset - the GNU -b field order and -o part-offset sense, verified locally incl. CRLF line starts); grep now splits raw bytes into owned lines with exact byte starts (trailing CR stripped per line, mirroring str::lines) so line offsets are exact file offsets while the lossy searched-text model is unchanged (part offsets are in that decoded text, identical for valid UTF-8 - disclosed in the schema). Line-less shapes (files_only/count_only/files_without_match/exists_only) refuse byte_offset by name. Schema property and /tools syntax updated. Tests grep_byte_offset_option, grep_tool_byte_offset_argument, grep_byte_offset_tool, direct_grep_byte_offset_flag RED->GREEN; fresh-project build (unified-diff CLI with hand-rolled LCS DP, no difflib)"
+    },
+    {
+      "cycle": 563,
+      "date": "2026-12-10",
+      "project": "Cron next-fire calculator cronnext.py + tests from scratch",
+      "checker": "agent suite green (21 tests) plus hidden oracle checker: independent field parser and day-iterating matcher matched exact fire-time lists on hand cases (strictly-after boundaries, OR rule, starred-step day rule, Feb 29/31, month-end skipping, Sunday as 0/7/SUN, steps and a/step forms, year boundaries) and 60 randomized valid expressions; validation order expression->start->count and all field-range/name/step error classes exact",
+      "result": "pass",
+      "perf_ms": 82282,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 46599,
+      "completion_tokens": 20874,
+      "cost_usd": 0,
+      "commit": "40f159d",
+      "features": "grep gains exclude-dir filter: optional exclude_dir (default none) on agent+MCP grep plus exclude_dir=<glob> leading token on the direct grammar, skipping files under any ancestor directory whose name matches the glob relative to the search root (the GNU --exclude-dir basename sense at any depth, verified locally; the search root itself is never excluded); applied after include and exclude glob filters, disclosed by its own marker, excluded files never searched (so files_without_match never lists them); empty/unterminated patterns refuse by name. Schema property and /tools syntax updated. Tests grep_exclude_dir_option, grep_tool_exclude_dir_argument, grep_exclude_dir_tool, direct_grep_exclude_dir_token RED->GREEN; fresh-project build (cron next-fire calculator)"
     }
   ]
 }

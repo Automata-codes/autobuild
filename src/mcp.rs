@@ -314,7 +314,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
-        "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset"],
+        "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir"],
         "autobuild_run" => &["command", "cwd", "timeout"],
         _ => &[],
     };
@@ -560,6 +560,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "byte_offset",
                 "{\"pattern\":\"needle\",\"byte_offset\":true}",
             )?;
+            let exclude_dir = typed_string_arg(
+                args,
+                "autobuild_grep",
+                "exclude_dir",
+                "{\"pattern\":\"needle\",\"exclude_dir\":\"vendor\"}",
+            )?;
             let max_per_file = crate::tools::grep_max_per_file_effective(invalid_u64_arg(
                 args,
                 "autobuild_grep",
@@ -580,7 +586,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             )?);
             let search_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                 .map_err(|e| e.to_string())?;
-            crate::tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset)
+            crate::tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir)
                 .map(|(hits, truncated, n)| {
                     if exists_only {
                         let base = if n > 0 { "found" } else { "(no matches)" };
@@ -2264,6 +2270,35 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("byte_offset"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grep_exclude_dir_tool() {
+        // MCP parity for exclude-dir grep (cycle 563):
+        // ancestor-directory glob scoping with disclosure;
+        // empty glob refuses by name.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-grepexd-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("vendor")).unwrap();
+        std::fs::write(dir.join("a.rs"), "needle\n").unwrap();
+        std::fs::write(dir.join("vendor/v.rs"), "needle\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_grep","arguments":{"pattern":"needle","exclude_dir":"vendor"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("a.rs"), "{r}");
+        assert!(!r.contains("v.rs"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_grep","arguments":{"pattern":"needle","exclude_dir":""}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("exclude_dir"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

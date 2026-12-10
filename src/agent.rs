@@ -597,7 +597,7 @@ impl<'a> Agent<'a> {
             // the direct surface, cycles 531/537). Anything
             // else stops flag parsing, so dash-led needles
             // (e.g. "-insulated") stay literal.
-            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset) = {
+            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir) = {
                 let mut s = needle.as_str();
                 let mut ci = false;
                 let mut ctx = 0usize;
@@ -614,6 +614,7 @@ impl<'a> Agent<'a> {
                 let mut include: Option<String> = None;
                 let mut exclude: Option<String> = None;
                 let mut byte_offset = false;
+                let mut exclude_dir: Option<String> = None;
                 let mut ctx_before = 0usize;
                 let mut ctx_after = 0usize;
                 loop {
@@ -629,6 +630,13 @@ impl<'a> Agent<'a> {
                         let tok: String =
                             r.chars().take_while(|c| !c.is_whitespace()).collect();
                         exclude = Some(tok.clone());
+                        s = &r[tok.len()..];
+                        continue;
+                    }
+                    if let Some(r) = t.strip_prefix("exclude_dir=") {
+                        let tok: String =
+                            r.chars().take_while(|c| !c.is_whitespace()).collect();
+                        exclude_dir = Some(tok.clone());
                         s = &r[tok.len()..];
                         continue;
                     }
@@ -837,7 +845,7 @@ impl<'a> Agent<'a> {
                     s = t;
                     break;
                 }
-                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset)
+                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir)
             };
             plan.push(match &scope_path {
                 Some(p) => format!("Search {p} text for {needle:?} (read-only)"),
@@ -851,7 +859,7 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
-                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset) {
+                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir) {
                     Ok((hits, truncated, n)) => {
                         let unit = if files_without_match {
                             "file(s) without match"
@@ -2313,7 +2321,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
             };
@@ -2703,6 +2711,12 @@ impl<'a> Agent<'a> {
                         "byte_offset",
                         "{\"pattern\":\"needle\",\"byte_offset\":true}",
                     )?;
+                    let exclude_dir = typed_string_arg(
+                        args,
+                        "grep",
+                        "exclude_dir",
+                        "{\"pattern\":\"needle\",\"exclude_dir\":\"vendor\"}",
+                    )?;
                     let max_per_file = tools::grep_max_per_file_effective(invalid_u64_arg(
                         args,
                         "grep",
@@ -2723,7 +2737,7 @@ impl<'a> Agent<'a> {
                     )?);
                     let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset)
+                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir)
                         .map(|(h, truncated, n)| {
                             if exists_only {
                                 let base = if n > 0 { "found" } else { "(no matches)" };
@@ -9468,6 +9482,58 @@ mod tests {
     }
 
     #[test]
+    fn grep_tool_exclude_dir_argument() {
+        // Exclude-dir grep (cycle 563): files under a
+        // directory whose name matches the glob are not
+        // searched (the GNU --exclude-dir sense), disclosed
+        // by their own marker.
+        let dir = std::env::temp_dir().join(format!("ab-grepexdagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("vendor/nested")).unwrap();
+        std::fs::create_dir_all(dir.join("keep")).unwrap();
+        std::fs::write(dir.join("a.rs"), "needle\n").unwrap();
+        std::fs::write(dir.join("vendor/v.rs"), "needle\n").unwrap();
+        std::fs::write(dir.join("vendor/nested/w.rs"), "needle\n").unwrap();
+        std::fs::write(dir.join("keep/k.rs"), "needle\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","exclude_dir":"vendor"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("a.rs"), "root file missing:\n{out}");
+        assert!(out.contains("k.rs"), "kept dir file missing:\n{out}");
+        assert!(!out.contains("v.rs"), "excluded dir file searched:\n{out}");
+        assert!(!out.contains("w.rs"), "nested excluded file searched:\n{out}");
+        assert!(out.contains("excluded by exclude_dir pattern"), "exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","exclude_dir":5}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: exclude_dir"), "wrong-type exclude_dir not refused:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","exclude_dir":"["}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("exclude_dir"), "unterminated glob not refused by name:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn grep_tool_byte_offset_argument() {
         // Byte-offset grep (cycle 562): match lines carry
         // the 0-based byte offset after the line number
@@ -11572,6 +11638,40 @@ mod tests {
         assert!(
             r.summary.starts_with("List failed:") && r.summary.contains("invalid depth"),
             "malformed depth not refused by name:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grep_exclude_dir_token() {
+        // Direct-grammar exclude_dir= parity (cycle 563): a
+        // leading exclude_dir=<glob> token skips matching
+        // directory names at any depth.
+        let dir = std::env::temp_dir().join(format!("ab-grepdirectexd-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("vendor/nested")).unwrap();
+        std::fs::create_dir_all(dir.join("keep")).unwrap();
+        std::fs::write(dir.join("a.rs"), "needle\n").unwrap();
+        std::fs::write(dir.join("vendor/v.rs"), "needle\n").unwrap();
+        std::fs::write(dir.join("vendor/nested/w.rs"), "needle\n").unwrap();
+        std::fs::write(dir.join("keep/k.rs"), "needle\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep exclude_dir=vendor needle", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("a.rs"), "direct exclude_dir= root file missing:\n{out}");
+        assert!(out.contains("k.rs"), "direct exclude_dir= kept file missing:\n{out}");
+        assert!(!out.contains("v.rs"), "direct exclude_dir= searched vendor:\n{out}");
+        assert!(!out.contains("w.rs"), "direct exclude_dir= searched nested:\n{out}");
+        assert!(
+            r.summary.contains("2 match"),
+            "direct exclude_dir= summary count wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
