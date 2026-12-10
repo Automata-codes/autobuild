@@ -11913,6 +11913,35 @@
   values and the agent correctly followed
   the specified SHA-1 algorithm instead).
   Scorecard: 579/589 projects.
+- `/clear` resets the sticky reasoning
+  drop: the cycle-584 drop otherwise
+  persisted for the provider's whole
+  lifetime, including across fresh
+  conversations. `Provider` gains a
+  default `reset_reasoning_drop()`
+  (no-op), `HttpProvider` clears its
+  AtomicBool, and `Agent::clear` calls
+  it — a re-trap in the new conversation
+  simply re-drops it then. Tests:
+  `reasoning_drop_is_sticky_across_turns`
+  extended (reset, then a third chat
+  re-requesting reasoning, payload-
+  captured) and new
+  `clear_resets_provider_reasoning_drop`
+  (stub-provider wiring through
+  `Agent::clear`), RED->GREEN. Suites:
+  559 default / 593 http green; release
+  http build ok; mock oracles OK then
+  0/2. Dogfood cycle 589 recorded:
+  disk-usage CLI from scratch (tools 8,
+  errors 0, tok 77512+16096, cached
+  65812) — PASS vs a hidden oracle
+  checker (agent suite 30 green; exact
+  totals incl. 50 randomized trees; two
+  initial checker failures were a
+  checker argv-unpacking bug, diagnosed
+  by manual reproduction).
+  Scorecard: 580/590 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

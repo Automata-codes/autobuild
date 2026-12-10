@@ -8463,6 +8463,21 @@
       "cost_usd": 0,
       "commit": "ee63542",
       "features": "/model surfaces the sticky reasoning-drop state (cycle 588): the /model handler rendering was extracted into model_line(cfg, effective_name, reasoning_dropped) preserving the cycle 121/126 marks, now appending a presence-only reasoning=dropped (sticky after empty replies) suffix when Agent::provider_reasoning_dropped is set (cycle 587 doctor parity). Test model_line_marks_reasoning_dropped RED->GREEN; existing /model tests unchanged green. Suites now 558 default / 592 http green; release http build ok; mock oracles OK then 0/2. Dogfood: TOTP CLI (tools 14, errors 0, tok 138575+24142, cached 99428, reasoning 17034) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 589,
+      "date": "2026-12-10",
+      "project": "Disk-usage CLI du.py (lstat recursive totals) + tests from scratch",
+      "checker": "agent suite green (30 tests) plus hidden oracle checker: independent lstat walker matched exact per-child/total output on hand trees (symlinks to file/dir/dangling never followed, dotfiles, byte-order sorting, empty dirs), unreadable-subdir warning case, and 50 randomized trees; two initial checker failures were a checker bug (run() argument unpacking iterated the path string into argv) diagnosed by manual reproduction, corrected and rerun green",
+      "result": "pass",
+      "perf_ms": 60348,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 77512,
+      "completion_tokens": 16096,
+      "cost_usd": 0,
+      "commit": "bd3b8ac",
+      "features": "/clear resets the sticky reasoning drop (cycle 589): Provider gains default reset_reasoning_drop() (no-op), HttpProvider clears its cycle-584 AtomicBool, and Agent::clear calls it so a fresh conversation re-enables reasoning (a re-trap simply re-drops it). Tests: reasoning_drop_is_sticky_across_turns extended (reset then third chat re-requests reasoning, payload-captured) and clear_resets_provider_reasoning_drop (stub-provider wiring through Agent::clear) RED->GREEN. Suites now 559 default / 593 http green; release http build ok; mock oracles OK then 0/2. Dogfood: du CLI (tools 8, errors 0, tok 77512+16096, cached 65812, reasoning 10035) PASS vs hidden oracle"
     }
   ]
 }

@@ -151,6 +151,11 @@ impl<'a> Agent<'a> {
         self.undo_stack.clear();
         self.usage_totals = (0, 0, 0, 0, 0.0);
         self.usage_turns = 0;
+        // Fresh conversation, fresh reasoning (cycle 589):
+        // undo the provider's sticky reasoning drop from a
+        // prior conversation's empty-reply trap (cycle 584);
+        // a re-trap simply re-drops it then.
+        self.provider.reset_reasoning_drop();
         // Persisted checkpoints clear with the conversation:
         // truncating the journal keeps a later process from
         // resurrecting frames this /clear discarded.
@@ -6045,6 +6050,51 @@ fn first_token(s: &str) -> String {
 mod tests {
     use super::*;
     use crate::config::Config;
+
+    /// Stub provider carrying a sticky reasoning-drop flag
+    /// (cycle 589 wiring test for Agent::clear).
+    struct DropStub(std::sync::atomic::AtomicBool);
+    impl crate::provider::Provider for DropStub {
+        fn name(&self) -> &str {
+            "http"
+        }
+        fn chat(
+            &self,
+            _messages: &[crate::provider::Message],
+            _tools: &[crate::provider::ToolDef],
+        ) -> Result<crate::provider::AssistantReply, String> {
+            Err("stub provider".to_string())
+        }
+        fn reasoning_dropped(&self) -> bool {
+            self.0.load(std::sync::atomic::Ordering::Relaxed)
+        }
+        fn reset_reasoning_drop(&self) {
+            self.0.store(false, std::sync::atomic::Ordering::Relaxed);
+        }
+    }
+
+    #[test]
+    fn clear_resets_provider_reasoning_drop() {
+        // /clear starts a fresh conversation (cycle 589):
+        // the provider's sticky reasoning drop from a prior
+        // conversation's empty-reply trap (cycle 584) resets
+        // with it; a re-trap would simply re-drop it.
+        let mut cfg = Config::default();
+        cfg.workspace =
+            std::env::temp_dir().join(format!("ab-clearreset-{}", std::process::id()));
+        std::fs::create_dir_all(&cfg.workspace).unwrap();
+        let mut agent = Agent::with_provider(
+            Box::new(DropStub(std::sync::atomic::AtomicBool::new(true))),
+            &cfg,
+        );
+        assert!(agent.provider_reasoning_dropped(), "stub starts dropped");
+        agent.clear();
+        assert!(
+            !agent.provider_reasoning_dropped(),
+            "clear must reset the provider reasoning drop"
+        );
+        let _ = std::fs::remove_dir_all(&cfg.workspace);
+    }
 
     #[test]
     fn generic_prompt_plans_without_touching_disk() {

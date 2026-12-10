@@ -164,6 +164,11 @@ pub trait Provider {
         false
     }
 
+    /// Clear the sticky reasoning drop (cycle 589: a fresh
+    /// conversation via /clear re-enables reasoning; a
+    /// re-trap simply re-drops it). Default no-op.
+    fn reset_reasoning_drop(&self) {}
+
     /// Single-shot convenience (older callers/tests): wraps `chat`.
     fn complete(
         &self,
@@ -445,6 +450,11 @@ impl Provider for HttpProvider {
 
     fn reasoning_dropped(&self) -> bool {
         self.drop_reasoning.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
+    fn reset_reasoning_drop(&self) {
+        self.drop_reasoning
+            .store(false, std::sync::atomic::Ordering::Relaxed);
     }
     fn chat(
         &self,
@@ -2098,10 +2108,11 @@ mod tests {
         let length_empty = r#"{"choices":[{"message":{"content":"","tool_calls":[]},"finish_reason":"length"}],"usage":{"prompt_tokens":100,"completion_tokens":16000,"reasoning_tokens":15900,"total_tokens":16100}}"#.to_string();
         let empty_stop = r#"{"choices":[{"message":{"content":"","tool_calls":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":0,"total_tokens":100}}"#.to_string();
         let recovered = r#"{"choices":[{"message":{"content":"recovered","tool_calls":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":5,"total_tokens":105}}"#.to_string();
+        let recovered2 = r#"{"choices":[{"message":{"content":"again-with-reasoning","tool_calls":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":4,"total_tokens":104}}"#.to_string();
 
         // Scenario A: length-exhausted turn 1 (retry also
         // empty), turn 2 must not re-request reasoning.
-        let (port, rx) = serve(vec![length_empty, empty_stop, recovered]);
+        let (port, rx) = serve(vec![length_empty, empty_stop, recovered, recovered2]);
         let provider = HttpProvider {
             endpoint: format!("http://127.0.0.1:{port}/chat"),
             model: muse.clone(),
@@ -2114,12 +2125,20 @@ mod tests {
         assert!(provider.reasoning_dropped(), "sticky flag must read back through the trait");
         let r2 = provider.chat(&[Message::user("again")], &[]).expect("turn 2 answers");
         assert_eq!(r2.content, "recovered");
+        // Scenario A2 (cycle 589): reset (the /clear path)
+        // re-enables reasoning for a fresh conversation; a
+        // re-trap on a later turn would simply re-drop it.
+        provider.reset_reasoning_drop();
+        assert!(!provider.reasoning_dropped(), "reset must clear the sticky flag");
+        let r3 = provider.chat(&[Message::user("third")], &[]).expect("turn 3 answers");
+        assert_eq!(r3.content, "again-with-reasoning");
         let bodies = rx.recv_timeout(std::time::Duration::from_secs(15)).expect("bodies");
-        assert_eq!(bodies.len(), 3, "expected 3 requests");
+        assert_eq!(bodies.len(), 4, "expected 4 requests");
         let v: Vec<serde_json::Value> = bodies.iter().map(|b| serde_json::from_slice(b).unwrap()).collect();
         assert_eq!(v[0]["reasoning"]["effort"], "max", "turn 1 attempt 1 asks reasoning");
         assert!(v[1].get("reasoning").is_none(), "turn 1 retry drops reasoning: {}", v[1]);
         assert!(v[2].get("reasoning").is_none(), "turn 2 must stay dropped (sticky): {}", v[2]);
+        assert_eq!(v[3]["reasoning"]["effort"], "max", "turn 3 after reset re-requests reasoning: {}", v[3]);
 
         // Scenario B: silent-thinking stop (empty content,
         // reasoning tokens spent, finish=stop) also drops.
