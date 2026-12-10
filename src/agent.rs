@@ -2241,7 +2241,7 @@ fn normalize_cache_path(path: &str) -> &str {
     p
 }
 
-fn decisive_contains_token(l: &str, tok: &str) -> bool {
+fn decisive_contains_token_pos(l: &str, tok: &str) -> Option<usize> {
     let mut from = 0usize;
     while let Some(rel) = l[from..].find(tok) {
         let start = from + rel;
@@ -2257,14 +2257,18 @@ fn decisive_contains_token(l: &str, tok: &str) -> bool {
             .map(|c| !c.is_ascii_alphabetic())
             .unwrap_or(true);
         if before_ok && after_ok {
-            return true;
+            return Some(l[..start].chars().count());
         }
         from = start + 1;
     }
-    false
+    None
 }
 
-fn decisive_strong_marker(l: &str, tok: &str) -> bool {
+fn decisive_contains_token(l: &str, tok: &str) -> bool {
+    decisive_contains_token_pos(l, tok).is_some()
+}
+
+fn decisive_strong_marker_pos(l: &str, tok: &str) -> Option<usize> {
     // Token-boundary match with a trailing plural 's' or verb
     // ending ('ed'/'ing') allowed ("errors:"/"FAILED" count,
     // "errorless"/"failsafe" do not): benign mentions must not
@@ -2304,11 +2308,15 @@ fn decisive_strong_marker(l: &str, tok: &str) -> bool {
             false
         };
         if before_ok && after_ok {
-            return true;
+            return Some(l[..start].chars().count());
         }
         from = start + 1;
     }
-    false
+    None
+}
+
+fn decisive_strong_marker(l: &str, tok: &str) -> bool {
+    decisive_strong_marker_pos(l, tok).is_some()
 }
 
 /// Decisive-signal tier for a line: 2 = strong (real failure),
@@ -2332,6 +2340,35 @@ pub(crate) fn decisive_marker_tier(line: &str) -> u8 {
     } else {
         0
     }
+}
+
+/// Char position of the marker that earned a line its tier:
+/// earliest strong-token occurrence wins; only when no strong
+/// marker exists does the earliest weak-token occurrence anchor.
+/// Used to window oversized decisive lines at the signal that
+/// actually made them decisive, not at any substring mention.
+pub(crate) fn decisive_marker_pos(line: &str) -> Option<usize> {
+    let l = line.to_lowercase();
+    let strong = ["error", "fail", "exception", "traceback", "denied"]
+        .iter()
+        .filter_map(|t| decisive_strong_marker_pos(&l, t))
+        .chain(
+            ["panic", "assert"]
+                .iter()
+                .filter_map(|t| l.find(t).map(|b| l[..b].chars().count())),
+        )
+        .min();
+    if strong.is_some() {
+        return strong;
+    }
+    let weak = l
+        .find("unresolved")
+        .map(|b| l[..b].chars().count())
+        .into_iter()
+        .chain(decisive_contains_token_pos(&l, "todo"))
+        .chain(decisive_contains_token_pos(&l, "fixme"))
+        .min();
+    weak
 }
 
 /// Decisive lines from the elided middle (errors, failures,
@@ -2368,15 +2405,7 @@ pub(crate) fn decisive_middle_segment(s: &str, budget: usize, count: usize) -> O
                     // prefix (long JSON/log lines bury the marker
                     // deep in the line, where a prefix shows none
                     // of it). Same cap and accounting either way.
-                    let lower = line.to_lowercase();
-                    let marker_char_pos = [
-                        "error", "fail", "panic", "exception", "traceback", "assert",
-                        "denied", "unresolved", "todo", "fixme",
-                    ]
-                    .iter()
-                    .filter_map(|t| lower.find(t))
-                    .min()
-                    .map(|b| lower[..b].chars().count());
+                    let marker_char_pos = decisive_marker_pos(line);
                     let win_start = match marker_char_pos {
                         Some(m) => m.saturating_sub(cap / 4).min(line_len - cap),
                         None => 0,
@@ -6752,6 +6781,35 @@ mod tests {
         assert!(
             out.contains("ERROR: tail detail here"),
             "oversized decisive line lost its marker:\n{out}"
+        );
+    }
+
+    #[test]
+    fn compaction_oversized_line_windows_at_strong_marker_not_weak() {
+        // The oversized-line window must anchor at the same tier
+        // that made the line decisive: a weak "todolist" mention
+        // early in the line must not pull the window away from
+        // the real ERROR marker deep in the same line.
+        let decisive = format!(
+            "{} todolist review {} ERROR: real detail {}",
+            "x".repeat(200),
+            "y".repeat(200),
+            "z".repeat(200)
+        );
+        let s = format!(
+            "{}\n{}\n{}",
+            "h".repeat(300),
+            decisive,
+            "m".repeat(300)
+        );
+        let out = compact_head_tail(&s, 240);
+        assert!(
+            out.contains("ERROR: real detail"),
+            "window anchored at weak mention, strong marker lost:\n{out}"
+        );
+        assert!(
+            !out.contains("todolist review"),
+            "window anchored at weak mention:\n{out}"
         );
     }
 

@@ -6993,6 +6993,21 @@
       "cost_usd": 0,
       "commit": "390cde8",
       "features": "oversized decisive lines window around the marker: when a decisive middle line exceeds the segment cap, the kept segment now windows around its first marker occurrence (cap/4 lead-in) instead of keeping only the prefix, so long JSON/log lines whose error sits deep in the line stay visible in compaction and shell readbacks; same cap and elision accounting; new test compaction_oversized_decisive_line_windows_around_marker (fixture marker space-separated after discovering glued markers correctly fail token boundaries); fresh-project build (readability metrics)"
+    },
+    {
+      "cycle": 491,
+      "date": "2026-12-10",
+      "project": "Morse-code translator CLI morse.py + tests from scratch",
+      "checker": "agent suite green (44 tests) plus hidden oracle checker vs independent ITU table: full alphabet/digits/punctuation exact both directions, word separation, round-trips, 40 randomized phrases, unsupported-character and malformed-token rejections, usage errors; first checker run had an oracle table typo for ( (agent correct), corrected and rerun in full",
+      "result": "pass",
+      "perf_ms": 49194,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 32687,
+      "completion_tokens": 14797,
+      "cost_usd": 0,
+      "commit": "2c0588a",
+      "features": "oversized decisive-line window anchors by tier: marker search for the kept window now returns the earliest strong-token occurrence (plural/ed/ing-aware) and only falls back to weak tokens when no strong marker exists, so a todolist mention early in a long line cannot pull the window away from the real ERROR marker deep in the same line; decisive_contains_token/strong_marker refactored to position-returning helpers shared by tier, outcome line, and segment picking; new test compaction_oversized_line_windows_at_strong_marker_not_weak; fresh-project build (morse translator)"
     }
   ]
 }

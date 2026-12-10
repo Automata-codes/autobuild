@@ -8936,6 +8936,32 @@
   hidden Fraction oracle checker (agent
   suite 24 green). Scorecard: 483/491
   projects.
+- Oversized windows anchor by tier: mapped
+  from compaction guidance (primary
+  compaction docs, fetched this cycle) —
+  summaries must retain what later turns
+  need. The oversized-line window from
+  cycle 490 anchored at the earliest
+  marker substring of any tier, so a
+  `todolist` mention early in a long line
+  could pull the kept window away from the
+  real ERROR marker deep in the same line.
+  Marker search now returns positions from
+  the same tier machinery (`decisive_marker_pos`:
+  earliest strong-token occurrence wins,
+  weak tokens only when no strong marker
+  exists), shared by segment picking and
+  verify outcome selection. Test
+  `compaction_oversized_line_windows_at_strong_marker_not_weak`
+  RED->GREEN. Suites: 366 default / 399 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 491
+  recorded: Morse-code translator CLI from
+  scratch (tools 5, errors 0, tok
+  32687+14797, cached 17860) — PASS vs a
+  hidden oracle checker (agent suite 44
+  green; one oracle table typo corrected and
+  rerun). Scorecard: 484/492 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
