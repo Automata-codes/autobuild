@@ -11194,6 +11194,46 @@
   checker tarfile-substring assertion
   widened to import lines with rerun).
   Scorecard: 558/567 projects.
+- `grep` gains multi-pattern OR: mapped
+  from GNU grep(1)'s multiple `-e` patterns
+  (man7.org, fetched cycle 556; OR selection,
+  `-v` complement and position-ordered
+  non-overlapping `-o` output verified
+  locally). Agent and MCP grep now accept a
+  `patterns` string array (new
+  `string_list_arg` helper with full JSON
+  string decoding including surrogate pairs;
+  wrong types refuse by name) and the direct
+  grammar leading `-e <pat>`/`-e<pat>`
+  tokens: additional patterns OR with the
+  primary in every mode (selection,
+  whole-line, word, case-insensitive,
+  invert), with first-matching-needle
+  anchoring for line windowing and
+  only-matching merging occurrences across
+  needles sorted by (start, needle order)
+  keeping greedily non-overlapping ones.
+  Empty entries and more than 16 total
+  patterns refuse by name at the seam.
+  Schema property and `/tools` syntax
+  updated. Tests `grep_multi_pattern_option`,
+  `grep_tool_multi_pattern_argument`,
+  `grep_multi_pattern_tool`, and
+  `direct_grep_multi_pattern_flag`
+  RED->GREEN (two expectations corrected:
+  OR counts selected lines; overlap case
+  isolated from stray occurrences). Suites:
+  498 default / 531 http green; release
+  http build ok; mock bench with oracles OK
+  then 0/2. Dogfood cycle 567 recorded:
+  Wavefront OBJ validator CLI from scratch
+  (tools 8, errors 0, tok 107222+24914,
+  cached 73876) — PASS vs a hidden oracle
+  checker (agent suite 64 green; exact
+  counts and first-error line numbers incl.
+  60 randomized valid documents and 150
+  mutations).
+  Scorecard: 559/568 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

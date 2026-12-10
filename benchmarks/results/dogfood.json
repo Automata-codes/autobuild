@@ -8133,6 +8133,21 @@
       "cost_usd": 0,
       "commit": "707c0fd",
       "features": "list_files gains exclude-dir filter: optional exclude_dir on agent+MCP list plus trailing exclude_dir=<glob> token on the direct grammar (any order with depth=/include=/exclude=), skipping entries under any ancestor directory matching the glob relative to the listing root (a directory entry matching itself is also skipped), applied after include and exclude with a seventh exact count in list_files_capped_filtered; exclusions disclosed by their own marker; empty/unterminated patterns refuse by name. Schema property, description, and /tools syntax updated. Tests list_exclude_dir_option, list_files_exclude_dir_argument, list_exclude_dir_tool, direct_list_exclude_dir_token RED->GREEN (two expectations corrected to the fixed include-first precedence and a closure lifetime annotation); fresh-project build (ustar tar archiver written directly in the 512-byte format; agent run recorded 4 genuine tool errors - repeated pattern-less grep calls - recovered); hidden-checker tarfile substring assertion widened to import lines (docstring mention only) with rerun"
+    },
+    {
+      "cycle": 567,
+      "date": "2026-12-10",
+      "project": "Wavefront OBJ validator CLI objcheck.py + tests from scratch",
+      "checker": "agent suite green (64 tests) plus hidden oracle checker: independent line parser and index resolver matched exact JSON counts and exact first-error line numbers on hand cases (negative relative indices in v/vt/vn slots, four element forms, finite-numeric rules, CRLF, comments/unknowns ignored) and 60 randomized valid documents plus 150 mutations with oracle-decided validity",
+      "result": "pass",
+      "perf_ms": 110415,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 107222,
+      "completion_tokens": 24914,
+      "cost_usd": 0,
+      "commit": "51bfad8",
+      "features": "grep gains multi-pattern OR: optional patterns array on agent+MCP grep (new string_list_arg helper with full JSON-string decoding incl. surrogate pairs, wrong types refused by name) plus leading -e <pat>/-e<pat> tokens on the direct grammar; additional patterns OR with the primary in every mode (selection, whole-line, word, CI, invert) with per-needle lowercase precomputation, first-matching-needle anchoring for line windowing, and only-matching merging occurrences across needles sorted by (start, needle order) keeping greedily non-overlapping occurrences (GNU -e/-o semantics verified locally: aa+a on aaa emits aa then a); empty entries and >16 total patterns refuse by name at the seam. Schema property and /tools syntax updated. Tests grep_multi_pattern_option, grep_tool_multi_pattern_argument, grep_multi_pattern_tool, direct_grep_multi_pattern_flag RED->GREEN (two expectations corrected: OR counts selected lines, overlap case isolated from stray a occurrences); fresh-project build (Wavefront OBJ validator)"
     }
   ]
 }

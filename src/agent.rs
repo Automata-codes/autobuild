@@ -667,7 +667,7 @@ impl<'a> Agent<'a> {
             // the direct surface, cycles 531/537). Anything
             // else stops flag parsing, so dash-led needles
             // (e.g. "-insulated") stay literal.
-            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir) = {
+            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, extra_patterns) = {
                 let mut s = needle.as_str();
                 let mut ci = false;
                 let mut ctx = 0usize;
@@ -685,10 +685,30 @@ impl<'a> Agent<'a> {
                 let mut exclude: Option<String> = None;
                 let mut byte_offset = false;
                 let mut exclude_dir: Option<String> = None;
+                let mut extra_patterns: Vec<String> = Vec::new();
                 let mut ctx_before = 0usize;
                 let mut ctx_after = 0usize;
                 loop {
                     let t = s.trim_start();
+                    // -e <pat> / -e<pat> extra patterns (cycle
+                    // 567): leading tokens collected in order;
+                    // the remaining text is the primary needle.
+                    if let Some(r) = t.strip_prefix("-e ") {
+                        let tok: String =
+                            r.chars().take_while(|c| !c.is_whitespace()).collect();
+                        extra_patterns.push(tok.clone());
+                        s = &r[tok.len()..];
+                        continue;
+                    }
+                    if t.len() > 2 && t.starts_with("-e") {
+                        let tok: String =
+                            t[2..].chars().take_while(|c| !c.is_whitespace()).collect();
+                        if !tok.is_empty() {
+                            extra_patterns.push(tok.clone());
+                            s = &t[2 + tok.len()..];
+                            continue;
+                        }
+                    }
                     if let Some(r) = t.strip_prefix("include=") {
                         let tok: String =
                             r.chars().take_while(|c| !c.is_whitespace()).collect();
@@ -915,7 +935,7 @@ impl<'a> Agent<'a> {
                     s = t;
                     break;
                 }
-                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir)
+                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, extra_patterns)
             };
             plan.push(match &scope_path {
                 Some(p) => format!("Search {p} text for {needle:?} (read-only)"),
@@ -929,7 +949,7 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
-                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir) {
+                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, extra_patterns) {
                     Ok((hits, truncated, n)) => {
                         let unit = if files_without_match {
                             "file(s) without match"
@@ -2391,7 +2411,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
             };
@@ -2812,6 +2832,13 @@ impl<'a> Agent<'a> {
                         "exists_only",
                         "{\"pattern\":\"needle\",\"exists_only\":true}",
                     )?;
+                    let patterns = string_list_arg(
+                        args,
+                        "grep",
+                        "patterns",
+                        "{\"pattern\":\"TODO\",\"patterns\":[\"FIXME\"]}",
+                    )?
+                    .unwrap_or_default();
                     let include = typed_string_arg(
                         args,
                         "grep",
@@ -2856,7 +2883,7 @@ impl<'a> Agent<'a> {
                     )?);
                     let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir)
+                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, patterns)
                         .map(|(h, truncated, n)| {
                             if exists_only {
                                 let base = if n > 0 { "found" } else { "(no matches)" };
@@ -4891,6 +4918,140 @@ pub(crate) fn typed_string_arg(
         }
     } else {
         Ok(None)
+    }
+}
+
+/// Optional string-array argument with presence-aware type
+/// validation (cycle 567): absent -> Ok(None); present array
+/// of strings -> Ok(Some(vec)); anything else (non-array,
+/// non-string elements, malformed JSON strings) -> Err naming
+/// the tool, argument, and an example. Values are decoded
+/// with JSON string escape rules.
+pub(crate) fn string_list_arg(
+    args: &str,
+    tool: &str,
+    key: &str,
+    example: &str,
+) -> Result<Option<Vec<String>>, String> {
+    if !argument_keys(args).iter().any(|k| k == key) {
+        return Ok(None);
+    }
+    let err = || {
+        format!(
+            "invalid arg: {key} ({tool} {key} must be an array of strings; e.g. {example})"
+        )
+    };
+    let chars: Vec<char> = args.chars().collect();
+    let needle: Vec<char> = format!("\"{key}\"").chars().collect();
+    let mut i = 0usize;
+    // Locate "key" then ':' then '['.
+    let mut found = None;
+    while i + needle.len() <= chars.len() {
+        if chars[i..i + needle.len()] == needle[..] {
+            found = Some(i + needle.len());
+            break;
+        }
+        i += 1;
+    }
+    let mut i = found.ok_or_else(err)?;
+    while i < chars.len() && chars[i].is_whitespace() {
+        i += 1;
+    }
+    if i >= chars.len() || chars[i] != ':' {
+        return Err(err());
+    }
+    i += 1;
+    while i < chars.len() && chars[i].is_whitespace() {
+        i += 1;
+    }
+    if i >= chars.len() || chars[i] != '[' {
+        return Err(err());
+    }
+    i += 1;
+    let mut out: Vec<String> = Vec::new();
+    loop {
+        while i < chars.len() && chars[i].is_whitespace() {
+            i += 1;
+        }
+        if i < chars.len() && chars[i] == ']' {
+            return Ok(Some(out));
+        }
+        if i >= chars.len() || chars[i] != '"' {
+            return Err(err());
+        }
+        i += 1;
+        let mut s = String::new();
+        loop {
+            if i >= chars.len() {
+                return Err(err());
+            }
+            let c = chars[i];
+            i += 1;
+            match c {
+                '"' => break,
+                '\\' => {
+                    if i >= chars.len() {
+                        return Err(err());
+                    }
+                    let e = chars[i];
+                    i += 1;
+                    match e {
+                        '"' | '\\' | '/' => s.push(e),
+                        'b' => s.push('\u{8}'),
+                        'f' => s.push('\u{c}'),
+                        'n' => s.push('\n'),
+                        'r' => s.push('\r'),
+                        't' => s.push('\t'),
+                        'u' => {
+                            let hex4 = |i: &mut usize| -> Result<u32, String> {
+                                if *i + 4 > chars.len() {
+                                    return Err(err());
+                                }
+                                let mut v = 0u32;
+                                for k in 0..4 {
+                                    let d = chars[*i + k]
+                                        .to_digit(16)
+                                        .ok_or_else(err)?;
+                                    v = v * 16 + d;
+                                }
+                                *i += 4;
+                                Ok(v)
+                            };
+                            let mut code = hex4(&mut i)?;
+                            if (0xD800..0xDC00).contains(&code) {
+                                if i + 1 >= chars.len()
+                                    || chars[i] != '\\'
+                                    || chars[i + 1] != 'u'
+                                {
+                                    return Err(err());
+                                }
+                                i += 2;
+                                let lo = hex4(&mut i)?;
+                                if !(0xDC00..0xE000).contains(&lo) {
+                                    return Err(err());
+                                }
+                                code = 0x10000 + ((code - 0xD800) << 10) + (lo - 0xDC00);
+                            }
+                            s.push(char::from_u32(code).ok_or_else(err)?);
+                        }
+                        _ => return Err(err()),
+                    }
+                }
+                _ => s.push(c),
+            }
+        }
+        out.push(s);
+        while i < chars.len() && chars[i].is_whitespace() {
+            i += 1;
+        }
+        if i < chars.len() && chars[i] == ',' {
+            i += 1;
+            continue;
+        }
+        if i < chars.len() && chars[i] == ']' {
+            return Ok(Some(out));
+        }
+        return Err(err());
     }
 }
 
@@ -9760,6 +9921,62 @@ mod tests {
     }
 
     #[test]
+    fn grep_tool_multi_pattern_argument() {
+        // Multi-pattern grep (cycle 567): additional
+        // patterns OR with the primary (the -e sense);
+        // wrong-type patterns refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-grepmpagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.txt"),
+            "TODO one\nFIXME two\nplain\nTODO and FIXME both\n",
+        )
+        .unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"TODO","patterns":["FIXME"]}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains(":1: TODO one"), "primary hit missing:\n{out}");
+        assert!(out.contains(":2: FIXME two"), "extra-pattern hit missing:\n{out}");
+        assert!(out.contains(":4: TODO and FIXME both"), "both-line missing:\n{out}");
+        assert!(!out.contains(":3:"), "plain line leaked:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"TODO","patterns":"FIXME"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: patterns"), "string patterns not refused:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"TODO","patterns":[1]}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: patterns"), "numeric element not refused:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"TODO","patterns":[""]}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("patterns"), "empty element refusal unnamed:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn grep_tool_exclude_dir_argument() {
         // Exclude-dir grep (cycle 563): files under a
         // directory whose name matches the glob are not
@@ -12014,6 +12231,36 @@ mod tests {
             "malformed depth not refused by name:\n{}",
             r.summary
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grep_multi_pattern_flag() {
+        // Direct-grammar -e parity (cycle 567): leading
+        // -e <pat> tokens add OR patterns to the needle.
+        let dir = std::env::temp_dir().join(format!("ab-grepdirectmp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.txt"),
+            "TODO one\nFIXME two\nplain\n",
+        )
+        .unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep -e FIXME TODO", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains(":1: TODO one"), "direct -e primary hit missing:\n{out}");
+        assert!(out.contains(":2: FIXME two"), "direct -e extra hit missing:\n{out}");
+        assert!(!out.contains(":3:"), "direct -e leaked plain line:\n{out}");
+        let r = agent.run("grep -eFIXME TODO", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains(":2: FIXME two"), "direct attached -e hit missing:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

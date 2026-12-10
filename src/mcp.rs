@@ -302,8 +302,8 @@ const KNOWN_TOOLS: [&str; 7] = [
 /// privilege per MCP security guidance for local servers).
 fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<String, String> {
     use crate::agent::{
-        argument_keys, invalid_bool_arg, invalid_u64_arg, required_string_arg, typed_string_arg,
-        unknown_arg, unknown_argument,
+        argument_keys, invalid_bool_arg, invalid_u64_arg, required_string_arg, string_list_arg,
+        typed_string_arg, unknown_arg, unknown_argument,
     };
     let ws = &cfg.workspace;
     // Closed-schema enforcement (cycle 413), mirroring the agent
@@ -314,7 +314,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
-        "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir"],
+        "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns"],
         "autobuild_run" => &["command", "cwd", "timeout"],
         _ => &[],
     };
@@ -591,6 +591,13 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "exists_only",
                 "{\"pattern\":\"needle\",\"exists_only\":true}",
             )?;
+            let patterns = string_list_arg(
+                args,
+                "autobuild_grep",
+                "patterns",
+                "{\"pattern\":\"TODO\",\"patterns\":[\"FIXME\"]}",
+            )?
+            .unwrap_or_default();
             let include = typed_string_arg(
                 args,
                 "autobuild_grep",
@@ -635,7 +642,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             )?);
             let search_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                 .map_err(|e| e.to_string())?;
-            crate::tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir)
+            crate::tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, patterns)
                 .map(|(hits, truncated, n)| {
                     if exists_only {
                         let base = if n > 0 { "found" } else { "(no matches)" };
@@ -2433,6 +2440,33 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("exclude_dir"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grep_multi_pattern_tool() {
+        // MCP parity for multi-pattern grep (cycle 567):
+        // patterns array ORs with pattern; non-array refuses.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-grepmp-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "TODO one\nFIXME two\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_grep","arguments":{"pattern":"TODO","patterns":["FIXME"]}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("TODO one"), "{r}");
+        assert!(r.contains("FIXME two"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_grep","arguments":{"pattern":"TODO","patterns":5}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("patterns"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
