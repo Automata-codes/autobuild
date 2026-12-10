@@ -6510,6 +6510,34 @@
   whitespace counting, exact errors, executable
   cwd-independent wrapper). Scorecard:
   393/400 projects.
+- Missing-argument errors are actionable:
+  mapped from the writing-effective-tools
+  guidance (anthropic.com/engineering/writing-tools-for-agents)
+  and the frontier tools guide (frontier
+  provider docs), both fetched this cycle —
+  return meaningful context, optimize token
+  efficiency, and prompt-engineer error
+  responses with specific, corrected examples
+  rather than opaque errors. Scanning recent
+  dogfood logs found the only tool error was a
+  bare `missing arg: path`. Both dispatch
+  surfaces (agent tools and MCP tools/call)
+  now share a `missing_arg` helper naming the
+  tool, its full required-arg list, and an
+  example call shape, so the next call can be
+  formed correctly in one step. Tests
+  `missing_arg_errors_name_tool_requirements_and_example`
+  (agent + MCP twins). Suites 301 default /
+  327 http green (zero warnings); release http
+  build ok; mock bench 0/2 documented. Dogfood
+  cycle 400 recorded: README generated from
+  existing package code (tools 10, errors 0,
+  tok 36180+6282, cached 23328) — PASS vs an
+  external checker (code unchanged, exact
+  signatures/CLI documented, every fenced
+  Python block executed, documented JSON
+  equals live CLI output). Scorecard:
+  394/401 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

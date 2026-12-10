@@ -5628,6 +5628,21 @@
       "cost_usd": 0,
       "commit": "0089836",
       "features": "incomplete(verify_failed) lessons now carry the decisive verify outcome line (stored in the cached-failure signature) alongside command+exit, so episodic reflection records what failed; test verify_failed_lesson_carries_decisive_outcome_line; fresh-project build (terminal diagnosis)"
+    },
+    {
+      "cycle": 400,
+      "date": "2026-12-09",
+      "project": "README generated from existing textstats package code (docs-only)",
+      "checker": "code md5 unchanged; README documents exact signatures/CLI/error table/tokenization and edge cases; every fenced python block executed successfully from project dir; documented JSON outcome equals live CLI output for sample inputs; hidden API probes (apostrophes, ties, empty text, line semantics)",
+      "result": "pass",
+      "perf_ms": 21309,
+      "tools": 10,
+      "tool_errors": 0,
+      "prompt_tokens": 36180,
+      "completion_tokens": 6282,
+      "cost_usd": 0,
+      "commit": "9baca71",
+      "features": "missing-argument tool errors are actionable on both surfaces: name the tool, full required-arg list, and an example call shape (shared missing_arg helper wired through agent and MCP dispatch); tests missing_arg_errors_name_tool_requirements_and_example + MCP twin; fresh-project build (README from code)"
     }
   ]
 }

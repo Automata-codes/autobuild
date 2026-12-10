@@ -1285,7 +1285,9 @@ impl<'a> Agent<'a> {
                     Ok(body)
                 }
                 "read_file" => {
-                    let path = arg_string(args, "path").ok_or("missing arg: path")?;
+                    let path = arg_string(args, "path").ok_or_else(|| {
+                        missing_arg("read_file", "path", "path", "{\"path\":\"a.txt\"}")
+                    })?;
                     let offset = arg_u64(args, "offset").unwrap_or(0) as usize;
                     let limit = tools::read_effective_limit(arg_u64(args, "limit"));
                     let cache_key =
@@ -1315,7 +1317,14 @@ impl<'a> Agent<'a> {
                     Ok(text)
                 }
                 "write_file" => {
-                    let path = arg_string(args, "path").ok_or("missing arg: path")?;
+                    let path = arg_string(args, "path").ok_or_else(|| {
+                        missing_arg(
+                            "write_file",
+                            "path",
+                            "path, content",
+                            "{\"path\":\"a.txt\",\"content\":\"...\"}",
+                        )
+                    })?;
                     let content = arg_string(args, "content").unwrap_or_default();
                     let p = tools::write_file(ws, &path, &content, approved)
                         .map_err(|e| e.to_string())?;
@@ -1323,7 +1332,14 @@ impl<'a> Agent<'a> {
                     Ok(format!("wrote {} ({} bytes)", p.display(), content.len()))
                 }
                 "append_file" => {
-                    let path = arg_string(args, "path").ok_or("missing arg: path")?;
+                    let path = arg_string(args, "path").ok_or_else(|| {
+                        missing_arg(
+                            "append_file",
+                            "path",
+                            "path, content",
+                            "{\"path\":\"a.txt\",\"content\":\"...\"}",
+                        )
+                    })?;
                     let content = arg_string(args, "content").unwrap_or_default();
                     let p = tools::append_file(ws, &path, &content, approved)
                         .map_err(|e| e.to_string())?;
@@ -1331,8 +1347,22 @@ impl<'a> Agent<'a> {
                     Ok(format!("appended {} ({} bytes)", p.display(), content.len()))
                 }
                 "edit_file" => {
-                    let path = arg_string(args, "path").ok_or("missing arg: path")?;
-                    let find = arg_string(args, "find").ok_or("missing arg: find")?;
+                    let path = arg_string(args, "path").ok_or_else(|| {
+                        missing_arg(
+                            "edit_file",
+                            "path",
+                            "path, find, replace",
+                            "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\"}",
+                        )
+                    })?;
+                    let find = arg_string(args, "find").ok_or_else(|| {
+                        missing_arg(
+                            "edit_file",
+                            "find",
+                            "path, find, replace",
+                            "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\"}",
+                        )
+                    })?;
                     let repl = arg_string(args, "replace").unwrap_or_default();
                     let replace_all = arg_bool(args, "replace_all");
                     let (p, count) =
@@ -1345,7 +1375,9 @@ impl<'a> Agent<'a> {
                     let pattern = arg_string(args, "pattern")
                         .or_else(|| arg_string(args, "needle"))
                         .or_else(|| arg_string(args, "query"))
-                        .ok_or("missing arg: pattern")?;
+                        .ok_or_else(|| {
+                            missing_arg("grep", "pattern", "pattern", "{\"pattern\":\"needle\"}")
+                        })?;
                     let limit = tools::grep_effective_limit(arg_u64(args, "limit"), 50);
                     tools::grep_capped(ws, &pattern, limit)
                         .map(|(h, truncated)| {
@@ -1361,7 +1393,9 @@ impl<'a> Agent<'a> {
                         .map_err(|e| e.to_string())
                 }
                 "run_shell" => {
-                    let command = arg_string(args, "command").ok_or("missing arg: command")?;
+                    let command = arg_string(args, "command").ok_or_else(|| {
+                        missing_arg("run_shell", "command", "command", "{\"command\":\"cargo test\"}")
+                    })?;
                     let out = tools::run_shell(
                         ws,
                         &command,
@@ -2164,6 +2198,15 @@ fn append_lesson(
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         let _ = f.write_all(line.as_bytes());
     }
+}
+
+/// Actionable missing-argument error (tool-design guidance:
+/// prompt-engineer error responses with a correctly formatted
+/// example instead of an opaque code). Names the tool, the full
+/// required-argument list, and an example call shape so the next
+/// call can be formed correctly in one step.
+pub(crate) fn missing_arg(tool: &str, arg: &str, required: &str, example: &str) -> String {
+    format!("missing arg: {arg} ({tool} requires: {required}; e.g. {example})")
 }
 
 /// Minimal JSON-object string-arg extraction (default build has no
@@ -3138,6 +3181,53 @@ mod tests {
             after[0].content.contains("hello") && !after[0].content.contains("exploration budget"),
             "re-read after failed edit was blocked: {}",
             after[0].content
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn missing_arg_errors_name_tool_requirements_and_example() {
+        // Tool errors steer the next call: a bare "missing arg:
+        // path" (observed live) names neither the tool nor its
+        // other required args. The error must carry the tool,
+        // the full required list, and a correctly formed example.
+        let dir = std::env::temp_dir().join(format!("ab-missingarg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let bad_call = crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![crate::provider::ToolCall {
+                id: "w1".to_string(),
+                name: "write_file".to_string(),
+                arguments: "{}".to_string(),
+            }],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            cost_usd: 0.0,
+            finish_reason: None,
+        };
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                bad_call,
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let _ = agent.run("write a file", true);
+        let all = seen.lock().unwrap();
+        let tool_msgs: Vec<&Message> = all.iter().filter(|m| m.role == "tool").collect();
+        assert!(
+            tool_msgs.iter().any(|m| {
+                m.content.contains("missing arg: path")
+                    && m.content.contains("write_file requires: path, content")
+                    && m.content.contains(r#"{"path":"a.txt","content":"..."}"#)
+            }),
+            "missing-arg error not actionable: {:?}",
+            tool_msgs.iter().map(|m| &m.content).collect::<Vec<_>>()
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
