@@ -6813,6 +6813,21 @@
       "cost_usd": 0,
       "commit": "3ac266b",
       "features": "custom tool-call parsing: chat custom{name,input} and Responses-style {type:custom_tool_call,call_id,name,input} entries now parse into the same ToolCall shape (id from id or call_id, deduped as before; nameless dropped), so free-form tool calls execute instead of dropping as nameless; new test parse_accepts_custom_tool_calls; fresh-project build (jsonmerge CLI)"
+    },
+    {
+      "cycle": 479,
+      "date": "2026-12-10",
+      "project": ".env diff CLI envdiff.py + tests from scratch",
+      "checker": "agent suite green (47 tests) plus hidden oracle checker: exact added/changed/removed/unchanged diffs vs independent dict oracle (60 randomized env pairs), values with =/# /quotes/spaces preserved verbatim, comments/blank lines, CRLF, old-first error precedence, malformed/duplicate keys, arg errors",
+      "result": "pass",
+      "perf_ms": 65193,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 54795,
+      "completion_tokens": 18144,
+      "cost_usd": 0,
+      "commit": "d723b4f",
+      "features": "notes excerpt surfaces elided first unchecked item: when head+tail elision drops the first checklist item into the middle, load_notes_excerpt appends an explicit [next unchecked from elided middle] checklist line (120-char clipped) so resume plan line and doctor name the true next item; small notes byte-identical; new test notes_excerpt_surfaces_first_unchecked_from_elided_middle; fresh-project build (envdiff)"
     }
   ]
 }

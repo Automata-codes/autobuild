@@ -8629,6 +8629,32 @@
   39980) — PASS vs a hidden oracle checker
   (agent suite 56 green). Scorecard: 471/479
   projects.
+- Notes excerpt surfaces the elided next
+  item: mapped from memory guidance
+  (primary memory docs, fetched this cycle)
+  — persistent notes carry knowledge across
+  sessions, loaded bounded at session start.
+  Our NOTES.md excerpt is head+tail over
+  6,000 chars, so the first unchecked
+  checklist item could fall in the elided
+  middle while a later item survived in the
+  tail: a fresh session (and doctor) would
+  name the wrong next item or none.
+  `load_notes_excerpt` now appends an
+  explicit `[next unchecked from elided
+  middle]` checklist line (item clipped to
+  120 chars) whenever the true first
+  unchecked item is not already in the
+  excerpt; small notes stay byte-identical.
+  Test `notes_excerpt_surfaces_first_unchecked_from_elided_middle`
+  RED->GREEN. Suites: 358 default / 391 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 479
+  recorded: .env diff CLI from scratch
+  (tools 6, errors 0, tok 54795+18144, cached
+  31928) — PASS vs a hidden oracle checker
+  (agent suite 47 green). Scorecard: 472/480
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

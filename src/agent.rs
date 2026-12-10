@@ -3065,7 +3065,23 @@ pub(crate) fn resolve_lessons_path(
 /// unreadable, or empty after BOM strip.
 pub fn load_notes_excerpt(workspace: &Path) -> Option<String> {
     let text = tools::read_file(workspace, "NOTES.md", 256 * 1024).ok()?;
-    lessons_excerpt_from_trimmed(&text)
+    let mut excerpt = lessons_excerpt_from_trimmed(&text)?;
+    // Elision honesty for resume: when the head+tail excerpt drops
+    // the middle, the first unchecked checklist item can fall in
+    // the elided span while a later one survives in the tail — a
+    // fresh session would then pick up the wrong "next" item.
+    // Surface the true first unchecked item explicitly (as a
+    // checklist line, so first_unchecked/count surfaces see it)
+    // whenever it is not already in the excerpt.
+    if let Some(item) = first_unchecked_checklist_item(&text) {
+        if !excerpt.contains(&item) {
+            excerpt.push_str(&format!(
+                "\n[next unchecked from elided middle]\n- [ ] {}",
+                truncate(&item, 120)
+            ));
+        }
+    }
+    Some(excerpt)
 }
 
 /// Unchecked feature-checklist items in notes text: lines whose
@@ -5599,6 +5615,45 @@ mod tests {
             "cached-failure note never fed back"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn notes_excerpt_surfaces_first_unchecked_from_elided_middle() {
+        // Resume continuity: the head+tail excerpt can elide the
+        // first unchecked checklist item in the middle, so a fresh
+        // session (and doctor) would name a later item or none.
+        // The excerpt must surface it explicitly when elided.
+        let dir = std::env::temp_dir().join(format!("ab-notesmid-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut body = String::new();
+        for i in 0..60 {
+            body.push_str(&format!("progress note number {i} with some text\n"));
+        }
+        body.push_str("- [ ] middle-next-item\n");
+        for i in 0..140 {
+            body.push_str(&format!("later progress entry number {i} with text\n"));
+        }
+        assert!(body.chars().count() > 6000, "fixture must force elision");
+        std::fs::write(dir.join("NOTES.md"), &body).unwrap();
+        let excerpt = load_notes_excerpt(&dir).expect("notes lost");
+        assert!(
+            excerpt.contains("[next unchecked from elided middle]"),
+            "elided-next marker missing:\n{excerpt}"
+        );
+        assert_eq!(
+            first_unchecked_checklist_item(&excerpt).as_deref(),
+            Some("middle-next-item"),
+            "{excerpt}"
+        );
+        // Small notes are untouched: no marker, byte-identical text.
+        let dir2 = std::env::temp_dir().join(format!("ab-notessmall-{}", std::process::id()));
+        std::fs::create_dir_all(&dir2).unwrap();
+        std::fs::write(dir2.join("NOTES.md"), "- [ ] small item\n").unwrap();
+        let small = load_notes_excerpt(&dir2).expect("small notes lost");
+        assert_eq!(small, "- [ ] small item\n");
+        assert!(!small.contains("[next unchecked"), "{small}");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
     }
 
     #[test]
