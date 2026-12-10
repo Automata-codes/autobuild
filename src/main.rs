@@ -162,6 +162,19 @@ fn main() -> ExitCode {
                 let _ = store.append("assistant", &result.summary);
             }
             session::render_turn(&prompt, &result);
+            // Discoverability: one-shot exits lose the in-memory
+            // stack view, but the journal persists — tell the
+            // operator the edits remain undoable interactively.
+            let depth = agent.undo_depth();
+            if depth > 0 {
+                let mut err = std::io::stderr().lock();
+                out_line(
+                    &mut err,
+                    &format!(
+                        "note: {depth} turn(s) of edits are undoable from an interactive session (/undo)\n"
+                    ),
+                );
+            }
             ExitCode::SUCCESS
         }
     }

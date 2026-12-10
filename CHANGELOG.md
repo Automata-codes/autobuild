@@ -8164,6 +8164,29 @@
   tier-table oracle (50 randomized parcel
   lists; agent suite 35 green). Scorecard:
   454/462 projects.
+- One-shot undo discoverability: mapped
+  from interactive-mode guidance (provider
+  docs, fetched this cycle) — recovery
+  affordances must be visible where the user
+  is. The undo journal persists on disk, but
+  one-shot runs exited silently, so journaled
+  edits looked gone once the process ended.
+  `Agent::undo_depth()` now exposes the
+  journaled turn count, and one-shot mode
+  prints a stderr note when depth > 0:
+  `note: N turn(s) of edits are undoable
+  from an interactive session (/undo)`.
+  Test `undo_depth_tracks_journal`
+  RED->GREEN; the note itself was verified
+  live in the dogfood log (`note: 3 turn(s)
+  ...`). Suites: 346 default / 374 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 462
+  recorded: student grade calculator CLI
+  from scratch (tools 7, errors 0, tok
+  59686+19384, cached 40108) — PASS vs a
+  hidden Fraction oracle (agent suite 42
+  green). Scorecard: 455/463 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

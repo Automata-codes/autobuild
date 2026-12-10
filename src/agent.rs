@@ -167,6 +167,12 @@ impl<'a> Agent<'a> {
         self.undo_stack.push(frame);
     }
 
+    /// Undoable turns currently journaled (in-memory stack,
+    /// replayed from disk at construction).
+    pub fn undo_depth(&self) -> usize {
+        self.undo_stack.len()
+    }
+
     /// Undo the most recent turn's file edits: restore each
     /// touched file's exact before-bytes (or remove it if the
     /// turn created it). Returns the restored paths, or None
@@ -4708,6 +4714,32 @@ mod tests {
         let (p, c, cached, reasoning, cost) = agent.usage_totals();
         assert_eq!((p, c, cached, reasoning), (150, 15, 40, 5));
         assert!((cost - 0.35).abs() < 1e-12, "cost total off: {cost}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn undo_depth_tracks_journal() {
+        // Discoverability surface: one-shot runs report how many
+        // turns remain undoable in a later interactive session.
+        let dir = std::env::temp_dir().join(format!("ab-undodepth-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from([
+                edit_reply("hello", "world"),
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        assert_eq!(agent.undo_depth(), 0);
+        agent.run("change a.txt", true);
+        assert_eq!(agent.undo_depth(), 1);
+        let _ = agent.undo_last_turn();
+        assert_eq!(agent.undo_depth(), 0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

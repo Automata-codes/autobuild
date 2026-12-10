@@ -6558,6 +6558,21 @@
       "cost_usd": 0,
       "commit": "2f102e0",
       "features": "session /usage totals: Agent accumulates prompt/completion/cached/reasoning/cost and turn count across run() turns (saturating, /clear resets) and REPL /usage renders them with cache share of prompt, so session cost/cache behavior is inspectable like /usage Session blocks instead of only per-turn perf lines; new tests usage_totals_accumulate_across_turns + slash_usage_shows_session_totals; fresh-project build (shipping calculator)"
+    },
+    {
+      "cycle": 462,
+      "date": "2026-12-10",
+      "project": "Student grade calculator CLI grades.py + tests from scratch",
+      "checker": "agent suite green (42 tests) plus hidden Fraction oracle: exact means rounded half-up (85.125 case, 89.995-style boundary round-ups), letter grades from rounded averages, class_average from unrounded means, pass_count, 40 randomized student lists matched exactly, sorted-key single-line output, every schema/file/arg error class",
+      "result": "pass",
+      "perf_ms": 81892,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 59686,
+      "completion_tokens": 19384,
+      "cost_usd": 0,
+      "commit": "dd088c3",
+      "features": "one-shot undo discoverability: Agent::undo_depth() accessor plus a stderr note after one-shot runs when depth>0 (note: N turn(s) of edits are undoable from an interactive session (/undo)), so persisted journal edits do not become invisible when the process exits; verified live in the dogfood log (note: 3 turn(s)...); new test undo_depth_tracks_journal; fresh-project build (grade calculator)"
     }
   ]
 }
