@@ -6873,6 +6873,21 @@
       "cost_usd": 0,
       "commit": "8c641e6",
       "features": "grep long-line match window: hit lines over the 500-char cap now window around the first needle occurrence (150 chars lead-in, leading ellipsis when past the head) instead of clipping at the line head and hiding matches past char 500 on minified/blob lines; elision accounting unchanged (500 kept, rest counted); new test grep_long_line_windows_around_match; fresh-project build (stopwatch wrapper)"
+    },
+    {
+      "cycle": 483,
+      "date": "2026-12-10",
+      "project": "Whitespace/style checker CLI pycheck.py + tests from scratch",
+      "checker": "agent suite green (42 tests) plus hidden oracle checker: independent rule implementation matched exactly on handcrafted cases (multi-rule lines, boundaries, unicode lengths, CRLF) and 40 randomized files, plus max-line/file/arg error classes; first checker run wrongly expected usage for --max-line after a file (agent treats it as a filename per its documented parse), corrected and rerun",
+      "result": "pass",
+      "perf_ms": 83207,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 53159,
+      "completion_tokens": 29079,
+      "cost_usd": 0,
+      "commit": "c8f6523",
+      "features": "retrieval long-line windowing: pre-retrieval relevant-context hits now window around the first salient task token matching the line (anchor-stable across per-token scoring so hit dedup still merges), instead of head-clipping at 500 chars and hiding the salient term past the cap; same quantified elision accounting as grep; new test relevant_context_windows_long_lines_around_salient_token; fresh-project build (style checker)"
     }
   ]
 }

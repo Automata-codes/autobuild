@@ -2584,6 +2584,15 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
                 continue;
             }
             let line_words = line.split_whitespace().count().max(1);
+            // Window anchor: the first salient token (in task
+            // token order) matching this line. Stable across the
+            // per-token loop below, so dedup by hit string still
+            // merges tokens scoring on the same line.
+            let anchor = tokens
+                .iter()
+                .find(|t| token_matches(line, t))
+                .map(|s| s.as_str())
+                .unwrap_or("");
             for (ti, tok) in tokens.iter().enumerate() {
                 if !token_matches(line, tok) {
                     continue;
@@ -2603,7 +2612,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
                     "{}:{}: {}",
                     path.display(),
                     idx + 1,
-                    tools::bounded_line_content(line.trim())
+                    tools::bounded_line_around(line.trim(), anchor)
                 );
                 let tf = token_occurrences(line, tok);
                 if let Some(entry) = scored.iter_mut().find(|(l, _, _, _)| l == &hit) {
@@ -8869,6 +8878,29 @@ mod tests {
             "summary should name the empty-reply abort: {}",
             r.summary
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevant_context_windows_long_lines_around_salient_token() {
+        // Retrieval parity with grep hit windows: a salient token
+        // past char 500 of a long line must stay visible in the
+        // excerpt (windowed around it), not clipped at the head
+        // where the model never sees why the line was retrieved.
+        let dir = std::env::temp_dir().join(format!("ab-relwin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let line = format!("{} zeta_token {}", "a".repeat(600), "b".repeat(600));
+        std::fs::write(dir.join("long.py"), format!("{line}\n")).unwrap();
+        let ctx = relevant_context(&dir, "fix zeta_token bug");
+        let hit = ctx
+            .lines()
+            .find(|l| l.contains("long.py:1:"))
+            .expect("long-line retrieval hit missing");
+        assert!(
+            hit.contains("zeta_token"),
+            "salient token clipped out of retrieval excerpt:\n{hit}"
+        );
+        assert!(hit.contains("(+"), "elision unquantified:\n{hit}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

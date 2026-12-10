@@ -8729,6 +8729,32 @@
   expectation corrected — a command literally
   named `--` is a missing executable, not a
   usage error). Scorecard: 475/483 projects.
+- Retrieval windows long lines at the
+  salient token: mapped from context-window
+  guidance (primary context-window docs,
+  fetched this cycle) — context rot makes
+  curation quality matter, so retrieved
+  lines must carry their salient evidence.
+  Pre-retrieval hit lines used the same
+  head-clip as grep once did (cycle 482):
+  a salient token past char 500 was clipped
+  invisible, leaving excerpts that never
+  showed why a line was retrieved. Hits now
+  window around the first task token
+  matching the line (anchor-stable across
+  per-token scoring, so hit dedup by line
+  string still merges), with identical
+  quantified elision accounting. Test
+  `relevant_context_windows_long_lines_around_salient_token`
+  RED->GREEN. Suites: 360 default / 393 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 483
+  recorded: whitespace/style checker CLI
+  from scratch (tools 6, errors 0, tok
+  53159+29079, cached 31404) — PASS vs a
+  hidden oracle checker (agent suite 42
+  green; one checker expectation corrected).
+  Scorecard: 476/484 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
