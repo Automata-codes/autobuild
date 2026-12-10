@@ -2363,9 +2363,25 @@ pub(crate) fn decisive_middle_segment(s: &str, budget: usize, count: usize) -> O
             if in_middle && decisive_marker_tier(line) == want {
                 let line_len = line.chars().count();
                 if picked.is_empty() && line_len > cap {
-                    // One oversized decisive line: keep its prefix
-                    // (the error kind usually leads the line).
-                    let seg: String = line.chars().take(cap).collect();
+                    // One oversized decisive line: window around
+                    // its first marker instead of keeping only the
+                    // prefix (long JSON/log lines bury the marker
+                    // deep in the line, where a prefix shows none
+                    // of it). Same cap and accounting either way.
+                    let lower = line.to_lowercase();
+                    let marker_char_pos = [
+                        "error", "fail", "panic", "exception", "traceback", "assert",
+                        "denied", "unresolved", "todo", "fixme",
+                    ]
+                    .iter()
+                    .filter_map(|t| lower.find(t))
+                    .min()
+                    .map(|b| lower[..b].chars().count());
+                    let win_start = match marker_char_pos {
+                        Some(m) => m.saturating_sub(cap / 4).min(line_len - cap),
+                        None => 0,
+                    };
+                    let seg: String = line.chars().skip(win_start).take(cap).collect();
                     return Some((seg, cap));
                 }
                 let add = if picked.is_empty() { line_len } else { line_len + 1 };
@@ -6717,6 +6733,26 @@ mod tests {
             "strong decisive line crowded out by weak markers:\n{out}"
         );
         assert!(out.contains("[compacted:"), "elision unquantified:\n{out}");
+    }
+
+    #[test]
+    fn compaction_oversized_decisive_line_windows_around_marker() {
+        // One decisive line longer than the segment cap currently
+        // keeps only its prefix — if the marker sits deep in the
+        // line (long JSON/log lines), the kept prefix shows none
+        // of it. Window around the marker instead, same cap.
+        let decisive = format!("{} ERROR: tail detail here {}", "x".repeat(200), "y".repeat(200));
+        let s = format!(
+            "{}\n{}\n{}",
+            "h".repeat(300),
+            decisive,
+            "m".repeat(300)
+        );
+        let out = compact_head_tail(&s, 240);
+        assert!(
+            out.contains("ERROR: tail detail here"),
+            "oversized decisive line lost its marker:\n{out}"
+        );
     }
 
     #[test]

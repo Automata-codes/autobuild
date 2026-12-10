@@ -6978,6 +6978,21 @@
       "cost_usd": 0,
       "commit": "fe8aae2",
       "features": "first_line skips blank lines: display summaries (transcripts, plan lines, lesson details) now use the first non-blank line instead of an empty string for blank-leading tool/shell output, with the same 200-char quantified cap; all-blank input still yields empty; assertions added to first_line_caps_long_lines; fresh-project build (unit converter)"
+    },
+    {
+      "cycle": 490,
+      "date": "2026-12-10",
+      "project": "Readability metrics CLI textstat.py + tests from scratch",
+      "checker": "agent suite green (24 tests) plus hidden Fraction oracle checker: exact metrics for handcrafted passages (contractions, silent-e, no-terminator, empty/punctuation-only), grade bands, 60 randomized texts matched exactly, file/arg error classes",
+      "result": "pass",
+      "perf_ms": 126833,
+      "tools": 10,
+      "tool_errors": 0,
+      "prompt_tokens": 96481,
+      "completion_tokens": 25666,
+      "cost_usd": 0,
+      "commit": "390cde8",
+      "features": "oversized decisive lines window around the marker: when a decisive middle line exceeds the segment cap, the kept segment now windows around its first marker occurrence (cap/4 lead-in) instead of keeping only the prefix, so long JSON/log lines whose error sits deep in the line stay visible in compaction and shell readbacks; same cap and elision accounting; new test compaction_oversized_decisive_line_windows_around_marker (fixture marker space-separated after discovering glued markers correctly fail token boundaries); fresh-project build (readability metrics)"
     }
   ]
 }

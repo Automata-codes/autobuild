@@ -8912,6 +8912,30 @@
   hidden Fraction oracle checker (agent
   suite 32 green). Scorecard: 482/490
   projects.
+- Oversized decisive lines window at the
+  marker: mapped from compaction guidance
+  (primary compaction docs, fetched this
+  cycle) — summaries must retain what later
+  turns need. A decisive line longer than
+  the segment cap kept only its prefix, so
+  long JSON/log lines with the marker deep
+  inside showed none of it. The kept segment
+  now windows around the first marker
+  occurrence (cap/4 lead-in, clamped to the
+  line), with identical cap and elision
+  accounting; applies to every
+  `decisive_middle_segment` consumer
+  including shell readbacks. Test
+  `compaction_oversized_decisive_line_windows_around_marker`
+  RED->GREEN. Suites: 365 default / 398 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 490
+  recorded: readability-metrics CLI from
+  scratch (tools 10, errors 0, tok
+  96481+25666, cached 47100) — PASS vs a
+  hidden Fraction oracle checker (agent
+  suite 24 green). Scorecard: 483/491
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
