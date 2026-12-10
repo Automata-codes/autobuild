@@ -524,23 +524,39 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
     let mut calls = Vec::new();
     if let Some(arr) = msg["tool_calls"].as_array() {
         let mut seen_ids: std::collections::HashSet<String> = std::collections::HashSet::new();
+        let args_of = |v: &serde_json::Value| match v {
+            serde_json::Value::String(s) => s.clone(),
+            serde_json::Value::Null => "{}".to_string(),
+            other => other.to_string(),
+        };
         for c in arr {
             // Drop nameless calls at parse: execution would only
             // yield unknown-tool errors (send-side sanitize
-            // already filters them from history).
-            let name = c["function"]["name"].as_str().unwrap_or("");
+            // already filters them from history). Function calls
+            // carry function{name,arguments}; custom/free-form
+            // calls carry custom{name,input} (chat shape) or
+            // top-level name/input/call_id (Responses shape).
+            let (name, args) =
+                if let Some(n) = c["function"]["name"].as_str().filter(|s| !s.is_empty()) {
+                    (n, args_of(&c["function"]["arguments"]))
+                } else if let Some(n) = c["custom"]["name"].as_str().filter(|s| !s.is_empty()) {
+                    (n, args_of(&c["custom"]["input"]))
+                } else if matches!(c["type"].as_str(), Some("custom_tool_call" | "custom")) {
+                    (c["name"].as_str().unwrap_or(""), args_of(&c["input"]))
+                } else {
+                    ("", String::new())
+                };
             if name.is_empty() {
                 continue;
             }
-            let args = match &c["function"]["arguments"] {
-                serde_json::Value::String(s) => s.clone(),
-                serde_json::Value::Null => "{}".to_string(),
-                other => other.to_string(),
-            };
             // Dedupe non-empty ids within the reply (some providers
             // repeat one id for every call): duplicates break
             // tool_call/result pairing when history is re-sent.
-            let mut id = c["id"].as_str().unwrap_or("").to_string();
+            let mut id = c["id"]
+                .as_str()
+                .or_else(|| c["call_id"].as_str())
+                .unwrap_or("")
+                .to_string();
             if !id.is_empty() && !seen_ids.insert(id.clone()) {
                 let base = id.clone();
                 let mut n = 2usize;
@@ -1701,6 +1717,44 @@ mod tests {
         assert_eq!(r3.tool_calls[0].name, "read_file");
         let r4 = parse_chat_response(
             r#"{"choices":[{"message":{"content":"","function_call":{"name":"","arguments":"{}"}},"finish_reason":"function_call"}]}"#,
+        )
+        .unwrap();
+        assert!(r4.tool_calls.is_empty(), "{r4:?}");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn parse_accepts_custom_tool_calls() {
+        // Custom/free-form tool calls carry {name, input} instead
+        // of function{name, arguments}: chat shape nests them
+        // under custom{}, Responses-style entries put name/input/
+        // call_id at the top level. Parse both into the same
+        // ToolCall shape so they execute instead of dropping as
+        // nameless; nameless custom calls still drop.
+        let r = parse_chat_response(
+            r#"{"choices":[{"message":{"content":"","tool_calls":[{"id":"c1","type":"custom","custom":{"name":"run_shell","input":"cargo test"}}]},"finish_reason":"tool_calls"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(r.tool_calls.len(), 1, "{r:?}");
+        assert_eq!(r.tool_calls[0].name, "run_shell");
+        assert_eq!(r.tool_calls[0].arguments, "cargo test");
+        assert_eq!(r.tool_calls[0].id, "c1");
+        let r2 = parse_chat_response(
+            r#"{"choices":[{"message":{"content":"","tool_calls":[{"type":"custom_tool_call","call_id":"call_9","name":"code_exec","input":"print(1)"}]},"finish_reason":"tool_calls"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(r2.tool_calls.len(), 1, "{r2:?}");
+        assert_eq!(r2.tool_calls[0].name, "code_exec");
+        assert_eq!(r2.tool_calls[0].arguments, "print(1)");
+        assert_eq!(r2.tool_calls[0].id, "call_9");
+        let r3 = parse_chat_response(
+            r#"{"choices":[{"message":{"content":"","tool_calls":[{"id":"c3","type":"custom","custom":{"name":"read_file","input":{"path":"a.txt"}}}]},"finish_reason":"tool_calls"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(r3.tool_calls.len(), 1, "{r3:?}");
+        assert_eq!(r3.tool_calls[0].arguments, r#"{"path":"a.txt"}"#);
+        let r4 = parse_chat_response(
+            r#"{"choices":[{"message":{"content":"","tool_calls":[{"id":"c4","type":"custom","custom":{"name":"","input":"x"}}]},"finish_reason":"tool_calls"}]}"#,
         )
         .unwrap();
         assert!(r4.tool_calls.is_empty(), "{r4:?}");

@@ -6798,6 +6798,21 @@
       "cost_usd": 0,
       "commit": "1a22881",
       "features": "refusal mapping in provider parser: non-empty message.refusal or refusal content parts (with no tool calls) surface as content with finish_reason=content_filter, so the loop abort/disclose handling applies instead of generic empty-reply nudges; refusals alongside tool calls do not hijack finish_reason; new test parse_maps_refusal_to_content_filter; fresh-project build (flashcard quiz)"
+    },
+    {
+      "cycle": 478,
+      "date": "2026-12-10",
+      "project": "Deep-merge JSON CLI jsonmerge.py + tests from scratch",
+      "checker": "agent suite green (56 tests) plus hidden oracle checker: independent recursive merge matched on handcrafted cases (null/type-change replacement, nested key union, list concatenation, top-level non-objects) and 80 randomized value pairs, depth boundary 100 accepted / 101 refused in both files, base-first error precedence, NaN rejection, arg errors",
+      "result": "pass",
+      "perf_ms": 75512,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 51249,
+      "completion_tokens": 17491,
+      "cost_usd": 0,
+      "commit": "3ac266b",
+      "features": "custom tool-call parsing: chat custom{name,input} and Responses-style {type:custom_tool_call,call_id,name,input} entries now parse into the same ToolCall shape (id from id or call_id, deduped as before; nameless dropped), so free-form tool calls execute instead of dropping as nameless; new test parse_accepts_custom_tool_calls; fresh-project build (jsonmerge CLI)"
     }
   ]
 }

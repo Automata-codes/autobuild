@@ -8605,6 +8605,30 @@
   suite 87 green; two checker-harness bugs
   corrected across reruns). Scorecard: 470/478
   projects.
+- Custom tool calls parse correctly:
+  mapped from primary function-calling
+  guidance (fetched this cycle) — custom
+  tools pass an arbitrary string input back
+  to the application, and a custom tool call
+  entry carries its name, input, and call
+  id. Our parser required
+  `function{name,arguments}`, so custom
+  calls (chat `custom{name,input}` or
+  Responses-style top-level
+  `name`/`input`/`call_id`) dropped as
+  nameless. They now parse into the same
+  ToolCall shape (id from `id` or
+  `call_id`, existing dedup applies;
+  nameless custom calls still drop). Test
+  `parse_accepts_custom_tool_calls`
+  RED->GREEN. Suites: 357 default / 390 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 478
+  recorded: deep-merge JSON CLI from scratch
+  (tools 6, errors 0, tok 51249+17491, cached
+  39980) — PASS vs a hidden oracle checker
+  (agent suite 56 green). Scorecard: 471/479
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
