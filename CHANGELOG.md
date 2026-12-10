@@ -9470,6 +9470,31 @@
   (agent suite 27 green; one checker bracket
   typo corrected and rerun). Scorecard:
   504/512 projects.
+- Resume discloses orphan replies: mapped
+  from session-management guidance (primary
+  provider docs, fetched this cycle) — a
+  resumed session restores conversation
+  state, so what pairing drops should be
+  visible. Cycle 505 disclosed unanswered
+  trailing user turns; the mirror case —
+  assistant entries dropped because no user
+  prompt preceded them (window-start
+  artifacts, foreign transcripts) — vanished
+  silently. `seed_history` now counts them
+  into `seeded_dropped_orphans` (reset by
+  `/clear`), rendered in the resume label
+  and plan line. Test
+  `resume_discloses_orphan_assistant_entries`
+  RED->GREEN. Suites: 378 default / 411 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 512
+  recorded: stateful inventory ledger CLI
+  from scratch (tools 7, errors 0, tok
+  56876+13432, cached 38572) — PASS vs a
+  hidden stateful oracle checker (agent
+  suite 50 green; two checker state bugs
+  corrected and rerun). Scorecard: 505/513
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

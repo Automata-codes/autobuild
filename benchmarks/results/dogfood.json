@@ -7308,6 +7308,21 @@
       "cost_usd": 0,
       "commit": "9a6d23a",
       "features": "every tool schema property now carries a description: edit_file path/replace and grep pattern were bare {type:string} properties (define-tools guidance: undescribed parameters leave the model guessing); added Workspace-relative path, Text substituted for the exact found text, and Literal case-sensitive string (not a regex) descriptions, inherited by the MCP tool list from the same definitions; assertions extended in tool_definitions_document_boundaries; fresh-project build (hangman CLI)"
+    },
+    {
+      "cycle": 512,
+      "date": "2026-12-10",
+      "project": "Stateful inventory ledger CLI inventory.py + tests from scratch",
+      "checker": "agent suite green (50 tests) plus hidden oracle checker: stateful sequence oracle over 60 randomized add/remove/list ops with on-disk JSON verified after each op, failures byte-identical file checks, corrupt-db classes, missing-db/parent creation, validation order; two checker state-sequencing bugs corrected and rerun (db left corrupt, deep db persisted) - agent correct",
+      "result": "pass",
+      "perf_ms": 39604,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 56876,
+      "completion_tokens": 13432,
+      "cost_usd": 0,
+      "commit": "dc923a1",
+      "features": "resume discloses orphan assistant entries: seed_history counts assistant entries dropped by pairing without a preceding user prompt (pending_reply_entries consumed by flush_pair orphan arm) into seeded_dropped_orphans, rendered in resume label and plan line alongside unanswered turns; cleared by /clear; new test resume_discloses_orphan_assistant_entries; fresh-project build (inventory ledger)"
     }
   ]
 }
