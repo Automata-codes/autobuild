@@ -302,7 +302,7 @@ const KNOWN_TOOLS: [&str; 7] = [
 /// privilege per MCP security guidance for local servers).
 fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<String, String> {
     use crate::agent::{
-        invalid_bool_arg, invalid_u64_arg, required_string_arg, typed_string_arg,
+        argument_keys, invalid_bool_arg, invalid_u64_arg, required_string_arg, typed_string_arg,
         unknown_arg, unknown_argument,
     };
     let ws = &cfg.workspace;
@@ -310,7 +310,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["path", "limit"],
+        "autobuild_list" => &["path", "limit", "recursive"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
@@ -332,10 +332,23 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "{\"limit\":50}",
             )?);
             let root_rel = typed_string_arg(args, "autobuild_list", "path", "{\"path\":\"src\"}")?;
+            let recursive = if argument_keys(args).iter().any(|k| k == "recursive") {
+                invalid_bool_arg(
+                    args,
+                    "autobuild_list",
+                    "recursive",
+                    "{\"path\":\"src\",\"recursive\":false}",
+                )?
+            } else {
+                true
+            };
             let list_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                 .map_err(|e| e.to_string())?;
-            let (f, truncated, unreadable_dirs) =
-                crate::tools::list_files_capped(&list_root, limit);
+            let (f, truncated, unreadable_dirs) = if recursive {
+                crate::tools::list_files_capped(&list_root, limit)
+            } else {
+                crate::tools::list_files_shallow(&list_root, limit)
+            };
             let mut body = if f.is_empty() {
                 "(no entries)".to_string()
             } else {
@@ -1636,6 +1649,35 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("invalid arg: context"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_recursive_tool() {
+        // MCP parity for the agent list_files recursive
+        // option: false lists one level; malformed values are
+        // tool errors by name.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listshallow-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/b.txt"), "x\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"recursive":false}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("a.txt"), "{r}");
+        assert!(!r.contains("b.txt"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"recursive":"no"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("invalid arg: recursive"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

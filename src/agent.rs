@@ -1973,7 +1973,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit"],
+                "list_files" => &["path", "limit", "recursive"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
@@ -2000,10 +2000,23 @@ impl<'a> Agent<'a> {
                         "path",
                         "{\"path\":\"src\"}",
                     )?;
+                    let recursive = if argument_keys(args).iter().any(|k| k == "recursive") {
+                        invalid_bool_arg(
+                            args,
+                            "list_files",
+                            "recursive",
+                            "{\"path\":\"src\",\"recursive\":false}",
+                        )?
+                    } else {
+                        true
+                    };
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    let (f, truncated, unreadable_dirs) =
-                        tools::list_files_capped(&list_root, limit);
+                    let (f, truncated, unreadable_dirs) = if recursive {
+                        tools::list_files_capped(&list_root, limit)
+                    } else {
+                        tools::list_files_shallow(&list_root, limit)
+                    };
                     let mut body = if f.is_empty() {
                         "(no entries)".to_string()
                     } else {
@@ -8769,6 +8782,50 @@ mod tests {
             "grep cap not marked:\n{out}"
         );
         assert!(!out.contains("needle line 59"), "grep cap not actually applied:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_files_recursive_argument() {
+        // Shallow listing (cycle 540): recursive=false lists
+        // only the immediate level (one navigation step
+        // instead of a flooding recursive walk); default
+        // stays recursive; malformed values refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-listshallow-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub/deep")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/b.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/deep/c.txt"), "x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call("{}"), true, &mut cache);
+        assert!(out.contains("b.txt"), "default must stay recursive:\n{out}");
+        assert!(out.contains("c.txt"), "default must stay recursive:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"recursive":false}"#), true, &mut cache);
+        assert!(out.contains("a.txt"), "shallow lost top level:\n{out}");
+        assert!(out.contains("sub/"), "shallow lost dir entry:\n{out}");
+        assert!(!out.contains("b.txt"), "shallow leaked nested file:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"path":"sub","recursive":false}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("deep/"), "scoped shallow lost dir:\n{out}");
+        assert!(!out.contains("c.txt"), "scoped shallow leaked deep file:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"recursive":"no"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: recursive"), "malformed recursive not refused:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -7728,6 +7728,21 @@
       "cost_usd": 0,
       "commit": "fd1e2d8",
       "features": "direct read grammar gains line=<n> window completing cycle-536 parity: trailing line=<number> token reads via read_line_range_capped (16K char cap, quantified no-line marker, line continuation marker), malformed line values fail by name instead of being swallowed into the path guess, spaced paths still work with the token; normal-mode truncation guidance now mentions offset or line; /tools syntax reads read <path> [line=N]. Test direct_read_line_window RED->GREEN; fresh-project build (duration CLI)"
+    },
+    {
+      "cycle": 540,
+      "date": "2026-12-10",
+      "project": "UUID CLI uuid.py (new/v5/parse, RFC 9562) + tests from scratch",
+      "checker": "agent suite green (28 tests) plus hidden oracle checker: manual SHA-1 v5 and hex-surgery parse oracle matched exact outputs on the true DNS/python.org v5 vector (886313e1-3b8a-5372-9b90-0c9aee199e5d, independently recomputed via hashlib and stdlib), variant classes at all boundaries, version nibbles, uppercase/contiguous forms, 120 randomized namespaces/names/byte strings, and strict-form rejections (braces/urn/lengths/spaces). Prompt-side vector error corrected: the prompt stated the MD5 v3 example with a swapped nibble; the agent proved it via hashlib and followed the specified SHA-1 algorithm. Checker variant-range bug also corrected (agent correct)",
+      "result": "pass",
+      "perf_ms": 140021,
+      "tools": 14,
+      "tool_errors": 0,
+      "prompt_tokens": 155302,
+      "completion_tokens": 29856,
+      "cost_usd": 0,
+      "commit": "0dc2ddf",
+      "features": "list_files gains shallow mode: optional recursive arg (default true; presence-aware strict bool via argument_keys+invalid_bool_arg) on agent+MCP list via new tools::list_files_shallow (single-level read_dir, pruned names excluded, exact-cap truncation, unreadable count, same sorted display contract); schema property + description updated. Tests list_files_shallow_top_level_only, list_files_recursive_argument, list_recursive_tool RED->GREEN; direct list grammar unchanged (recursive); fresh-project build (UUID CLI)"
     }
   ]
 }

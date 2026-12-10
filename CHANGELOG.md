@@ -10268,6 +10268,42 @@
   green; two checker-oracle anchoring bugs
   corrected with reruns — agent correct).
   Scorecard: 531/540 projects.
+- `list_files` gains shallow mode: mapped
+  from navigation-by-level guidance (the
+  fetched agent-computer-interface paper
+  navigates hierarchies level by level
+  with open/scroll/goto, cycles 532-534).
+  Listing was recursive-only, so in a
+  large tree one listing either flooded
+  context or truncated at the walk cap
+  before reaching the relevant level.
+  Agent and MCP list now accept
+  `recursive` (default true,
+  presence-aware strict bool validation)
+  backed by `tools::list_files_shallow`:
+  single-level `read_dir`, pruned names
+  excluded, exact-cap truncation,
+  unreadable-entry count, same sorted
+  display contract. Schema property and
+  description updated; the direct `list`
+  grammar stays recursive. Tests
+  `list_files_shallow_top_level_only`,
+  `list_files_recursive_argument`, and
+  `list_recursive_tool` RED->GREEN.
+  Suites: 405 default / 438 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 540
+  recorded: UUID CLI from scratch (tools
+  14, errors 0, tok 155302+29856, cached
+  105560) — PASS vs a hidden oracle
+  checker (agent suite 28 green; the
+  prompt-side v5 test vector was itself
+  wrong — an MD5/v3 example with a swapped
+  nibble — the agent proved it via hashlib
+  and followed the specified SHA-1
+  algorithm; checker variant-range bug
+  also corrected, agent correct both
+  times). Scorecard: 532/541 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

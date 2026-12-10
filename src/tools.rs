@@ -55,6 +55,53 @@ pub fn list_files_capped(workspace: &Path, max: usize) -> (Vec<String>, bool, us
     (out, truncated, unreadable_dirs)
 }
 
+/// Shallow (single-level) variant of `list_files_capped`:
+/// only the root's immediate entries (cycle 540) - one level
+/// of navigation instead of a recursive walk, for large
+/// trees where the recursive listing floods context or
+/// truncates before reaching the relevant level. Same
+/// contract: sorted display paths (dirs suffixed '/'),
+/// pruned names excluded (target/.git/__pycache__/.autobuild),
+/// exact truncation (true iff more entries exist than
+/// shown), unreadable-entry count.
+pub fn list_files_shallow(workspace: &Path, max: usize) -> (Vec<String>, bool, usize) {
+    let mut unreadable = 0usize;
+    let mut paths: Vec<PathBuf> = Vec::new();
+    match std::fs::read_dir(workspace) {
+        Ok(entries) => {
+            for entry in entries {
+                match entry {
+                    Ok(e) => {
+                        if matches!(
+                            e.file_name().to_string_lossy().as_ref(),
+                            "target" | ".git" | "__pycache__" | ".autobuild"
+                        ) {
+                            continue;
+                        }
+                        paths.push(e.path());
+                    }
+                    Err(_) => unreadable += 1,
+                }
+            }
+        }
+        Err(_) => unreadable += 1,
+    }
+    paths.sort();
+    let truncated = paths.len() > max;
+    paths.truncate(max);
+    let mut out = Vec::new();
+    for p in paths {
+        let shown = if p.is_dir() {
+            format!("{}/", p.display())
+        } else {
+            p.display().to_string()
+        };
+        out.push(shown);
+    }
+    out.sort();
+    (out, truncated, unreadable)
+}
+
 /// Sorted walk of workspace entries (files + dirs), skipping build/VCS noise.
 pub fn walk_files(workspace: &Path, max: usize) -> Vec<PathBuf> {
     walk_files_capped(workspace, max).0
@@ -2253,6 +2300,35 @@ mod tests {
         assert!(truncated);
         assert!(hits.iter().any(|h| h.contains("needle one")), "{hits:?}");
         assert!(!hits.iter().any(|h| h.contains("theta")), "capped match shown: {hits:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_files_shallow_top_level_only() {
+        // Shallow listing (cycle 540): immediate entries
+        // only, pruned names excluded, exact-cap truncation
+        // (exactly max entries is NOT truncated).
+        let dir = std::env::temp_dir().join(format!("ab-listshallow-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub/deep")).unwrap();
+        std::fs::create_dir_all(dir.join("target")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/b.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/deep/c.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("target/gen.rs"), "x\n").unwrap();
+        let (out, truncated, unreadable) = list_files_shallow(&dir, 200);
+        assert!(!truncated);
+        assert_eq!(unreadable, 0);
+        assert!(out.iter().any(|s| s.ends_with("a.txt")), "{out:?}");
+        assert!(out.iter().any(|s| s.ends_with("sub/")), "{out:?}");
+        assert!(!out.iter().any(|s| s.contains("b.txt")), "nested leaked: {out:?}");
+        assert!(!out.iter().any(|s| s.contains("target")), "pruned leaked: {out:?}");
+        assert_eq!(out.len(), 2, "expected exactly top level: {out:?}");
+        let (out, truncated, _) = list_files_shallow(&dir, 2);
+        assert_eq!(out.len(), 2);
+        assert!(!truncated, "exactly-at-cap falsely marked truncated");
+        let (out, truncated, _) = list_files_shallow(&dir, 1);
+        assert_eq!(out.len(), 1);
+        assert!(truncated);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
