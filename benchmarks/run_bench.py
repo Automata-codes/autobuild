@@ -343,13 +343,16 @@ def regrade_results(path) -> list:
         task_dir = TASKS_DIR / task
         if ws is None or not ws.is_dir():
             print(f"{task}: skipped (no retained workspace)")
-            out.append({"task": task, "was": was, "now": "skipped"})
+            out.append({"task": task, "was": was, "now": "skipped",
+                        "seconds": 0.0, "workspace": ws_raw})
             continue
         if not (task_dir / "check.py").is_file():
             print(f"{task}: skipped (no checker for task)")
-            out.append({"task": task, "was": was, "now": "skipped"})
+            out.append({"task": task, "was": was, "now": "skipped",
+                        "seconds": 0.0, "workspace": ws_raw})
             continue
         checker_timeout = load_task_limits(task, task_dir).get("checker_timeout_sec", 660)
+        started = time.perf_counter()
         try:
             crc, _cout = run_group(
                 isolated_checker_cmd(task_dir / "check.py", ws),
@@ -358,8 +361,10 @@ def regrade_results(path) -> list:
             now = "pass" if crc == 0 else "fail"
         except subprocess.TimeoutExpired:
             now = "fail"
+        elapsed = round(time.perf_counter() - started, 3)
         print(f"{task}: {now} (was {was})")
-        out.append({"task": task, "was": was, "now": now})
+        out.append({"task": task, "was": was, "now": now,
+                    "seconds": elapsed, "workspace": ws_raw})
     return out
 
 
@@ -473,6 +478,8 @@ def main() -> int:
                     help="run each task's oracle.py in a scratch workspace and require its checker to pass before any agent runs")
     ap.add_argument("--regrade", default=None, metavar="PATH",
                     help="rerun checkers against retained workspaces from a results file (no agent runs); exit 1 with --strict if any regraded task fails")
+    ap.add_argument("--regrade-out", default=None, metavar="PATH",
+                    help="with --regrade: write compare-consumable results (graded records only) to PATH")
     args = ap.parse_args()
     if args.regrade:
         outcomes = regrade_results(args.regrade)
@@ -480,6 +487,21 @@ def main() -> int:
         failed = sum(1 for o in outcomes if o["now"] == "fail")
         skipped = sum(1 for o in outcomes if o["now"] == "skipped")
         print(f"regraded {len(outcomes)} record(s): {passed} pass, {failed} fail, {skipped} skipped")
+        if args.regrade_out:
+            # Only graded records are written: a skipped record
+            # was never re-verified, and writing pass=False would
+            # silently re-score it as a failure in compare.py.
+            rows = [
+                {"task": o["task"], "pass": o["now"] == "pass",
+                 "seconds": o["seconds"], "workspace": o["workspace"],
+                 "regraded": True}
+                for o in outcomes if o["now"] in ("pass", "fail")
+            ]
+            try:
+                write_atomic(Path(args.regrade_out), json.dumps({"results": rows}, indent=2) + "\n")
+            except OSError as e:
+                raise SystemExit(f"cannot write {args.regrade_out}: {e}")
+            print(f"wrote {args.regrade_out} ({len(rows)} graded record(s))")
         return 1 if (args.strict and failed) else 0
 
     task_ids = args.tasks or sorted(p.name for p in TASKS_DIR.iterdir() if p.is_dir())

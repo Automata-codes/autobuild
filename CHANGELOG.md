@@ -7910,6 +7910,33 @@
   suite 63 green; one checker overreach
   corrected openly). Scorecard: 444/452
   projects.
+- run_bench --regrade-out writes publishable
+  results: mapped from hooks guidance
+  (provider hooks guide, fetched this cycle)
+  — deterministic checks belong at fixed
+  lifecycle points with structured outputs.
+  Cycle 450's --regrade printed was->now
+  lines only, so re-scored verdicts could not
+  be aggregated or published without
+  rerunning agents. Outcomes now carry
+  measured checker seconds and the retained
+  workspace, and --regrade-out writes a
+  compare-consumable results file containing
+  only graded records (skipped records are
+  never written as failures), so a checker
+  change can be re-scored and published
+  through the normal comparison pipeline.
+  Tests: test_regrade_out_writes_compare_consumable_results
+  RED->GREEN (file shape, pass/fail mapping,
+  strict exit); bench suites 39 green. Rust
+  suites unchanged: 333 default / 361 http
+  green; mock bench with oracles OK then 0/2.
+  Dogfood cycle 452 recorded: word-frequency
+  CLI from scratch (tools 14, errors 0, tok
+  81114+33121, cached 64136) — PASS vs a hidden
+  tokenizer oracle (50 randomized texts; agent
+  suite 109 green). Scorecard: 445/453
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

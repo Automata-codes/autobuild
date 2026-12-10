@@ -232,6 +232,34 @@ class RegradeTests(unittest.TestCase):
             ],
         )
 
+    def test_regrade_out_writes_compare_consumable_results(self):
+        # Regrade outcomes must be publishable: --regrade-out
+        # writes a results-shaped file (task/pass/seconds/
+        # workspace per record) that compare.py can load and
+        # aggregate like a fresh cohort, so a checker change can
+        # be re-scored without rerunning agents.
+        from unittest import mock
+
+        results_path = self.write_results([
+            {"task": "demo", "pass": True, "workspace": str(self.ws_ok)},
+            {"task": "demo", "pass": True, "workspace": str(self.ws_bad)},
+        ])
+        out_path = self.tmp / "regraded.json"
+        argv = ["run_bench.py", "--regrade", str(results_path),
+                "--regrade-out", str(out_path)]
+        with mock.patch.object(run_bench.sys, "argv", argv):
+            self.assertEqual(run_bench.main(), 0)
+        written = json.loads(out_path.read_text(encoding="utf-8"))
+        rows = written["results"]
+        self.assertEqual([r["task"] for r in rows], ["demo", "demo"])
+        self.assertEqual([r["pass"] for r in rows], [True, False])
+        for r in rows:
+            self.assertGreaterEqual(r["seconds"], 0)
+            self.assertTrue(r["workspace"])
+        # --strict turns a regrade failure into exit 1.
+        with mock.patch.object(run_bench.sys, "argv", argv + ["--strict"]):
+            self.assertEqual(run_bench.main(), 1)
+
     def test_regrade_missing_file_refused_by_name(self):
         with self.assertRaises(SystemExit) as cm:
             run_bench.regrade_results(self.tmp / "nope.json")
