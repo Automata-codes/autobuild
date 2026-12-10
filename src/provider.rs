@@ -107,17 +107,17 @@ pub fn tool_definitions() -> Vec<ToolDef> {
     vec![
         ToolDef {
             name: "list_files",
-            description: "List files in the workspace (read-only). Call first when exploring an unfamiliar repo. Paths are workspace-relative; directories end with '/'.",
+            description: "List files in the workspace (read-only). Call first when exploring an unfamiliar repo. Output is sorted; paths are workspace-relative and directories end with '/'. When the listing hits its cap or a directory is unreadable, an inline [skipped ...] marker says so — raise limit or narrow the path instead of assuming completeness. Build/VCS directories (target, .git, __pycache__, .autobuild) are not listed.",
             parameters: r#"{"type":"object","properties":{"limit":{"type":"integer","description":"Max entries to return (default 200; 0 = max 1000)"}},"required":[],"additionalProperties":false}"#,
         },
         ToolDef {
             name: "read_file",
-            description: "Read a workspace text file in bounded pages (~8KB). Always read a file before editing it. For large files pass offset (character offset) to page through instead of using shell sed/cat.",
+            description: "Read a workspace text file in bounded pages (~8KB). Always read a file before editing it. For large files pass offset (character offset) to page through instead of using shell sed/cat; a truncated page ends with a continuation marker. Binary files (NUL bytes) are refused — inspect those with run_shell instead.",
             parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"offset":{"type":"integer","description":"Character offset to start reading at (default 0); page by counting characters in returned text"},"limit":{"type":"integer","description":"Max characters per page (default 8192; 0 = max 65536)"}},"required":["path"],"additionalProperties":false}"#,
         },
         ToolDef {
             name: "write_file",
-            description: "Create or overwrite a workspace file with full content. Use for new files or wholesale rewrites; prefer edit_file for small changes.",
+            description: "Create or overwrite a workspace file with full content. Use for new files or wholesale rewrites; prefer edit_file for small changes. Requires approval (--yes, unattended, or auto_approve); creates parent directories as needed and writes atomically (temp file + rename), so readers never see a partial file.",
             parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"content":{"type":"string","description":"Full new file content"}},"required":["path","content"],"additionalProperties":false}"#,
         },
         ToolDef {
@@ -137,7 +137,7 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "run_shell",
-            description: "Run a shell command in the workspace root (tests/builds/git). Only when shell is enabled. Use to verify your changes. Output is truncated to a bounded head+tail; commands exceeding the configured timeout are killed.",
+            description: "Run a shell command in the workspace root (tests/builds/git). Only when shell is enabled. Use to verify your changes. Output is truncated to a bounded head+tail with decisive failure lines excerpted, and ends with an [exit N] footer (nonzero means failure) so quiet failures stay visible; commands exceeding the configured timeout are killed.",
             parameters: r#"{"type":"object","properties":{"command":{"type":"string","description":"e.g. cargo test or python3 -m pytest -q"},"cwd":{"type":"string","description":"Optional workspace-relative subdirectory to run in (default: workspace root); must exist inside the workspace"}},"required":["command"],"additionalProperties":false}"#,
         },
     ]
@@ -1854,6 +1854,17 @@ mod tests {
         assert!(shell.description.contains("timeout"), "{}", shell.description);
         let list = find("list_files");
         assert!(list.description.contains("directories end with '/'"), "{}", list.description);
+        // Detail pass (define-tools guidance: what the tool
+        // returns and where its boundaries are): returns/caveats
+        // the model only learns by failing today must be stated.
+        let read = find("read_file");
+        assert!(read.description.contains("Binary"), "{}", read.description);
+        assert!(read.description.contains("run_shell"), "{}", read.description);
+        assert!(list.description.contains("sorted"), "{}", list.description);
+        assert!(list.description.contains("marker"), "{}", list.description);
+        assert!(write.description.contains("approval"), "{}", write.description);
+        assert!(write.description.contains("parent"), "{}", write.description);
+        assert!(shell.description.contains("[exit N]"), "{}", shell.description);
         // Closed object schemas: structured-output/tool schemas
         // declare additionalProperties:false so unknown argument
         // names are outside the contract, not silently tolerated.

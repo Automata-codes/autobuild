@@ -129,6 +129,16 @@ fn open_regular_file(path: &Path) -> Result<std::fs::File, ToolError> {
     std::fs::File::open(path).map_err(ToolError::Io)
 }
 
+/// Shared binary-content refusal for every text-read path:
+/// names the finding and the remedy where the model will act
+/// on it, instead of lossy garble to reason over.
+fn binary_refusal(path: &Path) -> ToolError {
+    ToolError::Denied(format!(
+        "{} looks binary (NUL bytes in content); not loaded as text - use run_shell to inspect it (e.g. file or xxd)",
+        path.display()
+    ))
+}
+
 pub fn read_file_probe(
     workspace: &Path,
     rel: &str,
@@ -154,10 +164,7 @@ pub fn read_file_probe(
     // returning lossy replacement-char garble for the model to
     // reason over. Invalid UTF-8 without NULs stays lossy text.
     if looks_binary(&bytes) {
-        return Err(ToolError::Denied(format!(
-            "{} looks binary (NUL bytes in content); not loaded as text - use run_shell to inspect it (e.g. file or xxd)",
-            path.display()
-        )));
+        return Err(binary_refusal(&path));
     }
     let shown = bytes.len();
     Ok((String::from_utf8_lossy(&bytes).to_string(), shown, truncated))
@@ -215,6 +222,7 @@ pub fn read_range_capped(
     let mut buf: Vec<u8> = Vec::new();
     let mut pos: usize = 0;
     let mut eof = false;
+    let mut probed_binary = false;
     while seen <= target {
         if pos >= buf.len() {
             if eof {
@@ -227,6 +235,15 @@ pub fn read_range_capped(
                 Ok(0) => eof = true,
                 Ok(n) => buf.extend_from_slice(&chunk[..n]),
                 Err(e) => return Err(ToolError::Io(e)),
+            }
+            // Binary refusal at the file-start window (cycle 436
+            // parity for the paged model path): checked once on
+            // the first fill, at any requested offset.
+            if !probed_binary && !buf.is_empty() {
+                probed_binary = true;
+                if looks_binary(&buf) {
+                    return Err(binary_refusal(&path));
+                }
             }
             continue;
         }
@@ -1335,6 +1352,31 @@ mod tests {
         std::fs::write(dir.join("big.txt"), "0123456789".repeat(100)).unwrap();
         assert_eq!(read_range(&dir, "big.txt", 10, 10).unwrap(), "0123456789");
         assert_eq!(read_range(&dir, "big.txt", 9999, 10).unwrap(), "");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_range_refuses_binary_content() {
+        // The model-facing paged read missed cycle 436's binary
+        // refusal (only the probe path got it): read_file on a
+        // PNG returned lossy garble page after page. The first
+        // window check refuses actionably at any offset; invalid
+        // UTF-8 without NULs stays lossy text.
+        let dir = std::env::temp_dir().join(format!("ab-rangebin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut png = vec![0x89u8, b'P', b'N', b'G'];
+        png.extend_from_slice(&[0u8; 64]);
+        png.extend_from_slice(b"IHDRgarbage");
+        std::fs::write(dir.join("img.png"), &png).unwrap();
+        let err = read_range_capped(&dir, "img.png", 0, 8192).unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("binary"), "binary refusal unnamed: {msg}");
+        assert!(msg.contains("run_shell"), "remedy unnamed: {msg}");
+        // Refused at a nonzero offset too (window is file-start).
+        assert!(read_range_capped(&dir, "img.png", 10, 100).is_err());
+        std::fs::write(dir.join("lossy.txt"), vec![0xffu8; 512]).unwrap();
+        let (text, _) = read_range_capped(&dir, "lossy.txt", 0, 8192).unwrap();
+        assert!(text.contains('\u{fffd}'), "lossy text lost");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

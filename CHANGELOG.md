@@ -7723,6 +7723,36 @@
   hidden day-by-day oracle (120 randomized
   cases; agent suite 71 green). Scorecard:
   437/445 projects.
+- Paged read refuses binary + tool
+  descriptions completed: mapped from
+  tool-definition guidance (provider
+  define-tools docs, fetched this cycle) —
+  descriptions should explain what a tool
+  does, when (not) to use it, and what it
+  returns, including caveats learned only by
+  failing. Two findings: (1) cycle 436's
+  binary refusal covered only the probe read
+  path — the model-facing paged read
+  (read_range_capped) still returned lossy
+  garble page after page; it now probes the
+  first window with the shared refusal at any
+  offset. (2) list_files/read_file/
+  write_file/run_shell descriptions omitted
+  known returns and caveats (sorted output +
+  cap markers + skipped dirs, binary refusal
+  + continuation marker, approval + parent
+  creation + atomic write, [exit N] footer);
+  all four now state them. Tests
+  `read_range_refuses_binary_content` +
+  extended `tool_definitions_document_boundaries`
+  RED->GREEN. Suites: 329 default / 357 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 445
+  recorded: SemVer CLI from scratch (tools 6,
+  errors 0, tok 45596+10769, cached 35884) —
+  PASS vs a hidden precedence oracle (canonical
+  chain all-pairs; agent suite 22 green).
+  Scorecard: 438/446 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
