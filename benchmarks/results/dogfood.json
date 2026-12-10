@@ -6378,6 +6378,21 @@
       "cost_usd": 0,
       "commit": "09a3770",
       "features": "steering copy parity for append_file: budget reminder, empty-reply nudge, verify-failure steering, and exploration-budget refusal now name edit_file/write_file/append_file (append counts as a mutation everywhere budgets key but was steered past), and the system prompt tool guidance mentions append_file for end-of-file additions; new test steering_messages_include_append_file; fresh-project build (Roman converter)"
+    },
+    {
+      "cycle": 450,
+      "date": "2026-12-09",
+      "project": "Seeded draw CLI draw.py + tests from scratch",
+      "checker": "agent suite green (37 tests) plus hidden stdlib oracle: exact random.Random(seed).sample selections for fixed and randomized (seed,k) pairs incl negative/huge seeds, determinism byte-identical across runs, blank-line skipping/stripping, duplicates as distinct positions, k bounds, every error class; one checker fixture bug corrected openly (k=6 against 5 entries)",
+      "result": "pass",
+      "perf_ms": 58470,
+      "tools": 9,
+      "tool_errors": 0,
+      "prompt_tokens": 71147,
+      "completion_tokens": 17183,
+      "cost_usd": 0,
+      "commit": "0531783",
+      "features": "run_bench --regrade: reruns checkers against retained workspaces recorded in a results file (AUTOBUILD_BENCH_KEEP_WORKSPACE) without rerunning agents, per-record pass/fail/skipped lines with was->now outcomes, --strict exit on any fail; bounded+shape-checked results ingest with named refusals; 3 new RegradeTests; fresh-project build (seeded draw)"
     }
   ]
 }

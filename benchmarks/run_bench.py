@@ -307,6 +307,62 @@ def verify_oracle(task_id: str, task_dir: Path, timeout: int = 120) -> bool:
         shutil.rmtree(work, ignore_errors=True)
 
 
+def regrade_results(path) -> list:
+    """Rerun checkers against retained workspaces from a previous
+    results file — no agent runs (Harbor-style regrading: the
+    cheap verifier-iteration loop after a checker change).
+    Records without an existing retained workspace are reported
+    skipped by name, never silently re-passed. Returns one
+    {task, was, now} dict per record, now in pass|fail|skipped.
+    Malformed results files refuse by name before any checker
+    runs (bounded read, shape-checked like compare.load)."""
+    path = Path(path)
+    try:
+        with path.open("rb") as f:
+            raw = f.read(256 * 1024 * 1024 + 1)
+    except OSError as e:
+        raise SystemExit(f"{path}: cannot read results file: {e}")
+    if len(raw) > 256 * 1024 * 1024:
+        raise SystemExit(f"{path}: results file exceeds 256MiB; refusing unbounded read")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise SystemExit(f"{path}: invalid results file: {e}")
+    if not isinstance(data, dict) or not isinstance(data.get("results"), list):
+        raise SystemExit(f"{path}: expected an object with a results list")
+    out = []
+    for rec in data["results"]:
+        if not isinstance(rec, dict) or not isinstance(rec.get("task"), str) or not rec["task"]:
+            raise SystemExit(f"{path}: result record missing/invalid task: {rec!r}")
+        if "pass" in rec and not isinstance(rec["pass"], bool):
+            raise SystemExit(f"{path}: result pass must be a bool, got {rec['pass']!r}")
+        task = rec["task"]
+        was = rec.get("pass")
+        ws_raw = rec.get("workspace") or ""
+        ws = Path(ws_raw) if isinstance(ws_raw, str) and ws_raw else None
+        task_dir = TASKS_DIR / task
+        if ws is None or not ws.is_dir():
+            print(f"{task}: skipped (no retained workspace)")
+            out.append({"task": task, "was": was, "now": "skipped"})
+            continue
+        if not (task_dir / "check.py").is_file():
+            print(f"{task}: skipped (no checker for task)")
+            out.append({"task": task, "was": was, "now": "skipped"})
+            continue
+        checker_timeout = load_task_limits(task, task_dir).get("checker_timeout_sec", 660)
+        try:
+            crc, _cout = run_group(
+                isolated_checker_cmd(task_dir / "check.py", ws),
+                timeout=checker_timeout, cwd=ws, env=dict(os.environ),
+            )
+            now = "pass" if crc == 0 else "fail"
+        except subprocess.TimeoutExpired:
+            now = "fail"
+        print(f"{task}: {now} (was {was})")
+        out.append({"task": task, "was": was, "now": now})
+    return out
+
+
 def run_task(task_id: str, args) -> dict:
     task_dir = TASKS_DIR / task_id
     with (task_dir / "prompt.txt").open("rb") as f:
@@ -415,7 +471,16 @@ def main() -> int:
     ap.add_argument("--strict", action="store_true", help="exit 1 unless all pass")
     ap.add_argument("--verify-oracles", action="store_true",
                     help="run each task's oracle.py in a scratch workspace and require its checker to pass before any agent runs")
+    ap.add_argument("--regrade", default=None, metavar="PATH",
+                    help="rerun checkers against retained workspaces from a results file (no agent runs); exit 1 with --strict if any regraded task fails")
     args = ap.parse_args()
+    if args.regrade:
+        outcomes = regrade_results(args.regrade)
+        passed = sum(1 for o in outcomes if o["now"] == "pass")
+        failed = sum(1 for o in outcomes if o["now"] == "fail")
+        skipped = sum(1 for o in outcomes if o["now"] == "skipped")
+        print(f"regraded {len(outcomes)} record(s): {passed} pass, {failed} fail, {skipped} skipped")
+        return 1 if (args.strict and failed) else 0
 
     task_ids = args.tasks or sorted(p.name for p in TASKS_DIR.iterdir() if p.is_dir())
     # Refuse unknown task ids up front: a typo otherwise crashes

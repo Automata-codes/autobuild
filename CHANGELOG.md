@@ -7856,6 +7856,34 @@
   greedy-table oracle (agent suite 13 green
   incl. exhaustive 1..3999 round-trips).
   Scorecard: 442/450 projects.
+- run_bench --regrade: mapped from Harbor
+  regrading (jobs/regrade docs, fetched this
+  cycle) — rerun the verifier against
+  recorded outputs without rerunning the
+  agent, so checker changes validate cheaply
+  against prior trials. run_bench had no
+  equivalent: a checker fix meant rerunning
+  whole agent cohorts. --regrade <results>
+  reruns each record's checker (isolated,
+  per-task limits honored) against its
+  retained workspace (AUTOBUILD_BENCH_KEEP_WORKSPACE),
+  printing was->now per record; records
+  without an existing retained workspace are
+  skipped by name, never silently re-passed;
+  --strict exits 1 on any regrade failure.
+  Ingest is bounded (256MiB) and shape-checked
+  like compare.load. Tests: 3 new RegradeTests
+  RED->GREEN; bench suites 39 green. Rust
+  suites unchanged: 332 default / 360 http
+  green; mock bench with oracles OK then 0/2,
+  and --regrade itself smoke-run against the
+  mock results (both skipped, exit 0). Dogfood
+  cycle 450 recorded: seeded draw CLI from
+  scratch (tools 9, errors 0, tok
+  71147+17183, cached 61576) — PASS vs a hidden
+  stdlib oracle (agent suite 37 green; one
+  checker fixture bug corrected openly).
+  Scorecard: 443/451 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

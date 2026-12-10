@@ -8,6 +8,7 @@ scratch copy of the task input and requires check.py to pass.
 """
 
 import importlib.util
+import json
 import shutil
 import tempfile
 import unittest
@@ -179,6 +180,68 @@ class TaskLimitsTests(unittest.TestCase):
             with self.assertRaises(SystemExit) as cm:
                 run_bench.load_task_limits("demo", self.task)
             self.assertIn("demo", str(cm.exception), text)
+
+
+class RegradeTests(unittest.TestCase):
+    """Regrading reruns the (possibly updated) checker against a
+    retained workspace without rerunning the agent — the cheap
+    verifier-iteration loop. Records without a retained
+    workspace are skipped by name, never silently re-passed."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="bench-regrade-test-"))
+        self._old_tasks = run_bench.TASKS_DIR
+        run_bench.TASKS_DIR = self.tmp / "tasks"
+        (run_bench.TASKS_DIR / "demo").mkdir(parents=True)
+        (run_bench.TASKS_DIR / "demo" / "check.py").write_text(
+            "from pathlib import Path\n"
+            "assert Path('a.txt').read_text() == 'fixed\\n'\n",
+            encoding="utf-8",
+        )
+        self.ws_ok = self.tmp / "ws-ok"
+        self.ws_ok.mkdir()
+        (self.ws_ok / "a.txt").write_text("fixed\n", encoding="utf-8")
+        self.ws_bad = self.tmp / "ws-bad"
+        self.ws_bad.mkdir()
+        (self.ws_bad / "a.txt").write_text("broken\n", encoding="utf-8")
+
+    def tearDown(self):
+        run_bench.TASKS_DIR = self._old_tasks
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def write_results(self, records):
+        path = self.tmp / "results.json"
+        path.write_text(json.dumps({"results": records}), encoding="utf-8")
+        return path
+
+    def test_regrade_pass_fail_and_skip(self):
+        path = self.write_results([
+            {"task": "demo", "pass": True, "workspace": str(self.ws_ok)},
+            {"task": "demo", "pass": True, "workspace": str(self.ws_bad)},
+            {"task": "demo", "pass": False, "workspace": ""},
+            {"task": "demo", "pass": True, "workspace": str(self.tmp / "gone")},
+        ])
+        out = run_bench.regrade_results(path)
+        self.assertEqual(
+            [(o["task"], o["was"], o["now"]) for o in out],
+            [
+                ("demo", True, "pass"),
+                ("demo", True, "fail"),
+                ("demo", False, "skipped"),
+                ("demo", True, "skipped"),
+            ],
+        )
+
+    def test_regrade_missing_file_refused_by_name(self):
+        with self.assertRaises(SystemExit) as cm:
+            run_bench.regrade_results(self.tmp / "nope.json")
+        self.assertIn("nope.json", str(cm.exception))
+
+    def test_regrade_malformed_results_refused(self):
+        path = self.tmp / "bad.json"
+        path.write_text('{"results": [{"task": 3}]}', encoding="utf-8")
+        with self.assertRaises(SystemExit):
+            run_bench.regrade_results(path)
 
 
 if __name__ == "__main__":
