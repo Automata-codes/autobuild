@@ -7038,6 +7038,21 @@
       "cost_usd": 0,
       "commit": "b59126c",
       "features": "notes unchecked count now counts the full capped read, not the head+tail excerpt: unchecked items elided in the middle no longer vanish from the resume plan, checklist finish-deferral, and doctor segment (all three shared LoadedNotes from load_notes); a read truncated at the 256KiB cap is stated as a lower bound (N+ unchecked in plan/doctor, at least N in the deferral) instead of exact; load_notes_excerpt kept as delegating wrapper; new test notes_unchecked_count_includes_elided_middle_items; fresh-project build (roman converter)"
+    },
+    {
+      "cycle": 494,
+      "date": "2026-12-10",
+      "project": "ISBN validator/converter CLI isbn.py + tests from scratch",
+      "checker": "agent suite green (28 tests) plus hidden oracle checker: independent check-digit generation for 80 random ISBN-10/13 cores, hyphen/space normalization, X/x check digits, single-digit mutations judged by oracle, convert-exactness (978 prefix, recomputed check), ISBN-13 rejected by convert, all invalid/arg classes",
+      "result": "pass",
+      "perf_ms": 59139,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 60363,
+      "completion_tokens": 14071,
+      "cost_usd": 0,
+      "commit": "2bf1b4b",
+      "features": "workspace-map README excerpt preserves the tail: README is now read through a bounded 32KiB probe window and excerpted head+tail (compact_head_tail) instead of a 2,000-byte head-only read+truncate that never fetched the tail; reads past the window are marked (read capped at 32768 bytes) instead of presenting the window tail as the file tail; the final 6,000-char orientation cap is head+tail too so it cannot slice the preserved tail off on large workspaces; new test workspace_map_readme_excerpt_preserves_tail; fresh-project build (isbn validator)"
     }
   ]
 }

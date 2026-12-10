@@ -9014,6 +9014,33 @@
   58324+18891, cached 49184) — PASS vs a
   hidden oracle checker (agent suite 17
   green). Scorecard: 486/494 projects.
+- README excerpt preserves the tail: mapped
+  from context-engineering guidance (primary
+  engineering post, fetched this cycle) —
+  compaction should maximize recall of what
+  later turns need. The workspace-map README
+  excerpt was a 2,000-byte head-only read
+  plus head truncate, so a long README's
+  tail (often usage/setup detail) never
+  reached the first context at all. The
+  README is now read through a bounded
+  32KiB probe window and excerpted
+  head+tail within the same 2,000-char
+  budget; reads past the window are marked
+  (`read capped at 32768 bytes`) instead of
+  presenting the window's tail as the
+  file's tail, and the final 6,000-char
+  orientation cap is head+tail too so it
+  cannot slice the preserved tail back off.
+  Test `workspace_map_readme_excerpt_preserves_tail`
+  RED->GREEN. Suites: 368 default / 401 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 494
+  recorded: ISBN validator/converter CLI from
+  scratch (tools 8, errors 0, tok
+  60363+14071, cached 51476) — PASS vs a
+  hidden oracle checker (agent suite 28
+  green). Scorecard: 487/495 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

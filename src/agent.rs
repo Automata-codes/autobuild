@@ -1643,11 +1643,28 @@ impl<'a> Agent<'a> {
                 "\n[workspace map skipped {unreadable_dirs} unreadable director(ies)]"
             ));
         }
-        if let Ok(readme) = tools::read_file(ws, "README.md", 2_000) {
+        if let Ok((readme, _shown, readme_capped)) =
+            tools::read_file_probe(ws, "README.md", 32 * 1024)
+        {
             ctx.push_str("\n\nREADME excerpt:\n");
-            ctx.push_str(&truncate(&readme, 2_000));
+            // Head+tail, like every other excerpt (lessons,
+            // notes, seeded history): usage/install detail at
+            // the end of a long README is exactly what a fresh
+            // session needs. The read window must exceed the
+            // excerpt budget or the tail is never fetched at
+            // all (the old 2,000-byte read cap made the excerpt
+            // head-only by construction).
+            ctx.push_str(&compact_head_tail(&readme, 2_000));
+            if readme_capped {
+                ctx.push_str(
+                    "\n[README excerpt read capped at 32768 bytes; use read_file for the rest]",
+                );
+            }
         }
-        truncate(&ctx, 6_000)
+        // Final cap is head+tail too: a head-only cut here could
+        // slice the README tail (or its elision marker) back
+        // off on large workspaces after it was preserved above.
+        compact_head_tail(&ctx, 6_000)
     }
 
     fn execute_tool(
@@ -7351,6 +7368,64 @@ mod tests {
             ctx.chars().count() <= 6050,
             "map over budget: {}",
             ctx.chars().count()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn workspace_map_readme_excerpt_preserves_tail() {
+        // Compaction guidance is maximize recall: preserve both
+        // ends (README usage/install detail often lives at the
+        // end). The README excerpt was head-only truncate(), so
+        // a long README's tail never reached the first context;
+        // the final 6,000-char cap was head-only too, able to
+        // cut the preserved tail back off on large workspaces.
+        let dir = std::env::temp_dir().join(format!("ab-readmetail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut readme = String::from("READMEHEADMARKER\n");
+        for i in 0..120 {
+            readme.push_str(&format!("readme filler line number {i} with text\n"));
+        }
+        readme.push_str("READMETAILMARKER usage at the end\n");
+        assert!(readme.chars().count() > 2000, "fixture must force excerpt elision");
+        std::fs::write(dir.join("README.md"), &readme).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let ctx = agent.repo_context();
+        assert!(ctx.contains("READMEHEADMARKER"), "README head lost:\n{ctx}");
+        assert!(
+            ctx.contains("READMETAILMARKER"),
+            "README tail lost to head-only excerpt:\n{ctx}"
+        );
+        assert!(
+            ctx.contains("[compacted:"),
+            "README elision unquantified:\n{ctx}"
+        );
+        assert!(
+            ctx.chars().count() <= 6100,
+            "orientation context over budget: {}",
+            ctx.chars().count()
+        );
+        // Read-capped case: a README past the 32KiB read window
+        // must say so instead of presenting the window's tail
+        // as the file's tail.
+        let mut huge = String::from("HUGEHEADMARKER\n");
+        for i in 0..900 {
+            huge.push_str(&format!("huge readme filler line {i} with text\n"));
+        }
+        huge.push_str("HUGETAILMARKER beyond the read window\n");
+        assert!(huge.len() > 32 * 1024, "fixture must exceed the read window");
+        std::fs::write(dir.join("README.md"), &huge).unwrap();
+        let ctx = agent.repo_context();
+        assert!(
+            ctx.contains("[README excerpt read capped at 32768 bytes"),
+            "capped README read unmarked:\n{ctx}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
