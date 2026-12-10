@@ -7503,6 +7503,21 @@
       "cost_usd": 0,
       "commit": "5d4f7d1",
       "features": "append_lesson bounds detail at the sink: detail is capped at 320 chars with a quantified single-line marker (\u2026(+N chars)) after key-scrubbing, mirroring the existing 120-char task truncation at the same sink - call sites already truncated, but the sink itself now guarantees no unbounded detail can bloat every future excerpt; new test append_lesson_bounds_detail_at_sink; fresh-project build (hexdump CLI)"
+    },
+    {
+      "cycle": 525,
+      "date": "2026-12-10",
+      "project": "Lights-Out toggle CLI lightsout.py + tests from scratch",
+      "checker": "agent suite green (26 tests) plus hidden oracle checker: independent toggle oracle matched exact JSON on handcrafted presses (center plus-shape, corner 3-cell, edge 4-cell, double-press restoration, one-press-away solve) and 60 randomized grid/move cases; grid/moves validation classes, order, and arg errors verified",
+      "result": "pass",
+      "perf_ms": 51829,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 35766,
+      "completion_tokens": 8858,
+      "cost_usd": 0,
+      "commit": "9f1486f",
+      "features": "official eval refuses agent-created symlinks: tamper_surface_files now also flags patch files CREATED as symlinks (new file mode 120000) not touched by the test patch, recorded unresolved/verifier_tamper_surface alongside hook files - a planted link can point verifier-read paths outside the repo at the reference/tests (artifact-sanitization parity with separate verifiers); test-patch-touched paths exempt; new tests test_new_symlink_files_flagged/test_symlink_in_test_patch_exempt; bench unit tests 59->61 green; fresh-project build (lights-out CLI)"
     }
   ]
 }

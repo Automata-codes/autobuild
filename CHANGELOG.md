@@ -9797,6 +9797,33 @@
   44355+8903, cached 29228) — PASS vs a
   hidden oracle checker (agent suite 18
   green). Scorecard: 516/525 projects.
+- Eval refuses agent-created symlinks:
+  mapped from separate-verifier guidance
+  (primary task-framework docs, fetched
+  this cycle) — artifacts are sanitized:
+  setuid bits cleared and symlinks skipping
+  outside-pointing links blocked, because
+  an uploaded symlink can make the verifier
+  compare a reference against itself.
+  `tamper_surface_files` now also flags
+  patch files CREATED as symlinks (new file
+  mode 120000) not touched by the test
+  patch, recorded unresolved with reason
+  `verifier_tamper_surface` beside hook
+  files; order-preserving dedupe across both
+  classes. Tests
+  `test_new_symlink_files_flagged` and
+  `test_symlink_in_test_patch_exempt`
+  RED->GREEN; bench unit tests 59 -> 61
+  green; comparison regenerated
+  byte-identical. Rust suites: 383 default /
+  416 http green; mock bench with oracles OK
+  then 0/2. Dogfood cycle 525 recorded:
+  Lights-Out toggle CLI from scratch (tools
+  6, errors 0, tok 35766+8858, cached 28460)
+  — PASS vs a hidden oracle checker (agent
+  suite 26 green). Scorecard: 517/526
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

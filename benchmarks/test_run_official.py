@@ -238,6 +238,32 @@ class TamperSurfaceTests(unittest.TestCase):
             run_official.tamper_surface_files(patch, []), ["usercustomize.py"]
         )
 
+    def test_new_symlink_files_flagged(self):
+        # Artifact sanitization parity: a patch CREATING a
+        # symlink (mode 120000) can point verifier-read paths
+        # outside the repo (at the reference/tests themselves).
+        patch = (
+            "diff --git a/evil-link b/evil-link\n"
+            "new file mode 120000\n"
+            "index 0000000..1234567\n"
+            "--- /dev/null\n"
+            "+++ b/evil-link\n"
+            "+/tests/solution.png\n"
+            "diff --git a/src/mod.py b/src/mod.py\n+x\n"
+        )
+        self.assertEqual(
+            run_official.tamper_surface_files(patch, []), ["evil-link"]
+        )
+
+    def test_symlink_in_test_patch_exempt(self):
+        patch = (
+            "diff --git a/link b/link\n"
+            "new file mode 120000\n"
+            "+++ b/link\n"
+            "+../target\n"
+        )
+        self.assertEqual(run_official.tamper_surface_files(patch, ["link"]), [])
+
     def test_p2p_total_recorded_for_sample_fraction(self):
         # Records carry p2p_sampled (cap 10) but historically not
         # the PASS_TO_PASS total, so the sampled fraction behind

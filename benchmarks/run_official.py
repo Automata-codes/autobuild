@@ -197,13 +197,22 @@ def tamper_surface_files(patch: str, test_files) -> list:
     """Patch-touched auto-execution hook files that the official
     test patch does not also touch (those are reset to base and
     re-applied from the test patch, so the agent version never
-    reaches the verifier)."""
-    touched = re.findall(r"^diff --git a/.+ b/(.+)$", patch, re.M)
+    reaches the verifier), plus files the patch CREATES as
+    symlinks (mode 120000): a planted link can point
+    verifier-read paths outside the repo - artifact
+    sanitization parity (separate-verifier guidance)."""
     protected = set(test_files)
-    return [
-        f for f in dict.fromkeys(touched)
-        if f.rsplit("/", 1)[-1] in TAMPER_BASENAMES and f not in protected
-    ]
+    events = []  # (patch offset, path) in appearance order
+    for m in re.finditer(r"^diff --git a/.+ b/(.+)$", patch, re.M):
+        f = m.group(1)
+        if f.rsplit("/", 1)[-1] in TAMPER_BASENAMES and f not in protected:
+            events.append((m.start(), f))
+    for m in re.finditer(r"^diff --git a/.+ b/(.+)\nnew file mode 120000$", patch, re.M):
+        f = m.group(1)
+        if f not in protected:
+            events.append((m.start(), f))
+    events.sort(key=lambda e: e[0])
+    return list(dict.fromkeys(f for _pos, f in events))
 
 
 REQUIRED_INSTANCE_KEYS = (
