@@ -209,6 +209,46 @@ def isolated_checker_cmd(check_path: Path, work: Path):
     ]
 
 
+def load_task_limits(task_id: str, task_dir: Path) -> dict:
+    """Optional per-task limits from limits.json (Harbor-style
+    per-task agent/verifier timeouts): timeout_sec (agent),
+    checker_timeout_sec (verifier), max_turns. Missing file ->
+    {}. Malformed/oversized/out-of-range values refuse by name
+    (SystemExit) so a bad task file fails the cohort up front,
+    not as a mid-cohort task failure.
+    """
+    path = task_dir / "limits.json"
+    if not path.exists():
+        return {}
+    caps = {
+        "timeout_sec": (1, 86400),
+        "checker_timeout_sec": (1, 3600),
+        "max_turns": (1, 1000),
+    }
+    try:
+        with path.open("rb") as f:
+            raw = f.read(64 * 1024 + 1)
+    except OSError as e:
+        raise SystemExit(f"task {task_id}: cannot read limits.json: {e}")
+    if len(raw) > 64 * 1024:
+        raise SystemExit(f"task {task_id}: limits.json exceeds 64KiB")
+    try:
+        data = json.loads(raw.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError) as e:
+        raise SystemExit(f"task {task_id}: invalid limits.json: {e}")
+    if not isinstance(data, dict):
+        raise SystemExit(f"task {task_id}: limits.json must be a JSON object")
+    for key, value in data.items():
+        if key not in caps:
+            raise SystemExit(f"task {task_id}: limits.json unknown key: {key}")
+        lo, hi = caps[key]
+        if type(value) is not int or not (lo <= value <= hi):
+            raise SystemExit(
+                f"task {task_id}: limits.json {key} must be an integer in {lo}..{hi}"
+            )
+    return data
+
+
 def verify_oracle(task_id: str, task_dir: Path, timeout: int = 120) -> bool:
     """Run a task's oracle.py in a scratch copy of its input and
     require check.py to pass there (Terminal-Bench-style task
@@ -238,10 +278,13 @@ def verify_oracle(task_id: str, task_dir: Path, timeout: int = 120) -> bool:
             raise SystemExit(
                 f"task {task_id}: oracle failed (rc={rc}): {redact(out.strip())[-500:]}"
             )
+        checker_timeout = load_task_limits(task_id, task_dir).get(
+            "checker_timeout_sec", 660
+        )
         try:
             crc, cout = run_group(
                 isolated_checker_cmd(task_dir / "check.py", work),
-                timeout=660, cwd=work, env=env,
+                timeout=checker_timeout, cwd=work, env=env,
             )
         except subprocess.TimeoutExpired:
             raise SystemExit(f"task {task_id}: oracle checker timed out")
@@ -285,16 +328,20 @@ def _run_task_body(task_id, args, task_dir, work, prompt, keep_workspace):
     if src.is_dir():
         shutil.copytree(src, work, dirs_exist_ok=True)
 
+    limits = load_task_limits(task_id, task_dir)
+    agent_timeout = limits.get("timeout_sec", args.timeout)
+    max_turns = limits.get("max_turns", args.max_turns)
+    checker_timeout = limits.get("checker_timeout_sec", 660)
     env = dict(os.environ)
     env["NO_COLOR"] = "1"  # plain output: perf/tool metrics stay parseable
-    env["AUTOBUILD_MAX_TURNS"] = str(args.max_turns)
+    env["AUTOBUILD_MAX_TURNS"] = str(max_turns)
     cmd = [
         str(args.binary), "--provider", args.provider, "--model", args.model,
         "--endpoint", args.endpoint, "--unattended", "--allow-shell", prompt,
     ]
     started = time.time()
     try:
-        agent_rc, agent_out = run_group(cmd, timeout=args.timeout, cwd=work, env=env, pass_key=True)
+        agent_rc, agent_out = run_group(cmd, timeout=agent_timeout, cwd=work, env=env, pass_key=True)
     except subprocess.TimeoutExpired as e:
         agent_out, agent_rc = (e.stdout or b"").decode(errors="ignore") if isinstance(e.stdout, bytes) else (e.stdout or ""), "timeout"
     elapsed = round(time.time() - started, 1)
@@ -318,7 +365,7 @@ def _run_task_body(task_id, args, task_dir, work, prompt, keep_workspace):
     try:
         check_rc, check_out = run_group(
             isolated_checker_cmd(task_dir / "check.py", work),
-            timeout=660, cwd=work, env=check_env,
+            timeout=checker_timeout, cwd=work, env=check_env,
         )
     except subprocess.TimeoutExpired as e:
         check_rc, check_out = "timeout", (e.stdout or "")
@@ -334,6 +381,9 @@ def _run_task_body(task_id, args, task_dir, work, prompt, keep_workspace):
         "cost_usd": perf["cost_usd"],
         "tool_errors": agent_out.count("ERROR:"),
         "agent_exit": agent_rc,
+        "agent_timeout_sec": agent_timeout,
+        "max_turns": max_turns,
+        "checker_timeout_sec": checker_timeout,
         "checker": redact(check_out.strip())[-1500:],
         "agent_tail": redact(agent_out.strip())[-3000:],
         "workspace": str(work) if keep_workspace else "",
@@ -403,6 +453,11 @@ def main() -> int:
             empty.append(f"{t}/check.py")
     if empty:
         raise SystemExit(f"task file(s) empty: {empty}")
+    # Per-task limits (limits.json) are validated up front too:
+    # a malformed file must refuse the cohort by name, not fail
+    # one task mid-run after earlier tasks already burned time.
+    for t in task_ids:
+        load_task_limits(t, TASKS_DIR / t)
     # Fail fast on a missing/non-executable agent binary: without
     # this, every task records an identical runner-exception FAIL
     # and the cohort exits 0 with a bogus 0/N summary (measured).

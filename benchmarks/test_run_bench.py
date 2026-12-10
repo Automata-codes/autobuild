@@ -87,5 +87,54 @@ class VerifyOracleTests(unittest.TestCase):
         self.assertIn("oracle", str(cm.exception).lower())
 
 
+class TaskLimitsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="bench-limits-test-"))
+        self.task = self.tmp / "demo"
+        self.task.mkdir(parents=True)
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def write(self, text):
+        (self.task / "limits.json").write_text(text, encoding="utf-8")
+
+    def test_missing_file_gives_defaults(self):
+        self.assertEqual(run_bench.load_task_limits("demo", self.task), {})
+
+    def test_valid_limits(self):
+        self.write(
+            '{"timeout_sec": 900, "max_turns": 20, "checker_timeout_sec": 300}'
+        )
+        self.assertEqual(
+            run_bench.load_task_limits("demo", self.task),
+            {"timeout_sec": 900, "max_turns": 20, "checker_timeout_sec": 300},
+        )
+
+    def test_partial_limits(self):
+        self.write('{"max_turns": 5}')
+        self.assertEqual(
+            run_bench.load_task_limits("demo", self.task), {"max_turns": 5}
+        )
+
+    def test_invalid_limits_refused_by_name(self):
+        for text in [
+            "{",
+            "[1, 2]",
+            '{"bogus": 1}',
+            '{"timeout_sec": 0}',
+            '{"timeout_sec": -5}',
+            '{"timeout_sec": 1.5}',
+            '{"timeout_sec": true}',
+            '{"timeout_sec": "900"}',
+            '{"max_turns": 0}',
+            '{"checker_timeout_sec": 999999}',
+        ]:
+            self.write(text)
+            with self.assertRaises(SystemExit) as cm:
+                run_bench.load_task_limits("demo", self.task)
+            self.assertIn("demo", str(cm.exception), text)
+
+
 if __name__ == "__main__":
     unittest.main()

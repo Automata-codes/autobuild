@@ -7223,6 +7223,35 @@
   half-up ties, flag/error classes; agent
   suite 55 green). Scorecard:
   419/427 projects.
+- Per-task bench limits: mapped from Harbor
+  task configuration docs
+  (docs.harborframework.com/tasks/configuration,
+  fetched this cycle) — tasks declare their
+  own agent and verifier timeouts
+  (timeout_sec under [agent]/[verifier]).
+  Our runner had only global flags, so a
+  long compile-heavy task shared the 600s
+  default with trivial ones. `run_bench` now
+  reads an optional per-task `limits.json`
+  (timeout_sec / checker_timeout_sec /
+  max_turns), validates it fail-fast by name
+  (64KiB cap, int-in-range, unknown keys
+  refused) before any agent runs, applies it
+  to that task's agent/checker/turn budget,
+  and records the effective values per
+  result. Pilot `limits.json` ships for
+  rust-bugfix (900s, 20 turns). Tests:
+  TaskLimitsTests (4) in test_run_bench.py,
+  bench suites 14 green; mock bench records
+  default 600/10/660 and pilot 900/20/660.
+  Rust suites unchanged: 316 default / 344
+  http green. Dogfood cycle 427 recorded:
+  timezone converter CLI from scratch
+  (tools 8, errors 0, tok 59447+15533,
+  cached 42656) — PASS vs a hidden zoneinfo
+  oracle (fold=0 DST gap/ambiguity both
+  hemispheres; agent suite 29 green).
+  Scorecard: 420/428 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
