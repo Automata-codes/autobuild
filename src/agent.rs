@@ -2767,7 +2767,7 @@ pub fn salient_tokens(prompt: &str) -> Vec<String> {
         let camel = w.chars().skip(1).any(|c| c.is_ascii_uppercase())
             && w.chars().next().map(|c| c.is_ascii_uppercase()).unwrap_or(false);
         let plain = w.len() >= 5
-            && w.chars().all(|c| c.is_ascii_alphabetic())
+            && w.chars().next().map(|c| c.is_ascii_alphabetic()).unwrap_or(false)
             && !PLAIN_STOP.contains(&w.to_ascii_lowercase().as_str());
         if has_us || has_dot || camel || plain {
             push(w, &mut out);
@@ -2798,6 +2798,13 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
         if tok.is_empty() {
             return 0;
         }
+        // Case-independent matching (FTS5 default): prompt
+        // `oauth2` must find `OAuth2Login`. This is retrieval
+        // prefetch only - the grep tool stays case-sensitive.
+        let line_l = line.to_lowercase();
+        let tok_l = tok.to_lowercase();
+        let line = line_l.as_str();
+        let tok = tok_l.as_str();
         let is_ident = |c: char| c.is_alphanumeric() || c == '_';
         let mut count = 0usize;
         let mut from = 0usize;
@@ -2827,6 +2834,13 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     // `tok:`) outrank mere mentions: for code search the definition
     // is usually the line the agent actually needs.
     fn definition_bonus(line: &str, tok: &str) -> usize {
+        // Case-insensitive like token_occurrences (cycle 527):
+        // `def OAuth2Login` earns the bonus for prompt `oauth2`
+        // suffix patterns still require token boundaries below.
+        let line_owned = line.to_lowercase();
+        let line = line_owned.as_str();
+        let tok_owned = tok.to_lowercase();
+        let tok = tok_owned.as_str();
         // Boundary-aware matching: bare substring patterns
         // false-positive across identifiers ("def tokenizer"
         // for tok `token`, "thread:" for tok `read`). Keyword
@@ -7873,6 +7887,34 @@ mod tests {
         assert!(
             ctx.contains("ThetaPrecise"),
             "late-token definition never retrieved:\n{ctx}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevant_context_matches_tokens_case_insensitively_and_with_digits() {
+        // Retrieval is prefetch, not the exact grep tool: FTS5-
+        // style case-independent matching (prompt `oauth2` must
+        // find `OAuth2Login`), and digit-bearing plain
+        // identifiers (oauth2, html5parser) are salient tokens
+        // even without backticks/underscores/camelCase.
+        let toks = salient_tokens("fix oauth2 login and the html5parser crash");
+        assert!(toks.iter().any(|t| t == "oauth2"), "oauth2 not salient: {toks:?}");
+        assert!(
+            toks.iter().any(|t| t == "html5parser"),
+            "html5parser not salient: {toks:?}"
+        );
+        let dir = std::env::temp_dir().join(format!("ab-relcase-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("auth.py"),
+            "def OAuth2():\n    pass\nclass OAuth2Handler:\n    pass\n",
+        )
+        .unwrap();
+        let ctx = relevant_context(&dir, "fix oauth2 login flow");
+        assert!(
+            ctx.contains("def OAuth2"),
+            "case-insensitive retrieval missed definition:\n{ctx}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

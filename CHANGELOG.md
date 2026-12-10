@@ -9849,6 +9849,35 @@
   PASS vs a hidden oracle checker (agent
   suite 18 green). Scorecard: 518/527
   projects.
+- Retrieval matches case-insensitively:
+  mapped from full-text search guidance
+  (primary FTS5 docs) — FTS5 searches are
+  case-independent by default; Autobuild
+  retrieval prefetch was case-sensitive and
+  its plain-token eligibility required
+  all-alphabetic tokens. Prompt `oauth2`
+  therefore missed `def OAuth2()`, and
+  digit-bearing identifiers (`oauth2`,
+  `html5parser`) were never salient at all.
+  `token_occurrences` and `definition_bonus`
+  now match on lowercased line/token, and
+  plain eligibility accepts letter-starting
+  alphanumeric tokens; term-boundary rules
+  are unchanged (`oauth2` inside
+  `OAuth2Login` still does not match), and
+  the grep tool stays case-sensitive.
+  Test `relevant_context_matches_tokens_case_insensitively_and_with_digits`
+  RED->GREEN (fixture expectation corrected
+  during development: term-boundary
+  rejection of the suffixed identifier is by
+  design). Suites: 384 default / 417 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 527
+  recorded: Vigenere cipher CLI from scratch
+  (tools 11, errors 0, tok 80035+15982,
+  cached 58760) — PASS vs a hidden oracle
+  checker (agent suite 21 green).
+  Scorecard: 519/528 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

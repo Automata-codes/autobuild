@@ -7533,6 +7533,21 @@
       "cost_usd": 0,
       "commit": "f077422",
       "features": "budget reminder scales with the turn budget: fires at turn min(4, max_turns/2) (never on the final turn or a 1-turn run) instead of the absolute turn>=4 gate that never fired under max_turns<=4; default/long budgets unchanged (turn 4 of 50/10); tiny-budget scenario added to budget_and_final_phase_nudges_fire_once; one transient http-suite billing-pair failure in the first full run was green targeted and on full rerun; fresh-project build (connect four CLI)"
+    },
+    {
+      "cycle": 527,
+      "date": "2026-12-10",
+      "project": "Vigenere cipher CLI vigenere.py + tests from scratch",
+      "checker": "agent suite green (21 tests) plus hidden oracle checker: independent cipher oracle matched exact encode/decode on known vectors (key/hello=rijvs, lemon/attackatdawn), key advancement skipping non-letters, case preservation, non-ASCII passthrough, and 60 randomized round-trips; key validation and arg errors verified",
+      "result": "pass",
+      "perf_ms": 114108,
+      "tools": 11,
+      "tool_errors": 0,
+      "prompt_tokens": 80035,
+      "completion_tokens": 15982,
+      "cost_usd": 0,
+      "commit": "dace494",
+      "features": "retrieval matches tokens case-insensitively and admits digit-bearing identifiers: relevant_context token_occurrences and definition_bonus now match on lowercased line/token (FTS5-style case-independent prefetch; grep tool stays case-sensitive), and plain salient-token eligibility accepts letter-starting alphanumeric tokens (oauth2, html5parser) instead of alphabetic-only; term-boundary rules unchanged (oauth2 inside OAuth2Login still does not match); new test relevant_context_matches_tokens_case_insensitively_and_with_digits; fresh-project build (vigenere CLI)"
     }
   ]
 }
