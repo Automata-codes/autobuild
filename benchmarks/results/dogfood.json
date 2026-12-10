@@ -8598,6 +8598,21 @@
       "cost_usd": 0,
       "commit": "9dc6bd1",
       "features": "list_files gains any-permission filter: optional mode_any (octal mask string via the generalized octal_arg helper, shared by mode) on agent+MCP list plus trailing mode_any=<octal> token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after exact mode with a fifteenth exact count in list_files_capped_filtered and a shared list_mode_any_marker disclosure; entries must share at least one permission bit (entry_mode & mask != 0), the find -perm /mode sense verified locally. Schema property, description, and /tools syntax updated. Tests list_mode_any_option, list_files_mode_any_argument, list_mode_any_tool, direct_list_mode_any_token RED->GREEN. Suites now 566 default / 600 http green; release http build ok; mock oracles OK then 0/2. Dogfood: date-info CLI (tools 6, errors 0, tok 61025+21835, cached 49068, reasoning 15184) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 598,
+      "date": "2026-12-10",
+      "project": "Adler-32 CLI adler32.py + tests from scratch",
+      "checker": "agent suite green (19 tests) plus hidden oracle checker: independent slow per-byte Adler-32 oracle matched exact output on known vectors (empty/a/Wikipedia), binary 0..255, chunk-boundary sizes (5551/8192/65535/65536/65537/200000), 40 randomized files, exact filename echo (absolute and relative), dash-led filename via separator, missing/dir refusals and usage errors",
+      "result": "pass",
+      "perf_ms": 84900,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 44730,
+      "completion_tokens": 16109,
+      "cost_usd": 0,
+      "commit": "d19d060",
+      "features": "list_files gains all-permission filter: optional mode_all (octal mask via generalized octal_arg, shared by mode/mode_any) on agent+MCP list plus trailing mode_all=<octal> token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after mode_any with a sixteenth exact count in list_files_capped_filtered and a shared list_mode_all_marker disclosure; entries must have every specified bit (entry_mode & mask == mask), the find -perm -mode sense verified locally - completing the exact/any/all permission triplet. Schema property, description, and /tools syntax updated. Tests list_mode_all_option, list_files_mode_all_argument, list_mode_all_tool, direct_list_mode_all_token RED->GREEN (one compile fix during implementation: dropped declaration re-added). Suites now 570 default / 604 http green; release http build ok; mock oracles OK then 0/2. Dogfood: Adler-32 CLI (tools 7, errors 0, tok 44730+16109, cached 30776, reasoning 11810) PASS vs hidden oracle"
     }
   ]
 }
