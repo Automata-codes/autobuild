@@ -403,6 +403,24 @@ pub fn write_file(
         ));
     }
     let path = resolve_inside(workspace, rel)?;
+    // No-op guard (cycle 534): rewriting identical bytes is
+    // not a mutation - refuse by name instead of reporting
+    // false progress (verify arming, undo frames, failure-
+    // counter resets). Cheap gate first (regular file of
+    // equal length), then a byte compare; a failed compare
+    // read falls through to the real write.
+    if let Ok(meta) = std::fs::symlink_metadata(&path) {
+        if meta.file_type().is_file() && meta.len() == content.len() as u64 {
+            if let Ok(existing) = std::fs::read(&path) {
+                if existing == content.as_bytes() {
+                    return Err(ToolError::Denied(format!(
+                        "write refused: {} already contains exactly this content (nothing would change)",
+                        path.display()
+                    )));
+                }
+            }
+        }
+    }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(ToolError::Io)?;
     }
@@ -441,6 +459,12 @@ pub fn append_file(
         ));
     }
     let path = resolve_inside(workspace, rel)?;
+    if content.is_empty() {
+        return Err(ToolError::Denied(format!(
+            "append refused: empty content for {} (nothing would change; use write_file to create or truncate the file)",
+            path.display()
+        )));
+    }
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(ToolError::Io)?;
     }
@@ -1351,6 +1375,32 @@ mod tests {
     #[test]
     fn write_needs_approval() {
         assert!(write_file(Path::new("/tmp"), "x.txt", "hi", false).is_err());
+    }
+
+    #[test]
+    fn write_and_append_reject_noops() {
+        // No-op mutation family (cycles 532/534): writing the
+        // content a file already holds, or appending nothing,
+        // changed nothing yet reported success (mutation
+        // accounting, verify arming, undo frames, failure-
+        // counter resets all fired). Refuse by name; real
+        // writes/appends still work.
+        let dir = std::env::temp_dir().join(format!("ab-noopmut-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        write_file(&dir, "a.txt", "hello\n", true).unwrap();
+        let err = write_file(&dir, "a.txt", "hello\n", true)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("already contains"), "identical write unnamed: {err}");
+        write_file(&dir, "a.txt", "goodbye\n", true).unwrap();
+        let err = append_file(&dir, "a.txt", "", true).unwrap_err().to_string();
+        assert!(err.contains("empty"), "empty append unnamed: {err}");
+        let err = append_file(&dir, "new.txt", "", true).unwrap_err().to_string();
+        assert!(err.contains("empty"), "empty append unnamed: {err}");
+        assert!(!dir.join("new.txt").exists(), "empty append created a file");
+        append_file(&dir, "a.txt", "!", true).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "goodbye\n!");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

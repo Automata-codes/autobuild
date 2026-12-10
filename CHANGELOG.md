@@ -10064,6 +10064,47 @@
   32824) — PASS vs a hidden brute-force
   oracle checker (agent suite 21 green).
   Scorecard: 525/534 projects.
+- No-op write/append refusals: mapped
+  from ACI design guidance (SWE-agent
+  paper full text, fetched this cycle) —
+  guardrails that discard invalid edits
+  and give truthful per-turn feedback
+  measurably hasten recovery (lint-
+  guardrailed edits: 15.0 -> 18.0 resolve
+  rate; repeated same-snippet edits are a
+  named failure mode). Cycle 532 refused
+  no-op edits; its siblings still
+  reported false progress: `write_file`
+  rewriting byte-identical content and
+  `append_file` appending nothing both
+  rewrote/created files, armed verify,
+  pushed undo frames, and reset
+  identical-failure counters. `write_file`
+  now refuses when a regular target
+  already contains exactly the content
+  (equal-length gate, then byte compare;
+  compare-read failures fall through to
+  the real write), and `append_file`
+  refuses empty content by name before
+  creating anything — at the shared tools
+  seam, covering agent dispatch, MCP, and
+  direct grammar. Test
+  `write_and_append_reject_noops`
+  RED->GREEN (no existing test relied on
+  identical rewrites). Suites: 394
+  default / 427 http green; release http
+  build ok; mock bench with oracles OK
+  then 0/2. Dogfood cycle 534 recorded:
+  Markdown-subset to HTML converter from
+  scratch (tools 7, errors 0, tok
+  88152+95365, cached 62076) — PASS vs a
+  hidden oracle checker (agent suite 55
+  green; checker-oracle italic-closer
+  semantics corrected during development
+  to the prompt-stated mechanical
+  consequence — agent followed the stated
+  example throughout). Scorecard:
+  526/535 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

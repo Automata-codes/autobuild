@@ -7638,6 +7638,21 @@
       "cost_usd": 0,
       "commit": "fd4c59d",
       "features": "run_shell gains per-call timeout on agent+MCP surfaces: optional timeout arg (invalid_u64_arg strict validation, clamped 1..=600 via shared shell_timeout_effective mirroring the limit helpers; absent -> configured shell_timeout). Previously the timeout was config-only, so a quick probe waited out the full 180s hang. Schema property and tool description updated; direct grammar keeps the config timeout. Tests shell_timeout_effective_clamps, run_shell_tool_honors_timeout_argument, run_honors_timeout_argument RED->GREEN; audit hypotheses checked and disproved: per-call timeout already existing (absent), timeout=0 unbounded (config clamps 1..=600, tools floors at 1); fresh-project build (cron evaluator)"
+    },
+    {
+      "cycle": 534,
+      "date": "2026-12-10",
+      "project": "Markdown subset to HTML converter CLI md2html.py + tests from scratch",
+      "checker": "agent suite green (55 tests) plus hidden oracle checker: independent block-splitter + recursive inline oracle matched exact HTML on hand cases (headings, paragraphs, lists, fences incl. unclosed-fence trailing-newline literal behavior, escaping text+href, CRLF, invalid-UTF8 replacement, unclosed delimiters, both mechanical nesting examples) and 30 randomized documents from fragment pools; file/arg errors verified. Oracle italic-closer semantics corrected during development (consume -> resume -> resume-only-when-followed-by-a-star) to match the prompt-stated consequence for *a **b** c*; the agent followed the stated example throughout",
+      "result": "pass",
+      "perf_ms": 323265,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 88152,
+      "completion_tokens": 95365,
+      "cost_usd": 0,
+      "commit": "8e6e77a",
+      "features": "no-op write/append refusals complete the cycle-532 family: write_file refuses when a regular target already contains byte-identical content (cheap length gate then byte compare; compare-read failures fall through to the write), append_file refuses empty content by name before creating dirs/files - both at the tools seam covering agent dispatch, MCP, and direct grammar, so no-op mutations no longer arm verify, push undo frames, or reset identical-failure counters with false progress. Test write_and_append_reject_noops RED->GREEN, no existing tests relied on identical rewrites; fresh-project build (md2html CLI)"
     }
   ]
 }
