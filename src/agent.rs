@@ -394,8 +394,11 @@ impl<'a> Agent<'a> {
         let mut list_sort: Option<String> = None;
         let mut list_reverse: Option<bool> = None;
         let mut list_reverse_err: Option<String> = None;
+        let mut list_min_size: Option<u64> = None;
+        let mut list_max_size: Option<u64> = None;
+        let mut list_size_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..6 {
+        for _ in 0..8 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -499,6 +502,50 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_min_size.is_none() && list_size_err.is_none() {
+                if let Some(v) = last.strip_prefix("min_size=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    if !v.is_empty() && v.len() <= 19 && v.chars().all(|c| c.is_ascii_digit()) {
+                        list_min_size = v.parse::<u64>().ok();
+                        if list_min_size.is_none() {
+                            list_size_err = Some(format!(
+                                "invalid min_size value {v:?} (expected min_size=<bytes>)"
+                            ));
+                        }
+                    } else {
+                        list_size_err = Some(format!(
+                            "invalid min_size value {v:?} (expected min_size=<bytes>)"
+                        ));
+                    }
+                    continue;
+                }
+            }
+            if list_max_size.is_none() && list_size_err.is_none() {
+                if let Some(v) = last.strip_prefix("max_size=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    if !v.is_empty() && v.len() <= 19 && v.chars().all(|c| c.is_ascii_digit()) {
+                        list_max_size = v.parse::<u64>().ok();
+                        if list_max_size.is_none() {
+                            list_size_err = Some(format!(
+                                "invalid max_size value {v:?} (expected max_size=<bytes>)"
+                            ));
+                        }
+                    } else {
+                        list_size_err = Some(format!(
+                            "invalid max_size value {v:?} (expected max_size=<bytes>)"
+                        ));
+                    }
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -529,6 +576,9 @@ impl<'a> Agent<'a> {
             || list_sort.is_some()
             || list_reverse.is_some()
             || list_reverse_err.is_some()
+            || list_min_size.is_some()
+            || list_max_size.is_some()
+            || list_size_err.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -631,6 +681,8 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_reverse_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_size_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else {
                     match &list_path_rest {
                         None => Ok(ws.to_path_buf()),
@@ -639,9 +691,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false)) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -686,6 +738,12 @@ impl<'a> Agent<'a> {
                                 "\n[skipped {exclude_dir_skipped} entrie(s) in director(ies) excluded by exclude_dir pattern {p:?}; pass a narrower pattern or omit exclude_dir]"
                             ));
                         }
+                    }
+                    if size_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_size_marker(list_min_size, list_max_size, size_skipped)
+                        ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
                     let summary = match &list_path_rest {
@@ -2576,7 +2634,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -2658,6 +2716,18 @@ impl<'a> Agent<'a> {
                         "reverse",
                         "{\"sort\":\"size\",\"reverse\":true}",
                     )?;
+                    let min_size = invalid_u64_arg(
+                        args,
+                        "list_files",
+                        "min_size",
+                        "{\"min_size\":50}",
+                    )?;
+                    let max_size = invalid_u64_arg(
+                        args,
+                        "list_files",
+                        "max_size",
+                        "{\"max_size\":500}",
+                    )?;
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let depth_opt = if let Some(d) = depth {
@@ -2667,7 +2737,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -2677,6 +2747,8 @@ impl<'a> Agent<'a> {
                             exclude_dir.as_deref(),
                             &sort,
                             reverse,
+                            min_size,
+                            max_size,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -2717,6 +2789,12 @@ impl<'a> Agent<'a> {
                                 "\n[skipped {exclude_dir_skipped} entrie(s) in director(ies) excluded by exclude_dir pattern {p:?}; pass a narrower pattern or omit exclude_dir]"
                             ));
                         }
+                    }
+                    if size_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_size_marker(min_size, max_size, size_skipped)
+                        ));
                     }
                     Ok(body)
                 }
@@ -9971,6 +10049,50 @@ mod tests {
     }
 
     #[test]
+    fn list_files_size_argument() {
+        // Size-range listing (cycle 578): min_size/max_size
+        // keep only entries in the byte range (directories
+        // count as 0, matching sort); exclusions disclosed;
+        // inverted ranges refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-listsizeagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("small.txt"), "x".repeat(2)).unwrap();
+        std::fs::write(dir.join("big.txt"), "x".repeat(100)).unwrap();
+        std::fs::write(dir.join("mid.txt"), "x".repeat(50)).unwrap();
+        std::fs::write(dir.join("sub/inner.txt"), "x".repeat(75)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"min_size":50}"#), true, &mut cache);
+        assert!(out.contains("big.txt") && out.contains("mid.txt") && out.contains("inner.txt"), "min_size kept wrong:\n{out}");
+        assert!(!out.contains("small.txt"), "min_size leaked small:\n{out}");
+        assert!(out.contains("outside size range"), "size exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"max_size":50}"#), true, &mut cache);
+        assert!(out.contains("small.txt") && out.contains("mid.txt"), "max_size kept wrong:\n{out}");
+        assert!(!out.contains("big.txt"), "max_size leaked big:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"min_size":60,"max_size":50}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("min_size"), "inverted range unnamed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"min_size":"50"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: min_size"), "wrong-type min_size not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_reverse_argument() {
         // Reverse-order listing (cycle 571): reverse=true
         // flips the sorted order for any sort key (the ls -r
@@ -12854,6 +12976,40 @@ mod tests {
         let r = agent.run("list target", true);
         let out = r.tool_output.clone().unwrap_or_default();
         assert!(out.contains("gen.txt"), "scoped direct list failed:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_size_token() {
+        // Direct-grammar size-range parity for list (cycle
+        // 578): trailing min_size=/max_size= tokens scope
+        // by byte size; malformed values fail by name.
+        let dir = std::env::temp_dir().join(format!("ab-listdirectsize-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("small.txt"), "x".repeat(2)).unwrap();
+        std::fs::write(dir.join("big.txt"), "x".repeat(100)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list min_size=50", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("big.txt"), "direct min_size kept missing:\n{out}");
+        assert!(!out.contains("small.txt"), "direct min_size leaked small:\n{out}");
+        let r = agent.run("list max_size=50", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("small.txt"), "direct max_size kept missing:\n{out}");
+        assert!(!out.contains("big.txt"), "direct max_size leaked big:\n{out}");
+        let r = agent.run("list min_size=x", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("size"),
+            "direct min_size=x summary wrong:\n{}",
+            r.summary
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

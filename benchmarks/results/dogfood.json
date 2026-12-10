@@ -8298,6 +8298,21 @@
       "cost_usd": 0,
       "commit": "a594b23",
       "features": "run_official gains parallel cohort execution: --jobs N (bounded 1..32, default 1 = historical sequential loop unchanged) runs independent per-instance work (unique work dirs, subprocess-bound agent/eval) on a thread pool with existing per-instance exception isolation to infra_fail records, incremental persistence + prune-work handling on the main thread per completion, final records re-sorted into instance order (verified end-to-end with stub binary + fabricated instances: ordered infra_fail records), KeyboardInterrupt cancelling pending futures. Tests JobsTests RED->GREEN (range refusals, parallel order/thread use with elapsed bound, jobs=1 calling thread); bench unit suite 72 tests OK. Dogfood FAILED honestly (not a product-code failure): the provider returned empty replies repeatedly across three attempts (reasoning-only turns exhausting output, ~197k reasoning tokens per attempt) and the third attempt hit the 1400s shell timeout with no perf line; metrics recorded are the second attempt, the last to emit a perf line; the product empty-reply abort path behaved as designed (named Stopped summary, no partial files)"
+    },
+    {
+      "cycle": 578,
+      "date": "2026-12-10",
+      "project": "Morse translator CLI morse.py (encode/decode) + tests from scratch",
+      "checker": "agent suite green (48 tests) plus hidden oracle checker: independent table/formatter matched exact encode/decode output on hand cases (full alphanumeric+puncutation set, word separation, separator collapsing) and 120 randomized texts, 120 randomized morse strings, 100 mutations with oracle-decided validity; change-making CLI from cycle 577 was abandoned after repeated provider empty-reply aborts specific to that prompt (trivial-task probe proved the provider healthy), replaced this cycle by the Morse build in a fresh workspace",
+      "result": "pass",
+      "perf_ms": 71654,
+      "tools": 9,
+      "tool_errors": 0,
+      "prompt_tokens": 85599,
+      "completion_tokens": 15716,
+      "cost_usd": 0,
+      "commit": "2f11fee",
+      "features": "list_files gains size-range filter: optional min_size/max_size (inclusive bytes, directories count as 0 matching sort) on agent+MCP list plus trailing min_size=/max_size= tokens on the direct grammar (any order with the five existing list tokens; malformed values fail by name in the list arm), applied after include/exclude/exclude_dir with an eighth exact count in list_files_capped_filtered and a shared list_size_marker disclosure; inverted ranges refuse by name. Schema properties, description, and /tools syntax updated. Tests list_size_option, list_files_size_argument, list_size_tool, direct_list_size_token RED->GREEN (three expectations corrected during development: basename-vs-path ordering, include-first counting, subdir mtime pinning from cycle 570 carryover fixes in the same test); fresh-project build (Morse translator CLI; one \u00df case found and fixed by the agent during development, hidden checker initially expected upper-expansion acceptance and corrected its oracle to the agent/prompt reading - characters whose uppercase expands are invalid - with rerun)"
     }
   ]
 }

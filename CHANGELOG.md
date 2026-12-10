@@ -11573,6 +11573,43 @@
   designed (named Stopped summary, no
   partial files).
   Scorecard: 568/578 projects.
+- `list_files` gains size-range filter:
+  mapped from `find -size` with the `c`
+  (exact byte) unit (verified locally:
+  `+49c` selects >=50-byte files, `-51c`
+  selects <=50-byte files). Agent and MCP
+  list now accept `min_size`/`max_size`
+  (inclusive byte bounds, directories count
+  as 0 matching sort) and the direct grammar
+  trailing `min_size=<bytes>` /
+  `max_size=<bytes>` tokens (any order with
+  the existing list tokens; malformed values
+  fail by name): entries outside the range
+  are skipped after include/exclude/
+  exclude_dir with an eighth exact count in
+  `list_files_capped_filtered` and a shared
+  `list_size_marker` disclosure; inverted
+  ranges refuse by name. Schema properties,
+  description, and `/tools` syntax updated.
+  Tests `list_size_option`,
+  `list_files_size_argument`, `list_size_tool`,
+  and `direct_list_size_token` RED->GREEN
+  (three expectations corrected during
+  development). Suites: 531 default / 564
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 578 recorded: Morse translator CLI
+  from scratch (tools 9, errors 0, tok
+  85599+15716, cached 71828) — PASS vs a
+  hidden oracle checker (agent suite 48
+  green; exact outputs incl. 240 randomized
+  cases and 100 mutations; the cycle-577
+  change-making task was abandoned after
+  repeated provider empty-reply aborts
+  specific to that prompt — a trivial-task
+  probe proved the provider healthy — and
+  replaced by this build).
+  Scorecard: 569/579 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -227,7 +227,7 @@ fn splash_tools_line() -> String {
 fn tools_syntax_line() -> String {
     let syntax = |name: &str| -> String {
         match name {
-            "list_files" => "list [path] [depth=<n>] [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [sort=<key>] [reverse] (read)".to_string(),
+            "list_files" => "list [path] [depth=<n>] [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [sort=<key>] [reverse] [min_size=<bytes>] [max_size=<bytes>] (read)".to_string(),
             "read_file" => "read <path> [offset=<n>|line=<n>]".to_string(),
             "stat_file" => "stat <path> (read)".to_string(),
             "write_file" => "write <path>: <text> --yes".to_string(),
@@ -1268,7 +1268,7 @@ mod tests {
         // canonical tool's fragment appears exactly once.
         let line = tools_syntax_line();
         for frag in [
-            "list [path] [depth=<n>] [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [sort=<key>] [reverse] (read)",
+            "list [path] [depth=<n>] [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [sort=<key>] [reverse] [min_size=<bytes>] [max_size=<bytes>] (read)",
             "read <path> [offset=<n>|line=<n>]",
             "stat <path> (read)",
             "write <path>: <text> --yes",
