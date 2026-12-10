@@ -7173,6 +7173,21 @@
       "cost_usd": 0,
       "commit": "92d950d",
       "features": "proactive compaction never grows a tool result: compact_messages keeps the compact_head_tail candidate only when it is strictly smaller than the original (>240-char gate), so marker overhead near the budget cannot expand context instead of clearing it; large results still compact; new test proactive_compaction_never_grows_a_tool_result; fresh-project build (json path CLI)"
+    },
+    {
+      "cycle": 503,
+      "date": "2026-12-10",
+      "project": "Typed INI-to-JSON converter CLI iniconf.py + tests from scratch",
+      "checker": "agent suite green (24 tests) plus hidden oracle checker: independent manual parser matched exact output on mixed documents (top-level keys, section merge/reopen, duplicate last-wins), typed-value edges (007/-0/+3/True/3./.5), comments, values containing = ; #, 40 randomized documents, all malformed/file/arg classes",
+      "result": "pass",
+      "perf_ms": 34812,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 47818,
+      "completion_tokens": 12643,
+      "cost_usd": 0,
+      "commit": "1c1f75e",
+      "features": "tool descriptions document current result contracts: edit_file now states its approval requirement (parity with write/append), run_shell documents the [stderr] section marker, read_file documents the past-end no-characters marker - boundaries/results stated where the model chooses tools (MCP list inherits the same text); assertions extended in tool_definitions_document_boundaries; fresh-project build (ini converter)"
     }
   ]
 }

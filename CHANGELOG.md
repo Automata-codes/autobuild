@@ -9247,6 +9247,31 @@
   hidden oracle checker (agent suite 57
   green; two checker fixture bugs corrected
   and rerun). Scorecard: 495/503 projects.
+- Tool descriptions document current
+  contracts: mapped from tool-use guidance
+  (primary provider docs, fetched this
+  cycle) — the model chooses tools from
+  descriptions, so boundaries and result
+  shapes must be stated there. Three had
+  drifted: `edit_file` never stated its
+  approval requirement (write/append did),
+  `run_shell` did not mention the `[stderr]`
+  section marker (cycle 499), and
+  `read_file` did not mention the past-end
+  no-characters marker (cycle 495). All
+  three descriptions now state them; the MCP
+  tool list inherits the same text.
+  Assertions extended in
+  `tool_definitions_document_boundaries`
+  RED->GREEN. Suites: 373 default / 406 http
+  green (unchanged counts); release http
+  build ok; mock bench with oracles OK then
+  0/2. Dogfood cycle 503 recorded: typed
+  INI-to-JSON converter CLI from scratch
+  (tools 7, errors 0, tok 47818+12643,
+  cached 39200) — PASS vs a hidden oracle
+  checker (agent suite 24 green).
+  Scorecard: 496/504 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

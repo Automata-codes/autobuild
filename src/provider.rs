@@ -112,7 +112,7 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "read_file",
-            description: "Read a workspace text file in bounded pages (~8KB). Always read a file before editing it. For large files pass offset (character offset) to page through instead of using shell sed/cat; a truncated page ends with a continuation marker. Binary files (NUL bytes) are refused — inspect those with run_shell instead.",
+            description: "Read a workspace text file in bounded pages (~8KB). Always read a file before editing it. For large files pass offset (character offset) to page through instead of using shell sed/cat; a truncated page ends with a continuation marker, and an offset at/past end of file returns a no-characters marker instead of an empty page. Binary files (NUL bytes) are refused — inspect those with run_shell instead.",
             parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"offset":{"type":"integer","description":"Character offset to start reading at (default 0); page by counting characters in returned text"},"limit":{"type":"integer","description":"Max characters per page (default 8192; 0 = max 65536)"}},"required":["path"],"additionalProperties":false}"#,
         },
         ToolDef {
@@ -127,7 +127,7 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "edit_file",
-            description: "Replace an exact string in a workspace file. The find string must match the file exactly as read (including whitespace) and occur exactly once; prefer a unique anchor. If it occurs multiple times the edit fails untouched unless replace_all=true. If it is not found, the error lists the most similar lines — copy the exact text from there.",
+            description: "Replace an exact string in a workspace file. The find string must match the file exactly as read (including whitespace) and occur exactly once; prefer a unique anchor. If it occurs multiple times the edit fails untouched unless replace_all=true. If it is not found, the error lists the most similar lines — copy the exact text from there. Requires approval.",
             parameters: r#"{"type":"object","properties":{"path":{"type":"string"},"find":{"type":"string","description":"Exact text to replace (must occur exactly once unless replace_all)"},"replace":{"type":"string"},"replace_all":{"type":"boolean","description":"Replace every occurrence (default false)"}},"required":["path","find","replace"],"additionalProperties":false}"#,
         },
         ToolDef {
@@ -137,7 +137,7 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "run_shell",
-            description: "Run a shell command in the workspace root (tests/builds/git). Only when shell is enabled. Use to verify your changes. Output is truncated to a bounded head+tail with decisive failure lines excerpted, and ends with an [exit N] footer (nonzero means failure) so quiet failures stay visible; commands exceeding the configured timeout are killed.",
+            description: "Run a shell command in the workspace root (tests/builds/git). Only when shell is enabled. Use to verify your changes. Output is truncated to a bounded head+tail with decisive failure lines excerpted, stderr lines follow under a [stderr] marker when present, and output ends with an [exit N] footer (nonzero means failure) so quiet failures stay visible; commands exceeding the configured timeout are killed.",
             parameters: r#"{"type":"object","properties":{"command":{"type":"string","description":"e.g. cargo test or python3 -m pytest -q"},"cwd":{"type":"string","description":"Optional workspace-relative subdirectory to run in (default: workspace root); must exist inside the workspace"}},"required":["command"],"additionalProperties":false}"#,
         },
     ]
@@ -2326,6 +2326,17 @@ mod tests {
         assert!(write.description.contains("approval"), "{}", write.description);
         assert!(write.description.contains("parent"), "{}", write.description);
         assert!(shell.description.contains("[exit N]"), "{}", shell.description);
+        // Every mutating tool states its approval boundary where
+        // the model picks tools (edit was the silent one), and
+        // result-shape facts added since must be documented:
+        // the [stderr] section label and the past-EOF read
+        // marker are otherwise learned only by hitting them.
+        let edit = find("edit_file");
+        assert!(edit.description.contains("approval"), "{}", edit.description);
+        let append = find("append_file");
+        assert!(append.description.contains("approval"), "{}", append.description);
+        assert!(shell.description.contains("[stderr]"), "{}", shell.description);
+        assert!(read.description.contains("past end"), "{}", read.description);
         // Closed object schemas: structured-output/tool schemas
         // declare additionalProperties:false so unknown argument
         // names are outside the contract, not silently tolerated.
