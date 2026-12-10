@@ -1621,11 +1621,12 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     // `target_token` inside `target_token_extra` is a different
     // identifier and must not consume candidate budget. Dots are
     // boundaries here (mod.parser, parser.py still match).
-    fn token_matches(line: &str, tok: &str) -> bool {
+    fn token_occurrences(line: &str, tok: &str) -> usize {
         if tok.is_empty() {
-            return false;
+            return 0;
         }
         let is_ident = |c: char| c.is_alphanumeric() || c == '_';
+        let mut count = 0usize;
         let mut from = 0usize;
         while let Some(rel) = line[from..].find(tok) {
             let start = from + rel;
@@ -1635,11 +1636,14 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
             let after_ok = end == line.len()
                 || !line[end..].chars().next().map(is_ident).unwrap_or(false);
             if before_ok && after_ok {
-                return true;
+                count += 1;
             }
             from = start + 1;
         }
-        false
+        count
+    }
+    fn token_matches(line: &str, tok: &str) -> bool {
+        token_occurrences(line, tok) > 0
     }
     fn weight(tok: &str) -> usize {
         tok.chars().count()
@@ -1702,10 +1706,11 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     // scanning for definitions only); ranking then picks the
     // best 12 lines overall.
     let mut per_token: Vec<usize> = vec![0; tokens.len()];
-    // Candidate hits as (line, distinct token indices, definition
-    // bonus sum); weighted after the scan by IDF over scanned
-    // files (BM25-style rarity), not during admission.
-    let mut scored: Vec<(String, Vec<usize>, usize)> = Vec::new();
+    // Candidate hits as (line, (token index, term frequency)
+    // pairs, definition bonus sum, line length in words);
+    // weighted after the scan by IDF over scanned files and
+    // BM25 term-frequency saturation, not during admission.
+    let mut scored: Vec<(String, Vec<(usize, usize)>, usize, usize)> = Vec::new();
     let mut doc_freq: Vec<usize> = vec![0; tokens.len()];
     let mut docs_scanned: usize = 0;
     let mut skipped_large = 0usize;
@@ -1771,6 +1776,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
             if !tokens.iter().any(|t| token_matches(line, t)) {
                 continue;
             }
+            let line_words = line.split_whitespace().count().max(1);
             for (ti, tok) in tokens.iter().enumerate() {
                 if !token_matches(line, tok) {
                     continue;
@@ -1792,13 +1798,16 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
                     idx + 1,
                     tools::bounded_line_content(line.trim())
                 );
-                if let Some(entry) = scored.iter_mut().find(|(l, _, _)| l == &hit) {
-                    if !entry.1.contains(&ti) {
-                        entry.1.push(ti);
+                let tf = token_occurrences(line, tok);
+                if let Some(entry) = scored.iter_mut().find(|(l, _, _, _)| l == &hit) {
+                    if let Some(pair) = entry.1.iter_mut().find(|(idx, _)| *idx == ti) {
+                        pair.1 = tf;
+                    } else {
+                        entry.1.push((ti, tf));
                     }
                     entry.2 += bonus;
                 } else {
-                    scored.push((hit, vec![ti], bonus));
+                    scored.push((hit, vec![(ti, tf)], bonus, line_words));
                 }
             }
         }
@@ -1871,12 +1880,25 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
         let df = doc_freq[ti] as f64;
         (1.0 + (n_docs - df + 0.5) / (df + 0.5)).ln() + 1.0
     };
+    // BM25 term-frequency saturation with line-length
+    // normalization (k1=1.2, b=0.75 defaults): repeated bounded
+    // occurrences help with diminishing returns, and a hit on a
+    // long line is discounted against the candidate pool's mean
+    // line length. tf=1 at average length contributes exactly 1.
+    let avgdl = (scored.iter().map(|e| e.3).sum::<usize>() as f64
+        / scored.len() as f64)
+        .max(1.0);
+    let tf_factor = |tf: usize, dl: usize| -> f64 {
+        let (k1, b) = (1.2f64, 0.75f64);
+        let tf = tf.max(1) as f64;
+        tf * (k1 + 1.0) / (tf + k1 * (1.0 - b + b * dl as f64 / avgdl))
+    };
     let mut ranked: Vec<(String, f64)> = scored
         .into_iter()
-        .map(|(hit, tis, bonus)| {
+        .map(|(hit, tis, bonus, dl)| {
             let score: f64 = tis
                 .iter()
-                .map(|&ti| weight(&tokens[ti]) as f64 * idf(ti))
+                .map(|&(ti, tf)| weight(&tokens[ti]) as f64 * idf(ti) * tf_factor(tf, dl))
                 .sum::<f64>()
                 + bonus as f64;
             (hit, score)
@@ -6422,6 +6444,29 @@ mod tests {
         let rare = ctx.find("rare_token signal").expect("rare line missing");
         let common = ctx.find("common_token filler").expect("common line missing");
         assert!(rare < common, "rare token should outrank common:\n{ctx}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevant_context_repeated_token_outranks_single() {
+        // BM25 term-frequency saturation: five bounded occurrences
+        // in one line are stronger evidence than one, but with
+        // diminishing returns (and length normalization), not 5x.
+        let dir = std::env::temp_dir().join(format!("ab-reltf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("aaa.py"), "rare_token once\n").unwrap();
+        std::fs::write(
+            dir.join("zzz.py"),
+            "rare_token rare_token rare_token rare_token rare_token\n",
+        )
+        .unwrap();
+        let ctx = relevant_context(&dir, "fix rare_token bug");
+        let repeated = ctx.find("zzz.py").expect("repeated line missing");
+        let single = ctx.find("aaa.py").expect("single line missing");
+        assert!(
+            repeated < single,
+            "saturated tf should outrank single occurrence:\n{ctx}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

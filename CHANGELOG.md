@@ -6755,6 +6755,29 @@
   apostrophe/digit tokenization, --top and
   error classes exact). Scorecard:
   402/409 projects.
+- Retrieval saturates term frequency (BM25):
+  mapped from the Okapi BM25 ranking function
+  (en.wikipedia.org/wiki/Okapi_BM25, fetched
+  this cycle) and the ranking references
+  (elastic.co/docs/solutions/search/ranking,
+  fetched this cycle) — score sums
+  IDF x f(q,D)(k1+1) / (f(q,D) + k1(1-b+b|D|/avgdl))
+  with k1 in [1.2, 2.0] and b=0.75 by default.
+  Our hits counted each token once per line no
+  matter how often it occurred. Hits now carry
+  bounded-occurrence counts and line lengths,
+  scored with that saturation/normalization
+  (k1=1.2, b=0.75, pool-mean line length).
+  Test `relevant_context_repeated_token_outranks_single`.
+  Suites 305 default / 331 http green (zero
+  warnings); release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 409
+  recorded: BM25-style mini search CLI from
+  scratch (tools 5, errors 0, tok
+  28483+17630, cached 16184) — PASS vs an
+  independent oracle (40 randomized corpora
+  matched to 4dp, ties, ignored entry classes).
+  Scorecard: 403/410 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -5763,6 +5763,21 @@
       "cost_usd": 0,
       "commit": "5f2c34b",
       "features": "pre-retrieval scoring is IDF-weighted (BM25-style): per-token document frequency over scanned files scales token weights so rare tokens outrank workspace-common ones, definition bonus unscaled; test relevant_context_rare_token_outranks_common_token; fresh-project build (word-frequency CLI)"
+    },
+    {
+      "cycle": 409,
+      "date": "2026-12-09",
+      "project": "BM25-style mini search CLI (minisearch.py + tests) from scratch",
+      "checker": "agent suite green (18 tests) plus hidden oracle: hand-computed scores matched to 4dp on basic/tie/empty/tokenless corpora, case-insensitive .txt handling, ignored non-txt/subdir/symlink entries, 40 randomized corpora/query sets matched exactly, missing/non-UTF-8 directory errors",
+      "result": "pass",
+      "perf_ms": 46091,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 28483,
+      "completion_tokens": 17630,
+      "cost_usd": 0,
+      "commit": "efa3057",
+      "features": "BM25 term-frequency saturation with line-length normalization in pre-retrieval scoring (k1=1.2, b=0.75 over candidate-pool mean line length): repeated bounded occurrences help with diminishing returns instead of counting once; test relevant_context_repeated_token_outranks_single; fresh-project build (mini search CLI)"
     }
   ]
 }
