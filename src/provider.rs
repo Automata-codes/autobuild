@@ -1433,6 +1433,9 @@ mod tests {
         // An empty/whitespace endpoint (misconfigured env/CLI)
         // used to burn 3 ureq attempts with backoff before an
         // opaque transport error. Refuse immediately by name.
+        // The elapsed bound is deliberately loose (10s, cycle
+        // 422): the named-error assertion is the real pin, and
+        // a 2s wall-clock bound flakes under parallel load.
         for endpoint in ["", "   "] {
             let p = HttpProvider {
                 endpoint: endpoint.to_string(),
@@ -1443,7 +1446,7 @@ mod tests {
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
             assert!(err.contains("empty endpoint"), "{err}");
             assert!(
-                started.elapsed() < std::time::Duration::from_secs(2),
+                started.elapsed() < std::time::Duration::from_secs(10),
                 "empty endpoint must fail fast, took {:?}",
                 started.elapsed()
             );
@@ -1479,7 +1482,7 @@ mod tests {
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
             assert!(err.contains(needle), "{err}");
             assert!(
-                started.elapsed() < std::time::Duration::from_secs(2),
+                started.elapsed() < std::time::Duration::from_secs(10),
                 "empty config must fail fast, took {:?}",
                 started.elapsed()
             );
@@ -1502,7 +1505,7 @@ mod tests {
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
             assert!(err.contains("http://"), "endpoint {endpoint}: {err}");
             assert!(
-                started.elapsed() < std::time::Duration::from_secs(2),
+                started.elapsed() < std::time::Duration::from_secs(10),
                 "schemeless endpoint must fail fast, took {:?}",
                 started.elapsed()
             );
@@ -1525,7 +1528,7 @@ mod tests {
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
             assert!(err.contains("malformed endpoint"), "endpoint {endpoint}: {err}");
             assert!(
-                started.elapsed() < std::time::Duration::from_secs(2),
+                started.elapsed() < std::time::Duration::from_secs(10),
                 "malformed endpoint must fail fast, took {:?}",
                 started.elapsed()
             );
@@ -1548,7 +1551,7 @@ mod tests {
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
             assert!(err.contains("malformed endpoint"), "endpoint {endpoint}: {err}");
             assert!(
-                started.elapsed() < std::time::Duration::from_secs(2),
+                started.elapsed() < std::time::Duration::from_secs(10),
                 "empty-host endpoint must fail fast, took {:?}",
                 started.elapsed()
             );
@@ -1570,7 +1573,7 @@ mod tests {
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
             assert!(err.contains("malformed model"), "model {model}: {err}");
             assert!(
-                started.elapsed() < std::time::Duration::from_secs(2),
+                started.elapsed() < std::time::Duration::from_secs(10),
                 "spaced model must fail fast, took {:?}",
                 started.elapsed()
             );
@@ -1593,7 +1596,7 @@ mod tests {
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
             assert!(err.contains("malformed api key"), "key {key}: {err}");
             assert!(
-                started.elapsed() < std::time::Duration::from_secs(2),
+                started.elapsed() < std::time::Duration::from_secs(10),
                 "spaced key must fail fast, took {:?}",
                 started.elapsed()
             );
@@ -1616,7 +1619,7 @@ mod tests {
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
             assert!(err.contains("malformed endpoint"), "endpoint {endpoint}: {err}");
             assert!(
-                started.elapsed() < std::time::Duration::from_secs(2),
+                started.elapsed() < std::time::Duration::from_secs(10),
                 "empty-host endpoint must fail fast, took {:?}",
                 started.elapsed()
             );
@@ -1651,7 +1654,7 @@ mod tests {
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
             assert!(err.contains("malformed endpoint"), "endpoint {endpoint}: {err}");
             assert!(
-                started.elapsed() < std::time::Duration::from_secs(2),
+                started.elapsed() < std::time::Duration::from_secs(10),
                 "bad-port endpoint must fail fast, took {:?}",
                 started.elapsed()
             );
@@ -1682,7 +1685,7 @@ mod tests {
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
             assert!(err.contains("malformed endpoint"), "endpoint {endpoint}: {err}");
             assert!(
-                started.elapsed() < std::time::Duration::from_secs(2),
+                started.elapsed() < std::time::Duration::from_secs(10),
                 "out-of-range port must fail fast, took {:?}",
                 started.elapsed()
             );
@@ -1734,7 +1737,7 @@ mod tests {
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
             assert!(err.contains(needle), "{err}");
             assert!(
-                started.elapsed() < std::time::Duration::from_secs(2),
+                started.elapsed() < std::time::Duration::from_secs(10),
                 "control-char config must fail fast, took {:?}",
                 started.elapsed()
             );

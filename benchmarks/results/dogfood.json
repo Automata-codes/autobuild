@@ -5958,6 +5958,21 @@
       "cost_usd": 0,
       "commit": "bf9bff1",
       "features": "embedded 200-body errors classify by embedded numeric code: embedded_error_status extracts top/choice error codes and non_retryable_429_code now checks both levels, so deterministic/billing embedded codes fail fast while rate-limit codes honor Retry-After via retry_delay_ms; test embedded_billing_error_in_200_fails_fast_without_retrying; fresh-project build (Retry-After parser CLI)"
+    },
+    {
+      "cycle": 422,
+      "date": "2026-12-09",
+      "project": "Flake-detecting test runner testpulse.py + tests from scratch",
+      "checker": "agent suite green (11 tests) plus hidden black-box probes: stable-pass (child chatter discarded), stable-fail same/differing codes, flaky both directions via counter scripts (exit 3), not-found stable-fail 127, runs boundaries 1/100 accepted and 0/101/negative/float/text rejected",
+      "result": "pass",
+      "perf_ms": 19394,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 21814,
+      "completion_tokens": 5992,
+      "cost_usd": 0,
+      "commit": "12e23a7",
+      "features": "fail-fast guard tests hardened against wall-clock flakes: elapsed bounds raised 2s->10s across 11 provider guard assertions (named-error assertions remain the primary pin; a transient first-run failure was not reproduced in 3 full http runs + a 64-thread stress run); fresh-project build (flake-detecting runner)"
     }
   ]
 }

@@ -7095,6 +7095,34 @@
   incl a 2^53+1 trap, HTTP-date anchors,
   malformed shapes). Scorecard:
   414/422 projects.
+- Fail-fast guard tests hardened against
+  wall-clock flakes: mapped from Software
+  Engineering at Google's testing chapter
+  (abseil.io/resources/swe-book/html/ch11.html,
+  fetched this cycle) — flakes come from
+  nondeterminism (clock, scheduling, network
+  latency), rerunning only delays the root
+  cause, and repeated flakes destroy trust in
+  the suite. The cycle-421 transient failure
+  was not reproduced in three full http runs
+  plus a 64-thread stress run, but the
+  pattern is clear: eleven provider guard
+  tests asserted elapsed < 2s, a bound the
+  named-error assertions already pin more
+  precisely. Bounds raised to 10s across those
+  assertions (still far under any ureq
+  timeout/backoff progression), with the
+  reasoning recorded at the first site.
+  Suites unchanged: 316 default / 344 http
+  green across repeated runs; mock bench with
+  oracles OK then 0/2. Dogfood cycle 422
+  recorded: flake-detecting test runner from
+  scratch (tools 5, errors 0, tok
+  21814+5992, cached 17720) — PASS vs hidden
+  probes (stable-pass/fail/flaky verdicts and
+  exit codes, not-found 127, runs boundaries;
+  agent suite 11 green). Scorecard:
+  415/423 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
