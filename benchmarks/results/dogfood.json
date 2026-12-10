@@ -7713,6 +7713,21 @@
       "cost_usd": 0,
       "commit": "03c949b",
       "features": "direct grep grammar gains -i/-C flags completing tool parity (cycles 531/537 left the direct surface behind): leading -i and -C<n>/-C <n> tokens are stripped before the needle (anything else stops flag parsing so dash-led needles stay literal), wired into grep_capped case_insensitive/context; /tools syntax fragment updated to grep [-i] [-C<n>] <term> [in <path>]. Test direct_grep_flags_i_and_context RED->GREEN; fresh-project build (URI parser/resolver CLI)"
+    },
+    {
+      "cycle": 539,
+      "date": "2026-12-10",
+      "project": "ISO 8601 duration CLI duration.py (parse/format) + tests from scratch",
+      "checker": "agent suite green (21 tests) plus hidden oracle checker: independent regex-grammar oracle matched exact JSON totals and canonical formats on component/week/zero/leading-zero forms, 31 invalid classes (ordering, fractions, signs, lowercase, unicode digits, trailing newline), format boundaries up to 10^18, round-trips, and 280 randomized valid/mutated cases. Two oracle anchoring bugs corrected with reruns ($ before trailing newline; Unicode-aware digit class) - agent was correct on both",
+      "result": "pass",
+      "perf_ms": 76468,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 56876,
+      "completion_tokens": 15475,
+      "cost_usd": 0,
+      "commit": "fd1e2d8",
+      "features": "direct read grammar gains line=<n> window completing cycle-536 parity: trailing line=<number> token reads via read_line_range_capped (16K char cap, quantified no-line marker, line continuation marker), malformed line values fail by name instead of being swallowed into the path guess, spaced paths still work with the token; normal-mode truncation guidance now mentions offset or line; /tools syntax reads read <path> [line=N]. Test direct_read_line_window RED->GREEN; fresh-project build (duration CLI)"
     }
   ]
 }

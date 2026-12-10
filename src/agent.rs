@@ -664,24 +664,86 @@ impl<'a> Agent<'a> {
                 None => ("Edit syntax: edit <path>: <find> => <repl>".to_string(), None),
             }
         } else if let Some(rest) = read_rest {
-            let full = rest.trim();
-            let target = if full.split_whitespace().count() <= 3 && looks_like_path(full) {
-                full.to_string()
-            } else {
-                first_token(rest)
-            };
-            plan.push(format!("Read {target} (bounded, inside workspace)"));
-            tool_calls = 1;
-            match tools::read_file_probe(ws, &target, 16_384) {
-                Ok((text, shown, truncated)) => {
-                    let text = if truncated {
-                        format!("{text}\n[… truncated: showing first 16384 bytes; use read_file with offset to continue …]")
+            // Optional trailing line=<n> window (cycle 539):
+            // the last whitespace token may carry the start
+            // line; a malformed one fails by name instead of
+            // being silently swallowed into the path guess.
+            let mut full = rest.trim();
+            let mut line_no: Option<usize> = None;
+            let mut line_err: Option<String> = None;
+            if let Some((head, last)) = full.rsplit_once(char::is_whitespace) {
+                if let Some(v) = last.strip_prefix("line=") {
+                    if !v.is_empty() && v.len() <= 9 && v.chars().all(|c| c.is_ascii_digit()) {
+                        line_no = Some(v.parse::<usize>().unwrap_or(1).max(1));
+                        full = head.trim();
                     } else {
-                        text
-                    };
-                    (format!("Read {target} ({shown} bytes shown)."), Some(text))
+                        line_err =
+                            Some(format!("invalid line value {v:?} (expected line=<number>)"));
+                    }
                 }
-                Err(e) => (format!("Read failed: {e}"), None),
+            }
+            if let Some(e) = line_err {
+                (format!("Read failed: {e}"), None)
+            } else {
+                let target = if full.split_whitespace().count() <= 3 && looks_like_path(full) {
+                    full.to_string()
+                } else {
+                    first_token(full)
+                };
+                if let Some(ln) = line_no {
+                    plan.push(format!(
+                        "Read {target} from line {ln} (bounded, inside workspace)"
+                    ));
+                    tool_calls = 1;
+                    match tools::read_line_range_capped(ws, &target, ln, 16_384) {
+                        Ok((text, has_more, total)) => {
+                            let shown = text.len();
+                            let body = if has_more {
+                                let next_line = ln
+                                    + text.matches('\n').count()
+                                    + if text.is_empty() || text.ends_with('\n') {
+                                        0
+                                    } else {
+                                        1
+                                    };
+                                format!(
+                                    "{}\n{}",
+                                    text,
+                                    tools::read_line_page_marker(
+                                        text.chars().count(),
+                                        next_line
+                                    )
+                                )
+                            } else if text.is_empty() {
+                                match total {
+                                    Some(0) | None => tools::read_empty_file_marker(),
+                                    Some(t) => tools::read_line_eof_marker(ln, t),
+                                }
+                            } else {
+                                text
+                            };
+                            (
+                                format!("Read {target} from line {ln} ({shown} bytes shown)."),
+                                Some(body),
+                            )
+                        }
+                        Err(e) => (format!("Read failed: {e}"), None),
+                    }
+                } else {
+                    plan.push(format!("Read {target} (bounded, inside workspace)"));
+                    tool_calls = 1;
+                    match tools::read_file_probe(ws, &target, 16_384) {
+                        Ok((text, shown, truncated)) => {
+                            let text = if truncated {
+                                format!("{text}\n[… truncated: showing first 16384 bytes; use read_file with offset or line to continue …]")
+                            } else {
+                                text
+                            };
+                            (format!("Read {target} ({shown} bytes shown)."), Some(text))
+                        }
+                        Err(e) => (format!("Read failed: {e}"), None),
+                    }
+                }
             }
         } else if let Some(rest) = write_rest {
             // Content-less writes are a syntax error, never an
@@ -9532,6 +9594,47 @@ mod tests {
             out.contains("file is empty"),
             "empty read must be explicit:\n{out:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_read_line_window() {
+        // Direct-grammar parity with the read_file line window
+        // (cycle 539): a trailing line=<n> token reads from
+        // that 1-based line; malformed values fail by name
+        // instead of being silently treated as part of the
+        // path; spaced paths still work with the token.
+        let dir = std::env::temp_dir().join(format!("ab-directreadline-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "one\ntwo\nthree\nfour\nfive\n").unwrap();
+        std::fs::write(dir.join("my file.txt"), "first\nsecond\nthird\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("read a.txt line=3", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("three"), "line window missed:\n{out}");
+        assert!(!out.contains("one\n"), "window leaked earlier lines:\n{out}");
+        assert!(r.summary.contains("line 3"), "summary lacks line:\n{}", r.summary);
+        let r = agent.run("read a.txt line=99", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("no line 99"), "past-end marker missing:\n{out}");
+        assert!(out.contains("has 5 lines"), "total not quantified:\n{out}");
+        let r = agent.run("read a.txt line=abc", true);
+        assert!(
+            r.summary.starts_with("Read failed:") && r.summary.contains("invalid line"),
+            "malformed line not refused by name:\n{}",
+            r.summary
+        );
+        let r = agent.run("read my file.txt line=2", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("second"), "spaced-path line window missed:\n{out}");
+        assert!(!out.contains("first"), "spaced-path window leaked:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

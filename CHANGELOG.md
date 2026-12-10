@@ -10238,6 +10238,36 @@
   (agent suite 40 green; every RFC 3986
   section 5.4.1/5.4.2 example matched).
   Scorecard: 530/539 projects.
+- Direct read grammar gains `line=<n>`:
+  mapped from the same file-viewer
+  guidance as cycle 536 (SWE-agent paper,
+  fetched cycles 532-534: line-windowed
+  navigation with goto). Cycle 536 added
+  line-windowed reads to the tool surfaces
+  only; the REPL direct `read` still read
+  a 16KiB probe from the file start with
+  no way to jump to a line. A trailing
+  `line=<number>` token now reads via
+  `read_line_range_capped` (quantified
+  no-line marker, line continuation
+  marker, summary names the line);
+  malformed values fail by name instead
+  of being swallowed into the path guess;
+  spaced paths still work with the token;
+  normal-mode truncation guidance mentions
+  offset or line; `/tools` syntax reads
+  `read <path> [line=N]`. Test
+  `direct_read_line_window` RED->GREEN.
+  Suites: 402 default / 435 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 539
+  recorded: ISO 8601 duration CLI from
+  scratch (tools 6, errors 0, tok
+  56876+15475, cached 44972) — PASS vs a
+  hidden oracle checker (agent suite 21
+  green; two checker-oracle anchoring bugs
+  corrected with reruns — agent correct).
+  Scorecard: 531/540 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
