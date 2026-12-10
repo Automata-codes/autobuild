@@ -8866,6 +8866,30 @@
   36168+12073, cached 24492) — PASS vs a
   hidden oracle checker (agent suite 18
   green). Scorecard: 480/488 projects.
+- Verify outcome fallback skips blanks:
+  mapped from compaction guidance (primary
+  compaction docs, fetched this cycle) —
+  summaries must retain what later turns
+  need, and an empty placeholder retains
+  nothing. When no decisive line exists,
+  `verify_outcome_line` fell back to the
+  literal first line, so blank-leading
+  verify output produced an empty outcome
+  in transcripts, cached-failure
+  signatures, and lessons. The fallback is
+  now the first non-blank line (all-blank
+  output still yields empty). Assertions
+  added to
+  `verify_outcome_line_picks_decisive_failure_line`
+  RED->GREEN. Suites: 364 default / 397 http
+  green (unchanged counts); release http
+  build ok; mock bench with oracles OK then
+  0/2. Dogfood cycle 488 recorded: calendar
+  month printer CLI from scratch (tools 14,
+  errors 0, tok 158702+30057, cached 88408)
+  — PASS vs a hidden oracle checker (agent
+  suite 29 green). Scorecard: 481/489
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

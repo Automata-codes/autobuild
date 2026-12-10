@@ -3093,7 +3093,7 @@ fn first_line(s: &str) -> String {
 
 /// The line that carries a verify command's outcome: the first
 /// decisive line (failure/error), falling back to the first
-/// line. Verify output opens with preamble ("running N tests")
+/// non-blank line. Verify output opens with preamble ("running N tests")
 /// and buries the failure later; transcript/signature summaries
 /// built from line one alone hid exactly what failed.
 fn verify_outcome_line(output: &str) -> String {
@@ -3108,7 +3108,14 @@ fn verify_outcome_line(output: &str) -> String {
             }
         }
     }
-    first_line(output)
+    // Fallback: first non-blank line (output starting with blank
+    // lines would otherwise yield an empty outcome that poisons
+    // transcripts/signatures with no information at all).
+    output
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .map(first_line)
+        .unwrap_or_default()
 }
 
 fn call_brief(call: &ToolCall) -> String {
@@ -7192,6 +7199,14 @@ mod tests {
         // No decisive line: fall back to the first line.
         assert_eq!(verify_outcome_line("all calm\nsecond line"), "all calm");
         assert_eq!(verify_outcome_line(""), "");
+        // Blank-leading output: the fallback must not return the
+        // empty first line (transcripts/signatures would carry no
+        // outcome at all) — first non-blank line wins.
+        assert_eq!(
+            verify_outcome_line("\n\nrunning tests\nsecond line"),
+            "running tests"
+        );
+        assert_eq!(verify_outcome_line("\n\n"), "");
         // Long decisive lines get the same quantified 200-char cap.
         let long = format!("ok\nERROR: {}", "x".repeat(500));
         let capped = verify_outcome_line(&long);

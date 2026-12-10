@@ -6948,6 +6948,21 @@
       "cost_usd": 0,
       "commit": "a02af11",
       "features": "verify outcome line tiering: the tier machinery (token-boundary strong markers, token weak markers) hoisted to module-level decisive_marker_tier shared by decisive-segment picking and verify_outcome_line, which now scans strong tier before weak so benign failsafe/todolist mentions in verify preamble cannot mask the real FAILED line in transcripts, cached-failure signatures, and lessons; is_decisive_line removed (tier>0 supersedes); new test verify_outcome_line_prefers_strong_over_benign_mentions; fresh-project build (roman converter)"
+    },
+    {
+      "cycle": 488,
+      "date": "2026-12-10",
+      "project": "Calendar month printer CLI cal.py + tests from scratch",
+      "checker": "agent suite green (29 tests) plus hidden oracle checker: independent month formatter matched exactly on Sunday/Saturday starts, six-row months, Feb century leap rules (1900/2000/2100), year 1 and 9999, both week starts, 60 randomized months, leading zeros, current-month run, all year/month/week-start and usage errors",
+      "result": "pass",
+      "perf_ms": 125979,
+      "tools": 14,
+      "tool_errors": 0,
+      "prompt_tokens": 158702,
+      "completion_tokens": 30057,
+      "cost_usd": 0,
+      "commit": "a9b9cbd",
+      "features": "verify outcome fallback skips blank lines: when no decisive line exists, verify_outcome_line now falls back to the first non-blank line instead of the empty first line, so transcripts, cached-failure signatures, and lessons carry an outcome for blank-leading verify output; all-blank output still yields empty; assertions added to verify_outcome_line_picks_decisive_failure_line; fresh-project build (calendar CLI)"
     }
   ]
 }
