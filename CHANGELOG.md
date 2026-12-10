@@ -7425,6 +7425,34 @@
   filter combos matched exactly; agent suite
   101 green; two checker-side bugs corrected
   openly first). Scorecard: 426/434 projects.
+- Oracle verification honors per-task
+  limits: mapped from ReAct (arXiv:2210.03629,
+  fetched this cycle) — reasoning traces help
+  handle exceptions; the evaluator-side
+  exception was startup refusal. Cycle 427
+  wired limits.json into agent/checker runs
+  but verify_oracle's reference-solution run
+  kept a fixed 120s timeout, so a compile-
+  heavy task granted 900s could still false-
+  refuse the cohort before any agent ran.
+  The oracle run now uses the task's
+  timeout_sec (caller timeout only as
+  fallback), and the oracle-checker timeout
+  message names its seconds like every other
+  timeout refusal. Tests: 3 new
+  VerifyOracleTests RED->GREEN (limit caps,
+  limit extends past caller default, message
+  contents); bench suites 22 green. Rust
+  suites unchanged: 320 default / 348 http
+  green; mock bench with oracles (incl.
+  rust-bugfix under its 900s pilot limit) OK
+  then 0/3. Dogfood cycle 434 recorded:
+  file-sync planner CLI from scratch (tools
+  7, errors 0, tok 43976+29484, cached 25772)
+  — PASS vs a hidden oracle (15 randomized
+  tree pairs; agent suite 23 green; one bogus
+  checker assertion corrected openly).
+  Scorecard: 427/435 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

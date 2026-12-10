@@ -6138,6 +6138,21 @@
       "cost_usd": 0,
       "commit": "df883f1",
       "features": "lessons injection collapses duplicate reflections: identical kind+task+detail lines (differing only by [secs] stamp) fold to first occurrence with honest (xN) count at injection time on both excerpt paths, file stays append-only, no-duplicate text passes through byte-identical (NOTES.md char counts preserved); new test lessons_excerpt_collapses_duplicate_reflections; fresh-project build (JSONL log analyzer)"
+    },
+    {
+      "cycle": 434,
+      "date": "2026-12-09",
+      "project": "File-sync planner CLI syncplan.py + tests from scratch",
+      "checker": "agent suite green (23 tests) plus hidden oracle: dry-run plans exact and write-free, --apply byte-for-byte materialization, --apply --delete bookkeeping, --delete dry no-op, missing-dst handling, file/dir collisions both directions with zero writes, symlink-to-file followed/dir-symlink not descended, empty-src extras, 15 randomized tree pairs matched dry-run plans and post-apply bytes exactly (one bogus checker snapshot assertion corrected openly first)",
+      "result": "pass",
+      "perf_ms": 102444,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 43976,
+      "completion_tokens": 29484,
+      "cost_usd": 0,
+      "commit": "bca4c32",
+      "features": "oracle verification honors per-task limits: verify_oracle run uses limits.json timeout_sec (caller timeout only as fallback) and checker timeout message now names its seconds; 3 new tests (limit caps, limit extends, message contents); fresh-project build (sync planner)"
     }
   ]
 }

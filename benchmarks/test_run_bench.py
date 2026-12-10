@@ -52,6 +52,51 @@ class VerifyOracleTests(unittest.TestCase):
             run_bench.verify_oracle("demo", self.task, timeout=30)
         self.assertIn("oracle.py", str(cm.exception))
 
+    def test_oracle_run_honors_task_limit_timeout(self):
+        # Per-task limits (cycle 427) bound the agent and checker
+        # runs; the oracle (reference solution) run kept the fixed
+        # 120s default, so a compile-heavy task whose limits grant
+        # 900s could still false-refuse the cohort at startup.
+        (self.task / "oracle.py").write_text(
+            "import time\nfrom pathlib import Path\n"
+            "time.sleep(3)\nPath('a.txt').write_text('fixed\\n')\n",
+            encoding="utf-8",
+        )
+        (self.task / "limits.json").write_text(
+            '{"timeout_sec": 1}', encoding="utf-8"
+        )
+        with self.assertRaises(SystemExit) as cm:
+            run_bench.verify_oracle("demo", self.task, timeout=30)
+        self.assertIn("oracle timed out after 1s", str(cm.exception))
+
+    def test_oracle_limit_extends_beyond_caller_default(self):
+        # The task's declared budget wins over the caller default:
+        # a 2s oracle under timeout=1 passes when limits grant 30s.
+        (self.task / "oracle.py").write_text(
+            "import time\nfrom pathlib import Path\n"
+            "time.sleep(2)\nPath('a.txt').write_text('fixed\\n')\n",
+            encoding="utf-8",
+        )
+        (self.task / "limits.json").write_text(
+            '{"timeout_sec": 30}', encoding="utf-8"
+        )
+        self.assertTrue(run_bench.verify_oracle("demo", self.task, timeout=1))
+
+    def test_oracle_checker_timeout_message_names_seconds(self):
+        (self.task / "oracle.py").write_text(
+            "from pathlib import Path\nPath('a.txt').write_text('fixed\\n')\n",
+            encoding="utf-8",
+        )
+        (self.task / "check.py").write_text(
+            "import time\ntime.sleep(3)\nprint('PASS')\n", encoding="utf-8"
+        )
+        (self.task / "limits.json").write_text(
+            '{"checker_timeout_sec": 1, "timeout_sec": 30}', encoding="utf-8"
+        )
+        with self.assertRaises(SystemExit) as cm:
+            run_bench.verify_oracle("demo", self.task, timeout=30)
+        self.assertIn("oracle checker timed out after 1s", str(cm.exception))
+
     def test_checker_stdlib_not_shadowed_by_workspace(self):
         # Separate-verifier integrity: the checker must import the
         # real stdlib even when the (untrusted) workspace contains

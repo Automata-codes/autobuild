@@ -270,26 +270,33 @@ def verify_oracle(task_id: str, task_dir: Path, timeout: int = 120) -> bool:
             shutil.copytree(src, work, dirs_exist_ok=True)
         env = dict(os.environ)
         env["PYTHONPATH"] = str(work) + os.pathsep + env.get("PYTHONPATH", "")
+        # The reference solution gets the task's own declared
+        # budget (limits.json timeout_sec), like the agent run;
+        # the caller timeout is only the fallback when a task
+        # declares none. A fixed 120s here false-refused
+        # compile-heavy tasks at cohort startup.
+        limits = load_task_limits(task_id, task_dir)
+        oracle_timeout = limits.get("timeout_sec", timeout)
         try:
             rc, out = run_group(
-                [sys.executable, str(oracle)], timeout=timeout, cwd=work, env=env
+                [sys.executable, str(oracle)], timeout=oracle_timeout, cwd=work, env=env
             )
         except subprocess.TimeoutExpired:
-            raise SystemExit(f"task {task_id}: oracle timed out after {timeout}s")
+            raise SystemExit(f"task {task_id}: oracle timed out after {oracle_timeout}s")
         if rc != 0:
             raise SystemExit(
                 f"task {task_id}: oracle failed (rc={rc}): {redact(out.strip())[-500:]}"
             )
-        checker_timeout = load_task_limits(task_id, task_dir).get(
-            "checker_timeout_sec", 660
-        )
+        checker_timeout = limits.get("checker_timeout_sec", 660)
         try:
             crc, cout = run_group(
                 isolated_checker_cmd(task_dir / "check.py", work),
                 timeout=checker_timeout, cwd=work, env=env,
             )
         except subprocess.TimeoutExpired:
-            raise SystemExit(f"task {task_id}: oracle checker timed out")
+            raise SystemExit(
+                f"task {task_id}: oracle checker timed out after {checker_timeout}s"
+            )
         if crc != 0:
             raise SystemExit(
                 f"task {task_id}: oracle solution failed its checker "
