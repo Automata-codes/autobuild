@@ -5538,6 +5538,21 @@
       "cost_usd": 0,
       "commit": "35b9782",
       "features": "research-only sampling audit (no product change): sampling is client-initiated capability, server never initiates it and no MCP client mode exists - no surface to declare; dogfood FAIL recorded (missing-row line numbers); fresh-project build (Lights Out solver)"
+    },
+    {
+      "cycle": 394,
+      "date": "2026-12-09",
+      "project": "Lights Out solver CLI retry (lights.py, stdlib) from scratch",
+      "checker": "independent GF(2) oracle plus press simulation: hand cases, 120 press-generated solvable boards, 80 random verdict boards, larger shapes incl 20x20/1x20/20x1/5x5/10x12; exact missing-row lines with valid 00 rows (2x2 with one row -> line-3; 3x2 with two rows -> line-4); malformed classes, non-UTF-8, missing file, bad arg counts",
+      "result": "pass",
+      "perf_ms": 99456,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 29912,
+      "completion_tokens": 18228,
+      "cost_usd": 0,
+      "commit": "8dfdbf1",
+      "features": "research-only roots audit (no product change): MCP roots are client-declared filesystem boundaries; Autobuild server operates only in its launch workspace jail and never requests roots, so no capability surface exists; retry PASS; checker correction noted: first external draft reused dot board rows though the spec alphabet is 0/1, corrected fixtures pass; rechecked cycle 393 artifact with valid 00 rows reports line-3/line-4 correctly, so the prior FAIL diagnostic appears checker-caused (append-only record left unchanged)"
     }
   ]
 }

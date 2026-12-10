@@ -6344,6 +6344,36 @@
   line-2 instead of the first missing physical
   line (spec: physical line numbering).
   Scorecard: 387/394 projects.
+- Research-only roots audit (no product
+  change): mapped from the MCP roots spec
+  (modelcontextprotocol.io/specification/2025-06-18/client/roots,
+  fetched this cycle) — roots are a
+  client-declared capability defining filesystem
+  boundaries a server may operate within.
+  Autobuild is an MCP server whose tools already
+  operate only inside its launch workspace jail
+  and which never requests roots, so there is
+  no roots surface to add. Dogfood cycle 394
+  recorded: Lights Out solver retry (tools 5,
+  errors 0, tok 29912+18228, cached 23736) —
+  PASS vs an independent GF(2) oracle plus
+  press simulation (200 random boards plus
+  larger shapes), with exact missing-row line
+  numbers on valid `00` rows. Checker
+  correction, recorded honestly: the first
+  external draft reused `.` board rows from
+  other tasks even though this spec alphabet
+  is `0`/`1`; with corrected fixtures the
+  retry passes, and rechecking the cycle 393
+  artifact with valid `00` rows shows it also
+  reports line-3/line-4 correctly, so the
+  cycle 393 FAIL diagnostic appears
+  checker-caused. The append-only cycle 393
+  record is left unchanged; this note is the
+  correction trail. Suites 296 default / 322
+  http green (zero warnings); release http
+  build ok; mock bench 0/2 documented.
+  Scorecard: 388/395 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
