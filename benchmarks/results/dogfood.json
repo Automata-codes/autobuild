@@ -7023,6 +7023,21 @@
       "cost_usd": 0,
       "commit": "a851b1e",
       "features": "decisive sub-tier ranking: strong-token markers (error/fail/exception/traceback/denied with token boundaries) now rank above panic/assert substring signals, which rank above weak markers, in both decisive-segment picking and verify outcome-line selection (tiers 3/2/1); decisive_marker_pos mirrors the sub-tier order for oversized-line windows; assertions added to compaction_decisive_segment_prioritizes_strong_signals and verify_outcome_line_prefers_strong_over_benign_mentions; fresh-project build (dice roller, 2 genuine tool errors recorded)"
+    },
+    {
+      "cycle": 493,
+      "date": "2026-12-10",
+      "project": "Roman numeral converter CLI roman.py + tests from scratch",
+      "checker": "agent suite green (17 tests) plus hidden oracle checker: place-value composition oracle and canonical-regex validator matched on sampled values across 1..3999 plus 120 randomized conversions both directions, sampled canonical strings length<=4, all invalid number/roman rejection classes, usage errors and -- separator",
+      "result": "pass",
+      "perf_ms": 74338,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 58324,
+      "completion_tokens": 18891,
+      "cost_usd": 0,
+      "commit": "b59126c",
+      "features": "notes unchecked count now counts the full capped read, not the head+tail excerpt: unchecked items elided in the middle no longer vanish from the resume plan, checklist finish-deferral, and doctor segment (all three shared LoadedNotes from load_notes); a read truncated at the 256KiB cap is stated as a lower bound (N+ unchecked in plan/doctor, at least N in the deferral) instead of exact; load_notes_excerpt kept as delegating wrapper; new test notes_unchecked_count_includes_elided_middle_items; fresh-project build (roman converter)"
     }
   ]
 }

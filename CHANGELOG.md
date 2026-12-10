@@ -8988,6 +8988,32 @@
   cached 121372) — PASS vs a hidden oracle
   checker (agent suite 31 green).
   Scorecard: 485/493 projects.
+- Notes unchecked counts the full read: mapped
+  from long-running harness guidance
+  (primary engineering post, fetched this
+  cycle) — a fresh session reads the feature
+  list to choose the highest-priority
+  remaining work, so the remaining count
+  must be true. The checklist count was
+  taken on the head+tail excerpt, so
+  unchecked items elided in the middle
+  vanished (only the first was surfaced),
+  understating remaining work in the resume
+  plan, the finish deferral, and doctor.
+  Counts now come from the full capped read
+  via shared `load_notes`; a read truncated
+  at the 256KiB cap is a stated lower bound
+  (`N+` in plan/doctor, `at least N` in the
+  deferral). Test
+  `notes_unchecked_count_includes_elided_middle_items`
+  RED->GREEN. Suites: 367 default / 400 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 493
+  recorded: Roman-numeral converter CLI from
+  scratch (tools 7, errors 0, tok
+  58324+18891, cached 49184) — PASS vs a
+  hidden oracle checker (agent suite 17
+  green). Scorecard: 486/494 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

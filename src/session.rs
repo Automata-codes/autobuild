@@ -784,25 +784,32 @@ fn notes_suffix_for(workspace: &std::path::Path) -> String {
     if !meta.is_file() {
         return " notes: NOTES.md (not a regular file)".to_string();
     }
-    match crate::agent::load_notes_excerpt(workspace) {
-        Some(ex) => {
+    match crate::agent::load_notes(workspace) {
+        Some(loaded) => {
+            let ex = &loaded.excerpt;
             // Parity with the checklist deferral (cycle 341):
             // an operator must see the unchecked count the
-            // finish gate keys on, counted on the same excerpt.
-            let unchecked = crate::agent::unchecked_checklist_items(&ex);
+            // finish gate keys on, counted on the full capped
+            // read (not the excerpt, whose elided middle hides
+            // items); a capped read is a lower bound ("N+").
+            let unchecked = loaded.unchecked;
             if unchecked > 0 {
                 // Name the next unchecked item (parity with the
                 // resume plan line): the count alone does not say
                 // which feature a fresh session should pick up.
-                let next =
-                    crate::agent::first_unchecked_checklist_item(&ex).unwrap_or_default();
+                let next = loaded.first_unchecked.clone().unwrap_or_default();
                 let next_shown = if next.is_empty() {
                     "(empty item)".to_string()
                 } else {
                     clip_display_line(&next, 60)
                 };
+                let unchecked_shown = if loaded.unchecked_at_least {
+                    format!("{unchecked}+")
+                } else {
+                    unchecked.to_string()
+                };
                 format!(
-                    " notes: NOTES.md ({} chars loaded, {unchecked} unchecked) next: {next_shown}",
+                    " notes: NOTES.md ({} chars loaded, {unchecked_shown} unchecked) next: {next_shown}",
                     ex.chars().count()
                 )
             } else {

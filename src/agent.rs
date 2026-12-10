@@ -858,6 +858,7 @@ impl<'a> Agent<'a> {
         // checklist still lists unverified work is the
         // premature-victory failure mode - defer once.
         let mut notes_unchecked: usize = 0;
+        let mut notes_unchecked_at_least = false;
         let mut notes_checklist_nudged = false;
         let mut messages: Vec<Message> = vec![Message::system(system)];
         // Provenance: history seeded from the on-disk session store
@@ -929,9 +930,14 @@ impl<'a> Agent<'a> {
         // multi-agent post). Page a bounded excerpt back in when
         // present. Workspace-file data (plantable in clones), so
         // labelled untrusted data - notes are state, not orders.
-        if let Some(notes) = load_notes_excerpt(&self.cfg.workspace) {
+        if let Some(loaded_notes) = load_notes(&self.cfg.workspace) {
             notes_resume_present = true;
-            notes_unchecked = unchecked_checklist_items(&notes);
+            // Count on the full capped read, not the excerpt:
+            // unchecked items elided in the excerpt's middle
+            // still list work the fresh session must not skip.
+            notes_unchecked = loaded_notes.unchecked;
+            notes_unchecked_at_least = loaded_notes.unchecked_at_least;
+            let notes = &loaded_notes.excerpt;
             // Doctor parity (cycle 342): state the unchecked
             // count the deferral keys on, in the plan line
             // operators see at session start.
@@ -939,16 +945,21 @@ impl<'a> Agent<'a> {
                 // Name the next unchecked item too (long-running
                 // harness guidance: a fresh session picks the
                 // highest-priority remaining feature first).
-                let next = first_unchecked_checklist_item(&notes).unwrap_or_default();
+                let next = loaded_notes.first_unchecked.clone().unwrap_or_default();
                 let next_part = if next.is_empty() {
                     "next: (empty item)".to_string()
                 } else {
                     format!("next: {}", truncate(&next, 80))
                 };
+                let unchecked_shown = if notes_unchecked_at_least {
+                    format!("{notes_unchecked}+")
+                } else {
+                    notes_unchecked.to_string()
+                };
                 plan.push(format!(
                     "Progress notes resumed: NOTES.md ({} chars, {} unchecked, {})",
                     notes.chars().count(),
-                    notes_unchecked,
+                    unchecked_shown,
                     next_part
                 ));
             } else {
@@ -1211,8 +1222,13 @@ impl<'a> Agent<'a> {
                     && !notes_checklist_nudged
                 {
                     notes_checklist_nudged = true;
+                    let count_phrase = if notes_unchecked_at_least {
+                        format!("at least {notes_unchecked}")
+                    } else {
+                        notes_unchecked.to_string()
+                    };
                     messages.push(Message::system(format!(
-                        "Before finishing: resumed NOTES.md lists {notes_unchecked} unchecked feature item(s) and this run has made no changes yet. Either do the remaining work (verifying each behavior before checking it off), or update NOTES.md to reflect reality, then finish again."
+                        "Before finishing: resumed NOTES.md lists {count_phrase} unchecked feature item(s) and this run has made no changes yet. Either do the remaining work (verifying each behavior before checking it off), or update NOTES.md to reflect reality, then finish again."
                     )));
                     plan.push(
                         "Progress notes checklist: finish deferred (unchecked items remain)"
@@ -3228,25 +3244,51 @@ pub(crate) fn resolve_lessons_path(
 /// capped at 256KiB (config-read bound precedent), then the
 /// lessons head+tail excerpt. `None` when absent, non-regular,
 /// unreadable, or empty after BOM strip.
-pub fn load_notes_excerpt(workspace: &Path) -> Option<String> {
-    let text = tools::read_file(workspace, "NOTES.md", 256 * 1024).ok()?;
+/// Notes excerpt plus the checklist facts counted on the FULL
+/// capped read (not the excerpt): the head+tail excerpt elides
+/// the middle, so counting the excerpt alone understates the
+/// unchecked items a fresh session should not declare done.
+/// `unchecked_at_least` is set when the 256KiB read cap
+/// truncated the file, making the count a lower bound.
+pub struct LoadedNotes {
+    pub excerpt: String,
+    pub unchecked: usize,
+    pub unchecked_at_least: bool,
+    pub first_unchecked: Option<String>,
+}
+
+pub fn load_notes(workspace: &Path) -> Option<LoadedNotes> {
+    let (text, _shown, truncated) =
+        tools::read_file_probe(workspace, "NOTES.md", 256 * 1024).ok()?;
+    let count_text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+    let unchecked = unchecked_checklist_items(count_text);
+    let first_unchecked = first_unchecked_checklist_item(count_text);
     let mut excerpt = lessons_excerpt_from_trimmed(&text)?;
     // Elision honesty for resume: when the head+tail excerpt drops
     // the middle, the first unchecked checklist item can fall in
     // the elided span while a later one survives in the tail — a
     // fresh session would then pick up the wrong "next" item.
     // Surface the true first unchecked item explicitly (as a
-    // checklist line, so first_unchecked/count surfaces see it)
+    // checklist line, so first_unchecked surfaces see it)
     // whenever it is not already in the excerpt.
-    if let Some(item) = first_unchecked_checklist_item(&text) {
-        if !excerpt.contains(&item) {
+    if let Some(item) = &first_unchecked {
+        if !excerpt.contains(item.as_str()) {
             excerpt.push_str(&format!(
                 "\n[next unchecked from elided middle]\n- [ ] {}",
-                truncate(&item, 120)
+                truncate(item, 120)
             ));
         }
     }
-    Some(excerpt)
+    Some(LoadedNotes {
+        excerpt,
+        unchecked,
+        unchecked_at_least: truncated,
+        first_unchecked,
+    })
+}
+
+pub fn load_notes_excerpt(workspace: &Path) -> Option<String> {
+    load_notes(workspace).map(|n| n.excerpt)
 }
 
 /// Unchecked feature-checklist items in notes text: lines whose
@@ -5819,6 +5861,73 @@ mod tests {
         assert!(!small.contains("[next unchecked"), "{small}");
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[test]
+    fn notes_unchecked_count_includes_elided_middle_items() {
+        // The checklist deferral states the unchecked count as
+        // exact, but it counted the head+tail excerpt: unchecked
+        // items elided in the middle (only the first is surfaced
+        // synthetically, cycle 479) vanished from the count, so
+        // a fresh session understates the work remaining. The
+        // count must come from the full capped read, and a read
+        // truncated at the 256KiB cap must be stated as a lower
+        // bound ("1+"), never as exact.
+        let dir = std::env::temp_dir().join(format!("ab-notescount-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let run_once = |body: &str| {
+            std::fs::write(dir.join("NOTES.md"), body).unwrap();
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let provider = SequencedProvider {
+                replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                    crate::provider::AssistantReply::text("Done."),
+                    crate::provider::AssistantReply::text("Done."),
+                ])),
+                seen: seen.clone(),
+            };
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+            let r = agent.run("continue the work", true);
+            let seen_msgs: Vec<String> = seen.lock().unwrap().iter().map(|m| m.content.clone()).collect();
+            (r, seen_msgs)
+        };
+        // Three unchecked items in the elided middle; head and
+        // tail visible ranges carry none.
+        let mut big = String::new();
+        for i in 0..60 {
+            big.push_str(&format!("progress note number {i} with some text\n"));
+        }
+        big.push_str("- [ ] middle first\n- [ ] middle second\n- [ ] middle third\n");
+        for i in 0..140 {
+            big.push_str(&format!("later progress entry number {i} with text\n"));
+        }
+        assert!(big.chars().count() > 6000, "fixture must force elision");
+        let (r, seen_msgs) = run_once(&big);
+        assert!(
+            seen_msgs.iter().any(|m| m.contains("3 unchecked feature item(s)")),
+            "deferral must state the true count incl. elided middle: {seen_msgs:?}"
+        );
+        assert!(
+            r.plan.iter().any(|p| p.contains("3 unchecked")),
+            "resume plan must state the true count: {:?}",
+            r.plan
+        );
+        // Read truncated at the 256KiB cap: the visible count is
+        // a lower bound only.
+        let mut capped = String::from("- [ ] early item\n");
+        capped.push_str(&"filler line with text\n".repeat(20000));
+        let (r, seen_msgs) = run_once(&capped);
+        assert!(
+            r.plan.iter().any(|p| p.contains("1+ unchecked")),
+            "truncated read must state a lower bound in the plan: {:?}",
+            r.plan
+        );
+        assert!(
+            seen_msgs.iter().any(|m| m.contains("at least 1 unchecked feature item(s)")),
+            "truncated deferral must state a lower bound: {seen_msgs:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
