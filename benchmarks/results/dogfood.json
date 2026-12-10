@@ -7683,6 +7683,21 @@
       "cost_usd": 0,
       "commit": "b3f31b2",
       "features": "read_file gains line-windowed reads (line param, 1-based) on agent+MCP surfaces: the paged-read loop was generalized behind a WindowStart enum (Chars/Lines) preserving char-offset behavior bit-for-bit; past-end lines return a quantified marker (no line N, file has T lines, T exact from the EOF scan); continuation markers suggest the next line; offset>0+line refuses by name; strict u64 validation; line reads bypass the offset-keyed read cache; schema property updated. Tests read_line_range_windows_by_line, read_file_line_window_argument, read_line_window_tool RED->GREEN; fresh-project build (base64 CLI)"
+    },
+    {
+      "cycle": 537,
+      "date": "2026-12-10",
+      "project": "IP address classifier CLI ipcheck.py + tests from scratch",
+      "checker": "agent suite green (18 tests) plus hidden oracle checker: independent parser + integer-range oracle matched exact sorted-key JSON on boundary addresses for every class (v4/v6 loopback/private/link_local/multicast/reserved/global incl. documentation ranges), IPv4-mapped classification by embedded v4, canonicalization, 23 invalid forms, and 180 randomized addresses (v4 full-range, v6 canonical/exploded/uppercase, mapped dotted+hex). Oracle range-constant bug corrected with rerun (100::/64 shift compare; agent was correct)",
+      "result": "pass",
+      "perf_ms": 123746,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 85080,
+      "completion_tokens": 31682,
+      "cost_usd": 0,
+      "commit": "669463e",
+      "features": "grep gains context lines: optional context param (default 0 = historical matches-only) on agent+MCP grep, clamped 0..=10 via grep_context_effective; matches keep path:line: style, context lines take path-line- separators with head-capped content; overlapping windows emit each line once; grep_capped now returns the exact match count (context lines never inflate the cap marker - dispatchers use it instead of counting hit lines); cap truncates by matches with the same probe disclosure; a cap-suppressed match inside a shown window displays as context (disclosed by the truncation marker). Tests grep_context_windows, grep_tool_context_argument, grep_context_tool RED->GREEN; fresh-project build (IP classifier CLI)"
     }
   ]
 }

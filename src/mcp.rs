@@ -314,7 +314,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
-        "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive"],
+        "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive", "context"],
         "autobuild_run" => &["command", "cwd", "timeout"],
         _ => &[],
     };
@@ -450,12 +450,17 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "case_insensitive",
                 "{\"pattern\":\"needle\",\"case_insensitive\":true}",
             )?;
+            let context = crate::tools::grep_context_effective(invalid_u64_arg(
+                args,
+                "autobuild_grep",
+                "context",
+                "{\"pattern\":\"needle\",\"context\":2}",
+            )?);
             let search_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                 .map_err(|e| e.to_string())?;
-            crate::tools::grep_capped(&search_root, &pattern, limit, case_insensitive)
-                .map(|(hits, truncated)| {
+            crate::tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context)
+                .map(|(hits, truncated, n)| {
                     let body = hits.join("\n");
-                    let n = crate::tools::real_hit_count(&hits);
                     if truncated {
                         format!("{}\n{body}", crate::tools::cap_marker(n + 1, limit, "matches"))
                     } else {
@@ -1599,6 +1604,38 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("offset or line"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grep_context_tool() {
+        // MCP parity for the agent grep context option:
+        // context lines use '-' separators; malformed values
+        // are tool errors by name.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-grepctx-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.txt"),
+            "alpha\nneedle one\ngamma\ndelta\nepsilon\nzeta\neta\ntheta needle\niota\n",
+        )
+        .unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_grep","arguments":{"pattern":"needle","context":1}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("-1- alpha"), "{r}");
+        assert!(r.contains(":2: needle one"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_grep","arguments":{"pattern":"needle","context":"x"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("invalid arg: context"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

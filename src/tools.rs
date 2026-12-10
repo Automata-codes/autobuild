@@ -867,7 +867,7 @@ fn looks_regex_shaped(needle: &str) -> bool {
 /// their content) keep "no matches" from being false ground
 /// truth when the needle may live in an unsearched file.
 pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, ToolError> {
-    grep_capped(workspace, needle, max, false).map(|(h, _)| h)
+    grep_capped(workspace, needle, max, false, 0).map(|(h, _, _)| h)
 }
 
 /// Like `grep`, but also reports whether more matches exist past
@@ -914,6 +914,16 @@ pub fn grep_effective_limit(requested: Option<u64>, default: usize) -> usize {
     }
 }
 
+/// Effective grep context lines: absent -> 0 (matches only,
+/// the historical behavior); present -> clamped 0..=10.
+/// Same effective-value contract family as the limit helpers.
+pub fn grep_context_effective(requested: Option<u64>) -> usize {
+    match requested {
+        None => 0,
+        Some(n) => (n as usize).min(10),
+    }
+}
+
 /// Effective per-call shell timeout in seconds: absent -> the
 /// config default; present -> clamped to 1..=600 (the config
 /// knob's range). Same effective-value contract family as the
@@ -930,7 +940,8 @@ pub fn grep_capped(
     needle: &str,
     max: usize,
     case_insensitive: bool,
-) -> Result<(Vec<String>, bool), ToolError> {
+    context: usize,
+) -> Result<(Vec<String>, bool, usize), ToolError> {
     if needle.is_empty() {
         return Err(ToolError::Denied("grep pattern must not be empty".into()));
     }
@@ -954,7 +965,8 @@ pub fn grep_capped(
     // stops there (disclosed via this flag), but accumulated
     // skip markers below are still appended first.
     let mut probed_past_cap = false;
-    'scan: for p in entries {
+    let mut matches_emitted = 0usize;
+    for p in entries {
         if !p.is_file() {
             // Directories are expected non-files (symlinked
             // dirs are never descended either); anything else
@@ -989,25 +1001,69 @@ pub fn grep_capped(
             continue;
         }
         let text = String::from_utf8_lossy(&bytes);
-        for (idx, line) in text.lines().enumerate() {
-            let hit = if case_insensitive {
-                line.to_lowercase().contains(&needle_lower)
-            } else {
-                line.contains(needle)
-            };
-            if hit {
-                if hits.len() >= max {
-                    // One more match past the cap: truncated.
-                    probed_past_cap = true;
-                    break 'scan;
-                }
-                let shown = if case_insensitive {
-                    bounded_line_around_ci(line.trim(), needle)
+        let lines: Vec<&str> = text.lines().collect();
+        let file_matches: Vec<usize> = lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| {
+                if case_insensitive {
+                    line.to_lowercase().contains(&needle_lower)
                 } else {
-                    bounded_line_around(line.trim(), needle)
-                };
-                hits.push(format!("{}:{}: {}", p.display(), idx + 1, shown));
+                    line.contains(needle)
+                }
+            })
+            .map(|(i, _)| i)
+            .collect();
+        if file_matches.is_empty() {
+            continue;
+        }
+        let room = max.saturating_sub(matches_emitted);
+        let show_n = room.min(file_matches.len());
+        if file_matches.len() > show_n {
+            // One more match past the cap: truncated.
+            probed_past_cap = true;
+        }
+        let shown = &file_matches[..show_n];
+        matches_emitted += show_n;
+        // Emit shown matches with `context` surrounding lines
+        // (cycle 537): matches keep ':' separators, context
+        // lines take '-'; overlapping windows emit each line
+        // once. The cap counts matches only (context lines are
+        // free riders but never inflate the count); a match
+        // suppressed by the cap that falls inside a shown
+        // window displays as a context line - the truncation
+        // marker discloses the hidden matches.
+        let shown_set: std::collections::HashSet<usize> = shown.iter().copied().collect();
+        let mut last_emitted: Option<usize> = None;
+        for &midx in shown.iter() {
+            let lo = midx.saturating_sub(context);
+            let hi = (midx + context).min(lines.len() - 1);
+            let start = match last_emitted {
+                Some(u) if u >= lo => u + 1,
+                _ => lo,
+            };
+            for li in start..=hi {
+                let line = lines[li];
+                if shown_set.contains(&li) {
+                    let shown_line = if case_insensitive {
+                        bounded_line_around_ci(line.trim(), needle)
+                    } else {
+                        bounded_line_around(line.trim(), needle)
+                    };
+                    hits.push(format!("{}:{}: {}", p.display(), li + 1, shown_line));
+                } else {
+                    hits.push(format!(
+                        "{}-{}- {}",
+                        p.display(),
+                        li + 1,
+                        bounded_line_content(line.trim())
+                    ));
+                }
+                last_emitted = Some(li);
             }
+        }
+        if probed_past_cap {
+            break;
         }
     }
     // Zero-hit regex-shaped query: the literal search found
@@ -1059,7 +1115,7 @@ pub fn grep_capped(
             "[skipped {pruned_dirs} pruned entrie(s) during search (target/.git/__pycache__/.autobuild are never searched); pass an explicit path to search inside one]"
         ));
     }
-    Ok((hits, probed_past_cap))
+    Ok((hits, probed_past_cap, matches_emitted))
 }
 
 /// Create a temp file exclusively (`create_new`): never follow a
@@ -2153,6 +2209,54 @@ mod tests {
     }
 
     #[test]
+    fn grep_context_windows() {
+        // Context lines around matches (cycle 537): matches
+        // keep ':' separators, context takes '-'; windows
+        // merge without duplicates; the returned count is
+        // matches only; the cap truncates by matches.
+        assert_eq!(grep_context_effective(None), 0);
+        assert_eq!(grep_context_effective(Some(0)), 0);
+        assert_eq!(grep_context_effective(Some(3)), 3);
+        assert_eq!(grep_context_effective(Some(999)), 10);
+        let dir = std::env::temp_dir().join(format!("ab-grepctx-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.txt"),
+            "alpha\nneedle one\ngamma\ndelta\nepsilon\nzeta\neta\ntheta needle\niota\n",
+        )
+        .unwrap();
+        let (hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 0).unwrap();
+        assert_eq!(n, 2);
+        assert!(!truncated);
+        assert!(hits.iter().all(|h| !h.contains("- ")), "{hits:?}");
+        let (hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 1).unwrap();
+        assert_eq!(n, 2, "context inflated match count: {hits:?}");
+        assert!(!truncated);
+        let has = |s: &str| hits.iter().any(|h| h.contains(s));
+        assert!(has("-1- alpha"), "leading ctx missing: {hits:?}");
+        assert!(has(":2: needle one"), "match style missing: {hits:?}");
+        assert!(has("-3- gamma"), "trailing ctx missing: {hits:?}");
+        assert!(has("-7- eta"), "second window ctx missing: {hits:?}");
+        assert!(has(":8: theta needle"), "second match missing: {hits:?}");
+        assert!(has("-9- iota"), "second trailing ctx missing: {hits:?}");
+        assert!(!has("delta") && !has("epsilon") && !has("zeta"), "out-of-window leaked: {hits:?}");
+        // Overlapping windows emit each line once.
+        std::fs::write(dir.join("b.txt"), "l1\nl2 needle\nl3\nl4 needle\nl5\nl6\nl7\n").unwrap();
+        let (hits, _, n) = grep_capped(&dir, "needle", 50, false, 2).unwrap();
+        assert_eq!(n, 4);
+        let bhits: Vec<&String> = hits.iter().filter(|h| h.contains("b.txt")).collect();
+        assert_eq!(bhits.len(), 6, "overlapping windows duplicated lines: {bhits:?}");
+        // Cap counts matches only: limit 1 shows first match's
+        // window, probes the second, counts 1.
+        let (hits, truncated, n) = grep_capped(&dir, "needle", 1, false, 2).unwrap();
+        assert_eq!(n, 1);
+        assert!(truncated);
+        assert!(hits.iter().any(|h| h.contains("needle one")), "{hits:?}");
+        assert!(!hits.iter().any(|h| h.contains("theta")), "capped match shown: {hits:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn grep_case_insensitive_option() {
         // Opt-in case-insensitive grep (cycle 531): default
         // stays case-sensitive; CI matches case variants and
@@ -2162,21 +2266,21 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ab-grepci-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("auth.py"), "def OAuth2():\n    pass\n").unwrap();
-        let (hits, _) = grep_capped(&dir, "oauth2", 50, false).unwrap();
+        let (hits, _, _) = grep_capped(&dir, "oauth2", 50, false, 0).unwrap();
         assert_eq!(real_hit_count(&hits), 0, "case-sensitive default leaked: {hits:?}");
-        let (hits, _) = grep_capped(&dir, "oauth2", 50, true).unwrap();
+        let (hits, _, _) = grep_capped(&dir, "oauth2", 50, true, 0).unwrap();
         assert_eq!(real_hit_count(&hits), 1, "CI grep missed: {hits:?}");
         assert!(hits[0].contains("OAuth2"), "hit text wrong: {hits:?}");
         let long = format!("{}oAuTh2{}", "x".repeat(600), "y".repeat(10));
         std::fs::write(dir.join("long.txt"), format!("{long}\n")).unwrap();
-        let (hits, _) = grep_capped(&dir, "OAUTH2", 50, true).unwrap();
+        let (hits, _, _) = grep_capped(&dir, "OAUTH2", 50, true, 0).unwrap();
         assert!(
             hits.iter().any(|h| h.contains("oAuTh2")),
             "long-line CI window missed match: {hits:?}"
         );
         let shifted = format!("{}needleCI{}", "İ".repeat(400), "z".repeat(10));
         std::fs::write(dir.join("shift.txt"), format!("{shifted}\n")).unwrap();
-        let (hits, _) = grep_capped(&dir, "needleci", 50, true).unwrap();
+        let (hits, _, _) = grep_capped(&dir, "needleci", 50, true, 0).unwrap();
         assert!(
             hits.iter().any(|h| h.contains("needleCI")),
             "byte-shifted CI window missed match: {hits:?}"
@@ -2335,7 +2439,7 @@ mod tests {
         for i in 0..5 {
             std::fs::write(dir.join(format!("f{i}.txt")), format!("needle line{i}\n")).unwrap();
         }
-        let (hits, truncated) = grep_capped(&dir, "needle", 3, false).unwrap();
+        let (hits, truncated, _) = grep_capped(&dir, "needle", 3, false, 0).unwrap();
         assert!(truncated, "over-cap result not marked truncated: {hits:?}");
         assert_eq!(real_hit_count(&hits), 3, "cap count wrong: {hits:?}");
         assert!(

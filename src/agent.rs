@@ -558,9 +558,8 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
-                Ok(root) => match tools::grep_capped(&root, &needle, 50, false) {
-                    Ok((hits, truncated)) => {
-                        let n = tools::real_hit_count(&hits);
+                Ok(root) => match tools::grep_capped(&root, &needle, 50, false, 0) {
+                    Ok((hits, truncated, n)) => {
                         let body = if hits.is_empty() {
                             "(no matches)".to_string()
                         } else if truncated {
@@ -1866,7 +1865,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
             };
@@ -2146,11 +2145,16 @@ impl<'a> Agent<'a> {
                         "case_insensitive",
                         "{\"pattern\":\"needle\",\"case_insensitive\":true}",
                     )?;
+                    let context = tools::grep_context_effective(invalid_u64_arg(
+                        args,
+                        "grep",
+                        "context",
+                        "{\"pattern\":\"needle\",\"context\":2}",
+                    )?);
                     let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive)
-                        .map(|(h, truncated)| {
-                            let n = tools::real_hit_count(&h);
+                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context)
+                        .map(|(h, truncated, n)| {
                             if h.is_empty() {
                                 "(no matches)".to_string()
                             } else if truncated {
@@ -8689,6 +8693,61 @@ mod tests {
             out.contains("[truncated: showing first 2 of at least"),
             "marker must state effective limit 2:\n{out}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grep_tool_context_argument() {
+        // Context lines around matches (cycle 537): context
+        // lines use '-' separators, matches keep ':';
+        // malformed values refuse by name; the cap counts
+        // matches, never context lines.
+        let dir = std::env::temp_dir().join(format!("ab-grepctxagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.txt"),
+            "alpha\nneedle one\ngamma\ndelta\nepsilon\nzeta\neta\ntheta needle\niota\n",
+        )
+        .unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"pattern":"needle"}"#), true, &mut cache);
+        assert!(out.contains(":2: needle one"), "match line missing:\n{out}");
+        assert!(!out.contains("-1- alpha"), "context leaked at default 0:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","context":1}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("-1- alpha"), "leading context missing:\n{out}");
+        assert!(out.contains(":2: needle one"), "match style lost:\n{out}");
+        assert!(out.contains("-9- iota"), "trailing context missing:\n{out}");
+        assert!(!out.contains("delta"), "out-of-window line leaked:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","context":"2"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: context"), "malformed context not refused:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","context":2,"limit":1}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("[truncated: showing first 1 of at least 2 matches"), "cap must count matches:\n{out}");
+        assert!(!out.contains("theta"), "second match shown past cap:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

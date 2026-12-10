@@ -10173,6 +10173,42 @@
   green; checker-side fixture bug
   corrected with rerun). Scorecard:
   528/537 projects.
+- `grep` gains context lines: mapped from
+  search-interface guidance (primary
+  search-tool user guide lists
+  `--context` among common options;
+  agent-search designs show matches with
+  surrounding lines, fetched cycles
+  531-534) — inspecting a hit meant a
+  follow-up read round-trip for its
+  surroundings, and edit anchors need
+  those lines anyway. Agent and MCP grep
+  accept `context` (default 0 = historical
+  matches-only, clamped 0..=10 via
+  `grep_context_effective`): matches keep
+  `path:line:` style, context lines take
+  `path-line-` separators with head-capped
+  content, overlapping windows emit each
+  line once, and `grep_capped` now returns
+  the exact match count so context lines
+  never inflate the cap marker (the cap
+  truncates by matches with the same probe
+  disclosure; a cap-suppressed match
+  inside a shown window displays as
+  context, disclosed by the marker). Tests
+  `grep_context_windows`,
+  `grep_tool_context_argument`, and
+  `grep_context_tool` RED->GREEN. Suites:
+  400 default / 433 http green; release
+  http build ok; mock bench with oracles
+  OK then 0/2. Dogfood cycle 537
+  recorded: IP address classifier CLI
+  from scratch (tools 8, errors 0, tok
+  85080+31682, cached 60692) — PASS vs a
+  hidden oracle checker (agent suite 18
+  green; checker-oracle range-constant bug
+  corrected with rerun — agent correct).
+  Scorecard: 529/538 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
