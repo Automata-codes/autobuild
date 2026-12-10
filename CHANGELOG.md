@@ -6703,6 +6703,33 @@
   collision preflight atomicity, symlink
   skipping; checker fixtures corrected twice).
   Scorecard: 400/407 projects.
+- Pre-retrieval matching is term-bounded:
+  mapped from BEIR (arXiv:2104.08663), fetched
+  this cycle — lexical BM25 is a robust
+  baseline, and lexical retrieval matches
+  terms, not arbitrary substrings. Mention
+  admission in `relevant_context` used raw
+  substring containment, so prompt token
+  `parser` matched `reparser` lines and
+  `target_token` matched `target_token_extra`,
+  letting substring-only lines consume the
+  per-token candidate budget (the definition
+  bonus was already boundary-aware). Occurrence
+  now requires non-identifier boundaries on
+  both sides (dots remain boundaries, so
+  `mod.parser` and `parser.py` still match).
+  Test `relevant_context_ignores_substring_only_mentions`.
+  Suites 303 default / 329 http green (zero
+  warnings); release http build ok; mock bench
+  with oracles prints OK lines then 0/2.
+  Dogfood cycle 407 recorded: JSON-lines log
+  analyzer from scratch (tools 9, errors 0,
+  tok 64085+11300, cached 48392) — PASS vs an
+  independent oracle (60 randomized logs,
+  slowest-tie rules, 16 malformed classes with
+  exact line numbers; duplicate-key rejection
+  stricter than spec, not counted).
+  Scorecard: 401/408 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

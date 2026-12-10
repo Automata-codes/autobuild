@@ -5733,6 +5733,21 @@
       "cost_usd": 0,
       "commit": "314f3ad",
       "features": "bench checker runs isolated: python3 -I bootstrap appends checker dir then workspace after stdlib paths, so untrusted workspace modules cannot shadow stdlib inside the grader (applied in run_bench and oracle verification); test_checker_stdlib_not_shadowed_by_workspace; fresh-project build (organizer CLI)"
+    },
+    {
+      "cycle": 407,
+      "date": "2026-12-09",
+      "project": "JSON-lines log analyzer CLI (logagg.py + tests) from scratch",
+      "checker": "agent suite green (61 tests) plus hidden oracle: hand cases (slowest ties first-wins, empty/blank files, leap day) and 60 randomized logs matched exactly, 16 malformed classes with exact physical line numbers, missing/non-UTF-8/directory errors; duplicate-key JSON rejection by agent noted as stricter than spec (not counted)",
+      "result": "pass",
+      "perf_ms": 35378,
+      "tools": 9,
+      "tool_errors": 0,
+      "prompt_tokens": 64085,
+      "completion_tokens": 11300,
+      "cost_usd": 0,
+      "commit": "f826f81",
+      "features": "pre-retrieval matching is term-bounded: token occurrence requires non-identifier boundaries (parser no longer matches reparser/target_token_extra), so substring-only lines cannot consume the per-token candidate budget; test relevant_context_ignores_substring_only_mentions; fresh-project build (log analyzer)"
     }
   ]
 }

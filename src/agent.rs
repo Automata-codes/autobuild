@@ -1617,6 +1617,30 @@ pub fn salient_tokens(prompt: &str) -> Vec<String> {
 /// dotted identifiers weigh more), de-duplicated, and the best
 /// lines win the 3,000-char budget.
 fn relevant_context(ws: &Path, prompt: &str) -> String {
+    // Term-bounded occurrence: `parser` inside `reparser` or
+    // `target_token` inside `target_token_extra` is a different
+    // identifier and must not consume candidate budget. Dots are
+    // boundaries here (mod.parser, parser.py still match).
+    fn token_matches(line: &str, tok: &str) -> bool {
+        if tok.is_empty() {
+            return false;
+        }
+        let is_ident = |c: char| c.is_alphanumeric() || c == '_';
+        let mut from = 0usize;
+        while let Some(rel) = line[from..].find(tok) {
+            let start = from + rel;
+            let end = start + tok.len();
+            let before_ok = start == 0
+                || !line[..start].chars().last().map(is_ident).unwrap_or(false);
+            let after_ok = end == line.len()
+                || !line[end..].chars().next().map(is_ident).unwrap_or(false);
+            if before_ok && after_ok {
+                return true;
+            }
+            from = start + 1;
+        }
+        false
+    }
     fn weight(tok: &str) -> usize {
         tok.chars().count()
             + if tok.contains('_') { 4 } else { 0 }
@@ -1737,11 +1761,11 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
         }
         let text = String::from_utf8_lossy(&bytes);
         for (idx, line) in text.lines().enumerate() {
-            if !tokens.iter().any(|t| line.contains(t.as_str())) {
+            if !tokens.iter().any(|t| token_matches(line, t)) {
                 continue;
             }
             for (ti, tok) in tokens.iter().enumerate() {
-                if !line.contains(tok.as_str()) {
+                if !token_matches(line, tok) {
                     continue;
                 }
                 // Mention reserve: plain mentions stop at 32 per
@@ -6305,6 +6329,37 @@ mod tests {
         let toks = salient_tokens("Fix `Prefix` handling in QuantityWatt");
         assert!(toks.iter().any(|t| t.contains("Prefix")), "{toks:?}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevant_context_ignores_substring_only_mentions() {
+        // Lexical matching must be term-bounded: prompt token
+        // `target_token` inside `target_token_extra` is a
+        // different identifier. Substring admission let such
+        // lines consume the per-token candidate budget (and
+        // crowd the top-12) even though the definition bonus
+        // already used boundary-aware matching.
+        let dir = std::env::temp_dir().join(format!("ab-relbound-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let filler: Vec<String> = (0..20)
+            .map(|i| format!("target_token_extra filler {i}"))
+            .collect();
+        std::fs::write(dir.join("aaa.py"), filler.join("\n")).unwrap();
+        std::fs::write(dir.join("zzz.py"), "def target_token():\n    pass\n").unwrap();
+        let ctx = relevant_context(&dir, "fix target_token bug");
+        assert!(ctx.contains("def target_token"), "definition missing:\n{ctx}");
+        assert!(
+            !ctx.contains("target_token_extra"),
+            "substring-only mentions admitted:\n{ctx}"
+        );
+        // And a workspace with only substring matches retrieves nothing.
+        let dir2 = std::env::temp_dir().join(format!("ab-relbound2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir2).unwrap();
+        std::fs::write(dir2.join("only.py"), "reparser broken\nparsers broken\n").unwrap();
+        let ctx2 = relevant_context(&dir2, "fix the parser bug");
+        assert_eq!(ctx2, "", "substring-only workspace retrieved: {ctx2}");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
     }
 
     #[test]
