@@ -5553,6 +5553,21 @@
       "cost_usd": 0,
       "commit": "8dfdbf1",
       "features": "research-only roots audit (no product change): MCP roots are client-declared filesystem boundaries; Autobuild server operates only in its launch workspace jail and never requests roots, so no capability surface exists; retry PASS; checker correction noted: first external draft reused dot board rows though the spec alphabet is 0/1, corrected fixtures pass; rechecked cycle 393 artifact with valid 00 rows reports line-3/line-4 correctly, so the prior FAIL diagnostic appears checker-caused (append-only record left unchanged)"
+    },
+    {
+      "cycle": 395,
+      "date": "2026-12-09",
+      "project": "HTTP JSON API server (api.py, stdlib) from scratch",
+      "checker": "live subprocess HTTP probes: health, CRUD/list order, stripped names and qty boundaries, 18 invalid POST bodies with no state/id consumption, absent/malformed ids, unknown method/path combos; repeated leading slashes normalize to /health (unspecified in prompt, noted not counted)",
+      "result": "pass",
+      "perf_ms": 61443,
+      "tools": 9,
+      "tool_errors": 0,
+      "prompt_tokens": 75690,
+      "completion_tokens": 20601,
+      "cost_usd": 0,
+      "commit": "79bb339",
+      "features": "brand sweep restored to SWEEP CLEAN: CHANGELOG product copy reworded from upstream vendor/tool names and domains to frontier provider/frontier CLI (24 doc URLs genericized, possessives/names normalized); honest attribution stays in excluded docs/benchmarks; fresh-project build (HTTP JSON API)"
     }
   ]
 }

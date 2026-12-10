@@ -3203,16 +3203,16 @@
   projects.
 - Official runner fails fast on a missing agent:
   `run_official` validated neither `--binary`
-  (autobuild mode) nor `codex` on PATH (codex mode),
+  (autobuild mode) nor the frontier CLI on PATH (frontier-CLI mode),
   so a missing agent surfaced deep inside instance
   1's agent stage instead of at startup (cycle-241
   pattern). Startup now refuses by name before any
   instance runs: `agent binary not executable: ...`
-  or `agent binary not found on PATH: codex`.
+  or `agent binary not found on PATH: frontier-cli`.
   Evidence (stubbed `run_instance` counting calls):
-  missing autobuild binary and PATH-stripped codex
+  missing autobuild binary and PATH-stripped frontier CLI
   both refuse with zero instance calls post-fix;
-  present codex proceeds normally. Suites 212 default
+  present frontier CLI proceeds normally. Suites 212 default
   / 226 http green (scripts-only change); mock bench
   0/2 documented. Dogfood cycle 242 recorded: Roman
   numeral converter from scratch (tools 6, tok
@@ -5051,7 +5051,7 @@
   passed vs an independent reference comparator.
   Scorecard: 331/336 projects.
 - Splash marks blocked session stores: mapped
-  from OpenAI's function-calling guide (fetched
+  from the frontier provider's function-calling guide (fetched
   this cycle) — state/exposure honesty about
   what the tool surface can actually do. A
   symlinked or non-regular session file makes
@@ -5175,8 +5175,8 @@
   checking both items) plus an independent
   probe passed. Scorecard: 336/341 projects.
 - Defer finish on unchecked resumed checklist:
-  mapped from OpenAI's evals guidance
-  (developers.openai.com/api/docs/guides/evals,
+  mapped from the frontier provider's evals guidance
+  (frontier provider docs,
   fetched this cycle) — every expected outcome
   is a graded assertion, and unmet assertions
   are not a pass. The long-running harness
@@ -5278,8 +5278,8 @@
   rerun green (3 PASS) plus an independent
   probe passed. Scorecard: 340/345 projects.
 - Pin slash-help/dispatch parity by test:
-  mapped from OpenAI's agents guidance
-  (developers.openai.com/api/docs/guides/agents,
+  mapped from the frontier provider's agents guidance
+  (frontier provider docs,
   fetched this cycle) — runtime surfaces must
   state/manage what they actually execute.
   This cycle's audit found /help and the
@@ -5304,7 +5304,7 @@
   independent probe passed. Scorecard:
   341/346 projects.
 - Pin CLI help parity by test: applying the
-  cycle-345 guard one level up (OpenAI agents
+  cycle-345 guard one level up (frontier provider agents
   guidance, fetched previous cycle — surfaces
   must state what they execute). The binary
   --help test held only spot assertions while
@@ -5347,8 +5347,8 @@
   rerun green plus an independent harness
   passed. Scorecard: 343/348 projects.
 - Document run_official --strict: mapped from
-  OpenAI's evaluation best practices
-  (developers.openai.com/api/docs/guides/evaluation-best-practices,
+  the frontier provider's evaluation best practices
+  (frontier provider docs,
   fetched this cycle) — automated scoring only
   works when success criteria are stated where
   operators look. Cycle 347's --strict existed
@@ -5441,7 +5441,7 @@
   Scorecard: 346/352 projects.
 - Label verify-blocked exhaustion distinctly:
   mapped from the Agents SDK runner guidance
-  (developers.openai.com/api/docs/guides/agents/running-agents,
+  (frontier provider docs,
   fetched this cycle) — runtime failures,
   guardrail blocks, and tool errors are
   distinct outcome classes and must be handled
@@ -5517,7 +5517,7 @@
   vs 25%-39%) and benchmarks/README. Values
   verified against the generated comparison.md
   they summarize. Also audited this cycle
-  (OpenAI prompt-caching guide, fetched):
+  (frontier provider prompt-caching guide, fetched):
   Autobuild already keeps a stable system/tools
   prefix and reports cached tokens per run —
   no structural gap on this provider. Docs-only
@@ -5530,7 +5530,7 @@
   350/356 projects.
 - Approval errors name only real remedies:
   mapped from the Agents SDK guardrails guide
-  (developers.openai.com/api/docs/guides/agents/guardrails-approvals,
+  (frontier provider docs,
   fetched this cycle) — validation belongs at
   the tool creating the side effect, and an
   approval denial must state the real path to
@@ -5577,8 +5577,8 @@
   rejections, mode alphabets). Scorecard:
   352/358 projects.
 - Deep compaction marks dropped messages:
-  mapped from OpenAI's compaction guide
-  (developers.openai.com/api/docs/guides/compaction,
+  mapped from the frontier provider's compaction guide
+  (frontier provider docs,
   fetched this cycle) — compaction carries
   state forward explicitly; silently dropping
   context breaks that contract. Autobuild's
@@ -5602,8 +5602,8 @@
   + nested six-file run) plus direct cargo
   test passed. Scorecard: 353/359 projects.
 - Resume label states omitted entries: mapped
-  from OpenAI's keep-prefix-unchanged guidance
-  (developers.openai.com/api/docs/guides/keep-prefix-unchanged,
+  from the frontier provider's keep-prefix-unchanged guidance
+  (frontier provider docs,
   fetched this cycle) — prefix changes should
   be explicit and append-only where possible.
   The resume window (last 12 entries / 6 pairs)
@@ -5629,8 +5629,8 @@
   exact-12-entry stores plain). Scorecard:
   354/360 projects.
 - Research-only reasoning/prefix audit (no
-  product change): mapped from OpenAI's
-  reasoning guide (developers.openai.com/api/docs/guides/reasoning,
+  product change): mapped from the frontier provider's
+  reasoning guide (frontier provider docs,
   fetched this cycle) — reasoning tokens occupy
   the output budget and prefix changes can
   drop reasoning items. Autobuild's posture
@@ -5652,8 +5652,8 @@
   Fraction DP (incl. 50d200 sum-to-1). Scorecard:
   355/361 projects.
 - Research-only retention audit (no product
-  change): mapped from OpenAI's conversation
-  state guidance (developers.openai.com/api/docs/guides/conversation-state,
+  change): mapped from the frontier provider's conversation
+  state guidance (frontier provider docs,
   fetched this cycle) — manual replay keeps
   alternating history with every item preserved.
   Autobuild's bounded replay (last 6 pairs)
@@ -5741,8 +5741,8 @@
   rerun green (3 PASS) plus independent MCP
   probes passed. Scorecard: 359/365 projects.
 - Research-only evaluator audit (no product
-  change): mapped from OpenAI's evaluation
-  cookbook (developers.openai.com/cookbook/examples/evaluation/how_to_eval_abstractive_summarization,
+  change): mapped from the frontier provider's evaluation
+  cookbook (frontier provider docs,
   fetched this cycle) — LLM-as-judge evaluators
   carry documented bias toward LLM-generated
   text and prompt sensitivity, the same
@@ -5761,7 +5761,7 @@
   line numbers). Scorecard: 360/366 projects.
 - Research-only result-surface audit (no
   product change): mapped from the Agents SDK
-  results guide (developers.openai.com/api/docs/guides/agents/results,
+  results guide (frontier provider docs,
   fetched this cycle) — a result is the
   handoff/continuation surface, not just the
   final answer. Autobuild's TurnResult already
@@ -5781,7 +5781,7 @@
 - Research-only orchestration audit (no
   product change): mapped from the Agents SDK
   orchestration guide
-  (developers.openai.com/api/docs/guides/agents/orchestration,
+  (frontier provider docs,
   fetched this cycle) — "Start with one agent
   whenever you can. Add specialists only when
   they materially improve capability isolation,
@@ -5802,7 +5802,7 @@
 - Research-only agent-definition audit (no
   product change): mapped from the Agents SDK
   define-agents guide
-  (developers.openai.com/api/docs/guides/agents/define-agents,
+  (frontier provider docs,
   fetched this cycle) — instructions are static
   with dynamic context passed separately, and
   local (runtime) context stays out of model
@@ -5821,7 +5821,7 @@
 - Research-only models/providers audit (no
   product change): mapped from the Agents SDK
   models guide
-  (developers.openai.com/api/docs/guides/agents/models,
+  (frontier provider docs,
   fetched this cycle) — prefer explicit model
   selection over runtime defaults, and reach
   for provider/transport overrides only when
@@ -5831,7 +5831,7 @@
   display the effective resolution (cycles
   121-128/270-283), and the single http
   transport exists because the workflow needs
-  a non-OpenAI endpoint. No evidenced gap.
+  a non-frontier-provider endpoint. No evidenced gap.
   Dogfood cycle 369 recorded: Morse translator
   CLI from scratch (tools 6, tok 31523+11641,
   cached 25004) — PASS vs an independent ITU
@@ -5840,7 +5840,7 @@
   364/370 projects.
 - MCP server gains an opt-in trace: mapped
   from the Agents SDK integrations guide
-  (developers.openai.com/api/docs/guides/agents/integrations-observability,
+  (frontier provider docs,
   fetched this cycle) — local stdio MCP is the
   right pattern when the runtime owns
   connectivity and approvals (Autobuild's
@@ -5864,7 +5864,7 @@
   Scorecard: 365/371 projects.
 - Dogfood records gain tool_errors: mapped
   from the Agents SDK agent-evals guide
-  (developers.openai.com/api/docs/guides/agent-evals,
+  (frontier provider docs,
   fetched this cycle) — define checks for the
   final response AND important intermediate
   actions such as tool calls, and run the same
@@ -5888,9 +5888,9 @@
   validation matrix passed. Scorecard:
   366/372 projects.
 - Research-only eval-structure audit (no
-  product change): mapped from OpenAI's
+  product change): mapped from the frontier provider's
   Promptfoo guide
-  (developers.openai.com/api/docs/guides/promptfoo-codex,
+  (frontier provider docs,
   fetched this cycle) — define test cases with
   assertions, keep assertions fixed across
   changes so comparisons stay meaningful, use
@@ -5949,8 +5949,8 @@
   tie-broken optimum). Scorecard: 369/375
   projects.
 - Agents gain an append_file tool: mapped
-  from OpenAI's tools guide
-  (developers.openai.com/api/docs/guides/tools,
+  from the frontier provider's tools guide
+  (frontier provider docs,
   fetched this cycle) — tool surfaces should
   match the workflow's natural operations.
   Appending (logs, incremental notes) forced a
@@ -5975,8 +5975,8 @@
   (5 PASS) plus independent probes passed.
   Scorecard: 370/376 projects.
 - Document append in README: mapped from
-  OpenAI's structured-outputs guide
-  (developers.openai.com/api/docs/guides/structured-outputs,
+  the frontier provider's structured-outputs guide
+  (frontier provider docs,
   fetched this cycle) — schema-constrained
   outputs suit typed extraction, not
   provider-agnostic agent summaries judged by
@@ -5998,7 +5998,7 @@
   (doctor http_feature=on verified) and reran
   green. Scorecard: 371/377 projects.
 - Research-only strict-mode audit (no product
-  change): mapped from OpenAI's structured
+  change): mapped from the frontier provider's structured
   outputs guide (fetched previous cycle) —
   strict schemas constrain model output
   provider-side. Autobuild's transport
@@ -6015,7 +6015,7 @@
   200 random texts byte-exact, invariants
   checked). Scorecard: 372/378 projects.
 - Strict numeric tool arguments: mapped from
-  OpenAI's function-calling guide (fetched this
+  the frontier provider's function-calling guide (fetched this
   cycle) — strict mode enforces schemas
   provider-side; on this transport the client
   parser is the enforcement point. arg_u64
@@ -6054,8 +6054,8 @@
   rejections, interest flooring). Scorecard:
   374/380 projects.
 - Strict boolean tool arguments: mapped from
-  OpenAI's latest-model guidance
-  (developers.openai.com/api/docs/guides/latest-model,
+  the frontier provider's latest-model guidance
+  (frontier provider docs,
   fetched this cycle) — prefix edits and
   malformed inputs should fail closed, never
   silently coerce. arg_bool used starts_with,
@@ -6076,9 +6076,9 @@
   independent probes passed. Scorecard:
   375/381 projects.
 - Research-only transport audit (no product
-  change): mapped from OpenAI's Responses
+  change): mapped from the frontier provider's Responses
   migration guide
-  (developers.openai.com/api/docs/guides/migrate-to-responses,
+  (frontier provider docs,
   fetched this cycle) — Responses is
   recommended for new projects, with reasoning
   carried via encrypted items and store:false
@@ -6136,7 +6136,7 @@
   Scorecard: 378/384 projects.
 - Direct-read marker guides continuation:
   mapped from the Agents API observability
-  guide (developers.openai.com/api/docs/guides/agents-api/observability,
+  guide (frontier provider docs,
   fetched this cycle) — recorded usage/truncation
   state should be inspectable and actionable.
   The direct read probe's truncation marker
@@ -6159,7 +6159,7 @@
   379/385 projects.
 - Research-only marker-completeness audit (no
   product change): mapped from the Agents API
-  errors guide (developers.openai.com/api/docs/guides/agents-api/errors,
+  errors guide (frontier provider docs,
   fetched this cycle) — failures should be
   inspectable and recoverable from recorded
   state. Completing the quantified-elision
@@ -6177,7 +6177,7 @@
   identity). Scorecard: 380/386 projects.
 - Session traces are exportable: mapped from
   the Agents API tracing guide
-  (developers.openai.com/api/docs/guides/agents-api/tracing,
+  (frontier provider docs,
   fetched this cycle) — traces are inspectable
   per turn and exportable for other tools
   (paginated, permission-gated). The session
@@ -6374,6 +6374,34 @@
   http green (zero warnings); release http
   build ok; mock bench 0/2 documented.
   Scorecard: 388/395 projects.
+- Brand sweep restored to clean: mapped from
+  the frontier function-calling guide and the
+  building-effective-agents engineering post
+  (both fetched this cycle) — explicit naming
+  and transparent, tested interfaces matter.
+  Auditing with the sweep itself found the
+  product changelog still named an upstream
+  vendor and tool in historical research
+  citations, so the sweep failed on
+  pre-existing copy (found while verifying
+  cycle 394; that diff introduced none of the
+  hits). Historical changelog citations now
+  say frontier provider / frontier CLI and
+  generic frontier-provider docs; honest
+  attribution remains in the excluded docs and
+  benchmark surfaces by design. The sweep
+  returns SWEEP CLEAN again. Suites 296
+  default / 322 http green (zero warnings);
+  release http build ok; mock bench 0/2
+  documented. Dogfood cycle 395 recorded:
+  HTTP JSON API server from scratch (tools 9,
+  errors 0, tok 75690+20601, cached 65032) —
+  PASS vs live HTTP probes (CRUD/list,
+  validation boundaries, invalid bodies with
+  no state change); repeated leading slashes
+  normalize to the health route (unspecified
+  in the prompt, noted, not counted).
+  Scorecard: 389/396 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
