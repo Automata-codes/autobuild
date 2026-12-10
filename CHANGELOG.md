@@ -7174,6 +7174,30 @@
   texts matched, tie-breaking, tokenless
   sentences; agent suite 32 green).
   Scorecard: 417/425 projects.
+- Cached-token accounting covers alternate
+  provider shapes: mapped from the prompt
+  caching guidance (frontier provider docs,
+  fetched this cycle) — cached usage is
+  reported as usage.input_tokens_details.cached_tokens
+  on the Responses shape, one of several
+  provider spellings for the same quantity.
+  Our extraction chain knew three spellings;
+  DeepSeek-style `prompt_cache_hit_tokens`
+  and Responses-style `input_tokens_details.cached_tokens`
+  silently accounted as zero cached tokens.
+  Both are now in the chain (existing
+  spellings keep precedence). Test extended in
+  `parse_chat_response_usage_accepts_string_and_float_encodings`.
+  Suites unchanged: 316 default / 344 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 425
+  recorded: token-usage aggregator CLI from
+  scratch (tools 10, errors 0, tok
+  87565+20557, cached 60040) — PASS vs a
+  hidden oracle (alias precedence incl
+  zero-wins/null fall-through, cost rounding,
+  malformed classes; agent suite 34 green).
+  Scorecard: 418/426 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

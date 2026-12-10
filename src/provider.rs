@@ -450,6 +450,8 @@ fn cached_tokens_from_usage(usage: &serde_json::Value) -> u64 {
     usage_u64_opt(&usage["prompt_tokens_details"]["cached_tokens"])
         .or_else(|| usage_u64_opt(&usage["cached_tokens"]))
         .or_else(|| usage_u64_opt(&usage["cache_read_input_tokens"]))
+        .or_else(|| usage_u64_opt(&usage["prompt_cache_hit_tokens"]))
+        .or_else(|| usage_u64_opt(&usage["input_tokens_details"]["cached_tokens"]))
         .unwrap_or(0)
 }
 
@@ -2134,6 +2136,29 @@ mod tests {
         assert_eq!(r.completion_tokens, 45);
         assert_eq!(r.cached_tokens, 7);
         assert!((r.cost_usd - 0.25).abs() < 1e-12, "{}", r.cost_usd);
+        // Alternate provider shapes for cached tokens:
+        // DeepSeek's prompt_cache_hit_tokens and the Responses
+        // API's input_tokens_details.cached_tokens.
+        let body2 = serde_json::json!({
+            "choices": [{"message": {"content": "hi", "tool_calls": []}}],
+            "usage": {
+                "prompt_tokens": 100,
+                "completion_tokens": 5,
+                "prompt_cache_hit_tokens": 42
+            }
+        })
+        .to_string();
+        assert_eq!(parse_chat_response(&body2).unwrap().cached_tokens, 42);
+        let body3 = serde_json::json!({
+            "choices": [{"message": {"content": "hi", "tool_calls": []}}],
+            "usage": {
+                "prompt_tokens": 100,
+                "completion_tokens": 5,
+                "input_tokens_details": {"cached_tokens": 9}
+            }
+        })
+        .to_string();
+        assert_eq!(parse_chat_response(&body3).unwrap().cached_tokens, 9);
     }
 
     #[cfg(feature = "http")]

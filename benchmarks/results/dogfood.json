@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -6003,6 +6003,21 @@
       "cost_usd": 0,
       "commit": "7956879",
       "features": "remaining redundant wall-clock assertions removed: saturation-stop test now pins the quantified marker text and bounded-read test pins the too-large error instead of elapsed bounds (promptness-specific 15s drip-feed bound retained); fresh-project build (extractor summarizer)"
+    },
+    {
+      "cycle": 425,
+      "date": "2026-12-09",
+      "project": "Token-usage aggregator CLI usageagg.py + tests from scratch",
+      "checker": "agent suite green (34 tests) plus hidden oracle: alias precedence incl zero-wins and null fall-through, mixed provider shapes, cost rounding, 40 randomized record sets matched exactly (parsed JSON), malformed classes with exact lines incl shadowed-field validation, missing/non-UTF-8/directory errors",
+      "result": "pass",
+      "perf_ms": 83079,
+      "tools": 10,
+      "tool_errors": 0,
+      "prompt_tokens": 87565,
+      "completion_tokens": 20557,
+      "cost_usd": 0,
+      "commit": "5075a23",
+      "features": "cached-token accounting covers alternate provider shapes: prompt_cache_hit_tokens (DeepSeek-style) and input_tokens_details.cached_tokens (Responses-style) added to the extraction chain; test extended in parse_chat_response_usage_accepts_string_and_float_encodings; fresh-project build (usage aggregator)"
     }
   ]
 }
