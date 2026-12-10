@@ -1799,7 +1799,7 @@ impl<'a> Agent<'a> {
         // Same formatting as list_files, via the capped walk so an
         // entry-cap stop is disclosed (char compaction alone also
         // fires for long names under the cap — ambiguous signal).
-        let (paths, truncated, unreadable_dirs) = tools::walk_files_capped(ws, 400);
+        let (paths, truncated, unreadable_dirs, _pruned) = tools::walk_files_capped(ws, 400);
         let mut files: Vec<String> = paths
             .iter()
             .map(|p| {
@@ -2905,7 +2905,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     let mut skipped_symlinked = 0usize;
     let mut skipped_non_regular = 0usize;
     let mut skipped_unreadable = 0usize;
-    let (entries, walk_truncated, unreadable_dirs) = tools::walk_files_capped(ws, 4096);
+    let (entries, walk_truncated, unreadable_dirs, pruned_dirs) = tools::walk_files_capped(ws, 4096);
     let mut saturated = false;
     let mut files_since_saturation = 0usize;
     let mut unscanned_at_stop = 0usize;
@@ -3063,6 +3063,11 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     if unreadable_dirs > 0 {
         skip_parts.push(format!(
             "skipped {unreadable_dirs} unreadable director(ies) during pre-retrieval"
+        ));
+    }
+    if pruned_dirs > 0 {
+        skip_parts.push(format!(
+            "skipped {pruned_dirs} pruned entrie(s) during pre-retrieval (target/.git/__pycache__/.autobuild are never searched)"
         ));
     }
     if saturated {
@@ -10471,6 +10476,28 @@ mod tests {
         assert!(
             !ctx.contains("ranked candidate"),
             "false pool marker at/under budget:\n{ctx}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevant_context_discloses_pruned_dirs() {
+        // Retrieval parity with grep: a token living only under
+        // a walk-pruned dir (target/) must disclose the pruned
+        // skip at the head of the retrieved context instead of
+        // looking like a complete search.
+        let dir = std::env::temp_dir().join(format!("ab-relprune-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("target")).unwrap();
+        std::fs::write(
+            dir.join("target/gen.py"),
+            "def prunedtokenAlpha():\n    pass\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("plain.py"), "x = 1\n").unwrap();
+        let ctx = relevant_context(&dir, "fix prunedtokenAlpha please");
+        assert!(
+            ctx.contains("pruned"),
+            "pruned-dir skip undisclosed in retrieval:\n{ctx}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

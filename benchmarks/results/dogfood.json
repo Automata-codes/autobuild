@@ -7563,6 +7563,21 @@
       "cost_usd": 0,
       "commit": "493f344",
       "features": "incoherent bench flag combinations refuse by name: --regrade-out without --regrade and --verify-oracles combined with --regrade now raise named SystemExits at startup instead of being silently ignored (the former fell through to a full cohort run writing nothing to the requested path; the latter implied oracle checks that never happened because the regrade branch returns first); new tests test_regrade_out_without_regrade_refused and test_verify_oracles_with_regrade_refused; bench unit tests 61->63 green; fresh-project build (battleship validator)"
+    },
+    {
+      "cycle": 529,
+      "date": "2026-12-10",
+      "project": "EAN-13 barcode CLI barcode.py + tests from scratch",
+      "checker": "agent suite green (19 tests) plus hidden oracle checker: independent weights oracle matched compute/check on handcrafted cases (590123412345->7, check-digit-0, leading zeros), all 13 single-digit corruptions flipping valid, and 60 randomized strings; length/non-digit rejections and arg errors verified",
+      "result": "pass",
+      "perf_ms": 44067,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 32603,
+      "completion_tokens": 12573,
+      "cost_usd": 0,
+      "commit": "fac8244",
+      "features": "grep and retrieval disclose walk-pruned directories: walk_files_capped now returns a pruned-entry count (target/.git/__pycache__/.autobuild); grep appends a [skipped N pruned entrie(s)...] marker and retrieval prepends the same skip to its head accounting, so a needle living only under a pruned dir no longer reads as a clean no-match - the remedy is naming the path explicitly (path narrowing search). Tests grep_marks_pruned_directories and relevant_context_discloses_pruned_dirs RED->GREEN; one transient http billing failure on the first full run, green targeted and on rerun; fresh-project build (EAN-13 CLI)"
     }
   ]
 }

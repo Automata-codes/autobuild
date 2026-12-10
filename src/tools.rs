@@ -41,7 +41,7 @@ pub fn resolve_dir_in_workspace(
 /// (which falsely marks a complete listing of exactly cap-many
 /// entries).
 pub fn list_files_capped(workspace: &Path, max: usize) -> (Vec<String>, bool, usize) {
-    let (paths, truncated, unreadable_dirs) = walk_files_capped(workspace, max);
+    let (paths, truncated, unreadable_dirs, _pruned) = walk_files_capped(workspace, max);
     let mut out = Vec::new();
     for p in paths {
         let shown = if p.is_dir() {
@@ -63,13 +63,15 @@ pub fn walk_files(workspace: &Path, max: usize) -> Vec<PathBuf> {
 /// Like `walk_files`, but also reports whether the walk stopped
 /// at the entry cap with entries undiscovered (remaining paths in
 /// the current directory or unvisited directories on the stack),
-/// and how many directories could not be read at all (read_dir
-/// failures and entry errors, previously dropped silently).
-/// Search/retrieval callers surface both so a capped or
-/// partially-unreadable scan never looks complete.
-pub fn walk_files_capped(workspace: &Path, max: usize) -> (Vec<PathBuf>, bool, usize) {
+/// how many directories could not be read at all (read_dir
+/// failures and entry errors, previously dropped silently), and
+/// how many entries the name prune skipped (target/.git/
+/// __pycache__/.autobuild - counted so search callers can
+/// disclose them instead of reporting clean no-matches).
+pub fn walk_files_capped(workspace: &Path, max: usize) -> (Vec<PathBuf>, bool, usize, usize) {
     let mut out = Vec::new();
     let mut unreadable_dirs = 0usize;
+    let mut pruned_dirs = 0usize;
     let mut stack = vec![workspace.to_path_buf()];
     while let Some(dir) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
@@ -92,6 +94,7 @@ pub fn walk_files_capped(workspace: &Path, max: usize) -> (Vec<PathBuf>, bool, u
                 .to_string_lossy()
                 .to_string();
             if matches!(name.as_str(), "target" | ".git" | "__pycache__" | ".autobuild") {
+                pruned_dirs += 1;
                 continue;
             }
             // List symlinks as entries, but never descend into a
@@ -108,12 +111,12 @@ pub fn walk_files_capped(workspace: &Path, max: usize) -> (Vec<PathBuf>, bool, u
             if out.len() >= max {
                 let truncated = idx + 1 < paths_len || !stack.is_empty();
                 out.sort();
-                return (out, truncated, unreadable_dirs);
+                return (out, truncated, unreadable_dirs, pruned_dirs);
             }
         }
     }
     out.sort();
-    (out, false, unreadable_dirs)
+    (out, false, unreadable_dirs, pruned_dirs)
 }
 
 /// Read at most `max_bytes`, lossy UTF-8, for agent context.
@@ -739,7 +742,7 @@ pub fn grep_capped(
     let mut skipped_symlinked = 0usize;
     let mut skipped_non_regular = 0usize;
     let mut skipped_unreadable = 0usize;
-    let (entries, walk_truncated, unreadable_dirs) = walk_files_capped(workspace, 4096);
+    let (entries, walk_truncated, unreadable_dirs, pruned_dirs) = walk_files_capped(workspace, 4096);
     // Set when the at-cap probe finds one more match: the scan
     // stops there (disclosed via this flag), but accumulated
     // skip markers below are still appended first.
@@ -837,6 +840,11 @@ pub fn grep_capped(
     if unreadable_dirs > 0 {
         hits.push(format!(
             "[skipped {unreadable_dirs} unreadable director(ies) during search; narrow the search or page through results]"
+        ));
+    }
+    if pruned_dirs > 0 {
+        hits.push(format!(
+            "[skipped {pruned_dirs} pruned entrie(s) during search (target/.git/__pycache__/.autobuild are never searched); pass an explicit path to search inside one]"
         ));
     }
     Ok((hits, probed_past_cap))
@@ -1825,6 +1833,27 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn grep_marks_pruned_directories() {
+        // Walk pruning (target/.git/__pycache__/.autobuild) was
+        // the one exclusion with no accounting: a needle living
+        // only under target/ reported a clean no-matches with
+        // no hint the tree was never searched. Count pruned
+        // entries with a [skipped ...] marker (never content) -
+        // the remedy is naming the path explicitly.
+        let dir = std::env::temp_dir().join(format!("ab-grepprune-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("target")).unwrap();
+        std::fs::write(dir.join("target/gen.rs"), "needleUniquePruned\n").unwrap();
+        std::fs::write(dir.join("plain.txt"), "nothing here\n").unwrap();
+        let hits = grep(&dir, "needleUniquePruned", 50).unwrap();
+        assert_eq!(real_hit_count(&hits), 0, "pruned content leaked: {hits:?}");
+        assert!(
+            hits.iter().any(|h| h.starts_with("[skipped 1 pruned")),
+            "pruned-dir skip not marked: {hits:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[cfg(unix)]
     #[test]
     fn grep_marks_files_skipped_for_non_regular() {
@@ -1942,7 +1971,7 @@ mod tests {
             let _ = std::fs::remove_dir_all(&dir);
             return;
         }
-        let (paths, truncated, unreadable) = walk_files_capped(&dir, 100);
+        let (paths, truncated, unreadable, _pruned) = walk_files_capped(&dir, 100);
         assert_eq!(unreadable, 1, "unreadable dir not counted in walk");
         assert!(!truncated, "complete-but-unreadable walk marked truncated");
         assert!(

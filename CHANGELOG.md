@@ -9903,6 +9903,35 @@
   59990+18689, cached 39468) — PASS vs a
   hidden oracle checker (agent suite 31
   green). Scorecard: 520/529 projects.
+- Grep/retrieval disclose pruned dirs:
+  mapped from cursor pagination guidance
+  (primary protocol docs, fetched this
+  cycle) — a page must account for what
+  the result set excludes, or clients infer
+  completeness. The workspace walk prunes
+  `target/`, `.git/`, `__pycache__/`, and
+  `.autobuild/`, but that was the one
+  exclusion with no accounting: a needle
+  living only under `target/` reported a
+  clean no-matches. `walk_files_capped`
+  now returns a pruned-entry count; grep
+  appends a `[skipped N pruned entrie(s)…]`
+  marker and retrieval mirrors it in its
+  head skip accounting, naming the remedy
+  (pass an explicit path). Tests
+  `grep_marks_pruned_directories` and
+  `relevant_context_discloses_pruned_dirs`
+  RED->GREEN. Suites: 386 default / 419 http
+  green (one transient http billing failure
+  on the first full run, green targeted and
+  on full rerun); release http build ok;
+  mock bench with oracles OK then 0/2.
+  Dogfood cycle 529 recorded: EAN-13
+  barcode CLI from scratch (tools 6,
+  errors 0, tok 32603+12573, cached 24120) —
+  PASS vs a hidden oracle checker (agent
+  suite 19 green). Scorecard: 521/530
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
