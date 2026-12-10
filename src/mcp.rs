@@ -314,7 +314,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_read" => &["path", "offset", "limit"],
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
-        "autobuild_grep" => &["pattern", "path", "limit"],
+        "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive"],
         "autobuild_run" => &["command", "cwd"],
         _ => &[],
     };
@@ -406,9 +406,15 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             );
             let root_rel =
                 typed_string_arg(args, "autobuild_grep", "path", "{\"pattern\":\"needle\",\"path\":\"src\"}")?;
+            let case_insensitive = invalid_bool_arg(
+                args,
+                "autobuild_grep",
+                "case_insensitive",
+                "{\"pattern\":\"needle\",\"case_insensitive\":true}",
+            )?;
             let search_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                 .map_err(|e| e.to_string())?;
-            crate::tools::grep_capped(&search_root, &pattern, limit)
+            crate::tools::grep_capped(&search_root, &pattern, limit, case_insensitive)
                 .map(|(hits, truncated)| {
                     let body = hits.join("\n");
                     let n = crate::tools::real_hit_count(&hits);
@@ -1466,6 +1472,33 @@ mod tests {
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("invalid arg: offset"), "{r}");
         assert!(r.contains("autobuild_read"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grep_case_insensitive_tool() {
+        // MCP parity for the agent grep case_insensitive
+        // option: true finds case variants; a malformed
+        // boolean is a tool error by name.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-grepci-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("auth.py"), "def OAuth2():\n    pass\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_grep","arguments":{"pattern":"oauth2","case_insensitive":true}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("OAuth2"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_grep","arguments":{"pattern":"oauth2","case_insensitive":"yes"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("invalid arg: case_insensitive"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

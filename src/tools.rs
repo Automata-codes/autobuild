@@ -630,15 +630,45 @@ pub fn bounded_line_content(content: &str) -> String {
 /// identical (500 kept, the rest counted in the suffix marker);
 /// a leading ellipsis marks a window that starts past the head.
 pub fn bounded_line_around(content: &str, needle: &str) -> String {
+    bounded_line_window(
+        content,
+        content.find(needle).map(|b| content[..b].chars().count()),
+    )
+}
+
+/// Char position of the first case-insensitive occurrence of
+/// `needle` in `content`: finds the byte offset in the
+/// lowercased line, then maps it back through per-char
+/// lowercase widths (lowercasing can change byte lengths,
+/// e.g. 'İ' -> 'i̇', so byte offsets are not transferable).
+fn ci_match_char_pos(content: &str, needle: &str) -> Option<usize> {
+    let lower = content.to_lowercase();
+    let bpos = lower.find(&needle.to_lowercase())?;
+    let mut acc = 0usize;
+    for (ci, ch) in content.chars().enumerate() {
+        let w: usize = ch.to_lowercase().map(|c| c.len_utf8()).sum();
+        if acc + w > bpos {
+            return Some(ci);
+        }
+        acc += w;
+    }
+    Some(content.chars().count())
+}
+
+/// Case-insensitive variant of `bounded_line_around`: the
+/// window anchors on the first case-variant match. Elision
+/// accounting identical.
+pub fn bounded_line_around_ci(content: &str, needle: &str) -> String {
+    bounded_line_window(content, ci_match_char_pos(content, needle))
+}
+
+fn bounded_line_window(content: &str, match_pos: Option<usize>) -> String {
     let count = content.chars().count();
     if count <= 500 {
         return content.to_string();
     }
-    let start = match content.find(needle) {
-        Some(byte_idx) => {
-            let m = content[..byte_idx].chars().count();
-            m.saturating_sub(150).min(count - 500)
-        }
+    let start = match match_pos {
+        Some(m) => m.saturating_sub(150).min(count - 500),
         None => 0,
     };
     let kept: String = content.chars().skip(start).take(500).collect();
@@ -681,7 +711,7 @@ fn looks_regex_shaped(needle: &str) -> bool {
 /// their content) keep "no matches" from being false ground
 /// truth when the needle may live in an unsearched file.
 pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, ToolError> {
-    grep_capped(workspace, needle, max).map(|(h, _)| h)
+    grep_capped(workspace, needle, max, false).map(|(h, _)| h)
 }
 
 /// Like `grep`, but also reports whether more matches exist past
@@ -732,10 +762,20 @@ pub fn grep_capped(
     workspace: &Path,
     needle: &str,
     max: usize,
+    case_insensitive: bool,
 ) -> Result<(Vec<String>, bool), ToolError> {
     if needle.is_empty() {
         return Err(ToolError::Denied("grep pattern must not be empty".into()));
     }
+    // Opt-in case-insensitive matching (cycle 531): the grep
+    // tool's standard -i spelling. Default stays
+    // case-sensitive like the historical tool; retrieval
+    // prefetch was already case-insensitive (cycle 527).
+    let needle_lower = if case_insensitive {
+        needle.to_lowercase()
+    } else {
+        String::new()
+    };
     let mut hits = Vec::new();
     let mut skipped_large = 0usize;
     let mut skipped_binary = 0usize;
@@ -783,18 +823,23 @@ pub fn grep_capped(
         }
         let text = String::from_utf8_lossy(&bytes);
         for (idx, line) in text.lines().enumerate() {
-            if line.contains(needle) {
+            let hit = if case_insensitive {
+                line.to_lowercase().contains(&needle_lower)
+            } else {
+                line.contains(needle)
+            };
+            if hit {
                 if hits.len() >= max {
                     // One more match past the cap: truncated.
                     probed_past_cap = true;
                     break 'scan;
                 }
-                hits.push(format!(
-                    "{}:{}: {}",
-                    p.display(),
-                    idx + 1,
+                let shown = if case_insensitive {
+                    bounded_line_around_ci(line.trim(), needle)
+                } else {
                     bounded_line_around(line.trim(), needle)
-                ));
+                };
+                hits.push(format!("{}:{}: {}", p.display(), idx + 1, shown));
             }
         }
     }
@@ -1854,6 +1899,38 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn grep_case_insensitive_option() {
+        // Opt-in case-insensitive grep (cycle 531): default
+        // stays case-sensitive; CI matches case variants and
+        // windows long lines around the case-shifted match,
+        // including when lowercasing changes byte offsets
+        // (U+0130 lowercases to a longer sequence).
+        let dir = std::env::temp_dir().join(format!("ab-grepci-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("auth.py"), "def OAuth2():\n    pass\n").unwrap();
+        let (hits, _) = grep_capped(&dir, "oauth2", 50, false).unwrap();
+        assert_eq!(real_hit_count(&hits), 0, "case-sensitive default leaked: {hits:?}");
+        let (hits, _) = grep_capped(&dir, "oauth2", 50, true).unwrap();
+        assert_eq!(real_hit_count(&hits), 1, "CI grep missed: {hits:?}");
+        assert!(hits[0].contains("OAuth2"), "hit text wrong: {hits:?}");
+        let long = format!("{}oAuTh2{}", "x".repeat(600), "y".repeat(10));
+        std::fs::write(dir.join("long.txt"), format!("{long}\n")).unwrap();
+        let (hits, _) = grep_capped(&dir, "OAUTH2", 50, true).unwrap();
+        assert!(
+            hits.iter().any(|h| h.contains("oAuTh2")),
+            "long-line CI window missed match: {hits:?}"
+        );
+        let shifted = format!("{}needleCI{}", "İ".repeat(400), "z".repeat(10));
+        std::fs::write(dir.join("shift.txt"), format!("{shifted}\n")).unwrap();
+        let (hits, _) = grep_capped(&dir, "needleci", 50, true).unwrap();
+        assert!(
+            hits.iter().any(|h| h.contains("needleCI")),
+            "byte-shifted CI window missed match: {hits:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[cfg(unix)]
     #[test]
     fn grep_marks_files_skipped_for_non_regular() {
@@ -2005,7 +2082,7 @@ mod tests {
         for i in 0..5 {
             std::fs::write(dir.join(format!("f{i}.txt")), format!("needle line{i}\n")).unwrap();
         }
-        let (hits, truncated) = grep_capped(&dir, "needle", 3).unwrap();
+        let (hits, truncated) = grep_capped(&dir, "needle", 3, false).unwrap();
         assert!(truncated, "over-cap result not marked truncated: {hits:?}");
         assert_eq!(real_hit_count(&hits), 3, "cap count wrong: {hits:?}");
         assert!(

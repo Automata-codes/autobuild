@@ -558,7 +558,7 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
-                Ok(root) => match tools::grep_capped(&root, &needle, 50) {
+                Ok(root) => match tools::grep_capped(&root, &needle, 50, false) {
                     Ok((hits, truncated)) => {
                         let n = tools::real_hit_count(&hits);
                         let body = if hits.is_empty() {
@@ -1866,7 +1866,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "path", "limit"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive"],
                 "run_shell" => &["command", "cwd"],
                 _ => &[],
             };
@@ -2095,9 +2095,15 @@ impl<'a> Agent<'a> {
                         "path",
                         "{\"pattern\":\"needle\",\"path\":\"src\"}",
                     )?;
+                    let case_insensitive = invalid_bool_arg(
+                        args,
+                        "grep",
+                        "case_insensitive",
+                        "{\"pattern\":\"needle\",\"case_insensitive\":true}",
+                    )?;
                     let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    tools::grep_capped(&search_root, &pattern, limit)
+                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive)
                         .map(|(h, truncated)| {
                             let n = tools::real_hit_count(&h);
                             if h.is_empty() {
@@ -8628,6 +8634,59 @@ mod tests {
         assert!(
             out.contains("[truncated: showing first 2 of at least"),
             "marker must state effective limit 2:\n{out}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grep_tool_case_insensitive_argument() {
+        // Opt-in case-insensitive grep (the standard -i
+        // spelling in search tools): default stays
+        // case-sensitive; CI matches case variants;
+        // malformed values and typo'd keys refuse by name
+        // like every other argument.
+        let dir = std::env::temp_dir().join(format!("ab-grepciagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("auth.py"), "def OAuth2():\n    pass\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"pattern":"oauth2"}"#), true, &mut cache);
+        assert_eq!(out.trim(), "(no matches)", "default must stay case-sensitive:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"oauth2","case_insensitive":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("OAuth2"), "CI grep missed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"oauth2","case_insensitive":"yes"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(
+            out.contains("invalid arg: case_insensitive"),
+            "malformed bool not refused:\n{out}"
+        );
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"oauth2","caseInsensitive":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(
+            out.contains("unknown arg: caseInsensitive"),
+            "typo'd key not refused:\n{out}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

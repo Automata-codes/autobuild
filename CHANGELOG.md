@@ -9959,6 +9959,47 @@
   cached 33952) — PASS vs a hidden oracle
   checker (agent suite 29 green).
   Scorecard: 522/531 projects.
+- Grep gains opt-in `case_insensitive`:
+  mapped from the primary ripgrep user
+  guide (fetched this cycle), which lists
+  `-i/--ignore-case` among the common
+  search options. Retrieval prefetch
+  already matched case-insensitively
+  (cycle 527, FTS5-style), but the exact
+  grep tool was case-sensitive only, so a
+  model hunting `oauth2` for `def OAuth2`
+  had to fall back to shell grep with its
+  approval cost and no skip accounting.
+  `grep_capped` now takes a
+  `case_insensitive` flag (default false
+  everywhere it already existed; the
+  direct grammar stays case-sensitive);
+  matching lowercases needle and line,
+  and long-line windowing anchors on the
+  case-shifted match via a char-position
+  mapping that survives lowercasing
+  expansions (U+0130). Strict
+  `invalid_bool_arg` validation and
+  closed-schema allowlists on the agent
+  and MCP dispatchers; schema property
+  and tool description updated. Tests
+  `grep_case_insensitive_option`,
+  `grep_tool_case_insensitive_argument`,
+  and `grep_case_insensitive_tool`
+  RED->GREEN. (Five audit hypotheses
+  checked and disproved this cycle:
+  append_file symlink following, provider
+  object-form arguments, untrusted
+  max_turns bounds, TUI wide-char width,
+  dangling seeded tool calls.) Suites:
+  389 default / 422 http green; release
+  http build ok; mock bench with oracles
+  OK then 0/2. Dogfood cycle 531
+  recorded: SemVer CLI from scratch
+  (tools 6, errors 0, tok 59712+27557,
+  cached 47276) — PASS vs a hidden oracle
+  checker (agent suite 30 green).
+  Scorecard: 523/532 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
