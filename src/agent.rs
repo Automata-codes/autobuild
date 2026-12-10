@@ -3080,8 +3080,13 @@ fn non_empty(v: Vec<String>) -> Option<String> {
 fn first_line(s: &str) -> String {
     // Transcript entries are display summaries: cap at 200 chars
     // (marked) so one giant single-line result cannot bloat every
-    // transcript entry it touches.
-    let line = s.lines().next().unwrap_or("");
+    // transcript entry it touches. Blank-leading output (common
+    // for shell/tool results) summarizes by its first content
+    // line, not an empty string.
+    let line = s
+        .lines()
+        .find(|l| !l.trim().is_empty())
+        .unwrap_or("");
     let count = line.chars().count();
     if count <= 200 {
         line.to_string()
@@ -7240,6 +7245,12 @@ mod tests {
         assert!(capped.contains("(+4800 chars)"), "elision unquantified: {capped}");
         assert_eq!(first_line("short\nrest"), "short");
         assert_eq!(first_line(""), "");
+        // Blank-leading output (shell/tool results commonly start
+        // with a newline): the display summary must carry the
+        // first content line, not an empty transcript entry.
+        assert_eq!(first_line("\n\nactual content\nrest"), "actual content");
+        assert_eq!(first_line("  \nactual content"), "actual content");
+        assert_eq!(first_line("\n\n"), "");
         assert!(first_line(&"é".repeat(300)).contains("(+100 chars)"));
     }
 

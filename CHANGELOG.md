@@ -8890,6 +8890,28 @@
   — PASS vs a hidden oracle checker (agent
   suite 29 green). Scorecard: 481/489
   projects.
+- Display summaries skip blank first lines:
+  mapped from compaction guidance (primary
+  compaction docs, fetched this cycle) —
+  summaries must retain what later turns
+  need. `first_line` took the literal first
+  line, so blank-leading shell/tool output
+  produced empty transcript entries and
+  empty lesson-detail snippets everywhere
+  it is used. It now returns the first
+  non-blank line (same 200-char quantified
+  cap; all-blank input still yields empty).
+  Assertions added to
+  `first_line_caps_long_lines` RED->GREEN.
+  Suites: 364 default / 397 http green
+  (unchanged counts); release http build
+  ok; mock bench with oracles OK then 0/2.
+  Dogfood cycle 489 recorded: unit-conversion
+  CLI from scratch (tools 12, errors 0, tok
+  115006+33321, cached 64776) — PASS vs a
+  hidden Fraction oracle checker (agent
+  suite 32 green). Scorecard: 482/490
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

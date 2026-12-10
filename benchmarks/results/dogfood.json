@@ -6963,6 +6963,21 @@
       "cost_usd": 0,
       "commit": "a9b9cbd",
       "features": "verify outcome fallback skips blank lines: when no decisive line exists, verify_outcome_line now falls back to the first non-blank line instead of the empty first line, so transcripts, cached-failure signatures, and lessons carry an outcome for blank-leading verify output; all-blank output still yields empty; assertions added to verify_outcome_line_picks_decisive_failure_line; fresh-project build (calendar CLI)"
+    },
+    {
+      "cycle": 489,
+      "date": "2026-12-10",
+      "project": "Unit-conversion CLI units.py + tests from scratch",
+      "checker": "agent suite green (32 tests) plus hidden Fraction oracle checker: exact conversions in every category (mi->ft/in, lb->oz/g, gal->ml), temperature all directions incl -40 crossover and absolute zero, terminating vs non-terminating formatting, 80 randomized conversions, bad-value/unknown-unit/cross-category errors",
+      "result": "pass",
+      "perf_ms": 166829,
+      "tools": 12,
+      "tool_errors": 0,
+      "prompt_tokens": 115006,
+      "completion_tokens": 33321,
+      "cost_usd": 0,
+      "commit": "fe8aae2",
+      "features": "first_line skips blank lines: display summaries (transcripts, plan lines, lesson details) now use the first non-blank line instead of an empty string for blank-leading tool/shell output, with the same 200-char quantified cap; all-blank input still yields empty; assertions added to first_line_caps_long_lines; fresh-project build (unit converter)"
     }
   ]
 }
