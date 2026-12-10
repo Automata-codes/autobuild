@@ -11013,6 +11013,48 @@
   hand documents and 60 randomized values,
   error taxonomy exact).
   Scorecard: 553/562 projects.
+- `grep` gains byte-offset mode: mapped
+  from GNU grep(1) (man7.org, fetched cycle
+  556) — `-b` prints "the 0-based byte
+  offset within the input file before each
+  line of output", and with `-o` the offset
+  of the matching part (field order and
+  CRLF line starts verified locally: GNU
+  prints line:offset:content). Agent and
+  MCP grep now accept `byte_offset`
+  (default false) and the direct grammar
+  `-b` token: output lines become
+  `path:line:offset: content` (context
+  lines `path-line-offset- content`;
+  only-matching uses the part offset).
+  Grep now splits raw bytes into owned
+  lines with exact byte starts (trailing
+  CR stripped per line, mirroring
+  `str::lines`), so line offsets are exact
+  file offsets while the lossy
+  searched-text model is unchanged (part
+  offsets are in that decoded text —
+  identical to file offsets for valid
+  UTF-8, disclosed in the schema).
+  Line-less shapes (`files_only`/
+  `count_only`/`files_without_match`/
+  `exists_only`) refuse by name. Schema
+  property and `/tools` syntax updated.
+  Tests `grep_byte_offset_option`,
+  `grep_tool_byte_offset_argument`,
+  `grep_byte_offset_tool`, and
+  `direct_grep_byte_offset_flag`
+  RED->GREEN. Suites: 478 default / 511
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 562 recorded: unified-diff CLI
+  from scratch with hand-rolled LCS DP
+  (tools 28, errors 0, tok 337896+78373,
+  cached 265116) — PASS vs a hidden
+  oracle checker (agent suite 46 green;
+  byte-exact diffs incl. 70 randomized
+  repetitive-line pairs, no difflib).
+  Scorecard: 554/563 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

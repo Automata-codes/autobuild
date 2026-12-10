@@ -8058,6 +8058,21 @@
       "cost_usd": 0,
       "commit": "6ee9d9a",
       "features": "grep gains exclude-glob filter: optional exclude (default none) on agent+MCP grep plus exclude=<glob> leading token on the direct grammar, skipping files whose NAME matches the glob (the GNU --exclude basename sense, verified locally), applied after include with fixed precedence (include first, then exclude - GNU lets rule order flip the outcome, and silently treats empty/unterminated globs as match-nothing; both deliberate differences refuse by name here instead); exclusions disclosed by their own marker, excluded files never searched. Schema property and /tools syntax updated. Tests grep_exclude_option, grep_tool_exclude_argument, grep_exclude_tool, direct_grep_exclude_token RED->GREEN; fresh-project build (strict JSON formatter CLI)"
+    },
+    {
+      "cycle": 562,
+      "date": "2026-12-10",
+      "project": "Unified-diff CLI udiff.py + tests from scratch (no difflib)",
+      "checker": "agent suite green (46 tests) plus hidden oracle checker: independent LCS-DP renderer with the specified delete-preferring backtrack and difflib-style grouping matched byte-exact output (headers, hunk ranges incl. zero-count starts and omitted ,1 counts, context 0..5) on hand cases (start/middle/end changes, insert/delete-only, far/close change pairs, repeated-line ties, CRLF, no-trailing-newline) and 70 randomized repetitive-line pairs; exit codes 0 identical/1 differ/2 usage exact",
+      "result": "pass",
+      "perf_ms": 257952,
+      "tools": 28,
+      "tool_errors": 0,
+      "prompt_tokens": 337896,
+      "completion_tokens": 78373,
+      "cost_usd": 0,
+      "commit": "b184adb",
+      "features": "grep gains byte-offset mode: optional byte_offset (default false) on agent+MCP grep plus -b on the direct grammar, prefixing output lines with the 0-based byte offset after the line number (path:line:offset: content; context lines path-line-offset- content; only-matching uses the matching part offset - the GNU -b field order and -o part-offset sense, verified locally incl. CRLF line starts); grep now splits raw bytes into owned lines with exact byte starts (trailing CR stripped per line, mirroring str::lines) so line offsets are exact file offsets while the lossy searched-text model is unchanged (part offsets are in that decoded text, identical for valid UTF-8 - disclosed in the schema). Line-less shapes (files_only/count_only/files_without_match/exists_only) refuse byte_offset by name. Schema property and /tools syntax updated. Tests grep_byte_offset_option, grep_tool_byte_offset_argument, grep_byte_offset_tool, direct_grep_byte_offset_flag RED->GREEN; fresh-project build (unified-diff CLI with hand-rolled LCS DP, no difflib)"
     }
   ]
 }

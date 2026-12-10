@@ -597,7 +597,7 @@ impl<'a> Agent<'a> {
             // the direct surface, cycles 531/537). Anything
             // else stops flag parsing, so dash-led needles
             // (e.g. "-insulated") stay literal.
-            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude) = {
+            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset) = {
                 let mut s = needle.as_str();
                 let mut ci = false;
                 let mut ctx = 0usize;
@@ -613,6 +613,7 @@ impl<'a> Agent<'a> {
                 let mut exists_only = false;
                 let mut include: Option<String> = None;
                 let mut exclude: Option<String> = None;
+                let mut byte_offset = false;
                 let mut ctx_before = 0usize;
                 let mut ctx_after = 0usize;
                 loop {
@@ -731,6 +732,16 @@ impl<'a> Agent<'a> {
                         s = "";
                         break;
                     }
+                    if let Some(r) = t.strip_prefix("-b ") {
+                        byte_offset = true;
+                        s = r;
+                        continue;
+                    }
+                    if t == "-b" {
+                        byte_offset = true;
+                        s = "";
+                        break;
+                    }
                     if let Some(r) = t.strip_prefix("-m") {
                         let ndig: String =
                             r.chars().take_while(|c| c.is_ascii_digit()).collect();
@@ -826,7 +837,7 @@ impl<'a> Agent<'a> {
                     s = t;
                     break;
                 }
-                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude)
+                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset)
             };
             plan.push(match &scope_path {
                 Some(p) => format!("Search {p} text for {needle:?} (read-only)"),
@@ -840,7 +851,7 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
-                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude) {
+                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset) {
                     Ok((hits, truncated, n)) => {
                         let unit = if files_without_match {
                             "file(s) without match"
@@ -2302,7 +2313,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
             };
@@ -2686,6 +2697,12 @@ impl<'a> Agent<'a> {
                         "exclude",
                         "{\"pattern\":\"needle\",\"exclude\":\"b.txt\"}",
                     )?;
+                    let byte_offset = invalid_bool_arg(
+                        args,
+                        "grep",
+                        "byte_offset",
+                        "{\"pattern\":\"needle\",\"byte_offset\":true}",
+                    )?;
                     let max_per_file = tools::grep_max_per_file_effective(invalid_u64_arg(
                         args,
                         "grep",
@@ -2706,7 +2723,7 @@ impl<'a> Agent<'a> {
                     )?);
                     let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude)
+                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset)
                         .map(|(h, truncated, n)| {
                             if exists_only {
                                 let base = if n > 0 { "found" } else { "(no matches)" };
@@ -9451,6 +9468,63 @@ mod tests {
     }
 
     #[test]
+    fn grep_tool_byte_offset_argument() {
+        // Byte-offset grep (cycle 562): match lines carry
+        // the 0-based byte offset after the line number
+        // (path:line:offset: content - the GNU -b field
+        // order); only-matching uses the part offset;
+        // output shapes without lines refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-grepbagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.txt"),
+            "hello\nx needle y\nthird needle needle\n",
+        )
+        .unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","byte_offset":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains(":2:6: x needle y"), "line-start offset wrong:\n{out}");
+        assert!(out.contains(":3:17: third needle needle"), "line-start offset wrong:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","byte_offset":true,"only_matching":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains(":2:8: needle"), "part offset wrong:\n{out}");
+        assert!(out.contains(":3:30: needle"), "part offset wrong:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","byte_offset":true,"files_only":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("byte_offset"), "files_only combo refusal unnamed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","byte_offset":"yes"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: byte_offset"), "malformed byte_offset not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn grep_tool_exclude_argument() {
         // Exclude-glob grep (cycle 561): files whose name
         // matches the exclude glob are not searched (the GNU
@@ -11498,6 +11572,32 @@ mod tests {
         assert!(
             r.summary.starts_with("List failed:") && r.summary.contains("invalid depth"),
             "malformed depth not refused by name:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grep_byte_offset_flag() {
+        // Direct-grammar -b parity (cycle 562): leading -b
+        // token prefixes each match line with its byte offset.
+        let dir = std::env::temp_dir().join(format!("ab-grepdirectb-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\nx needle y\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep -b needle", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains(":2:6: x needle y"), "direct -b offset wrong:\n{out}");
+        assert!(
+            r.summary.contains("1 match"),
+            "direct -b summary count wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
