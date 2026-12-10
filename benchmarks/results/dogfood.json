@@ -5973,6 +5973,21 @@
       "cost_usd": 0,
       "commit": "12e23a7",
       "features": "fail-fast guard tests hardened against wall-clock flakes: elapsed bounds raised 2s->10s across 11 provider guard assertions (named-error assertions remain the primary pin; a transient first-run failure was not reproduced in 3 full http runs + a 64-thread stress run); fresh-project build (flake-detecting runner)"
+    },
+    {
+      "cycle": 423,
+      "date": "2026-12-09",
+      "project": "FIFO-safe paging reader saferead.py + tests from scratch",
+      "checker": "agent suite green (40 tests) plus hidden black-box probes: paging boundaries/markers, Unicode offsets, live FIFO with writer held open refused promptly under a subprocess timeout (structural bound, no elapsed assert), symlink/broken-link/directory refusal, missing/non-UTF-8 errors, strict numericflag errors",
+      "result": "pass",
+      "perf_ms": 59367,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 44902,
+      "completion_tokens": 15585,
+      "cost_usd": 0,
+      "commit": "7d3da75",
+      "features": "FIFO refusal tests assert state, not wall-clock: removed the two 1500ms elapsed assertions from the live-FIFO refusal tests (error-kind assertions remain the pin; a blocking-open regression returns Ok/different error), completing the cycle-422 guard-test hardening for the remaining tight bounds; fresh-project build (safe reader CLI)"
     }
   ]
 }

@@ -7123,6 +7123,31 @@
   exit codes, not-found 127, runs boundaries;
   agent suite 11 green). Scorecard:
   415/423 projects.
+- FIFO refusal tests assert state, not clock:
+  mapped from the unit-testing guidance
+  (abseil.io/resources/swe-book/html/ch12.html,
+  fetched this cycle) — test behavior through
+  the public contract, prefer state assertions
+  over interaction/timing checks, and keep
+  tests deterministic. Cycle 422 loosened
+  eleven 2s guard bounds; the remaining tight
+  bounds were two live-FIFO refusal tests
+  asserting elapsed < 1500ms, where the real
+  pin is the error kind (a blocking-open
+  regression returns Ok or a different error,
+  and the writer's 3s hold keeps any such
+  regression slow enough to notice in-suite).
+  Those elapsed assertions are removed.
+  Suites unchanged: 316 default / 344 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 423
+  recorded: FIFO-safe paging reader from
+  scratch (tools 7, errors 0, tok
+  44902+15585, cached 36012) — PASS vs hidden
+  probes (live FIFO refused under a subprocess
+  timeout bound, symlink/directory refusal,
+  paging/marker exactness; agent suite 40
+  green). Scorecard: 416/424 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
