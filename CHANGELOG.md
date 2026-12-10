@@ -10441,6 +10441,40 @@
   against its oracle, expected value
   itself correct). Scorecard: 536/545
   projects.
+- `grep` gains invert matching: mapped
+  from the primary grep manual (fetched
+  cycle 538) — `-v, --invert-match`
+  selects non-matching lines, the
+  complement every `-i`/`-w`/`-C` spelling
+  family presupposes. Finding lines
+  WITHOUT a marker (unported TODOs,
+  missing error handling) previously
+  forced shell fallbacks. Agent and MCP
+  grep now accept `invert` (default
+  false, strict bool validation) and the
+  direct grammar accepts a leading `-v`
+  token; inverted selection composes with
+  word/case-insensitive/context, selected
+  lines take the plain head window (no
+  occurrence to anchor on), the regex-
+  shaped zero-hit hint stays suppressed
+  under invert where its remedy would
+  mislead, and counts/cap markers count
+  selected lines exactly as before. Tests
+  `grep_invert_option`,
+  `grep_tool_invert_argument`,
+  `grep_invert_tool`, and
+  `direct_grep_invert_flag` RED->GREEN
+  (fixture counts corrected during
+  development). Suites: 421 default / 454
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 545 recorded: JSONPath-lite
+  evaluator CLI from scratch (tools 8,
+  errors 0, tok 74623+23709, cached
+  60832) — PASS vs a hidden oracle checker
+  (agent suite 41 green). Scorecard:
+  537/546 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

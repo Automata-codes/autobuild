@@ -7803,6 +7803,21 @@
       "cost_usd": 0,
       "commit": "39995a8",
       "features": "unreadable session stores are blocked, not empty: SessionStore::blocked() now also covers existing files that cannot be opened (permission denied), evaluated only after the symlink/non-regular checks so a FIFO can never block on open; doctor/splash counts and traces export therefore name a permission-denied store as blocked instead of silently reporting a fresh empty workspace (the exact misleading-zero class blocked() was built to prevent, cycles 336/387). Test unreadable_store_is_blocked_not_empty RED->GREEN (privileged-root skip mirrors existing unreadable tests); fresh-project build (HOTP/TOTP CLI). Prompt-side note: the prompt hedge line conflated an 8-digit derivation; the expected 6-digit value 081804 was correct and the agent verified it against its oracle"
+    },
+    {
+      "cycle": 545,
+      "date": "2026-12-10",
+      "project": "JSONPath-lite evaluator CLI jpath.py + tests from scratch",
+      "checker": "agent suite green (41 tests) plus hidden oracle checker: independent tokenizer/evaluator matched exact compact sorted-key JSON arrays on hand cases (nested paths, negative indexes, wildcards on objects in sorted-key order, ..name pre-order incl. inside matched values, ..* descendant enumeration, scalar documents, duplicate-key last-wins, unicode), 17 invalid-expression/document classes (incl. NaN constant rejection), and 150 randomized documents/expressions",
+      "result": "pass",
+      "perf_ms": 100159,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 74623,
+      "completion_tokens": 23709,
+      "cost_usd": 0,
+      "commit": "2b29bfb",
+      "features": "grep gains invert matching: optional invert arg (default false) on agent+MCP grep plus -v token on the direct grammar, selecting lines that do NOT match (the fetched grep manual -v sense), composing with word/case-insensitive/context; inverted selected lines take the plain head window (no occurrence to anchor on, documented in code); the regex-shaped zero-hit hint is suppressed under invert where its remedy text would mislead; match counts and cap markers count selected lines exactly as before. Tests grep_invert_option, grep_tool_invert_argument, grep_invert_tool, direct_grep_invert_flag RED->GREEN (shared fixture counts corrected during development); fresh-project build (JSONPath-lite CLI)"
     }
   ]
 }
