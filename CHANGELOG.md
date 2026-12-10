@@ -10336,6 +10336,43 @@
   51092) — PASS vs a hidden oracle checker
   (agent suite 17 green). Scorecard:
   533/542 projects.
+- `grep` gains whole-word matching:
+  mapped from the primary grep manual
+  (fetched cycle 538) — `-w,
+  --word-regexp` selects only lines whose
+  matches form whole words (neighbors
+  must not be word constituents:
+  letters, digits, underscore). Substring
+  grep found `cat` inside `catalog` and
+  `scatter`, forcing extra verification
+  reads; retrieval already matched on
+  token boundaries while the exact tool
+  could not. Agent and MCP grep now
+  accept `word` (default false, strict
+  bool validation), the direct grammar
+  accepts a leading `-w` token, and
+  long-line windows anchor on the first
+  boundary-valid occurrence (case-
+  insensitive anchoring reuses the
+  per-char lowercase-width mapping from
+  cycle 531). Schema property and
+  `/tools` syntax updated. Tests
+  `grep_word_boundary_option`,
+  `grep_tool_word_argument`,
+  `grep_word_tool`, and
+  `direct_grep_word_flag` RED->GREEN
+  (shared fixture corrected during
+  development: a standalone valid
+  occurrence in the fixture line). Suites:
+  412 default / 445 http green; release
+  http build ok; mock bench with oracles
+  OK then 0/2. Dogfood cycle 542
+  recorded: unified-diff patch applier
+  CLI from scratch (tools 16, errors 0,
+  tok 194321+30146, cached 131264) —
+  PASS vs a hidden difflib-ground-truth
+  checker (agent suite 47 green).
+  Scorecard: 534/543 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

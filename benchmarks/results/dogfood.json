@@ -7758,6 +7758,21 @@
       "cost_usd": 0,
       "commit": "db77948",
       "features": "empty shell commands refused at the tools seam: run_shell_status_in rejects empty/whitespace-only commands by name before any spawn, closing the last vacuous-success path in the no-op family (cycles 532/534 refused no-op edit/write/append; an empty shell command exited 0, counted as progress, and armed the verify gate). Covers agent+MCP+direct run and makes a whitespace verify command fail closed. Audit hypotheses checked and disproved: transient-status retry gaps (catch-all branch already retries 408/409/425/5xx). Tests run_shell_rejects_empty_command, run_shell_empty_command_refused, run_empty_command_tool_error RED->GREEN; fresh-project build (roman numeral CLI)"
+    },
+    {
+      "cycle": 542,
+      "date": "2026-12-10",
+      "project": "Unified-diff patch applier CLI patch.py + tests from scratch",
+      "checker": "agent suite green (47 tests) plus hidden checker: difflib-generated patch pairs at context 3/0 with and without headers applied byte-exactly (ground truth = modified content), hand cases for no-newline markers on add/delete/context sides, empty-file insertion (@@ -0,0 +1 @@), identity patches, mid-file no-trailing-newline patches, and 50 randomized single-byte corruptions judged by an independent oracle applier; invalid patches refused by name",
+      "result": "pass",
+      "perf_ms": 167600,
+      "tools": 16,
+      "tool_errors": 0,
+      "prompt_tokens": 194321,
+      "completion_tokens": 30146,
+      "cost_usd": 0,
+      "commit": "2880f02",
+      "features": "grep word-boundary matching: optional word arg (default false) on agent+MCP grep plus -w token on the direct grammar, implementing whole-word occurrence search (non-alphanumeric/underscore neighbors, per the fetched grep manual -w entry) with long-line windows anchored on the first boundary-valid occurrence (CI mapped through per-char lowercase widths, reusing the cycle-531 anchor machinery); schema property + /tools syntax updated. Tests grep_word_boundary_option, grep_tool_word_argument, grep_word_tool, direct_grep_word_flag RED->GREEN (test fixtures corrected during development: standalone valid occurrence in the shared fixture line); fresh-project build (unified-diff patch applier)"
     }
   ]
 }

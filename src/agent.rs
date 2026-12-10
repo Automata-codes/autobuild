@@ -552,10 +552,11 @@ impl<'a> Agent<'a> {
             // the direct surface, cycles 531/537). Anything
             // else stops flag parsing, so dash-led needles
             // (e.g. "-insulated") stay literal.
-            let (needle, case_insensitive, context) = {
+            let (needle, case_insensitive, context, word) = {
                 let mut s = needle.as_str();
                 let mut ci = false;
                 let mut ctx = 0usize;
+                let mut word = false;
                 loop {
                     let t = s.trim_start();
                     if let Some(r) = t.strip_prefix("-i ") {
@@ -565,6 +566,16 @@ impl<'a> Agent<'a> {
                     }
                     if t == "-i" {
                         ci = true;
+                        s = "";
+                        break;
+                    }
+                    if let Some(r) = t.strip_prefix("-w ") {
+                        word = true;
+                        s = r;
+                        continue;
+                    }
+                    if t == "-w" {
+                        word = true;
                         s = "";
                         break;
                     }
@@ -594,7 +605,7 @@ impl<'a> Agent<'a> {
                     s = t;
                     break;
                 }
-                (s.trim().to_string(), ci, ctx)
+                (s.trim().to_string(), ci, ctx, word)
             };
             plan.push(match &scope_path {
                 Some(p) => format!("Search {p} text for {needle:?} (read-only)"),
@@ -608,7 +619,7 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
-                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context) {
+                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word) {
                     Ok((hits, truncated, n)) => {
                         let body = if hits.is_empty() {
                             "(no matches)".to_string()
@@ -1977,7 +1988,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
             };
@@ -2276,9 +2287,15 @@ impl<'a> Agent<'a> {
                         "context",
                         "{\"pattern\":\"needle\",\"context\":2}",
                     )?);
+                    let word = invalid_bool_arg(
+                        args,
+                        "grep",
+                        "word",
+                        "{\"pattern\":\"needle\",\"word\":true}",
+                    )?;
                     let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context)
+                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word)
                         .map(|(h, truncated, n)| {
                             if h.is_empty() {
                                 "(no matches)".to_string()
@@ -8892,6 +8909,47 @@ mod tests {
     }
 
     #[test]
+    fn grep_tool_word_argument() {
+        // Whole-word grep (cycle 542): word=true requires
+        // token boundaries around the match (the standard
+        // -w spelling); default stays substring; malformed
+        // values refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-grepwordagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "catalog scatter\na cat.\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"pattern":"cat"}"#), true, &mut cache);
+        assert!(out.contains(":1:"), "substring default lost line 1:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"cat","word":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains(":2:"), "whole-word match lost:\n{out}");
+        assert!(!out.contains(":1:"), "in-word match leaked:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"cat","word":"yes"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: word"), "malformed word not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn grep_tool_context_argument() {
         // Context lines around matches (cycle 537): context
         // lines use '-' separators, matches keep ':';
@@ -10148,6 +10206,28 @@ mod tests {
             "escape scope not refused by name:\n{}",
             r.summary
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grep_word_flag() {
+        // Direct-grammar -w parity (cycle 542): leading -w
+        // token selects whole-word matches only.
+        let dir = std::env::temp_dir().join(format!("ab-grepdirectword-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "catalog scatter\na cat.\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep -w cat", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains(":2:"), "direct -w lost whole-word hit:\n{out}");
+        assert!(!out.contains(":1:"), "direct -w leaked in-word hit:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
