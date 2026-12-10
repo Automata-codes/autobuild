@@ -8163,6 +8163,21 @@
       "cost_usd": 0,
       "commit": "90be611",
       "features": "grep gains pattern-file loading: optional pattern_file on agent+MCP grep (shared load_pattern_file helper: jailed resolve_inside, bounded 1MiB probe read with truncation refusal, invalid-UTF-8 refusal via replacement-char detection, CRLF-tolerant line splitting with interior blank lines refused by the core patterns validation) plus repeated leading -f <file>/-f<file> tokens on the direct grammar (loaded against the workspace root in order and appended after -e extras; load failures fail the search by name). File patterns append after the patterns array under the same 16-total cap. Schema property, description, and /tools syntax updated. Tests grep_tool_pattern_file_argument, grep_pattern_file_tool, direct_grep_pattern_file_flag RED->GREEN; fresh-project build (HTTP fetch CLI); hidden-checker fixture server logged the expected broken pipe from the client-timeout case (checker itself passed)"
+    },
+    {
+      "cycle": 569,
+      "date": "2026-12-10",
+      "project": "JWT decode/verify CLI jwt.py (HS256) + tests from scratch",
+      "checker": "agent suite green (48 tests) plus hidden oracle checker: independent canonical-base64url parser and HMAC verifier matched exact decode JSON and valid/invalid verdicts on hand cases (exp/nbf boundaries, tampered signature, alg none/HS512/missing/non-string, non-canonical trailing-bit segments, duplicate JSON keys, non-numeric temporal claims, --now precedence) and 60 randomized tokens",
+      "result": "pass",
+      "perf_ms": 140055,
+      "tools": 15,
+      "tool_errors": 0,
+      "prompt_tokens": 174221,
+      "completion_tokens": 44079,
+      "cost_usd": 0,
+      "commit": "595899a",
+      "features": "grep gains filename suppression: optional suppress_filename on agent+MCP grep plus -h on the direct grammar, omitting the file path prefix from output lines (the GNU -h sense, verified locally; lines identified by number only, composing with byte_offset/context/only-matching at all three emission sites); path-shaped outputs (files_only/count_only/files_without_match/exists_only) refuse by name. Schema property, description, and /tools syntax updated. Tests grep_suppress_filename_option, grep_tool_suppress_filename_argument, grep_suppress_filename_tool, direct_grep_suppress_filename_flag RED->GREEN (assertions corrected from path:line to line-only forms in the new tests); fresh-project build (JWT HS256 decode/verify CLI; two hidden-checker comparison bugs - stderr newline normalization and a 2023-fixed-now default-now case - corrected with reruns, agent correct on both points)"
     }
   ]
 }

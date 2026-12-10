@@ -667,7 +667,7 @@ impl<'a> Agent<'a> {
             // the direct surface, cycles 531/537). Anything
             // else stops flag parsing, so dash-led needles
             // (e.g. "-insulated") stay literal.
-            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, mut extra_patterns, pattern_files) = {
+            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, mut extra_patterns, pattern_files, suppress_filename) = {
                 let mut s = needle.as_str();
                 let mut ci = false;
                 let mut ctx = 0usize;
@@ -687,6 +687,7 @@ impl<'a> Agent<'a> {
                 let mut exclude_dir: Option<String> = None;
                 let mut extra_patterns: Vec<String> = Vec::new();
                 let mut pattern_files: Vec<String> = Vec::new();
+                let mut suppress_filename = false;
                 let mut ctx_before = 0usize;
                 let mut ctx_after = 0usize;
                 loop {
@@ -859,6 +860,16 @@ impl<'a> Agent<'a> {
                         s = "";
                         break;
                     }
+                    if let Some(r) = t.strip_prefix("-h ") {
+                        suppress_filename = true;
+                        s = r;
+                        continue;
+                    }
+                    if t == "-h" {
+                        suppress_filename = true;
+                        s = "";
+                        break;
+                    }
                     if let Some(r) = t.strip_prefix("-m") {
                         let ndig: String =
                             r.chars().take_while(|c| c.is_ascii_digit()).collect();
@@ -954,7 +965,7 @@ impl<'a> Agent<'a> {
                     s = t;
                     break;
                 }
-                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, extra_patterns, pattern_files)
+                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, extra_patterns, pattern_files, suppress_filename)
             };
             plan.push(match &scope_path {
                 Some(p) => format!("Search {p} text for {needle:?} (read-only)"),
@@ -988,7 +999,7 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
-                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, extra_patterns) {
+                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, extra_patterns, suppress_filename) {
                     Ok((hits, truncated, n)) => {
                         let unit = if files_without_match {
                             "file(s) without match"
@@ -2450,7 +2461,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
             };
@@ -2887,6 +2898,12 @@ impl<'a> Agent<'a> {
                     if let Some(pf) = &pattern_file {
                         patterns.extend(load_pattern_file(ws, pf)?);
                     }
+                    let suppress_filename = invalid_bool_arg(
+                        args,
+                        "grep",
+                        "suppress_filename",
+                        "{\"pattern\":\"needle\",\"suppress_filename\":true}",
+                    )?;
                     let include = typed_string_arg(
                         args,
                         "grep",
@@ -2931,7 +2948,7 @@ impl<'a> Agent<'a> {
                     )?);
                     let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, patterns)
+                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, patterns, suppress_filename)
                         .map(|(h, truncated, n)| {
                             if exists_only {
                                 let base = if n > 0 { "found" } else { "(no matches)" };
@@ -10005,6 +10022,53 @@ mod tests {
     }
 
     #[test]
+    fn grep_tool_suppress_filename_argument() {
+        // Filename suppression (cycle 569): output lines
+        // drop the path prefix (the -h sense); path-shaped
+        // outputs refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-grephagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\nx needle y\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "needle here\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","suppress_filename":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("2: x needle y"), "suppressed line missing:\n{out}");
+        assert!(out.contains("1: needle here"), "suppressed line missing:\n{out}");
+        assert!(!out.contains("a.txt"), "filename leaked:\n{out}");
+        assert!(!out.contains("b.txt"), "filename leaked:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","suppress_filename":true,"files_only":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("suppress_filename"), "files_only combo refusal unnamed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","suppress_filename":"yes"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: suppress_filename"), "malformed suppress_filename not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn grep_tool_pattern_file_argument() {
         // Pattern-file grep (cycle 568): patterns loaded
         // from a jailed workspace file OR with the primary
@@ -12364,6 +12428,35 @@ mod tests {
         assert!(
             r.summary.starts_with("List failed:") && r.summary.contains("invalid depth"),
             "malformed depth not refused by name:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grep_suppress_filename_flag() {
+        // Direct-grammar -h parity (cycle 569): leading -h
+        // token drops filename prefixes from output lines.
+        let dir = std::env::temp_dir().join(format!("ab-grepdirecth-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\nx needle y\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "needle here\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep -h needle", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("2: x needle y"), "direct -h line missing:\n{out}");
+        assert!(!out.contains("a.txt"), "direct -h leaked filename:\n{out}");
+        assert!(!out.contains("b.txt"), "direct -h leaked filename:\n{out}");
+        assert!(
+            r.summary.contains("2 match"),
+            "direct -h summary count wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

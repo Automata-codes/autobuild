@@ -11273,6 +11273,40 @@
   the URL-validation matrix against an
   independent local fixture server).
   Scorecard: 560/569 projects.
+- `grep` gains filename suppression: mapped
+  from GNU grep(1)'s `-h` (man7.org, fetched
+  cycle 556; verified locally: `-h` prints
+  lines with numbers only). Agent and MCP
+  grep now accept `suppress_filename`
+  (default false) and the direct grammar
+  `-h` token: output lines drop the file
+  path prefix (`line: content`; context
+  `line- content`; only-matching part
+  offsets and byte offsets compose at all
+  three emission sites), while the
+  path-shaped outputs (`files_only`,
+  `count_only`, `files_without_match`,
+  `exists_only`) refuse by name. Schema
+  property, description, and `/tools`
+  syntax updated. Tests
+  `grep_suppress_filename_option`,
+  `grep_tool_suppress_filename_argument`,
+  `grep_suppress_filename_tool`, and
+  `direct_grep_suppress_filename_flag`
+  RED->GREEN (assertions corrected from
+  path:line to line-only forms in the new
+  tests). Suites: 505 default / 538 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle
+  569 recorded: JWT HS256 decode/verify CLI
+  from scratch (tools 15, errors 0, tok
+  174221+44079, cached 96600) — PASS vs a
+  hidden oracle checker (agent suite 48
+  green; canonical-base64url/HMAC/temporal
+  verdicts exact incl. 60 randomized tokens;
+  two checker comparison bugs corrected with
+  reruns, agent correct).
+  Scorecard: 561/570 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
