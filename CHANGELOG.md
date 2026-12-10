@@ -8702,6 +8702,33 @@
   58168) — PASS vs a hidden checker (agent
   suite 34 green). Scorecard: 474/482
   projects.
+- Grep windows long lines around the match:
+  mapped from tool-reference guidance
+  (primary tools docs, fetched this cycle)
+  — search tools return matching lines for
+  the model to act on. Our 500-char hit-line
+  cap clipped at the line head, so a match
+  past char 500 (minified bundles, log
+  blobs) was clipped invisible: the model
+  saw a hit whose visible text never matched
+  and wasted turns re-reading. Long hit
+  lines now window around the first needle
+  occurrence (150 chars of lead-in, leading
+  ellipsis when past the head) with identical
+  elision accounting (500 kept, rest counted
+  in the suffix marker); short lines are
+  unchanged. Test
+  `grep_long_line_windows_around_match`
+  RED->GREEN. Suites: 359 default / 392 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 482
+  recorded: command-timing wrapper CLI from
+  scratch (tools 6, errors 0, tok
+  31949+9841, cached 24120) — PASS vs a hidden
+  checker (agent suite 14 green; one checker
+  expectation corrected — a command literally
+  named `--` is a missing executable, not a
+  usage error). Scorecard: 475/483 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

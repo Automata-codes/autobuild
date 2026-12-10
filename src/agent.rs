@@ -7316,6 +7316,51 @@ mod tests {
     }
 
     #[test]
+    fn grep_long_line_windows_around_match() {
+        // High-signal hit lines: clipping a long line at its head
+        // can hide the match entirely (needle past char 500), so
+        // the model sees a hit whose visible text never matches.
+        // Long hit lines window around the needle with the same
+        // quantified elision accounting (500 kept, rest counted).
+        let dir = std::env::temp_dir().join(format!("ab-greplate-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let line = format!("{}NEEDLE{}", "a".repeat(600), "b".repeat(600));
+        std::fs::write(dir.join("long.txt"), format!("{line}\nshort NEEDLE here\n")).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: r#"{"pattern":"NEEDLE"}"#.to_string(),
+        };
+        let out = agent.execute_tool(&call, true, &mut cache);
+        let long_hit = out
+            .lines()
+            .find(|l| l.contains("long.txt:1:"))
+            .expect("long-line hit missing");
+        assert!(
+            long_hit.contains("NEEDLE"),
+            "match window lost the needle on the long line:\n{long_hit}"
+        );
+        assert!(
+            out.contains("(+706 chars)"),
+            "elision not quantified (1206-500):\n{out}"
+        );
+        assert!(
+            out.contains("short NEEDLE here"),
+            "short hit line changed:\n{out}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_tool_honors_limit_argument() {
         // Pagination steering parity with grep (cycle 363):
         // list_files accepts an optional limit; the marker

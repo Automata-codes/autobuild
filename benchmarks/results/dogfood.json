@@ -6858,6 +6858,21 @@
       "cost_usd": 0,
       "commit": "4c7b203",
       "features": "official bare-id resolution completeness: pytest discovery now includes *_test.py candidates, async defs resolve, class methods resolve to file::Class::method node ids via indentation-tracked class context, and candidate order is deterministic (sorted walk); new ResolveBareIdsTests; fresh-project build (library lending CLI)"
+    },
+    {
+      "cycle": 482,
+      "date": "2026-12-10",
+      "project": "Command-timing wrapper CLI stopwatch.py + tests from scratch",
+      "checker": "agent suite green (14 tests) plus hidden checker: stdout/stderr passthrough with elapsed line last, argv fidelity (spaces/flags/empty arg), stdin passthrough, exit-code passthrough (3, 42), SIGTERM death -> 143 with elapsed line, sleep lower bound, missing executable ordering, usage errors; first checker run wrongly expected usage for a command literally named --, corrected (agent correct: invalid command) and rerun",
+      "result": "pass",
+      "perf_ms": 38649,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 31949,
+      "completion_tokens": 9841,
+      "cost_usd": 0,
+      "commit": "8c641e6",
+      "features": "grep long-line match window: hit lines over the 500-char cap now window around the first needle occurrence (150 chars lead-in, leading ellipsis when past the head) instead of clipping at the line head and hiding matches past char 500 on minified/blob lines; elision accounting unchanged (500 kept, rest counted); new test grep_long_line_windows_around_match; fresh-project build (stopwatch wrapper)"
     }
   ]
 }

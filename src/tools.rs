@@ -600,6 +600,30 @@ pub fn bounded_line_content(content: &str) -> String {
     }
 }
 
+/// Like `bounded_line_content`, but the 500-char window is chosen
+/// around the first `needle` occurrence (150 chars of lead-in)
+/// instead of the line head: a match past char 500 in a minified
+/// or blob line would otherwise be clipped invisible, leaving a
+/// hit whose visible text never matches. Elision accounting is
+/// identical (500 kept, the rest counted in the suffix marker);
+/// a leading ellipsis marks a window that starts past the head.
+pub fn bounded_line_around(content: &str, needle: &str) -> String {
+    let count = content.chars().count();
+    if count <= 500 {
+        return content.to_string();
+    }
+    let start = match content.find(needle) {
+        Some(byte_idx) => {
+            let m = content[..byte_idx].chars().count();
+            m.saturating_sub(150).min(count - 500)
+        }
+        None => 0,
+    };
+    let kept: String = content.chars().skip(start).take(500).collect();
+    let prefix = if start > 0 { "…" } else { "" };
+    format!("{prefix}{kept}… (+{} chars)", count - 500)
+}
+
 pub fn cap_marker(count: usize, cap: usize, what: &str) -> String {
     format!("[truncated: showing first {cap} of at least {count} {what}; narrow the search or page through results]")
 }
@@ -747,7 +771,7 @@ pub fn grep_capped(
                     "{}:{}: {}",
                     p.display(),
                     idx + 1,
-                    bounded_line_content(line.trim())
+                    bounded_line_around(line.trim(), needle)
                 ));
             }
         }
