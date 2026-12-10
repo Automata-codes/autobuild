@@ -2267,6 +2267,28 @@ pub(crate) fn decisive_middle_segment(s: &str, budget: usize, count: usize) -> O
     // mentions, which also fire inside unrelated words), so a
     // flood of weak markers early in the middle cannot crowd out
     // the one real failure line later in the middle.
+    fn contains_token(l: &str, tok: &str) -> bool {
+        let mut from = 0usize;
+        while let Some(rel) = l[from..].find(tok) {
+            let start = from + rel;
+            let end = start + tok.len();
+            let before_ok = l[..start]
+                .chars()
+                .last()
+                .map(|c| !c.is_ascii_alphabetic())
+                .unwrap_or(true);
+            let after_ok = l[end..]
+                .chars()
+                .next()
+                .map(|c| !c.is_ascii_alphabetic())
+                .unwrap_or(true);
+            if before_ok && after_ok {
+                return true;
+            }
+            from = start + 1;
+        }
+        false
+    }
     fn tier(line: &str) -> u8 {
         let l = line.to_lowercase();
         if ["error", "fail", "panic", "exception", "traceback", "assert", "denied"]
@@ -2274,7 +2296,13 @@ pub(crate) fn decisive_middle_segment(s: &str, budget: usize, count: usize) -> O
             .any(|t| l.contains(t))
         {
             2
-        } else if ["unresolved", "todo", "fixme"].iter().any(|t| l.contains(t)) {
+        } else if l.contains("unresolved")
+            || contains_token(&l, "todo")
+            || contains_token(&l, "fixme")
+        {
+            // Weak markers must stand as tokens: "todolist" or
+            // "xtodo" mentions are not action markers and must
+            // not spend decisive-segment budget.
             1
         } else {
             0
@@ -6628,6 +6656,34 @@ mod tests {
             "strong decisive line crowded out by weak markers:\n{out}"
         );
         assert!(out.contains("[compacted:"), "elision unquantified:\n{out}");
+    }
+
+    #[test]
+    fn compaction_weak_markers_require_token_boundaries() {
+        // Weak markers are substring matches: "todolist" contains
+        // "todo", so with no strong line present a flood of
+        // todolist mentions alone fills the decisive segment and
+        // spends budget on irrelevant lines. Weak todo/fixme
+        // markers must stand as tokens to count.
+        let mut s = "filler line\n".repeat(15);
+        for i in 0..10 {
+            s.push_str(&format!("todolist planning note {i} discussed\n"));
+        }
+        s.push_str(&"tail filler\n".repeat(30));
+        let out = compact_head_tail(&s, 240);
+        assert!(
+            !out.contains("todolist planning note"),
+            "weak substring false positives entered decisive segment:\n{out}"
+        );
+        // A genuine standalone marker still earns the segment.
+        let mut s2 = "filler line\n".repeat(15);
+        s2.push_str("TODO: fix the thing\n");
+        s2.push_str(&"tail filler\n".repeat(30));
+        let out2 = compact_head_tail(&s2, 240);
+        assert!(
+            out2.contains("TODO: fix the thing"),
+            "standalone weak marker lost:\n{out2}"
+        );
     }
 
     #[test]

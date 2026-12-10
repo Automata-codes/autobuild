@@ -8781,6 +8781,35 @@
   64863+23699, cached 39572) — PASS vs a
   hidden checker (agent suite 33 green).
   Scorecard: 477/485 projects.
+- Weak decisive markers need token
+  boundaries: mapped from context-editing
+  guidance (primary context-editing docs,
+  fetched this cycle) — context is finite,
+  so curation must spend it on high-signal
+  content. The weak tier added in cycle 484
+  matched `todo`/`fixme` as substrings, so
+  words like `todolist` counted as action
+  markers and could fill the decisive
+  segment with irrelevant lines when no
+  strong signal exists. Weak markers must
+  now stand as tokens (non-letter neighbors
+  on both sides); standalone `TODO:` markers
+  still earn the segment. Test
+  `compaction_weak_markers_require_token_boundaries`
+  RED->GREEN (its first fixture word,
+  "methodology", was corrected to `todolist`
+  after discovering it contains no `todo`
+  substring). Suites: 362 default / 395 http
+  green (one unrelated transient http
+  failure on first run, green on targeted
+  and full reruns); release http build ok;
+  mock bench with oracles OK then 0/2.
+  Dogfood cycle 485 recorded: ISBN
+  validator/converter CLI from scratch
+  (tools 6, errors 0, tok 42972+21319, cached
+  23980) — PASS vs a hidden oracle checker
+  (agent suite 87 green). Scorecard: 478/486
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
