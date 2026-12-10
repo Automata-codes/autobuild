@@ -95,7 +95,7 @@ impl<'a> Agent<'a> {
             history_from_disk: false,
             seeded_count: 0,
             resume_omitted: (0, false),
-            undo_stack: Vec::new(),
+            undo_stack: load_undo_frames(&cfg.workspace),
         }
     }
 
@@ -107,7 +107,7 @@ impl<'a> Agent<'a> {
             history_from_disk: false,
             seeded_count: 0,
             resume_omitted: (0, false),
-            undo_stack: Vec::new(),
+            undo_stack: load_undo_frames(&cfg.workspace),
         }
     }
 
@@ -117,13 +117,27 @@ impl<'a> Agent<'a> {
         self.seeded_count = 0;
         self.resume_omitted = (0, false);
         self.undo_stack.clear();
+        // Persisted checkpoints clear with the conversation:
+        // truncating the journal keeps a later process from
+        // resurrecting frames this /clear discarded.
+        let journal = undo_journal_path(&self.cfg.workspace);
+        if !undo_journal_blocked(&self.cfg.workspace) {
+            let _ = std::fs::OpenOptions::new()
+                .create(true)
+                .write(true)
+                .truncate(true)
+                .open(&journal);
+        }
     }
 
-    /// Push one turn's undo frame (depth-capped: oldest dropped).
+    /// Push one turn's undo frame (depth-capped: oldest dropped)
+    /// and persist it so checkpoints survive restart (saved with
+    /// the conversation, like session transcripts).
     fn push_undo_frame(&mut self, frame: Vec<(String, Option<Vec<u8>>)>) {
         if frame.is_empty() {
             return;
         }
+        append_undo_journal(&self.cfg.workspace, &frame);
         if self.undo_stack.len() >= 20 {
             self.undo_stack.remove(0);
         }
@@ -137,6 +151,7 @@ impl<'a> Agent<'a> {
     /// journaled (checkpoint parity: use version control).
     pub fn undo_last_turn(&mut self) -> Option<Vec<String>> {
         let frame = self.undo_stack.pop()?;
+        append_undo_journal_line(&self.cfg.workspace, "{\"pop\":true}");
         let mut restored: Vec<String> = Vec::new();
         for (rel, snap) in frame {
             let done = match &snap {
@@ -1705,6 +1720,211 @@ impl<'a> Agent<'a> {
 /// Keep the last 6 tool results verbatim; compact older ones so prompt
 /// tokens don't grow linearly with turns (measured live: 179k prompt
 /// tokens over 15 turns before this existed).
+/// Persisted undo journal: `.autobuild/undo.jsonl`, one line per
+/// snapshot `{"path":..,"exists":bool,"data_b64":".."}` closed by
+/// a `{"frame":true}` marker, plus `{"pop":true}` lines — replay
+/// reconstructs exactly the in-memory stack semantics. Best-
+/// effort like lessons: refused (symlinked/non-regular) targets
+/// degrade to in-memory-only, never break the loop.
+fn undo_journal_path(ws: &Path) -> std::path::PathBuf {
+    ws.join(".autobuild").join("undo.jsonl")
+}
+
+fn undo_journal_blocked(ws: &Path) -> bool {
+    let dir = ws.join(".autobuild");
+    if dir
+        .symlink_metadata()
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return true;
+    }
+    let path = undo_journal_path(ws);
+    if path
+        .symlink_metadata()
+        .map(|m| m.file_type().is_symlink())
+        .unwrap_or(false)
+    {
+        return true;
+    }
+    path.exists() && !path.is_file()
+}
+
+fn b64_encode(bytes: &[u8]) -> String {
+    const ALPH: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((bytes.len() + 2) / 3 * 4);
+    for chunk in bytes.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+        out.push(ALPH[(n >> 18) as usize & 63] as char);
+        out.push(ALPH[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 { ALPH[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { ALPH[n as usize & 63] as char } else { '=' });
+    }
+    out
+}
+
+fn b64_decode(s: &str) -> Option<Vec<u8>> {
+    fn val(c: u8) -> Option<u32> {
+        match c {
+            b'A'..=b'Z' => Some((c - b'A') as u32),
+            b'a'..=b'z' => Some((c - b'a' + 26) as u32),
+            b'0'..=b'9' => Some((c - b'0' + 52) as u32),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let bytes = s.as_bytes();
+    if bytes.is_empty() {
+        return Some(Vec::new());
+    }
+    if bytes.len() % 4 == 1 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 4 * 3 + 3);
+    let mut i = 0;
+    while i < bytes.len() {
+        let take = (bytes.len() - i).min(4);
+        let mut vals = [0u32; 4];
+        let mut pad = 0usize;
+        for j in 0..take {
+            let c = bytes[i + j];
+            if c == b'=' {
+                pad += 1;
+                vals[j] = 0;
+            } else {
+                if pad > 0 {
+                    return None;
+                }
+                vals[j] = val(c)?;
+            }
+        }
+        let n = (vals[0] << 18) | (vals[1] << 12) | (vals[2] << 6) | vals[3];
+        out.push((n >> 16) as u8);
+        if take > 2 && pad < 2 {
+            out.push((n >> 8) as u8);
+        }
+        if take > 3 && pad < 1 {
+            out.push(n as u8);
+        }
+        i += take;
+    }
+    Some(out)
+}
+
+fn append_undo_journal_line(ws: &Path, line: &str) {
+    use std::io::Write as _;
+    if undo_journal_blocked(ws) {
+        return;
+    }
+    let path = undo_journal_path(ws);
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if undo_journal_blocked(ws) {
+        return;
+    }
+    let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) else {
+        return;
+    };
+    // Torn-tail repair, same bounded probe as lessons/session.
+    let needs_newline = std::fs::File::open(&path)
+        .and_then(|mut rf| {
+            use std::io::{Read as _, Seek as _, SeekFrom};
+            let len = rf.metadata()?.len();
+            if len == 0 {
+                return Ok(false);
+            }
+            rf.seek(SeekFrom::End(-1))?;
+            let mut b = [0u8; 1];
+            rf.read_exact(&mut b)?;
+            Ok(b[0] != b'\n')
+        })
+        .unwrap_or(false);
+    if needs_newline {
+        let _ = f.write_all(b"\n");
+    }
+    let _ = f.write_all(line.as_bytes());
+    let _ = f.write_all(b"\n");
+    let _ = f.sync_all();
+}
+
+fn append_undo_journal(ws: &Path, frame: &[(String, Option<Vec<u8>>)]) {
+    for (rel, snap) in frame {
+        let line = match snap {
+            Some(bytes) => format!(
+                "{{\"path\":\"{}\",\"exists\":true,\"data_b64\":\"{}\"}}",
+                crate::mcp::json_escape(rel),
+                b64_encode(bytes)
+            ),
+            None => format!(
+                "{{\"path\":\"{}\",\"exists\":false}}",
+                crate::mcp::json_escape(rel)
+            ),
+        };
+        append_undo_journal_line(ws, &line);
+    }
+    append_undo_journal_line(ws, "{\"frame\":true}");
+}
+
+fn load_undo_frames(ws: &Path) -> Vec<Vec<(String, Option<Vec<u8>>)>> {
+    use std::io::{Read as _, Seek as _, SeekFrom};
+    if undo_journal_blocked(ws) {
+        return Vec::new();
+    }
+    let path = undo_journal_path(ws);
+    let Ok(mut f) = std::fs::File::open(&path) else {
+        return Vec::new();
+    };
+    let len = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let start = len.saturating_sub(16 * 1024 * 1024);
+    if start > 0 && f.seek(SeekFrom::Start(start)).is_err() {
+        return Vec::new();
+    }
+    let mut bytes = Vec::new();
+    if f.by_ref().take(len - start).read_to_end(&mut bytes).is_err() {
+        return Vec::new();
+    }
+    let text = String::from_utf8_lossy(&bytes).into_owned();
+    let mut frames: Vec<Vec<(String, Option<Vec<u8>>)>> = Vec::new();
+    let mut pending: Vec<(String, Option<Vec<u8>>)> = Vec::new();
+    for line in text.lines().skip(if start > 0 { 1 } else { 0 }) {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if line.contains("\"pop\":true") {
+            pending.clear();
+            frames.pop();
+            continue;
+        }
+        if line.contains("\"frame\":true") {
+            if !pending.is_empty() {
+                if frames.len() >= 20 {
+                    frames.remove(0);
+                }
+                frames.push(std::mem::take(&mut pending));
+            }
+            continue;
+        }
+        let Some(rel) = arg_string(line, "path") else {
+            continue;
+        };
+        if line.contains("\"exists\":true") {
+            match arg_string(line, "data_b64").and_then(|s| b64_decode(&s)) {
+                Some(bytes) => pending.push((rel, Some(bytes))),
+                None => pending.clear(),
+            }
+        } else if line.contains("\"exists\":false") {
+            pending.push((rel, None));
+        } else {
+            pending.clear();
+        }
+    }
+    frames
+}
+
 /// Snapshot one file's before-state into a turn's undo frame
 /// (first touch wins). Missing file -> None marker; oversized
 /// (>1MiB) or non-regular targets are not snapshotted (undo
@@ -4240,6 +4460,47 @@ mod tests {
             tools.iter().any(|t| t.contains("+ fresh line")),
             "write result lacks diff:\n{tools:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn undo_journal_persists_across_agents() {
+        // Checkpoints survive restart (saved with the
+        // conversation): a fresh Agent on the same workspace
+        // must still undo the previous process's last turn,
+        // and a performed undo must not resurrect after restart.
+        let dir = std::env::temp_dir().join(format!("ab-undopersist-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        {
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let provider = SequencedProvider {
+                replies: std::cell::RefCell::new(std::collections::VecDeque::from([
+                    edit_reply("hello", "world"),
+                    crate::provider::AssistantReply::text("Done."),
+                ])),
+                seen: seen.clone(),
+            };
+            let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+            agent.run("change a.txt", true);
+        }
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "world\n");
+        // Fresh agent (restart): journal loaded, undo works.
+        let mut agent2 = Agent::with_provider(
+            Box::new(crate::provider::MockProvider { model: "t".to_string() }),
+            &cfg,
+        );
+        let restored = agent2.undo_last_turn().expect("persisted frame missing");
+        assert_eq!(restored, vec!["a.txt".to_string()]);
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "hello\n");
+        // The pop itself persists: a third agent has nothing to undo.
+        let mut agent3 = Agent::with_provider(
+            Box::new(crate::provider::MockProvider { model: "t".to_string() }),
+            &cfg,
+        );
+        assert!(agent3.undo_last_turn().is_none(), "undone frame resurrected after restart");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

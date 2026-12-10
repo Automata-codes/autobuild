@@ -6468,6 +6468,21 @@
       "cost_usd": 0,
       "commit": "e40a148",
       "features": "MCP mutation results carry diff previews (surface parity with cycle 454 loop results): autobuild_write/append/edit results append the same bounded unified diff via the now-shared agent preview helpers, so MCP client agents see ground truth of their changes; plain confirmations byte-identical when no preview applies; new test mcp_edit_write_results_include_diff_preview; fresh-project build (interval scheduler)"
+    },
+    {
+      "cycle": 456,
+      "date": "2026-12-09",
+      "project": "HOTP/TOTP authenticator CLI totp.py + tests from scratch",
+      "checker": "agent suite green (21 tests) plus hidden HMAC oracle: RFC 4226 counters 0..9 exact, RFC 6238 timestamps via independent oracle, padded/unpadded equivalence, 40 randomized secrets/counters matched, secret/counter/timestamp error classes; agent correctly flagged that four of the prompt-listed RFC 6238 values were full 8-digit codes, not the last-6 the spec defined, and implemented the coherent mod-10^6 definition (verified by the oracle)",
+      "result": "pass",
+      "perf_ms": 90142,
+      "tools": 10,
+      "tool_errors": 0,
+      "prompt_tokens": 69220,
+      "completion_tokens": 30224,
+      "cost_usd": 0,
+      "commit": "4d14698",
+      "features": "undo journal persists across restarts: frames append to .autobuild/undo.jsonl (snapshot lines + frame markers + pop lines, base64 payloads, bounded 16MiB tail load, symlinked/non-regular refused, torn-tail repaired) and replay on Agent construction, so /undo survives process restart and performed undos do not resurrect; /clear truncates the journal; new test undo_journal_persists_across_agents; fresh-project build (TOTP CLI)"
     }
   ]
 }

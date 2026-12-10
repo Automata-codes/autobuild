@@ -8017,6 +8017,36 @@
   a hidden greedy oracle verified against
   brute-force optima (agent suite 47 green).
   Scorecard: 448/456 projects.
+- Undo journal persists across restarts:
+  mapped from memory/checkpoint guidance
+  (provider memory docs, fetched this cycle)
+  — checkpoints are saved with the
+  conversation so rewind works after resume,
+  and machine-local notes persist per
+  project. Cycle 453's undo stack was
+  in-memory only: a REPL restart lost the
+  ability to undo the last turn. Frames now
+  append to .autobuild/undo.jsonl (snapshot
+  lines + frame markers + pop lines, base64
+  payloads, torn-tail repaired, sync per
+  append), replay on Agent construction
+  (bounded 16MiB tail load, malformed lines
+  skipped), and /clear truncates the journal;
+  symlinked/non-regular targets degrade to
+  in-memory-only. Test
+  `undo_journal_persists_across_agents`
+  RED->GREEN (restart undo works, performed
+  undo does not resurrect). Suites: 338
+  default / 366 http green; release http build
+  ok; mock bench with oracles OK then 0/2.
+  Dogfood cycle 456 recorded: HOTP/TOTP
+  authenticator CLI from scratch (tools 10,
+  errors 0, tok 69220+30224, cached 37640) —
+  PASS vs a hidden HMAC oracle (RFC vectors;
+  agent suite 21 green; the agent correctly
+  flagged four mis-listed expected values in
+  the task prompt itself). Scorecard: 449/457
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
