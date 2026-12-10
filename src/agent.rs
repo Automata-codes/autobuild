@@ -1468,7 +1468,20 @@ impl<'a> Agent<'a> {
                         snapshot_for_undo(&ws, &p, &mut turn_snapshots);
                     }
                 }
-                let mut result = if readonly
+                let sig = format!("{}\u{0}{}", call.name, call.arguments);
+                let repeated_refusal = failed_calls.get(&sig).copied().unwrap_or(0) >= 3;
+                let mut result = if repeated_refusal {
+                    // Failure-threshold guardrail (cycle 500):
+                    // the identical call already failed 3 times;
+                    // executing it a 4th time only burns the turn
+                    // (and repeats side effects for shell). The
+                    // refusal is signature-scoped and clears on
+                    // any successful state-changing call below.
+                    format!(
+                        "ERROR: identical {} call refused - the same arguments already failed 3 times; not executed. Change approach (re-read the file, fix the arguments, create the missing state, or use a different tool); a successful edit, write, or shell run resets this.",
+                        call.name
+                    )
+                } else if readonly
                     && mutations == 0
                     && shell_mutations == 0
                     && explore_readonly >= 8
@@ -1489,6 +1502,9 @@ impl<'a> Agent<'a> {
                     && !result.starts_with("ERROR")
                 {
                     mutations += 1;
+                    // State changed: identical-call failure
+                    // counts are stale (a retry may now succeed).
+                    failed_calls.clear();
                 }
                 if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file")
                     && !result.starts_with("ERROR")
@@ -1500,6 +1516,7 @@ impl<'a> Agent<'a> {
                 }
                 if call.name == "run_shell" && !readonly && !result.starts_with("ERROR") {
                     shell_mutations += 1;
+                    failed_calls.clear();
                 }
                 if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file")
                     && result.starts_with("ERROR")
@@ -1517,8 +1534,11 @@ impl<'a> Agent<'a> {
                 // failure says so with its count. Exact
                 // signature only (name + raw arguments); a
                 // success clears the signature's count.
-                let sig = format!("{}\u{0}{}", call.name, call.arguments);
-                if result.starts_with("ERROR") {
+                // Threshold refusals neither count nor steer.
+                if repeated_refusal {
+                    // Count stays at the threshold; the refusal
+                    // text above already carries the remedy.
+                } else if result.starts_with("ERROR") {
                     let count = failed_calls.entry(sig).and_modify(|c| *c += 1).or_insert(1);
                     if *count >= 2 {
                         result.push_str(&format!(
@@ -4253,6 +4273,104 @@ mod tests {
             errors[2]
         );
         assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "hello\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn identical_call_refused_after_three_failures_until_state_changes() {
+        // Exceeding-failure-threshold guardrail: the counted
+        // steer (2nd/3rd failure) escalates to a refusal to
+        // execute a 4th identical call - re-running it unchanged
+        // only burns turns (and, for shell, repeats side
+        // effects). The refusal is signature-scoped and clears
+        // when a state-changing call succeeds, so a legitimate
+        // retry after the world changed still runs.
+        let dir = std::env::temp_dir().join(format!("ab-failthresh-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let run_seen = |replies: Vec<crate::provider::AssistantReply>| {
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let provider = LastSeenSequencedProvider {
+                replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies)),
+                seen: seen.clone(),
+            };
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+            agent.run("fix a.txt", true);
+            let msgs = seen.lock().unwrap().clone();
+            msgs
+        };
+        let seen_msgs = run_seen(vec![
+            edit_reply("missing text", "x"),
+            edit_reply("missing text", "x"),
+            edit_reply("missing text", "x"),
+            edit_reply("missing text", "x"),
+            crate::provider::AssistantReply::text("Done."),
+        ]);
+        let errors: Vec<&str> = seen_msgs
+            .iter()
+            .filter(|m| m.role == "tool" && m.content.starts_with("ERROR"))
+            .map(|m| m.content.as_str())
+            .collect();
+        assert_eq!(errors.len(), 4, "expected 4 tool errors: {errors:?}");
+        assert!(
+            errors[3].contains("refused"),
+            "4th identical call must be refused, not executed: {}",
+            errors[3]
+        );
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "hello\n");
+        // Recovery: identical reads fail 3x, a write creates the
+        // file (state change), the identical read then runs.
+        let read_missing = || crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![crate::provider::ToolCall {
+                id: "c".to_string(),
+                name: "read_file".to_string(),
+                arguments: r#"{"path":"newfile.txt"}"#.to_string(),
+            }],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            reasoning_tokens: 0,
+            cost_usd: 0.0,
+            finish_reason: None,
+        };
+        let write_new = crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![crate::provider::ToolCall {
+                id: "c".to_string(),
+                name: "write_file".to_string(),
+                arguments: r#"{"path":"newfile.txt","content":"fresh\n"}"#.to_string(),
+            }],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            reasoning_tokens: 0,
+            cost_usd: 0.0,
+            finish_reason: None,
+        };
+        let seen_msgs = run_seen(vec![
+            read_missing(),
+            read_missing(),
+            read_missing(),
+            write_new,
+            read_missing(),
+            crate::provider::AssistantReply::text("Done."),
+        ]);
+        let tools: Vec<&str> = seen_msgs
+            .iter()
+            .filter(|m| m.role == "tool")
+            .map(|m| m.content.as_str())
+            .collect();
+        assert!(
+            tools.iter().any(|t| t.contains("fresh")),
+            "identical read after state-changing write must execute: {tools:?}"
+        );
+        assert!(
+            !tools.iter().any(|t| t.contains("refused")),
+            "recovery read must not be refused: {tools:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -9168,6 +9168,33 @@
   29492+17765, cached 23608) — PASS vs a
   hidden oracle checker (agent suite 22
   green). Scorecard: 492/500 projects.
+- Failure-threshold guardrail refuses the
+  4th identical failure: mapped from
+  guardrail guidance (primary agents guide,
+  fetched this cycle) — layered safeguards
+  include tool risk ratings and human
+  intervention when failure thresholds are
+  exceeded. The counted repeat steer
+  (cycle 497) warned at failures 2-3 but
+  the loop kept executing the identical
+  call forever, burning turns and repeating
+  shell side effects. Once the exact
+  name+arguments signature has failed 3
+  times, further identical calls are refused
+  (not executed) with the remedy named;
+  any successful edit/write/append or
+  non-exploratory shell run clears the
+  counts, so a legitimate retry after the
+  state changed still executes. Test
+  `identical_call_refused_after_three_failures_until_state_changes`
+  RED->GREEN. Suites: 372 default / 405 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 500
+  recorded: Markdown-to-HTML static-site
+  generator from scratch (tools 5, errors 0,
+  tok 37567+14359, cached 29496) — PASS vs a
+  hidden oracle checker (agent suite 26
+  green). Scorecard: 493/501 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -7128,6 +7128,21 @@
       "cost_usd": 0,
       "commit": "d589edd",
       "features": "shell readback labels the stderr section: merged stdout+stderr results now insert a [stderr] marker line (with newline separation) before stderr content instead of raw concatenation that glued stderr onto a newline-less stdout tail and hid stream provenance; stdout-only results byte-unchanged; new test shell_readback_labels_stderr_section; fresh-project build (csv statistics CLI)"
+    },
+    {
+      "cycle": 500,
+      "date": "2026-12-10",
+      "project": "Markdown-to-HTML static site generator sitegen.py + tests from scratch",
+      "checker": "agent suite green (26 tests) plus hidden oracle checker: independent spec renderer matched exact bytes for pages (headings, paragraphs, lists, inline code-protection, escaping, quote-in-url links, title-from-stem) and index.html (sorted, percent-encoded href for space filename), empty-src index-only, non-.md/.MD ignored, arg/src error classes",
+      "result": "pass",
+      "perf_ms": 38559,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 37567,
+      "completion_tokens": 14359,
+      "cost_usd": 0,
+      "commit": "5797e50",
+      "features": "failure-threshold guardrail: the identical name+arguments call is refused (not executed) once it has already failed 3 times, escalating the counted repeat steer; signature-scoped and cleared by any successful edit/write/append or non-exploratory shell success so retries after state changes still run; threshold refusals neither count nor steer; new test identical_call_refused_after_three_failures_until_state_changes; fresh-project build (static-site generator)"
     }
   ]
 }
