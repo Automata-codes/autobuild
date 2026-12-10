@@ -348,13 +348,22 @@ def main():
         # table above still lists every record for provenance.
         by_agent, dupes = trial1_by_agent(official["records"])
         consistency = repeat_consistency_by_agent(official["records"])
-        for agent, (k, n, infra) in sorted(by_agent.items()):
-            lo, hi = wilson(k, n)
-            line = f"- {agent}: {k}/{n} = {k/n:.0%} (95% CI {lo:.0%}–{hi:.0%})"
-            if infra:
-                line += (f" [{infra} setup infra-fail(s) included in the "
-                         "denominator; never graded]")
+        # Every agent present in the records gets a headline line:
+        # an agent with records but no trial-1 records (e.g. only
+        # repeat trials merged so far) must be disclosed as such,
+        # never silently dropped from the comparison.
+        for agent in sorted({r["agent"] for r in official["records"]}):
+            k, n, infra = by_agent.get(agent, [0, 0, 0])
             rep, all_pass, any_pass = consistency.get(agent, [0, 0, 0])
+            if n == 0:
+                line = (f"- {agent}: no trial-1 records (excluded from the "
+                        "headline rate; repeat-trial records only - see the full table above)")
+            else:
+                lo, hi = wilson(k, n)
+                line = f"- {agent}: {k}/{n} = {k/n:.0%} (95% CI {lo:.0%}–{hi:.0%})"
+                if infra:
+                    line += (f" [{infra} setup infra-fail(s) included in the "
+                             "denominator; never graded]")
             if rep:
                 line += (f" [repeat-trial consistency, mixed trials/instance: "
                          f"all-pass {all_pass}/{rep}, any-pass {any_pass}/{rep}]")

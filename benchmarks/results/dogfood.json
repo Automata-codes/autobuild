@@ -7653,6 +7653,21 @@
       "cost_usd": 0,
       "commit": "8e6e77a",
       "features": "no-op write/append refusals complete the cycle-532 family: write_file refuses when a regular target already contains byte-identical content (cheap length gate then byte compare; compare-read failures fall through to the write), append_file refuses empty content by name before creating dirs/files - both at the tools seam covering agent dispatch, MCP, and direct grammar, so no-op mutations no longer arm verify, push undo frames, or reset identical-failure counters with false progress. Test write_and_append_reject_noops RED->GREEN, no existing tests relied on identical rewrites; fresh-project build (md2html CLI)"
+    },
+    {
+      "cycle": 535,
+      "date": "2026-12-10",
+      "project": "JSON Pointer evaluator CLI jsonptr.py (RFC 6901) + tests from scratch",
+      "checker": "agent suite green (34 tests) plus hidden oracle checker: independent RFC 6901 oracle matched exact compact sorted-key JSON output on all section-5 examples, ~01->~1 unescaping order, scalar documents, duplicate-key last-wins, unicode keys, and 120 randomized documents/pointers; syntax vs reference error classes, document errors, validation order, and arg errors verified",
+      "result": "pass",
+      "perf_ms": 152497,
+      "tools": 17,
+      "tool_errors": 0,
+      "prompt_tokens": 195804,
+      "completion_tokens": 20378,
+      "cost_usd": 0,
+      "commit": "4f9e0bc",
+      "features": "compare headline discloses agents with no trial-1 records: the headline loop iterated only trial1_by_agent keys, so an agent present in official records only via repeat trials vanished from the published comparison silently; it now iterates every agent in the records and emits an explicit no-trial-1 disclosure line (repeat-trial consistency segment retained when applicable). Test test_agent_without_trial1_disclosed_in_headline RED->GREEN; bench tests 64->65 green; regenerating the real comparison is byte-identical (both current agents have trial-1 records); fresh-project build (JSON Pointer CLI)"
     }
   ]
 }

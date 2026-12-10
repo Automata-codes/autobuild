@@ -10105,6 +10105,38 @@
   consequence — agent followed the stated
   example throughout). Scorecard:
   526/535 projects.
+- Compare headline discloses agents with
+  no trial-1 records: mapped from
+  evaluation-reporting integrity (official
+  harness identity-keyed results, cycles
+  437/501/519 arc) — every evaluated
+  identity in the record set must be
+  accounted for in the headline. The
+  headline loop iterated only
+  `trial1_by_agent` keys, so an agent
+  present in `official.json` solely via
+  repeat trials (trial >= 2) vanished
+  from the published comparison silently
+  — no crash (`wilson` guards n=0), just
+  a missing line in the denominator story.
+  The loop now iterates every agent in
+  the records and emits an explicit
+  `no trial-1 records` disclosure line
+  (repeat-trial consistency segment kept
+  when applicable). Test
+  `test_agent_without_trial1_disclosed_in_headline`
+  RED->GREEN; bench unit tests 64 -> 65
+  green; regenerating the real comparison
+  is byte-identical (both current agents
+  have trial-1 records). Rust suites
+  unchanged: 394 default / 427 http
+  green; mock bench with oracles OK then
+  0/2. Dogfood cycle 535 recorded: JSON
+  Pointer evaluator CLI from scratch
+  (tools 17, errors 0, tok 195804+20378,
+  cached 131392) — PASS vs a hidden RFC
+  6901 oracle checker (agent suite 34
+  green). Scorecard: 527/536 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

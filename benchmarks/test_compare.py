@@ -202,6 +202,46 @@ class RecordFieldValidationTests(unittest.TestCase):
             self.assertIn(field, str(cm.exception), repr(extra))
 
 
+class HeadlineDisclosureTests(unittest.TestCase):
+    """An agent present in official records but with no trial-1
+    records must still appear in the published headline - as an
+    explicit no-trial-1 disclosure - instead of vanishing from
+    the comparison silently (silent omissions corrupt the
+    denominator story exactly like silent caps do)."""
+
+    def setUp(self):
+        import tempfile
+
+        self._old = compare.RESULTS
+        self.tmp = Path(tempfile.mkdtemp(prefix="compare-headline-"))
+        compare.RESULTS = self.tmp
+
+    def tearDown(self):
+        import shutil
+
+        compare.RESULTS = self._old
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_main(self, records):
+        (self.tmp / "official.json").write_text(
+            json.dumps({"records": records}), encoding="utf-8")
+        compare.main()
+        return (self.tmp / "comparison.md").read_text(encoding="utf-8")
+
+    def test_agent_without_trial1_disclosed_in_headline(self):
+        md = self.run_main([
+            {"agent": "alpha", "instance_id": "x-1", "resolved": True, "trial": 1},
+            {"agent": "beta", "instance_id": "x-1", "resolved": True, "trial": 2},
+            {"agent": "beta", "instance_id": "x-1", "resolved": False, "trial": 3},
+            {"agent": "beta", "instance_id": "x-2", "resolved": True, "trial": 2},
+        ])
+        self.assertIn("alpha: 1/1 = 100%", md)
+        beta_lines = [ln for ln in md.splitlines() if ln.startswith("- beta:")]
+        self.assertEqual(len(beta_lines), 1, md)
+        self.assertIn("no trial-1 records", beta_lines[0])
+        self.assertIn("all-pass 0/1", beta_lines[0])
+
+
 class ResultsFieldValidationTests(unittest.TestCase):
     """run_bench result rows gained reasoning_tokens (cycle 428)
     and per-task limit fields (cycle 427); the results-array
