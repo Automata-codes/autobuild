@@ -6270,6 +6270,26 @@
   agent script rerun green (4 PASS) plus
   independent probes passed. Scorecard:
   384/390 projects.
+- MCP malformed lines answered, not dropped:
+  mapped from the Agents API errors guide
+  (fetched previous cycle) — failures must be
+  inspectable and recoverable, never silent.
+  Extending cycle 389: non-JSON garbage and
+  JSON scalars now answer -32700 parse error
+  (id null); JSON objects without a method
+  answer -32600 invalid request preserving the
+  id; blank lines stay ignored (keep-alive
+  newlines). Two pins of the old silent
+  behavior updated (unit + integration test).
+  Tests: `malformed_lines_get_parse_and_invalid_request_errors`.
+  Suites 296 default / 322 http green (zero
+  warnings); release http build ok; mock
+  bench 0/2 documented. Dogfood cycle 390
+  recorded: live malformed-line probe (tools
+  6, errors 0, tok 32942+9326, cached 18988);
+  agent script rerun green (4 PASS) plus
+  independent probes passed. Scorecard:
+  385/391 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

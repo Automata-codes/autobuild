@@ -76,7 +76,10 @@ fn mcp_initialize_and_tools_list() {
     assert!(r.contains("\"id\":1") && r.contains("Autobuild"), "r={r}");
     let r = handle_line(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#).unwrap();
     assert!(r.contains("autobuild_read") && r.contains("autobuild_grep"), "r={r}");
-    assert!(handle_line("not json").is_none());
+    // Garbage lines are answered -32700, never silently
+    // dropped (a waiting client would hang; cycle 390).
+    let r = handle_line("not json").unwrap();
+    assert!(r.contains("-32700"), "{r}");
     assert_eq!(json_escape("a\"b\nc"), "a\\\"b\\nc");
 }
 

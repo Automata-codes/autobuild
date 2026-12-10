@@ -5478,6 +5478,21 @@
       "cost_usd": 0,
       "commit": "42203b8",
       "features": "JSON-RPC batch/array lines now answered -32600 invalid request (id null) instead of silence that would hang a waiting client; one object per line enforced at the first non-whitespace byte; fresh-project build (live MCP batch probe)"
+    },
+    {
+      "cycle": 390,
+      "date": "2026-12-09",
+      "project": "MCP malformed-line probe (malformedprobe.py, stdlib) against live mcp-serve",
+      "checker": "agent script rerun green (4 PASS) plus independent probes: blank line silent, garbage/scalar lines -32700 id-null, methodless object -32600 id-preserved, ping after garbage normal",
+      "result": "pass",
+      "perf_ms": 33056,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 32942,
+      "completion_tokens": 9326,
+      "cost_usd": 0,
+      "commit": "ee4e630",
+      "features": "malformed MCP lines answered instead of silently dropped: non-JSON/scalar -> -32700 parse error (id null), JSON object without method -> -32600 invalid request (id preserved), blank lines still ignored; integration test pin updated to new contract; fresh-project build (live malformed probe)"
     }
   ]
 }

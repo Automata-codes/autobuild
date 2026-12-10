@@ -423,13 +423,36 @@ fn handle_line_inner(line: &str, cfg: Option<&crate::config::Config>) -> Option<
     // Batch/array payloads are not supported (one JSON-RPC
     // object per line): answer -32600 with id null instead of
     // silently ignoring, which would hang a waiting client.
-    if line.trim_start().starts_with('[') {
+    let trimmed = line.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if trimmed.starts_with('[') {
         return Some(
             r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"invalid request: batch payloads are not supported; send one JSON-RPC object per line"}}"#
                 .to_string(),
         );
     }
-    let method = extract_method(line)?;
+    // No extractable method: an object without "method" is an
+    // invalid request (-32600, id preserved); anything else is
+    // unparseable as JSON-RPC (-32700, id null). Both must be
+    // answered - silence hangs a waiting client (cycle 389
+    // batch class, extended to garbage/methodless lines).
+    let method = match extract_method(line) {
+        Some(m) => m,
+        None => {
+            if trimmed.starts_with('{') {
+                let id = extract_id(line);
+                return Some(format!(
+                    r#"{{"jsonrpc":"2.0","id":{id},"error":{{"code":-32600,"message":"invalid request: missing method"}}}}"#
+                ));
+            }
+            return Some(
+                r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"parse error: not a JSON-RPC request object"}}"#
+                    .to_string(),
+            );
+        }
+    };
     // JSON-RPC notification (no "id" member): the server MUST NOT
     // reply — including not executing unacknowledged tools/call
     // notifications. MCP legacy clients send
@@ -856,6 +879,27 @@ mod tests {
     }
 
     #[test]
+    fn malformed_lines_get_parse_and_invalid_request_errors() {
+        // Non-JSON garbage and methodless objects were silently
+        // dropped (no method extractable -> no response, a
+        // waiting client hangs). JSON-RPC: unparseable ->
+        // -32700 id null; object without method -> -32600
+        // preserving the id. Blank lines stay ignored.
+        let r = handle_line("hello world").unwrap();
+        assert!(r.contains("\"code\":-32700"), "garbage not refused:\n{r}");
+        assert!(r.contains("\"id\":null"), "garbage id must be null:\n{r}");
+        let r = handle_line("123").unwrap();
+        assert!(r.contains("\"code\":-32700"), "scalar not refused:\n{r}");
+        let r = handle_line(r#"{"id":7}"#).unwrap();
+        assert!(r.contains("\"code\":-32600"), "methodless not refused:\n{r}");
+        assert!(r.contains("\"id\":7"), "methodless id lost:\n{r}");
+        assert!(handle_line("").is_none(), "empty line must stay ignored");
+        assert!(handle_line("   ").is_none(), "blank line must stay ignored");
+        let r = handle_line(r#"{"id":1,"method":"ping"}"#).unwrap();
+        assert!(r.contains("\"result\""), "normal ping broken:\n{r}");
+    }
+
+    #[test]
     fn tools_list_rejects_unknown_cursor() {
         // Pagination spec: servers never issue cursors here
         // (single-page list), so any presented cursor is
@@ -1115,7 +1159,10 @@ mod tests {
         assert!(r.contains("\"id\":\"abc\"") && r.contains("autobuild_edit"));
         let r = handle_line(r#"{"id":1,"method":"nope"}"#).unwrap();
         assert!(r.contains("-32601"));
-        assert!(handle_line("hello").is_none());
+        // Garbage lines are answered -32700, never dropped
+        // (cycle 390; previously pinned silent here).
+        let r = handle_line("hello").unwrap();
+        assert!(r.contains("-32700"), "{r}");
     }
 
     #[test]
