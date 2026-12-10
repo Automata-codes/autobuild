@@ -7203,6 +7203,21 @@
       "cost_usd": 0,
       "commit": "a3b5238",
       "features": "mid-run verification reminder scales with the turn budget: fires at turn min(12, max_turns/2) once, only outside the final-verification window, replacing the absolute turn-12 gate that never fired under small budgets (e.g. bench max_turns=10); default 50-turn behavior unchanged (turn 12); scenario extended in budget_and_final_phase_nudges_fire_once; fresh-project build (duration CLI)"
+    },
+    {
+      "cycle": 505,
+      "date": "2026-12-10",
+      "project": "Focus-session planner CLI focus.py + tests from scratch",
+      "checker": "agent suite green (37 tests) plus hidden oracle checker: independent schedule oracle matched exact JSON (sorted keys at every level) on handcrafted triples and 60 randomized triples, break=0/cycles=1 block rules, per-argument invalid classes with check-order, leading zeros, arg errors; first checker run had a syntax typo (leading-zero literals), corrected and rerun",
+      "result": "pass",
+      "perf_ms": 49395,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 35149,
+      "completion_tokens": 12361,
+      "cost_usd": 0,
+      "commit": "eae11b5",
+      "features": "resume discloses dropped unanswered trailing user turns: seed_history counts user entries no assistant reply followed (pending at end) into seeded_dropped_unanswered, rendered in both the model-facing resume label and the plan line (N unanswered entr(ies) not resumed); cleared by /clear; new test resume_discloses_unanswered_trailing_user_turn; fresh-project build (focus planner)"
     }
   ]
 }

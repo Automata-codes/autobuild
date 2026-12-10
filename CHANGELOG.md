@@ -9295,6 +9295,32 @@
   PASS vs a hidden Fraction oracle checker
   (agent suite 20 green). Scorecard: 497/505
   projects.
+- Resume discloses unanswered turns:
+  mapped from harness best-practices
+  (primary provider docs, fetched this
+  cycle) — fresh sessions must know what
+  the previous session could not see,
+  including work that never got an answer.
+  A stored session ending mid-turn leaves
+  an unpaired trailing user entry that
+  pairing dropped silently; the resume
+  label counted only entries beyond the
+  load window. `seed_history` now counts
+  user entries no assistant reply followed
+  into `seeded_dropped_unanswered` (reset by
+  `/clear`), rendered in both the
+  model-facing resume label and the plan
+  line. Test
+  `resume_discloses_unanswered_trailing_user_turn`
+  RED->GREEN. Suites: 374 default / 407 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 505
+  recorded: focus-session planner CLI from
+  scratch (tools 5, errors 0, tok
+  35149+12361, cached 24388) — PASS vs a
+  hidden oracle checker (agent suite 37
+  green; one checker syntax typo corrected
+  and rerun). Scorecard: 498/506 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
