@@ -8418,6 +8418,21 @@
       "cost_usd": 0,
       "commit": "3fbfa7f",
       "features": "list_files gains hardlink-count filter: optional min_links (the find -links sense) on agent+MCP list plus trailing min_links=<n> token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after the executable filter with a thirteenth exact count in list_files_capped_filtered and a shared list_links_marker disclosure; link count from the entry own symlink_metadata (directories typically >=2). Schema property, description, and /tools syntax updated. Tests list_links_option, list_files_links_argument, list_links_tool, direct_list_links_token RED->GREEN; the 13-tuple return exceeds the std Debug arity (12), so ten test unwrap_err sites moved to err().expect. Suites now 552 default / 586 http green (one transient http failure on first full run, green targeted and on full rerun); release http build ok; mock oracles OK then 0/2. Dogfood: HOTP CLI (tools 8, errors 0, tok 76233+15132, cached 54932, reasoning 9652) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 586,
+      "date": "2026-12-10",
+      "project": "UUIDv5 CLI uuid5.py (keyword/UUID namespaces) + tests from scratch",
+      "checker": "agent suite green (19 tests) plus hidden oracle checker: stdlib uuid module oracle matched computed values on the python.org vector, all four keyword namespaces vs explicit UUIDs (both cases), unicode/empty names, 100 randomized namespace/name cases, and invalid namespace forms; dash-led namespace tokens corrected to the agent-consistent usage-error reading (cf. cycles 579/582) with rerun",
+      "result": "pass",
+      "perf_ms": 94427,
+      "tools": 13,
+      "tool_errors": 0,
+      "prompt_tokens": 140312,
+      "completion_tokens": 16181,
+      "cost_usd": 0,
+      "commit": "20d5dd7",
+      "features": "list_files gains exact-permission filter: optional mode (3-4 octal digit string parsed by shared tools::parse_octal_mode and agent-side mode_arg with typed-string validation) on agent+MCP list plus trailing mode=<octal> token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after the hardlink filter with a fourteenth exact count in list_files_capped_filtered and a shared list_mode_marker disclosure (0oNNN rendering); permission bits are mask 0o7777 of the entry own symlink_metadata (directories included). Schema property, description, and /tools syntax updated. Tests list_mode_option, list_files_mode_argument, list_mode_tool, direct_list_mode_token RED->GREEN. Suites now 556 default / 590 http green; release http build ok; mock oracles OK then 0/2. Dogfood: UUIDv5 CLI (tools 13, errors 0, tok 140312+16181, cached 119256, reasoning 10190) PASS vs hidden oracle"
     }
   ]
 }

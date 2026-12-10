@@ -11826,6 +11826,39 @@
   agent correctly followed the
   algorithm instead).
   Scorecard: 576/586 projects.
+- `list_files` gains exact-permission
+  filter: mapped from `find -perm`
+  (verified locally). Agent and MCP list
+  now accept `mode` (a 3-4 digit octal
+  string parsed by the shared
+  `parse_octal_mode` and validated by the
+  agent-side `mode_arg` helper with typed-
+  string checking) and the direct grammar
+  a trailing `mode=<octal>` token (any
+  order with the existing list tokens;
+  malformed values fail by name): entries
+  whose permission bits (mask 0o7777 of
+  the entry's own `symlink_metadata`,
+  directories included) differ are skipped
+  after the hardlink filter with a
+  fourteenth exact count in
+  `list_files_capped_filtered` and a
+  shared `list_mode_marker` disclosure
+  (`0oNNN` rendering). Schema property,
+  description, and `/tools` syntax
+  updated. Tests `list_mode_option`,
+  `list_files_mode_argument`,
+  `list_mode_tool`, and
+  `direct_list_mode_token` RED->GREEN.
+  Suites: 556 default / 590 http green;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 586 recorded:
+  UUIDv5 CLI from scratch (tools 13,
+  errors 0, tok 140312+16181, cached
+  119256) — PASS vs a hidden oracle
+  checker (agent suite 19 green; exact
+  values incl. 100 randomized cases).
+  Scorecard: 577/587 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
