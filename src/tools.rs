@@ -223,6 +223,17 @@ pub fn read_page_marker(shown_chars: usize, offset: usize) -> String {
     )
 }
 
+/// Disclosure marker for an empty page past offset 0: without
+/// it, "offset ran past the end of file" is indistinguishable
+/// from "the file is empty", and the model loops paging an
+/// empty result. The marker states only what the page proves
+/// (no characters at that offset), not a guessed file size.
+pub fn read_page_eof_marker(offset: usize) -> String {
+    format!(
+        "[… no characters at offset={offset} (file is empty, or offset is at/past end of file) — re-read with offset=0 to see the start …]"
+    )
+}
+
 /// Like `read_range`, but also reports whether more characters
 /// exist past the page (one-char probe: decode continues until
 /// one char past `offset+max_chars` or EOF — still bounded, and

@@ -7053,6 +7053,21 @@
       "cost_usd": 0,
       "commit": "2bf1b4b",
       "features": "workspace-map README excerpt preserves the tail: README is now read through a bounded 32KiB probe window and excerpted head+tail (compact_head_tail) instead of a 2,000-byte head-only read+truncate that never fetched the tail; reads past the window are marked (read capped at 32768 bytes) instead of presenting the window tail as the file tail; the final 6,000-char orientation cap is head+tail too so it cannot slice the preserved tail off on large workspaces; new test workspace_map_readme_excerpt_preserves_tail; fresh-project build (isbn validator)"
+    },
+    {
+      "cycle": 495,
+      "date": "2026-12-10",
+      "project": "Hand-rolled RFC 4648 base64 codec CLI b64.py + tests from scratch",
+      "checker": "agent suite green (25 tests) plus hidden oracle checker: AST scan proves no base64/binascii import in b64.py; stdlib base64 oracle matched on RFC vectors, unicode/plus-slash cases and 120 randomized texts both directions; strict decode rejections incl non-canonical pad bits and invalid-UTF-8 payloads; two checker bugs corrected and rerun (listed Zg== as invalid though canonical; NUL in argv impossible) - agent correct both times",
+      "result": "pass",
+      "perf_ms": 132012,
+      "tools": 14,
+      "tool_errors": 0,
+      "prompt_tokens": 121947,
+      "completion_tokens": 18371,
+      "cost_usd": 0,
+      "commit": "a999be4",
+      "features": "paged reads disclose past-EOF pages: an empty read result at offset>0 now returns a shared read_page_eof_marker (no characters at offset=N, file empty or offset at/past end, re-read with offset=0) on agent and MCP surfaces instead of an empty string indistinguishable from an empty file; tools-layer raw paging unchanged; assertions extended in read_pages_disclose_more_available and tools_call_executes_readonly_and_gates_mutations; fresh-project build (base64 codec)"
     }
   ]
 }

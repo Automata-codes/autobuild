@@ -9041,6 +9041,34 @@
   60363+14071, cached 51476) — PASS vs a
   hidden oracle checker (agent suite 28
   green). Scorecard: 487/495 projects.
+- Paged reads disclose past-EOF pages:
+  mapped from tool-design guidance (primary
+  agent-engineering post, fetched this
+  cycle) — tools should be poka-yoke: hard
+  to misuse and unambiguous. An empty paged
+  read at offset>0 returned a bare empty
+  string, indistinguishable from an empty
+  file, so the model could loop paging an
+  empty result. Both read surfaces now
+  return a shared `read_page_eof_marker`
+  (no characters at offset=N; file empty or
+  offset at/past end; re-read with
+  offset=0), stating only what the page
+  proves. Assertions extended in
+  `read_pages_disclose_more_available` and
+  `tools_call_executes_readonly_and_gates_mutations`
+  RED->GREEN. Suites: 368 default / 401 http
+  green (unchanged counts); release http
+  build ok; mock bench with oracles OK then
+  0/2. Dogfood cycle 495 recorded:
+  hand-rolled base64 codec CLI (no
+  base64/binascii import, AST-verified)
+  from scratch (tools 14, errors 0, tok
+  121947+18371, cached 92376) — PASS vs a
+  hidden oracle checker (agent suite 25
+  green; two checker bugs corrected and
+  rerun, agent correct). Scorecard: 488/496
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -1756,6 +1756,8 @@ impl<'a> Agent<'a> {
                     let text = if has_more {
                         let shown = text.chars().count();
                         format!("{}\n{}", text, tools::read_page_marker(shown, offset))
+                    } else if text.is_empty() && offset > 0 {
+                        tools::read_page_eof_marker(offset)
                     } else {
                         text
                     };
@@ -8284,6 +8286,30 @@ mod tests {
         assert!(out.contains("offset=8192"), "next offset missing:\n{out}");
         let out2 = agent.execute_tool(&call("read_file", "exact.txt"), true, &mut cache);
         assert!(!out2.contains("more available"), "exact page falsely claims more:\n{out2}");
+        // Past-EOF pages: an empty page at offset>0 must not read
+        // as an empty file - the model cannot tell "file is
+        // empty" from "my offset ran past the end" (and would
+        // loop paging an empty result). Disclose it instead.
+        let eof_call = crate::provider::ToolCall {
+            id: "c2".to_string(),
+            name: "read_file".to_string(),
+            arguments: r#"{"path":"exact.txt","offset":99999}"#.to_string(),
+        };
+        let out3 = agent.execute_tool(&eof_call, true, &mut cache);
+        assert!(
+            out3.contains("no characters at offset=99999"),
+            "past-EOF page undisclosed:\n{out3}"
+        );
+        let eof_call2 = crate::provider::ToolCall {
+            id: "c3".to_string(),
+            name: "read_file".to_string(),
+            arguments: r#"{"path":"exact.txt","offset":8192}"#.to_string(),
+        };
+        let out4 = agent.execute_tool(&eof_call2, true, &mut cache);
+        assert!(
+            out4.contains("no characters at offset=8192"),
+            "at-EOF page undisclosed:\n{out4}"
+        );
         let r = agent.run("read big.txt", true);
         let dout = r.tool_output.clone().unwrap_or_default();
         assert!(

@@ -371,6 +371,8 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                     if has_more {
                         let shown = text.chars().count();
                         format!("{}\n{}", text, crate::tools::read_page_marker(shown, offset))
+                    } else if text.is_empty() && offset > 0 {
+                        crate::tools::read_page_eof_marker(offset)
                     } else {
                         text
                     }
@@ -1224,6 +1226,11 @@ mod tests {
         // Read-only executes against the configured workspace.
         let r = call(&cfg, "autobuild_read", r#"{"path":"a.txt"}"#);
         assert!(r.contains("\"isError\":false") && r.contains("hello world"), "{r}");
+        // Past-EOF page parity (cycle 495): an empty page at
+        // offset>0 is disclosed, not indistinguishable from an
+        // empty file.
+        let r = call(&cfg, "autobuild_read", r#"{"path":"a.txt","offset":99999}"#);
+        assert!(r.contains("no characters at offset=99999"), "{r}");
         // Mutations and shell are refused without operator consent.
         let r = call(&cfg, "autobuild_write", r#"{"path":"b.txt","content":"x"}"#);
         assert!(r.contains("\"isError\":true"), "write executed ungated: {r}");
