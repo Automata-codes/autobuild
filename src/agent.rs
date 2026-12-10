@@ -1002,6 +1002,7 @@ impl<'a> Agent<'a> {
         // the streak but must not reset this counter).
         let mut empty_total = 0usize;
         let mut aborted_empty = false;
+        let mut aborted_filtered = false;
         let mut budget_nudged = false;
         let mut final_nudged = false;
         let mut last_mutation_turn: Option<usize> = None;
@@ -1116,6 +1117,19 @@ impl<'a> Agent<'a> {
             usage.4 = usage.4.saturating_add(reply.reasoning_tokens);
             if !(reply.content.trim().is_empty() && reply.tool_calls.is_empty()) {
                 empty_streak = 0;
+            }
+            // Filtered replies are not empty glitches: an empty
+            // content_filter reply will re-filter under every
+            // nudge, so abort at once with a named outcome. A
+            // non-empty filtered reply falls through to the
+            // finish path, which discloses the stop.
+            if reply.tool_calls.is_empty()
+                && reply.finish_reason.as_deref() == Some("content_filter")
+                && reply.content.trim().is_empty()
+            {
+                aborted_filtered = true;
+                plan.push("Content filter: aborting run (finish_reason=content_filter)".to_string());
+                break;
             }
             if reply.tool_calls.is_empty() {
                 // Empty glitch replies happen (live-found: 239 completion
@@ -1352,11 +1366,21 @@ impl<'a> Agent<'a> {
                 if verified {
                     summary.push_str(&format!("\nVerified: `{}` passed.", self.cfg.verify_command));
                 }
+                let filtered = reply.finish_reason.as_deref() == Some("content_filter");
+                if filtered {
+                    summary.push_str(
+                        "\n[provider stopped: content_filter — answer may be incomplete]",
+                    );
+                }
                 append_lesson(
                     &self.cfg.workspace,
                     &self.cfg.lessons_file,
                     self.cfg.lessons_trusted,
-                    "completed",
+                    if filtered {
+                        "incomplete(content_filtered)"
+                    } else {
+                        "completed"
+                    },
                     prompt,
                     &format!(
                         "{} | tools={executed} mutations={mutations}{} verified={verified}",
@@ -1472,6 +1496,25 @@ impl<'a> Agent<'a> {
                     self.push_undo_frame(std::mem::take(&mut turn_snapshots));
                 }
             }
+        }
+        if aborted_filtered {
+            let summary = format!(
+                "Stopped: provider filtered the reply (finish_reason=content_filter) after {executed} tool calls; work may be incomplete - inspect the workspace and continue the task."
+            );
+            append_lesson(
+                &self.cfg.workspace,
+                &self.cfg.lessons_file,
+                self.cfg.lessons_trusted,
+                "incomplete(content_filtered)",
+                prompt,
+                &format!(
+                    "{} | tools={executed} mutations={mutations}{}",
+                    truncate(&first_line(&summary), 160),
+                    shell_part(shell_mutations)
+                ),
+                self.cfg.api_key().as_deref(),
+            );
+            return (summary, non_empty(transcript), executed, usage);
         }
         if aborted_empty {
             let summary = format!(
@@ -8597,6 +8640,98 @@ mod tests {
         assert!(
             excerpt.contains("incomplete(empty_replies)") && excerpt.contains("empty replies repeatedly"),
             "abort lesson lacks reflection text: {excerpt}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn content_filtered_empty_reply_aborts_immediately() {
+        // finish_reason=content_filter is not a generic empty
+        // glitch: nudging for tool calls re-filters every time.
+        // An empty filtered reply must abort at once with a named
+        // outcome, not after the 6-empty streak.
+        let dir = std::env::temp_dir().join(format!("ab-filterempty-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let filtered = crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![],
+            prompt_tokens: 10,
+            completion_tokens: 3,
+            cached_tokens: 0,
+            reasoning_tokens: 0,
+            cost_usd: 0.0,
+            finish_reason: Some("content_filter".to_string()),
+        };
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from([filtered])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        cfg.lessons_trusted = true;
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("say something", true);
+        assert!(
+            r.summary.starts_with("Stopped: provider filtered"),
+            "filtered abort summary missing: {}",
+            r.summary
+        );
+        assert!(
+            r.plan.iter().any(|p| p.contains("content_filter")),
+            "filter abort not named in plan: {:?}",
+            r.plan
+        );
+        let excerpt = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true)
+            .expect("filter abort must record a lesson");
+        assert!(
+            excerpt.contains("incomplete(content_filtered)"),
+            "filter lesson kind missing: {excerpt}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn content_filtered_partial_answer_is_disclosed() {
+        // A non-empty filtered reply reaches the finish path; the
+        // summary must disclose the filter stop instead of
+        // presenting the partial text as a complete answer, and
+        // the lesson kind must not claim plain completion.
+        let dir = std::env::temp_dir().join(format!("ab-filterpartial-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let partial = crate::provider::AssistantReply {
+            content: "partial answer".to_string(),
+            tool_calls: vec![],
+            prompt_tokens: 10,
+            completion_tokens: 3,
+            cached_tokens: 0,
+            reasoning_tokens: 0,
+            cost_usd: 0.0,
+            finish_reason: Some("content_filter".to_string()),
+        };
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from([partial])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        cfg.lessons_trusted = true;
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("answer me", true);
+        assert!(r.summary.contains("partial answer"), "partial text lost: {}", r.summary);
+        assert!(
+            r.summary.contains("[provider stopped: content_filter"),
+            "filter stop not disclosed: {}",
+            r.summary
+        );
+        let excerpt = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true)
+            .expect("filtered finish must record a lesson");
+        assert!(
+            excerpt.contains("incomplete(content_filtered)"),
+            "filtered finish lesson kind missing: {excerpt}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

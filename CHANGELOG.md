@@ -8523,6 +8523,34 @@
   (agent suite 51 green; one oracle
   line-splitting artifact corrected and
   rerun). Scorecard: 467/475 projects.
+- Filtered replies abort or disclose:
+  mapped from primary chat-completions
+  docs (fetched this cycle) — `finish_reason`
+  includes `content_filter`, but the loop
+  only special-cased `length`. An empty
+  filtered reply was treated as a generic
+  empty glitch and nudged up to six times
+  (re-filtering each time) before a
+  mislabeled empty-replies abort, and a
+  partial filtered answer finished as plain
+  `completed`. Now an empty
+  `content_filter` reply aborts immediately
+  with a named Stopped summary and an
+  `incomplete(content_filtered)` lesson; a
+  non-empty filtered answer finishes with
+  an explicit `[provider stopped:
+  content_filter]` disclosure and the same
+  lesson kind. Tests
+  `content_filtered_empty_reply_aborts_immediately`
+  + `content_filtered_partial_answer_is_disclosed`
+  RED->GREEN. Suites: 357 default / 387 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 475
+  recorded: markdown table-of-contents
+  generator from scratch (tools 6, errors 0,
+  tok 46989+31279, cached 28728) — PASS vs a
+  hidden oracle checker (agent suite 43
+  green). Scorecard: 468/476 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -6753,6 +6753,21 @@
       "cost_usd": 0,
       "commit": "c3ec2a4",
       "features": "provider temperature-drop adaptation: when an endpoint deterministically rejects temperature by name (HTTP 400 or embedded 200-body code 400), resend once without the field (preserving swapped completion-limit and reasoning flags, carried into length-retry), mirroring max_tokens adaptation; default payload unchanged for accepting endpoints; new local-server test temperature_rejection_retries_without_temperature; fresh-project build (wordwrap)"
+    },
+    {
+      "cycle": 475,
+      "date": "2026-12-10",
+      "project": "Markdown table-of-contents generator toc.py + tests from scratch",
+      "checker": "agent suite green (43 tests) plus hidden oracle checker: independent heading parser/slugger matched exactly on handcrafted cases (closing hashes, fences incl. unclosed, duplicate suffixes beyond max-depth, unicode/punctuation slugs) and 50 randomized documents, plus max-depth/file/arg error classes",
+      "result": "pass",
+      "perf_ms": 90658,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 46989,
+      "completion_tokens": 31279,
+      "cost_usd": 0,
+      "commit": "a2326ed",
+      "features": "content-filter finish handling: empty reply with finish_reason=content_filter now aborts immediately with a named Stopped summary and incomplete(content_filtered) lesson instead of burning the empty-reply nudge streak; a non-empty filtered answer finishes with an explicit [provider stopped: content_filter] disclosure and the same lesson kind instead of claiming plain completion; new tests content_filtered_empty_reply_aborts_immediately + content_filtered_partial_answer_is_disclosed; fresh-project build (markdown TOC generator)"
     }
   ]
 }
