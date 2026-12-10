@@ -11,19 +11,23 @@ pub fn list_files(workspace: &Path, max: usize) -> Result<Vec<String>, ToolError
     Ok(list_files_capped(workspace, max).0)
 }
 
-/// Resolve the root a listing should walk: the workspace itself
-/// when no path is given, else the jailed workspace-relative
-/// subdirectory. Shared by the agent and MCP list surfaces so
-/// both narrow identically; a missing/non-directory path is
-/// refused by name instead of silently listing the root.
-pub fn resolve_list_root(workspace: &Path, rel: Option<&str>) -> Result<PathBuf, ToolError> {
+/// Resolve the root a listing/search should walk: the workspace
+/// itself when no path is given, else the jailed
+/// workspace-relative subdirectory. Shared by the agent and MCP
+/// list/grep surfaces so both narrow identically; a
+/// missing/non-directory path is refused by name instead of
+/// silently falling back to the root.
+pub fn resolve_dir_in_workspace(
+    workspace: &Path,
+    rel: Option<&str>,
+) -> Result<PathBuf, ToolError> {
     match rel {
         None => Ok(workspace.to_path_buf()),
         Some(p) => {
             let resolved = resolve_inside(workspace, p)?;
             if !resolved.is_dir() {
                 return Err(ToolError::Denied(format!(
-                    "list_files path is not a directory: {p}"
+                    "path is not a directory: {p}"
                 )));
             }
             Ok(resolved)

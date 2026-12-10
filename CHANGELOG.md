@@ -8329,6 +8329,34 @@
   checker (code hashes unchanged, mandated
   examples exact, no invented features).
   Scorecard: 460/468 projects.
+- grep can narrow by path: mapped from
+  tool-use guidance (primary tool-use docs,
+  fetched this cycle) — the model chooses
+  tools from their descriptions and schemas,
+  so parameters must be explicit and
+  steering must be followable. `grep`
+  searched the whole workspace only; it now
+  accepts an optional workspace-relative
+  subdirectory `path` on both the agent and
+  MCP surfaces, confining the scan and its
+  hits to that subtree (the listing helper
+  was generalized to `resolve_dir_in_workspace`
+  and now backs both surfaces). Escapes,
+  files, missing dirs, and wrong-type values
+  refuse by name; whole-workspace search
+  remains the default; closed schemas and
+  the description advertise the argument.
+  Test `grep_tool_honors_path_argument`
+  RED->GREEN. Suites: 350 default / 379 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 468
+  recorded: terminal diagnosis of a broken
+  shell+python pipeline (tools 11, errors 0,
+  tok 57425+16217, cached 25376) — PASS vs a
+  hidden checker (agent suite 13 green;
+  spaced paths, float-trap prices, and
+  randomized CSVs exact). Scorecard: 461/469
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

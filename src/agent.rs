@@ -1509,7 +1509,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "limit"],
+                "grep" => &["pattern", "needle", "query", "path", "limit"],
                 "run_shell" => &["command", "cwd"],
                 _ => &[],
             };
@@ -1532,7 +1532,7 @@ impl<'a> Agent<'a> {
                         "path",
                         "{\"path\":\"src\"}",
                     )?;
-                    let list_root = tools::resolve_list_root(ws, root_rel.as_deref())
+                    let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let (f, truncated, unreadable_dirs) =
                         tools::list_files_capped(&list_root, limit);
@@ -1724,7 +1724,15 @@ impl<'a> Agent<'a> {
                         )?,
                         50,
                     );
-                    tools::grep_capped(ws, &pattern, limit)
+                    let root_rel = typed_string_arg(
+                        args,
+                        "grep",
+                        "path",
+                        "{\"pattern\":\"needle\",\"path\":\"src\"}",
+                    )?;
+                    let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
+                        .map_err(|e| e.to_string())?;
+                    tools::grep_capped(&search_root, &pattern, limit)
                         .map(|(h, truncated)| {
                             let n = tools::real_hit_count(&h);
                             if h.is_empty() {
@@ -7048,6 +7056,64 @@ mod tests {
             out.contains("[truncated: showing first 2 of at least"),
             "marker must state effective limit 2:\n{out}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grep_tool_honors_path_argument() {
+        // Filtering steering parity with list_files path (cycle 467):
+        // grep can confine itself to one workspace subdirectory
+        // instead of scanning (and reporting hits from) the whole
+        // tree; escapes/files/wrong types refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-greppath-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::create_dir_all(dir.join("other")).unwrap();
+        std::fs::write(dir.join("src/a.txt"), "needle in src\n").unwrap();
+        std::fs::write(dir.join("other/b.txt"), "needle in other\n").unwrap();
+        std::fs::write(dir.join("root.txt"), "needle at root\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","path":"src"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("a.txt"), "src hit missing:\n{out}");
+        assert!(!out.contains("b.txt"), "grep not narrowed to src:\n{out}");
+        assert!(!out.contains("root.txt"), "grep not narrowed to src:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","path":"../outside"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("outside workspace"), "escape not refused by name:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","path":"root.txt"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("not a directory"), "file path not refused by name:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","path":123}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("must be a string"), "wrong-type path not refused:\n{out}");
+        let defs = crate::provider::tool_definitions();
+        let grep = defs.iter().find(|d| d.name == "grep").expect("grep def");
+        assert!(grep.parameters.contains("\"path\""), "schema lacks path: {}", grep.parameters);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

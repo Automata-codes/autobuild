@@ -6648,6 +6648,21 @@
       "cost_usd": 0,
       "commit": "5058060",
       "features": "list_files path narrowing: optional jailed workspace-relative directory argument on agent and MCP list surfaces (shared resolve_list_root helper; escapes, files, and wrong-type values refused by name), so the listing skip-marker advice to narrow the listing can actually be followed; closed schemas and tool description updated; new test list_tool_honors_path_argument; fresh-project build (README from code, code files untouched)"
+    },
+    {
+      "cycle": 468,
+      "date": "2026-12-10",
+      "project": "Terminal diagnosis: broken shell script + buggy sales reporter",
+      "checker": "agent suite green (13 tests) plus hidden checker: sample output byte-equal to EXPECTED.txt via bash, direct ./report.sh, spaced path, and python -m entry points; float-trap prices exact; 30 randomized CSVs vs independent integer-cent oracle; header/row/price/units malformations all-or-nothing with specified stderr/exit codes and no tracebacks; file and arg errors on both entry points",
+      "result": "pass",
+      "perf_ms": 65469,
+      "tools": 11,
+      "tool_errors": 0,
+      "prompt_tokens": 57425,
+      "completion_tokens": 16217,
+      "cost_usd": 0,
+      "commit": "9102a86",
+      "features": "grep path narrowing: optional jailed workspace-relative subdirectory arg on agent and MCP grep (shared generalized resolve_dir_in_workspace helper, also now backing list_files), so searches can confine scan and hits to one subtree; escapes/files/wrong-types refused by name; closed schemas and description updated; new test grep_tool_honors_path_argument; fresh diagnosis build (unquoted shell arg + float money bugs fixed by agent)"
     }
   ]
 }

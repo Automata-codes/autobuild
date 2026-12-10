@@ -312,7 +312,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_read" => &["path", "offset", "limit"],
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
-        "autobuild_grep" => &["pattern", "limit"],
+        "autobuild_grep" => &["pattern", "path", "limit"],
         "autobuild_run" => &["command", "cwd"],
         _ => &[],
     };
@@ -330,7 +330,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "{\"limit\":50}",
             )?);
             let root_rel = typed_string_arg(args, "autobuild_list", "path", "{\"path\":\"src\"}")?;
-            let list_root = crate::tools::resolve_list_root(ws, root_rel.as_deref())
+            let list_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                 .map_err(|e| e.to_string())?;
             let (f, truncated, unreadable_dirs) =
                 crate::tools::list_files_capped(&list_root, limit);
@@ -394,7 +394,11 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 )?,
                 100,
             );
-            crate::tools::grep_capped(ws, &pattern, limit)
+            let root_rel =
+                typed_string_arg(args, "autobuild_grep", "path", "{\"pattern\":\"needle\",\"path\":\"src\"}")?;
+            let search_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
+                .map_err(|e| e.to_string())?;
+            crate::tools::grep_capped(&search_root, &pattern, limit)
                 .map(|(hits, truncated)| {
                     let body = hits.join("\n");
                     let n = crate::tools::real_hit_count(&hits);
