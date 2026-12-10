@@ -8553,6 +8553,21 @@
       "cost_usd": 0,
       "commit": "81bee6e",
       "features": "Bench records capture reasoning_dropped (cycle 594): run_bench PERF_RE gains a capturing dropped group (indices for earlier groups unchanged) and parse_perf returns reasoning_dropped bool, recorded per result; run_official perf_metrics captures the same and includes it in records (compare/merge validators tolerate the field; regeneration byte-identical on existing records). Tests test_reasoning_dropped_captured in both suites RED->GREEN; bench unit suite 81 tests OK; mock bench records carry reasoning_dropped=false. Dogfood: Ascii85 CLI (tools 9, errors 0, tok 95343+28734, cached 63368, reasoning 20766) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 595,
+      "date": "2026-12-10",
+      "project": "Percent-encoding CLI pct.py (strict escapes) + tests from scratch",
+      "checker": "agent suite green (29 tests) plus hidden oracle checker: independent codec oracle matched exact outputs on hand cases (unreserved set unchanged, reserved/unicode escaped, mixed-case hex decode, literal plus preserved, %00 -> NUL), invalid decodes (trailing/partial/non-hex escapes, non-UTF-8 payloads), 120 randomized encode/round-trips, 150 mutated strings and 80 arbitrary strings with oracle-decided validity",
+      "result": "pass",
+      "perf_ms": 45766,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 43810,
+      "completion_tokens": 12431,
+      "cost_usd": 0,
+      "commit": "4b67966",
+      "features": "Published comparison discloses degraded runs (cycle 595): trial1_by_agent gains a fourth dropped count over deduped trial-1 records, the headline appends reasoning dropped in X/Y trial-1 run(s) (field recorded since cycle 594) only when >0 (silent on all historical records; regeneration byte-identical), and reasoning_dropped is bool-validated in compare records+results loaders and merge_official (fail-clean parity with patch_truncated). Tests: headline disclosure RED->GREEN, bad-field entries in both validator suites, four existing trial1 shape assertions updated to the 4-element contract. Bench unit suite 82 tests OK. Dogfood: percent-encoding CLI (tools 5, errors 0, tok 43810+12431, cached 33720, reasoning 7194) PASS vs hidden oracle"
     }
   ]
 }

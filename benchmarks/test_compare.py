@@ -37,8 +37,8 @@ class Trial1ByAgentTests(unittest.TestCase):
             rec("codex", "b", resolved=True),
         ]
         by_agent, dupes = compare.trial1_by_agent(records)
-        self.assertEqual(by_agent["autobuild"], [1, 3, 1])
-        self.assertEqual(by_agent["codex"], [2, 2, 0])
+        self.assertEqual(by_agent["autobuild"], [1, 3, 1, 0])
+        self.assertEqual(by_agent["codex"], [2, 2, 0, 0])
         self.assertEqual(dupes, 0)
 
     def test_repeat_trials_excluded_from_headline(self):
@@ -48,7 +48,7 @@ class Trial1ByAgentTests(unittest.TestCase):
             rec("autobuild", "b", trial=3),
         ]
         by_agent, dupes = compare.trial1_by_agent(records)
-        self.assertEqual(by_agent["autobuild"], [1, 1, 0])
+        self.assertEqual(by_agent["autobuild"], [1, 1, 0, 0])
         self.assertEqual(dupes, 0)
 
     def test_superseding_record_wins_and_counts_as_dupe(self):
@@ -60,13 +60,13 @@ class Trial1ByAgentTests(unittest.TestCase):
             rec("autobuild", "a", resolved=True),
         ]
         by_agent, dupes = compare.trial1_by_agent(records)
-        self.assertEqual(by_agent["autobuild"], [1, 1, 0])
+        self.assertEqual(by_agent["autobuild"], [1, 1, 0, 0])
         self.assertEqual(dupes, 1)
 
     def test_missing_trial_defaults_to_one(self):
         records = [{"agent": "autobuild", "instance_id": "a", "resolved": True}]
         by_agent, _dupes = compare.trial1_by_agent(records)
-        self.assertEqual(by_agent["autobuild"], [1, 1, 0])
+        self.assertEqual(by_agent["autobuild"], [1, 1, 0, 0])
 
     def test_repeat_consistency_all_and_any(self):
         # Trial-1 headline hides run-to-run consistency: over
@@ -179,6 +179,8 @@ class RecordFieldValidationTests(unittest.TestCase):
             {"patch": []},
             {"patch_truncated": "yes"},
             {"patch_truncated": 1},
+            {"reasoning_dropped": "yes"},
+            {"reasoning_dropped": 1},
             {"patch_bytes": "123"},
             {"patch_bytes": -1},
             {"eval_timeout_sec": 0},
@@ -241,6 +243,26 @@ class HeadlineDisclosureTests(unittest.TestCase):
         self.assertIn("no trial-1 records", beta_lines[0])
         self.assertIn("all-pass 0/1", beta_lines[0])
 
+    def test_reasoning_dropped_disclosed_in_headline(self):
+        # Degraded-run visibility (cycle 595): a trial-1
+        # record with reasoning_dropped=true is disclosed
+        # in that agent's headline line; absent/false
+        # fields (all historical records) stay silent.
+        md = self.run_main([
+            {"agent": "alpha", "instance_id": "x-1", "resolved": True,
+             "trial": 1, "reasoning_dropped": True},
+            {"agent": "alpha", "instance_id": "x-2", "resolved": False,
+             "trial": 1},
+            {"agent": "beta", "instance_id": "x-1", "resolved": True,
+             "trial": 1, "reasoning_dropped": False},
+        ])
+        alpha_lines = [ln for ln in md.splitlines() if ln.startswith("- alpha:")]
+        self.assertEqual(len(alpha_lines), 1, md)
+        self.assertIn("reasoning dropped in 1/2", alpha_lines[0])
+        beta_lines = [ln for ln in md.splitlines() if ln.startswith("- beta:")]
+        self.assertEqual(len(beta_lines), 1, md)
+        self.assertNotIn("reasoning dropped", beta_lines[0])
+
 
 class ResultsFieldValidationTests(unittest.TestCase):
     """run_bench result rows gained reasoning_tokens (cycle 428)
@@ -289,6 +311,8 @@ class ResultsFieldValidationTests(unittest.TestCase):
         for extra in [
             {"reasoning_tokens": -1},
             {"reasoning_tokens": "12"},
+            {"reasoning_dropped": "yes"},
+            {"reasoning_dropped": 1},
             {"prompt_tokens": "x"},
             {"completion_tokens": 1.5},
             {"cost_usd": "free"},

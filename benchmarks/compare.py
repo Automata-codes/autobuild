@@ -123,6 +123,8 @@ def load(name):
                 v = r["cost_usd"]
                 if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
                     raise SystemExit(f"{path}: result cost_usd must be a finite number >= 0, got {v!r}")
+            if "reasoning_dropped" in r and not isinstance(r["reasoning_dropped"], bool):
+                raise SystemExit(f"{path}: result reasoning_dropped must be a bool, got {r['reasoning_dropped']!r}")
             for k in ("agent_timeout_sec", "max_turns", "checker_timeout_sec"):
                 if k in r:
                     v = r[k]
@@ -159,6 +161,8 @@ def load(name):
                 raise SystemExit(f"{path}: record patch must be a string, got {r['patch']!r}")
             if "patch_truncated" in r and not isinstance(r["patch_truncated"], bool):
                 raise SystemExit(f"{path}: record patch_truncated must be a bool, got {r['patch_truncated']!r}")
+            if "reasoning_dropped" in r and not isinstance(r["reasoning_dropped"], bool):
+                raise SystemExit(f"{path}: record reasoning_dropped must be a bool, got {r['reasoning_dropped']!r}")
             if "eval_timeout_sec" in r:
                 v = r["eval_timeout_sec"]
                 if isinstance(v, bool) or not isinstance(v, int) or not (1 <= v <= 86400):
@@ -205,11 +209,13 @@ def trial1_by_agent(records):
     retry can leave an earlier record with the same key in the
     append-only file; counting both would double-count one
     instance in the denominator). Repeat trials (trial > 1) are
-    excluded. Returns ({agent: [resolved, total, infra]}, dupes)
-    where infra counts deduped trial-1 records whose status is
-    infra_fail (setup failures that were never graded) so the
-    headline can disclose them instead of silently folding them
-    into the denominator."""
+    excluded. Returns ({agent: [resolved, total, infra, dropped]},
+    dupes) where infra counts deduped trial-1 records whose
+    status is infra_fail (setup failures that were never
+    graded) so the headline can disclose them instead of
+    silently folding them into the denominator, and dropped
+    counts deduped trial-1 records with reasoning_dropped
+    set (cycle 595; field recorded since cycle 594)."""
     by_key = {}
     trial1_total = 0
     for r in records:
@@ -219,10 +225,11 @@ def trial1_by_agent(records):
         by_key[(r["agent"], r["instance_id"], r.get("trial", 1))] = r
     by_agent = {}
     for (agent, _inst, _trial), r in by_key.items():
-        a = by_agent.setdefault(agent, [0, 0, 0])
+        a = by_agent.setdefault(agent, [0, 0, 0, 0])
         a[1] += 1
         a[0] += 1 if r.get("resolved") else 0
         a[2] += 1 if r.get("status") == "infra_fail" else 0
+        a[3] += 1 if r.get("reasoning_dropped") else 0
     return by_agent, trial1_total - len(by_key)
 
 
@@ -353,7 +360,7 @@ def main():
         # repeat trials merged so far) must be disclosed as such,
         # never silently dropped from the comparison.
         for agent in sorted({r["agent"] for r in official["records"]}):
-            k, n, infra = by_agent.get(agent, [0, 0, 0])
+            k, n, infra, dropped = by_agent.get(agent, [0, 0, 0, 0])
             rep, all_pass, any_pass = consistency.get(agent, [0, 0, 0])
             if n == 0:
                 line = (f"- {agent}: no trial-1 records (excluded from the "
@@ -364,6 +371,9 @@ def main():
                 if infra:
                     line += (f" [{infra} setup infra-fail(s) included in the "
                              "denominator; never graded]")
+                if dropped:
+                    line += (f" [reasoning dropped in {dropped}/{n} trial-1 run(s); "
+                             "field recorded since cycle 594]")
             if rep:
                 line += (f" [repeat-trial consistency, mixed trials/instance: "
                          f"all-pass {all_pass}/{rep}, any-pass {any_pass}/{rep}]")

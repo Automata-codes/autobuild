@@ -12079,6 +12079,32 @@
   were wrong and the agent correctly
   followed the specified rules).
   Scorecard: 585/595 projects.
+- Published comparison discloses degraded
+  runs: `trial1_by_agent` gains a fourth
+  dropped count over deduped trial-1
+  records, and the headline appends
+  `reasoning dropped in X/Y trial-1
+  run(s); field recorded since cycle 594`
+  only when X>0 (silent on all historical
+  records; regeneration byte-identical).
+  `reasoning_dropped` is bool-validated
+  in compare's records and results
+  loaders and in merge_official
+  (fail-clean parity with
+  `patch_truncated`). Tests: headline
+  disclosure RED->GREEN, bad-field
+  entries in both validator suites, four
+  existing trial1 shape assertions updated
+  to the 4-element contract. Bench unit
+  suite 82 tests OK. Dogfood cycle 595
+  recorded: percent-encoding CLI from
+  scratch (tools 5, errors 0, tok
+  43810+12431, cached 33720) — PASS vs a
+  hidden oracle checker (agent suite 29
+  green; exact output incl. 120
+  randomized round-trips and 230
+  mutated strings).
+  Scorecard: 586/596 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

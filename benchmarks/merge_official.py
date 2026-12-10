@@ -133,6 +133,8 @@ def validate_candidate(rec) -> str | None:
         return f"patch must be a string, got {rec['patch']!r}"
     if "patch_truncated" in rec and not isinstance(rec["patch_truncated"], bool):
         return f"patch_truncated must be a bool, got {rec['patch_truncated']!r}"
+    if "reasoning_dropped" in rec and not isinstance(rec["reasoning_dropped"], bool):
+        return f"reasoning_dropped must be a bool, got {rec['reasoning_dropped']!r}"
     if "eval_timeout_sec" in rec:
         v = rec["eval_timeout_sec"]
         if isinstance(v, bool) or not isinstance(v, int) or not (1 <= v <= 86400):
