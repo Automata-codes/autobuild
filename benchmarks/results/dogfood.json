@@ -7998,6 +7998,21 @@
       "cost_usd": 0,
       "commit": "aae7964",
       "features": "grep gains whole-line selection: optional whole_line (default false) on agent+MCP grep plus -x on the direct grammar, selecting only lines exactly equal to the pattern excluding the terminating newline (the POSIX grep(1p) -x sense; case-insensitive compares after lowering, invert selects non-exact lines, count/files/only-matching modes compose on exact-line selection, space-padded lines do not qualify); word combination refuses by name at the tools seam (GNU silently lets -x win; refusal is the honest house contract). Schema property and /tools syntax updated. Tests grep_whole_line_option, grep_tool_whole_line_argument, grep_whole_line_tool, direct_grep_whole_line_flag RED->GREEN; fresh-project repair (broken inventory CLI diagnosed and fixed without touching tests - sha256 verified)"
+    },
+    {
+      "cycle": 558,
+      "date": "2026-12-10",
+      "project": "README generated from existing code (texttool package, docs-only)",
+      "checker": "seeded package (13 tests green, 6 public functions, 3 CLI subcommands) with sha256 hashes of all .py files pinned before the run; hidden checker verified sources byte-identical afterwards, suite still green, README documents every public function with signatures/defaults (truncate width/ellipsis, slugify max_length/lowercase), 1024-based units, ValueError cases, exit-code table and stdlib-only run instructions, the three mandated examples verbatim with exact outputs, and no hallucinated function names",
+      "result": "pass",
+      "perf_ms": 28468,
+      "tools": 11,
+      "tool_errors": 0,
+      "prompt_tokens": 45601,
+      "completion_tokens": 6286,
+      "cost_usd": 0,
+      "commit": "8f5e574",
+      "features": "grep gains binary-as-text mode: optional binary_as_text (default false) on agent+MCP grep plus -a on the direct grammar, treating binary files as text instead of skipping them (the GNU grep(1) -a sense, verified locally against a NUL-containing probe file: lines past the NUL match and print); searched as lossy UTF-8 lines (the same decoding grep already uses), so binary files also count as searched for files_without_match; by default they stay skipped with the disclosed binary marker. Schema property and /tools syntax updated. Tests grep_binary_as_text_option, grep_tool_binary_as_text_argument, grep_binary_as_text_tool, direct_grep_binary_as_text_flag RED->GREEN; fresh-project docs-from-code build (README written from an existing package without touching sources - sha256 verified; hidden-checker exit-code phrasing variants too narrow, widened with rerun, agent correct)"
     }
   ]
 }

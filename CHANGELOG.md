@@ -10868,6 +10868,41 @@
   byte-identical by sha256, independent
   spec matrix with fresh values).
   Scorecard: 549/558 projects.
+- `grep` gains binary-as-text mode: mapped
+  from GNU grep(1) (man7.org, fetched cycle
+  556) — `-a, --text` processes a binary
+  file "as if it were text" (verified
+  locally against a NUL-containing probe:
+  matching lines after the NUL print under
+  `-a`). Agent and MCP grep now accept
+  `binary_as_text` (default false) and the
+  direct grammar `-a` token: NUL-containing
+  files are searched as lossy UTF-8 lines
+  (the decoding grep already uses) instead
+  of being skipped, so they also count as
+  searched for `files_without_match`; by
+  default they stay skipped with the
+  disclosed `[skipped N binary file(s)]`
+  marker. Schema property and `/tools`
+  syntax updated. Tests
+  `grep_binary_as_text_option`,
+  `grep_tool_binary_as_text_argument`,
+  `grep_binary_as_text_tool`, and
+  `direct_grep_binary_as_text_flag`
+  RED->GREEN. Suites: 462 default / 495
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 558 recorded: README generated
+  from an existing package's code (tools
+  11, errors 0, tok 45601+6286, cached
+  25132) — PASS vs a hidden checker (all
+  .py sources byte-identical by sha256,
+  every public function/default/error case
+  documented, mandated examples verbatim;
+  checker exit-code phrasing variants too
+  narrow — widened with rerun, agent
+  correct).
+  Scorecard: 550/559 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

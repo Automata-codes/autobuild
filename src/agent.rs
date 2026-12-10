@@ -597,7 +597,7 @@ impl<'a> Agent<'a> {
             // the direct surface, cycles 531/537). Anything
             // else stops flag parsing, so dash-led needles
             // (e.g. "-insulated") stay literal.
-            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line) = {
+            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text) = {
                 let mut s = needle.as_str();
                 let mut ci = false;
                 let mut ctx = 0usize;
@@ -609,6 +609,7 @@ impl<'a> Agent<'a> {
                 let mut only_matching = false;
                 let mut files_without_match = false;
                 let mut whole_line = false;
+                let mut binary_as_text = false;
                 let mut ctx_before = 0usize;
                 let mut ctx_after = 0usize;
                 loop {
@@ -690,6 +691,16 @@ impl<'a> Agent<'a> {
                     }
                     if t == "-x" {
                         whole_line = true;
+                        s = "";
+                        break;
+                    }
+                    if let Some(r) = t.strip_prefix("-a ") {
+                        binary_as_text = true;
+                        s = r;
+                        continue;
+                    }
+                    if t == "-a" {
+                        binary_as_text = true;
                         s = "";
                         break;
                     }
@@ -788,7 +799,7 @@ impl<'a> Agent<'a> {
                     s = t;
                     break;
                 }
-                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line)
+                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text)
             };
             plan.push(match &scope_path {
                 Some(p) => format!("Search {p} text for {needle:?} (read-only)"),
@@ -802,7 +813,7 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
-                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line) {
+                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text) {
                     Ok((hits, truncated, n)) => {
                         let unit = if files_without_match {
                             "file(s) without match"
@@ -2248,7 +2259,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
             };
@@ -2608,6 +2619,12 @@ impl<'a> Agent<'a> {
                         "whole_line",
                         "{\"pattern\":\"needle\",\"whole_line\":true}",
                     )?;
+                    let binary_as_text = invalid_bool_arg(
+                        args,
+                        "grep",
+                        "binary_as_text",
+                        "{\"pattern\":\"needle\",\"binary_as_text\":true}",
+                    )?;
                     let max_per_file = tools::grep_max_per_file_effective(invalid_u64_arg(
                         args,
                         "grep",
@@ -2628,7 +2645,7 @@ impl<'a> Agent<'a> {
                     )?);
                     let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line)
+                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text)
                         .map(|(h, truncated, n)| {
                             let what = if files_only || count_only || files_without_match {
                                 "files"
@@ -9365,6 +9382,54 @@ mod tests {
     }
 
     #[test]
+    fn grep_tool_binary_as_text_argument() {
+        // Binary-as-text grep (cycle 558): NUL-containing
+        // files are skipped with a disclosed marker by
+        // default, but searched as lossy text lines when
+        // binary_as_text is set (the -a sense).
+        let dir = std::env::temp_dir().join(format!("ab-grepbtagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("bin.dat"),
+            b"plain line\nneedle after nul\0tail\nsecond needle\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("txt.txt"), "needle here\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"pattern":"needle"}"#), true, &mut cache);
+        assert!(out.contains("txt.txt:1: needle here"), "text hit missing:\n{out}");
+        assert!(!out.contains("second needle"), "binary hit leaked by default:\n{out}");
+        assert!(out.contains("[skipped 1 binary"), "skip undisclosed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","binary_as_text":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("second needle"), "binary-as-text hit missing:\n{out}");
+        assert!(!out.contains("[skipped 1 binary"), "binary still skipped:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","binary_as_text":"yes"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: binary_as_text"), "malformed binary_as_text not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn grep_tool_whole_line_argument() {
         // Whole-line grep (cycle 557): only lines exactly
         // equal to the pattern are selected (the -x sense);
@@ -11208,6 +11273,40 @@ mod tests {
             "malformed depth not refused by name:\n{}",
             r.summary
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grep_binary_as_text_flag() {
+        // Direct-grammar -a parity (cycle 558): leading -a
+        // token searches binary files as text.
+        let dir = std::env::temp_dir().join(format!("ab-grepdirectbt-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("bin.dat"),
+            b"plain\0line\nneedle in bin\nsecond needle\n",
+        )
+        .unwrap();
+        std::fs::write(dir.join("txt.txt"), "needle here\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep -a needle", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("second needle"), "direct -a binary hit missing:\n{out}");
+        assert!(
+            r.summary.contains("3 match"),
+            "direct -a summary count wrong:\n{}",
+            r.summary
+        );
+        let r = agent.run("grep needle", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(!out.contains("second needle"), "direct default leaked binary hit:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
