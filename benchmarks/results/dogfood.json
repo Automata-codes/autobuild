@@ -5643,6 +5643,21 @@
       "cost_usd": 0,
       "commit": "9baca71",
       "features": "missing-argument tool errors are actionable on both surfaces: name the tool, full required-arg list, and an example call shape (shared missing_arg helper wired through agent and MCP dispatch); tests missing_arg_errors_name_tool_requirements_and_example + MCP twin; fresh-project build (README from code)"
+    },
+    {
+      "cycle": 401,
+      "date": "2026-12-09",
+      "project": "Rust CLI todo app with JSON persistence + tests (todo binary)",
+      "checker": "agent cargo test suite green (17) plus hidden black-box scenarios: sequential ids never reused, done/remove/clear-done exact outputs, Unicode/quotes/backslash/newline text round-trips, persistence across processes in cwd, exact no-task errors, usage exit 2 classes, corrupt/empty/non-UTF-8/directory data file refuses all commands",
+      "result": "pass",
+      "perf_ms": 123557,
+      "tools": 21,
+      "tool_errors": 0,
+      "prompt_tokens": 224535,
+      "completion_tokens": 32735,
+      "cost_usd": 0,
+      "commit": "175f6c6",
+      "features": "stated ReAct hypothesis now appears in the visible plan: a bounded Plan: first-line entry is added when a provider reply carries text alongside tool calls (text-only tool batches unchanged); test stated_hypothesis_appears_in_visible_plan; fresh-project build (Rust todo CLI)"
     }
   ]
 }

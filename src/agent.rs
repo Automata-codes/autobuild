@@ -1059,6 +1059,14 @@ impl<'a> Agent<'a> {
             let mut assistant_msg = Message::assistant(reply.content.clone());
             assistant_msg.tool_calls = reply.tool_calls.clone();
             messages.push(assistant_msg);
+            // ReAct visibility: the system prompt asks for a
+            // one-sentence hypothesis/plan beside each tool
+            // batch; surface that stated plan in the visible
+            // plan (bounded to its first line) instead of only
+            // the mechanical tool steps.
+            if !reply.tool_calls.is_empty() && !reply.content.trim().is_empty() {
+                plan.push(format!("Plan: {}", first_line(reply.content.trim())));
+            }
             let mutations_before = mutations;
             let shell_before = shell_mutations;
             let mut skipped_this_turn = 0usize;
@@ -2548,6 +2556,40 @@ mod tests {
                 && SYSTEM_PROMPT_TEMPLATE.contains("hypothesis"),
             "system prompt lacks reasoning-trace guidance"
         );
+    }
+
+    #[test]
+    fn stated_hypothesis_appears_in_visible_plan() {
+        // ReAct traces only help tracking if they are visible:
+        // the prompt invites a one-sentence hypothesis next to
+        // each tool batch, but the plan surface carried only
+        // mechanical tool/nudge steps and dropped that text.
+        let dir = std::env::temp_dir().join(format!("ab-reactplan-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut first = edit_reply("hello", "goodbye");
+        first.content = "Hypothesis: the parser drops the trailing token.".to_string();
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                first,
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("fix a.txt", true);
+        assert!(
+            r.plan
+                .iter()
+                .any(|p| p.starts_with("Plan:")
+                    && p.contains("Hypothesis: the parser drops the trailing token.")),
+            "stated hypothesis missing from visible plan: {:?}",
+            r.plan
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

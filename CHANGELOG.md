@@ -6538,6 +6538,31 @@
   Python block executed, documented JSON
   equals live CLI output). Scorecard:
   394/401 projects.
+- Stated hypothesis joins the visible plan:
+  mapped from ReAct (arXiv:2210.03629) and
+  Tree of Thoughts (arXiv:2305.10601), both
+  fetched this cycle — interleaved reasoning
+  traces help induce/track/update plans and
+  handle exceptions, and deliberate choice
+  among paths beats left-to-right drift. The
+  system prompt already invited a one-sentence
+  hypothesis beside each tool batch, but that
+  text never reached the visible plan, which
+  carried only mechanical tool/nudge steps.
+  A reply carrying text with tool calls now
+  adds a bounded `Plan:` first-line entry;
+  content-free tool batches are unchanged.
+  Test `stated_hypothesis_appears_in_visible_plan`.
+  Suites 302 default / 328 http green (zero
+  warnings); release http build ok; mock bench
+  0/2 documented. Dogfood cycle 401 recorded:
+  Rust todo CLI with JSON persistence (tools
+  21, errors 0, tok 224535+32735, cached
+  180356) — PASS vs its cargo suite plus
+  black-box scenarios (id non-reuse,
+  Unicode/quote/newline round-trips, corrupt
+  data refusal, exact error classes).
+  Scorecard: 395/402 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
