@@ -1146,7 +1146,7 @@ impl<'a> Agent<'a> {
             // of being silently swallowed into the path guess,
             // and line+offset together refuse like the tool.
             let mut full = rest.trim();
-            let mut line_no: Option<usize> = None;
+            let mut line_no: Option<i64> = None;
             let mut offset_no: Option<usize> = None;
             let mut line_err: Option<String> = None;
             loop {
@@ -1156,8 +1156,14 @@ impl<'a> Agent<'a> {
                 };
                 if let Some(v) = last.strip_prefix("line=") {
                     if line_err.is_none() {
-                        if !v.is_empty() && v.len() <= 9 && v.chars().all(|c| c.is_ascii_digit()) {
-                            line_no = Some(v.parse::<usize>().unwrap_or(1).max(1));
+                        let body = v.strip_prefix('-').unwrap_or(v);
+                        if !v.is_empty()
+                            && v.len() <= 10
+                            && !body.is_empty()
+                            && body.chars().all(|c| c.is_ascii_digit())
+                        {
+                            let parsed: i64 = v.parse().unwrap_or(1);
+                            line_no = Some(if parsed == 0 { 1 } else { parsed });
                         } else {
                             line_err =
                                 Some(format!("invalid line value {v:?} (expected line=<number>)"));
@@ -1193,7 +1199,49 @@ impl<'a> Agent<'a> {
                 } else {
                     first_token(full)
                 };
-                if let Some(ln) = line_no {
+                if let Some(ln) = line_no.filter(|v| *v < 0) {
+                    plan.push(format!(
+                        "Read last {} lines of {target} (bounded, inside workspace)",
+                        ln.unsigned_abs()
+                    ));
+                    tool_calls = 1;
+                    match tools::read_line_tail_capped(ws, &target, ln.unsigned_abs() as usize, 16_384) {
+                        Ok((text, has_more, total, start_line)) => {
+                            let shown = text.len();
+                            let body = if has_more {
+                                let next_line = start_line
+                                    + text.matches('\n').count()
+                                    + if text.is_empty() || text.ends_with('\n') {
+                                        0
+                                    } else {
+                                        1
+                                    };
+                                format!(
+                                    "{}\n{}",
+                                    text,
+                                    tools::read_line_page_marker(text.chars().count(), next_line)
+                                )
+                            } else if text.is_empty() {
+                                if total == 0 {
+                                    tools::read_empty_file_marker()
+                                } else {
+                                    tools::read_line_eof_marker(start_line, total)
+                                }
+                            } else {
+                                text
+                            };
+                            (
+                                format!(
+                                    "Read last {} lines of {target} ({shown} bytes shown).",
+                                    ln.unsigned_abs()
+                                ),
+                                Some(body),
+                            )
+                        }
+                        Err(e) => (format!("Read failed: {e}"), None),
+                    }
+                } else if let Some(ln) = line_no {
+                    let ln = ln as usize;
                     plan.push(format!(
                         "Read {target} from line {ln} (bounded, inside workspace)"
                     ));
@@ -2668,7 +2716,7 @@ impl<'a> Agent<'a> {
                         "limit",
                         "{\"path\":\"a.txt\",\"limit\":100}",
                     )?);
-                    let line = invalid_u64_arg(
+                    let line = invalid_i64_arg(
                         args,
                         "read_file",
                         "line",
@@ -2685,14 +2733,22 @@ impl<'a> Agent<'a> {
                         }
                     }
                     let text = if let Some(l) = line {
-                        let start_line = (l as usize).max(1);
-                        let (text, has_more, total) = tools::read_line_range_capped(
-                            ws,
-                            &path,
-                            start_line,
-                            limit,
-                        )
-                        .map_err(|e| e.to_string())?;
+                        let (text, has_more, total, start_line) = if l < 0 {
+                            let (t, h, total, start) = tools::read_line_tail_capped(
+                                ws,
+                                &path,
+                                l.unsigned_abs() as usize,
+                                limit,
+                            )
+                            .map_err(|e| e.to_string())?;
+                            (t, h, Some(total), start)
+                        } else {
+                            let sl = (l as usize).max(1);
+                            let (t, h, total) =
+                                tools::read_line_range_capped(ws, &path, sl, limit)
+                                    .map_err(|e| e.to_string())?;
+                            (t, h, total, sl)
+                        };
                         if has_more {
                             let shown = text.chars().count();
                             let next_line = start_line
@@ -4961,6 +5017,30 @@ pub(crate) fn invalid_u64_arg(
     }
 }
 
+/// Optional i64 argument with presence-aware validation
+/// (cycle 574): like `invalid_u64_arg` but accepts a leading
+/// '-' (negative line values mean tail reads). Absent ->
+/// Ok(None); present and a valid full integer token ->
+/// Ok(Some); present but malformed -> Err naming the tool,
+/// argument, and an example.
+pub(crate) fn invalid_i64_arg(
+    args: &str,
+    tool: &str,
+    key: &str,
+    example: &str,
+) -> Result<Option<i64>, String> {
+    if argument_keys(args).iter().any(|k| k == key) {
+        match arg_i64(args, key) {
+            Some(v) => Ok(Some(v)),
+            None => Err(format!(
+                "invalid arg: {key} ({tool} {key} must be an integer; e.g. {example})"
+            )),
+        }
+    } else {
+        Ok(None)
+    }
+}
+
 /// Minimal JSON-object string-arg extraction (default build has no
 /// serde). Handles the escapes a model actually emits: \" \\ \n \r \t
 /// \b \f \/ \uXXXX including surrogate pairs.
@@ -4987,6 +5067,39 @@ pub fn arg_u64(json: &str, key: &str) -> Option<u64> {
         Some(_) => return None,
     }
     digits.parse().ok()
+}
+
+pub fn arg_i64(json: &str, key: &str) -> Option<i64> {
+    let start = value_start(json, key)?;
+    let rest = &json[start..];
+    let rest = rest.trim_start();
+    let (neg, digits_part) = match rest.strip_prefix('-') {
+        Some(r) => (true, r),
+        None => (false, rest),
+    };
+    let digits: String = digits_part
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    if digits.is_empty() {
+        return None;
+    }
+    // Same strict token boundary as arg_u64.
+    match digits_part[digits.len()..].chars().next() {
+        None => {}
+        Some(c) if c.is_whitespace() || matches!(c, ',' | '}' | ']' | ':') => {}
+        Some(_) => return None,
+    }
+    let mag: u64 = digits.parse().ok()?;
+    if neg {
+        if mag == (i64::MAX as u64) + 1 {
+            Some(i64::MIN)
+        } else {
+            i64::try_from(mag).ok().map(|v| -v)
+        }
+    } else {
+        i64::try_from(mag).ok()
+    }
 }
 
 /// Boolean token at `key`: Some(true/false) for a valid full
@@ -10234,6 +10347,78 @@ mod tests {
             &mut cache,
         );
         assert!(out.contains("invalid arg: create_only"), "malformed create_only not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_file_tail_argument() {
+        // Tail read (cycle 574): a negative line reads the
+        // last N lines (the tail -n sense); wrong-type line
+        // values refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-readtailagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "l1\nl2\nl3\nl4\nl5\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "read_file".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"path":"a.txt","line":-2}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("l4") && out.contains("l5"), "tail lines missing:\n{out}");
+        assert!(!out.contains("l3"), "tail leaked earlier line:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"path":"a.txt","line":-99}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("l1") && out.contains("l5"), "oversized tail missing head:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"path":"a.txt","line":"x"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: line"), "wrong-type line not refused:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"path":"a.txt","line":-2,"offset":5}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("offset or line"), "offset+tail combo unnamed:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_read_tail_token() {
+        // Direct-grammar tail parity (cycle 574): a trailing
+        // line=-<n> token reads the last n lines.
+        let dir = std::env::temp_dir().join(format!("ab-readdirecttail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "l1\nl2\nl3\nl4\nl5\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("read a.txt line=-2", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("l4") && out.contains("l5"), "direct tail lines missing:\n{out}");
+        assert!(!out.contains("l3"), "direct tail leaked earlier line:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

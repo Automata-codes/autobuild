@@ -493,7 +493,102 @@ pub fn read_line_range_capped(
     )
 }
 
-/// Disclosure marker for a past-end line window: states the
+/// Tail-windowed read (cycle 574): the last `tail` lines of
+/// the file (the `tail -n` sense for negative `line` args).
+/// A first streaming pass counts total lines (byte scan; a
+/// final unterminated line counts), then delegates to the
+/// line-window read at the computed start. Returns (text,
+/// has_more, total_lines, start_line) with start_line the
+/// 1-based first line shown. tail == 0 yields the past-end
+/// window (total+1) with empty text.
+pub fn read_line_tail_capped(
+    workspace: &Path,
+    rel: &str,
+    tail: usize,
+    max_chars: usize,
+) -> Result<(String, bool, usize, usize), ToolError> {
+    use std::io::Read as _;
+    let path = resolve_inside(workspace, rel)?;
+    if !path.exists() {
+        return Err(ToolError::NotFound(path));
+    }
+    let file = open_regular_file(&path)?;
+    let mut reader = std::io::BufReader::with_capacity(8192, file);
+    let mut newlines: usize = 0;
+    let mut last_byte: u8 = 0;
+    let mut any = false;
+    let mut chunk = [0u8; 8192];
+    loop {
+        match reader.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => {
+                any = true;
+                for &b in &chunk[..n] {
+                    last_byte = b;
+                    if b == b'\n' {
+                        newlines += 1;
+                    }
+                }
+            }
+            Err(e) => return Err(ToolError::Io(e)),
+        }
+    }
+    let total = if !any {
+        0
+    } else if last_byte == b'\n' {
+        newlines
+    } else {
+        newlines + 1
+    };
+    let start_line = if total == 0 {
+        1
+    } else if tail == 0 {
+        total + 1
+    } else {
+        total.saturating_sub(tail) + 1
+    };
+    let (text, has_more, _) = read_line_range_capped(workspace, rel, start_line, max_chars)?;
+    Ok((text, has_more, total, start_line))
+}
+
+    #[test]
+    fn read_line_tail_option() {
+        // Tail-windowed read (cycle 574): the last N lines,
+        // with exact total and start line; oversized tails
+        // clamp to the whole file; empty files report 0.
+        let dir = std::env::temp_dir().join(format!("ab-readtail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "l1\nl2\nl3\nl4\nl5\n").unwrap();
+        let (text, has_more, total, start) =
+            read_line_tail_capped(&dir, "a.txt", 2, 8192).unwrap();
+        assert_eq!((total, start), (5, 4));
+        assert!(!has_more);
+        assert_eq!(text, "l4\nl5\n");
+        let (text, has_more, total, start) =
+            read_line_tail_capped(&dir, "a.txt", 99, 8192).unwrap();
+        assert_eq!((total, start), (5, 1));
+        assert!(!has_more);
+        assert_eq!(text, "l1\nl2\nl3\nl4\nl5\n");
+        // No trailing newline: last partial line counts.
+        std::fs::write(dir.join("b.txt"), "x\ny\nz").unwrap();
+        let (text, _, total, start) = read_line_tail_capped(&dir, "b.txt", 1, 8192).unwrap();
+        assert_eq!((total, start), (3, 3));
+        assert_eq!(text, "z");
+        // Empty file: total 0, start 1, empty text.
+        std::fs::write(dir.join("empty.txt"), "").unwrap();
+        let (text, has_more, total, start) =
+            read_line_tail_capped(&dir, "empty.txt", 3, 8192).unwrap();
+        assert_eq!((text.as_str(), has_more, total, start), ("", false, 0, 1));
+        // Page cap inside the tail window reports more.
+        let (text, has_more, total, start) =
+            read_line_tail_capped(&dir, "a.txt", 5, 4).unwrap();
+        assert!(has_more);
+        assert_eq!((total, start), (5, 1));
+        assert_eq!(text.chars().count(), 4);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Disclosure marker for a past-end line window: states the
 /// requested line and the file's exact line total (both known
 /// because the scan reached EOF), mirroring
 /// `read_page_eof_marker`.

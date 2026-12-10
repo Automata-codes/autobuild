@@ -302,8 +302,8 @@ const KNOWN_TOOLS: [&str; 7] = [
 /// privilege per MCP security guidance for local servers).
 fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<String, String> {
     use crate::agent::{
-        argument_keys, invalid_bool_arg, invalid_u64_arg, load_pattern_file, required_string_arg,
-        string_list_arg, typed_string_arg, unknown_arg, unknown_argument,
+        argument_keys, invalid_bool_arg, invalid_i64_arg, invalid_u64_arg, load_pattern_file,
+        required_string_arg, string_list_arg, typed_string_arg, unknown_arg, unknown_argument,
     };
     let ws = &cfg.workspace;
     // Closed-schema enforcement (cycle 413), mirroring the agent
@@ -464,7 +464,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "limit",
                 "{\"path\":\"a.txt\",\"limit\":100}",
             )?);
-            let line = invalid_u64_arg(
+            let line = invalid_i64_arg(
                 args,
                 "autobuild_read",
                 "line",
@@ -474,33 +474,44 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 return Err("invalid arg: line (autobuild_read takes offset or line, not both; e.g. {\"path\":\"a.txt\",\"line\":10})".to_string());
             }
             if let Some(l) = line {
-                let start_line = (l as usize).max(1);
-                return crate::tools::read_line_range_capped(ws, &path, start_line, limit)
-                    .map(|(text, has_more, total)| {
-                        if has_more {
-                            let shown = text.chars().count();
-                            let next_line = start_line
-                                + text.matches('\n').count()
-                                + if text.is_empty() || text.ends_with('\n') {
-                                    0
-                                } else {
-                                    1
-                                };
-                            format!(
-                                "{}\n{}",
-                                text,
-                                crate::tools::read_line_page_marker(shown, next_line)
-                            )
-                        } else if text.is_empty() {
-                            match total {
-                                Some(0) | None => crate::tools::read_empty_file_marker(),
-                                Some(t) => crate::tools::read_line_eof_marker(start_line, t),
-                            }
+                let (text, has_more, total, start_line) = if l < 0 {
+                    let (t, h, total, start) = crate::tools::read_line_tail_capped(
+                        ws,
+                        &path,
+                        l.unsigned_abs() as usize,
+                        limit,
+                    )
+                    .map_err(|e| e.to_string())?;
+                    (t, h, Some(total), start)
+                } else {
+                    let sl = (l as usize).max(1);
+                    let (t, h, total) =
+                        crate::tools::read_line_range_capped(ws, &path, sl, limit)
+                            .map_err(|e| e.to_string())?;
+                    (t, h, total, sl)
+                };
+                return Ok(if has_more {
+                    let shown = text.chars().count();
+                    let next_line = start_line
+                        + text.matches('\n').count()
+                        + if text.is_empty() || text.ends_with('\n') {
+                            0
                         } else {
-                            text
-                        }
-                    })
-                    .map_err(|e| e.to_string());
+                            1
+                        };
+                    format!(
+                        "{}\n{}",
+                        text,
+                        crate::tools::read_line_page_marker(shown, next_line)
+                    )
+                } else if text.is_empty() {
+                    match total {
+                        Some(0) | None => crate::tools::read_empty_file_marker(),
+                        Some(t) => crate::tools::read_line_eof_marker(start_line, t),
+                    }
+                } else {
+                    text
+                });
             }
             crate::tools::read_range_capped(ws, &path, offset, limit)
                 .map(|(text, has_more)| {
@@ -2688,6 +2699,26 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("occurrence"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_tail_tool() {
+        // MCP parity for tail read (cycle 574): negative line
+        // reads the last N lines.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-readtail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "l1\nl2\nl3\nl4\nl5\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_read","arguments":{"path":"a.txt","line":-2}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("l4") && r.contains("l5"), "{r}");
+        assert!(!r.contains("l3"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

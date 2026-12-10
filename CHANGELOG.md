@@ -11445,6 +11445,36 @@
   checker whitespace-normalization bug
   corrected with rerun).
   Scorecard: 565/574 projects.
+- `read_file` gains tail windows: mapped
+  from the classic `tail -n` sense
+  (verified locally: last N lines, `0`
+  prints nothing, oversized N prints the
+  whole file). Negative `line` values now
+  read the last N lines on agent, MCP, and
+  the direct grammar (`line=-<n>`), via new
+  signed-token helpers (`arg_i64`/
+  `invalid_i64_arg`, strict boundaries;
+  `line=0` still clamps to 1) and a new
+  `read_line_tail_capped` seam (streaming
+  byte-scan line count, then the existing
+  line-window read at the computed start,
+  returning exact total and start line so
+  page/EOF markers stay truthful);
+  offset+line refusal unchanged. Schema
+  and description updated. Tests
+  `read_line_tail_option`,
+  `read_file_tail_argument`, `read_tail_tool`,
+  and `direct_read_tail_token` RED->GREEN.
+  Suites: 523 default / 556 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 574
+  recorded: hexdump-style formatter CLI
+  from scratch (tools 5, errors 0, tok
+  44562+24258, cached 33208) — PASS vs a
+  hidden oracle checker (agent suite 35
+  green; byte-exact output incl. 80
+  randomized inputs across widths/orders).
+  Scorecard: 566/575 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
