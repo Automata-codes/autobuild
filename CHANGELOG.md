@@ -7830,6 +7830,32 @@
   a hidden greedy oracle (40 randomized
   instances; agent suite 34 green). Scorecard:
   441/449 projects.
+- Steering copy parity for append_file:
+  mapped from subagent/tool-selection
+  guidance (provider subagents docs, fetched
+  this cycle) — descriptions and steering
+  decide what the model does next, and
+  stale lists misdirect. append_file counts
+  as a mutation everywhere budgets key
+  (cycle 375) but the budget reminder,
+  empty-reply nudge, verify-failure steering,
+  and exploration-budget refusal named only
+  edit_file/write_file, and the system
+  prompt's tool guidance never mentioned
+  append_file at all. All five sites now
+  name edit/write/append consistently. Test
+  `steering_messages_include_append_file`
+  RED->GREEN (drives the real loop through
+  budget + exhaustion steering and pins the
+  prompt line). Suites: 332 default / 360 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 449
+  recorded: Roman numeral converter CLI from
+  scratch (tools 13, errors 0, tok
+  62059+20839, cached 45948) — PASS vs a hidden
+  greedy-table oracle (agent suite 13 green
+  incl. exhaustive 1..3999 round-trips).
+  Scorecard: 442/450 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

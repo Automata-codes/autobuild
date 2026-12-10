@@ -69,7 +69,7 @@ How to work:
 - Inspect before you edit: use list_files, read_file and grep to learn the code.
 - Before each batch of tool calls, briefly state your current hypothesis and plan in one sentence, and update it when results differ from expectations — tracking the plan in text helps you recover from errors instead of repeating calls.
 - For long multi-step tasks, keep brief progress notes in a workspace file (e.g. NOTES.md): what is done, what remains, and key decisions or dead ends. Re-read it after context compaction or when resuming instead of re-deriving state from scratch; update it as you go. For multi-feature tasks, keep a feature checklist in the notes (one required behavior per item) and check an item off only after verifying that behavior end-to-end - an unchecked item is not done, however plausible the code looks.
-- Prefer edit_file for small changes (exact find string from a read), write_file for new files.
+- Prefer edit_file for small changes (exact find string from a read), write_file for new files, append_file to add text at the end of an existing file (notes, logs) without rewriting it.
 - Paths are workspace-relative. Stay inside the workspace.
 - After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested. Run the existing test file(s) most relevant to the files you changed (grep tests for the module/class names you touched) — ad-hoc snippets alone are not verification. When you write your own checks, derive expected values by an independent method (a closed-form formula, a hand-computed anchor, or a different algorithm) instead of mirroring the implementation — a checker that reuses the same logic shares its blind spots. If a relevant test fails, read its assertion, fix the code, and re-run that same test.
 - Numeric loops: when iteration ends on a computed value reaching zero or a target, snap values within a small epsilon to the target and clamp — looping on raw float residue creates phantom extra iterations (e.g. an extra zero cycle) that rounded output hides. Test the boundary case where the loop should stop immediately.
@@ -836,8 +836,8 @@ impl<'a> Agent<'a> {
                 budget_nudged = true;
                 messages.push(Message::system(
                     "Budget reminder: you have spent several turns exploring without \
-                     making any edit. Edit your best hypothesis NOW with edit_file or \
-                     write_file, then verify with run_shell. Iterating on a concrete \
+                     making any edit. Edit your best hypothesis NOW with edit_file, \
+                     write_file, or append_file, then verify with run_shell. Iterating on a concrete \
                      edit is more productive than more exploration.",
                 ));
                 plan.push("Budget reminder: edit before more exploration".to_string());
@@ -912,7 +912,7 @@ impl<'a> Agent<'a> {
                     }
                     let nudge = if empty_streak >= 2 {
                         "Your replies have been empty repeatedly. Your NEXT reply \
-                         must be a tool call: edit_file/write_file from your best \
+                         must be a tool call: edit_file/write_file/append_file from your best \
                          hypothesis, or run_shell to verify one. Do not reply with \
                          text only."
                     } else {
@@ -1110,7 +1110,7 @@ impl<'a> Agent<'a> {
                                 verify_outcome_line(&vout)
                             ));
                             messages.push(Message::system(
-                                "Verification command failed - this is a programmatic gate, not model judgement. Read the failure output above, fix the cause with edit_file/write_file, and try to finish again; the loop re-runs verification before accepting completion.",
+                                "Verification command failed - this is a programmatic gate, not model judgement. Read the failure output above, fix the cause with edit_file/write_file/append_file, and try to finish again; the loop re-runs verification before accepting completion.",
                             ));
                             plan.push("Verification failed: gate blocked finish".to_string());
                         }
@@ -1185,8 +1185,8 @@ impl<'a> Agent<'a> {
                     && explore_readonly >= 8
                 {
                     "ERROR: exploration budget exhausted (8 read/grep/list calls \
-                     with no edit). Your next tool call must be edit_file or \
-                     write_file from your best hypothesis, or run_shell to test \
+                     with no edit). Your next tool call must be edit_file, \
+                     write_file, or append_file from your best hypothesis, or run_shell to test \
                      a hypothesis. More reading will not be executed until you edit."
                         .to_string()
                 } else {
@@ -5217,6 +5217,44 @@ mod tests {
         assert!(
             msgs.iter().any(|m| m.contains("Finish check")),
             "finish check never fired after shell-only change"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn steering_messages_include_append_file() {
+        // Steering copy parity: append_file counts as a mutation
+        // everywhere the budgets key (cycle 375), but the budget
+        // reminder and exploration-exhaustion steering named only
+        // edit_file/write_file — a model holding the right move
+        // (append) was steered past it by our own nudges.
+        let dir = std::env::temp_dir().join(format!("ab-steerappend-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut replies: Vec<crate::provider::AssistantReply> =
+            (0..10).map(|_| read_reply()).collect();
+        replies.push(crate::provider::AssistantReply::text("Done."));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies)),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        agent.run("investigate a.txt", true);
+        let msgs: Vec<String> = seen.lock().unwrap().iter().map(|m| m.content.clone()).collect();
+        assert!(
+            msgs.iter().any(|m| m.contains("Budget reminder") && m.contains("append_file")),
+            "budget reminder omits append_file: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("exploration budget exhausted") && m.contains("append_file")),
+            "exploration steering omits append_file: {msgs:?}"
+        );
+        assert!(
+            SYSTEM_PROMPT_TEMPLATE.contains("append_file"),
+            "system prompt tool guidance omits append_file"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
