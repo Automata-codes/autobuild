@@ -232,7 +232,7 @@ fn tools_syntax_line() -> String {
             "write_file" => "write <path>: <text> --yes".to_string(),
             "append_file" => "append <path>: <text> --yes".to_string(),
             "edit_file" => "edit <path>: a => b --yes".to_string(),
-            "grep" => "grep [-i] [-w] [-v] [-C<n>] <term> [in <path>]".to_string(),
+            "grep" => "grep [-i] [-w] [-v] [-l] [-C<n>] <term> [in <path>]".to_string(),
             "run_shell" => "run <cmd> (shell opt-in)".to_string(),
             other => other.to_string(),
         }
@@ -1255,7 +1255,7 @@ mod tests {
             "write <path>: <text> --yes",
             "append <path>: <text> --yes",
             "edit <path>: a => b --yes",
-            "grep [-i] [-w] [-v] [-C<n>] <term> [in <path>]",
+            "grep [-i] [-w] [-v] [-l] [-C<n>] <term> [in <path>]",
             "run <cmd> (shell opt-in)",
         ] {
             assert!(line.contains(frag), "missing {frag}: {line}");

@@ -314,7 +314,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
-        "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive", "context", "word", "invert"],
+        "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only"],
         "autobuild_run" => &["command", "cwd", "timeout"],
         _ => &[],
     };
@@ -495,13 +495,20 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "invert",
                 "{\"pattern\":\"needle\",\"invert\":true}",
             )?;
+            let files_only = invalid_bool_arg(
+                args,
+                "autobuild_grep",
+                "files_only",
+                "{\"pattern\":\"needle\",\"files_only\":true}",
+            )?;
             let search_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                 .map_err(|e| e.to_string())?;
-            crate::tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert)
+            crate::tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only)
                 .map(|(hits, truncated, n)| {
                     let body = hits.join("\n");
                     if truncated {
-                        format!("{}\n{body}", crate::tools::cap_marker(n + 1, limit, "matches"))
+                        let what = if files_only { "files" } else { "matches" };
+                        format!("{}\n{body}", crate::tools::cap_marker(n + 1, limit, what))
                     } else {
                         body
                     }
@@ -1806,6 +1813,34 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("invalid arg: invert"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grep_files_only_tool() {
+        // MCP parity for the agent grep files_only option:
+        // paths only, no line content; context combo refuses.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-grepfo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "needle one\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "plain\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_grep","arguments":{"pattern":"needle","files_only":true}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("a.txt"), "{r}");
+        assert!(!r.contains("needle one"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_grep","arguments":{"pattern":"needle","files_only":true,"context":1}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("files_only"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

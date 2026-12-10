@@ -10475,6 +10475,40 @@
   60832) — PASS vs a hidden oracle checker
   (agent suite 41 green). Scorecard:
   537/546 projects.
+- `grep` gains files-only mode: mapped
+  from the primary grep manual (fetched
+  cycle 538) — `-l, --files-with-matches`
+  prints only names of files with selected
+  lines, the orientation step before
+  narrowing a search. Agent and MCP grep
+  now accept `files_only` and the direct
+  grammar a leading `-l` token: one path
+  per file with at least one selected
+  line (compositional with invert — files
+  with non-matching lines), the cap counts
+  files with the same probe disclosure
+  and files wording in markers, and
+  `files_only`+`context` refuses by name
+  at the tools seam. Tests
+  `grep_files_only_option`,
+  `grep_tool_files_only_argument`,
+  `grep_files_only_tool`, and
+  `direct_grep_files_only_flag`
+  RED->GREEN (inverted-semantics
+  expectations corrected during
+  development from a `-L` reading to the
+  compositional one). Suites: 425 default
+  / 458 http green; release http build ok;
+  mock bench with oracles OK then 0/2.
+  Dogfood cycle 546 recorded: robots.txt
+  evaluator CLI from scratch (tools 16,
+  errors 0, tok 238195+54406, cached
+  205248) — PASS vs a hidden oracle checker
+  (agent suite 45 green; prompt pinned
+  usage exit 2 but left invalid-value exit
+  codes unpinned — agent used uniform 2,
+  accepted either with the note recorded).
+  Scorecard: 538/547 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

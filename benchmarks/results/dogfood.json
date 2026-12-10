@@ -7818,6 +7818,21 @@
       "cost_usd": 0,
       "commit": "2b29bfb",
       "features": "grep gains invert matching: optional invert arg (default false) on agent+MCP grep plus -v token on the direct grammar, selecting lines that do NOT match (the fetched grep manual -v sense), composing with word/case-insensitive/context; inverted selected lines take the plain head window (no occurrence to anchor on, documented in code); the regex-shaped zero-hit hint is suppressed under invert where its remedy text would mislead; match counts and cap markers count selected lines exactly as before. Tests grep_invert_option, grep_tool_invert_argument, grep_invert_tool, direct_grep_invert_flag RED->GREEN (shared fixture counts corrected during development); fresh-project build (JSONPath-lite CLI)"
+    },
+    {
+      "cycle": 546,
+      "date": "2026-12-10",
+      "project": "Robots.txt evaluator CLI robots.py (RFC 9309) + tests from scratch",
+      "checker": "agent suite green (45 tests) plus hidden oracle checker: independent parser/selection/matcher matched exact allowed/matched_rule/user_agent on the RFC 9309 section 5.1 example for all agents (*, foobot longer-Allow, barbot/bazbot shared group, quxbot empty group), section 5.2 longest-match, Allow tie-breaks, $ anchors, unreserved percent-decoding both sides (%2F stays literal), merged duplicate-token groups, implicit /robots.txt allow, and 120 randomized files/agents/URLs. Adjudication: the prompt pinned usage exit 2 but never pinned invalid-value exit codes; the agent used uniform exit 2 for invalid values (argparse convention) where prior specs pinned 1 - accepted either code for invalid-value classes with this note, messages all exact",
+      "result": "pass",
+      "perf_ms": 225753,
+      "tools": 16,
+      "tool_errors": 0,
+      "prompt_tokens": 238195,
+      "completion_tokens": 54406,
+      "cost_usd": 0,
+      "commit": "1ed6948",
+      "features": "grep files-only mode: optional files_only arg (default false) on agent+MCP grep plus -l token on the direct grammar, returning one path per file with at least one selected line (compositional invert sense: files_only+invert lists files with non-matching lines; the cap counts files with the same probe disclosure and files wording in markers); files_only+context refuses by name at the tools seam; direct summary counts files. Tests grep_files_only_option, grep_tool_files_only_argument, grep_files_only_tool, direct_grep_files_only_flag RED->GREEN (inverted-semantics expectations corrected during development from -L reading to compositional); fresh-project build (robots.txt evaluator)"
     }
   ]
 }
