@@ -8655,6 +8655,30 @@
   31928) — PASS vs a hidden oracle checker
   (agent suite 47 green). Scorecard: 472/480
   projects.
+- Official evaluator parses namespaced
+  JUnit: mapped from evaluation guidance
+  (primary evaluation docs, fetched this
+  cycle) — a patch is resolved only when
+  the required tests pass, with errors and
+  incomplete runs counted distinctly. Our
+  per-test JUnit parser iterated the bare
+  `testcase` tag, so a default-namespace
+  report yielded zero statuses and silently
+  fell back to suite exit codes (the
+  all-skipped-resolves bug class per-test
+  verdicts exist to prevent). Testcase
+  lookup now matches by local tag name.
+  Test `test_namespaced_junit_statuses_parse`
+  RED->GREEN. Suites: 358 default / 391 http
+  green (unchanged); bench unit tests 42
+  green; mock bench with oracles OK then 0/2.
+  Dogfood cycle 480 recorded: phone-number
+  normalizer CLI from scratch (tools 8,
+  errors 0, tok 72495+21939, cached 61716)
+  — PASS vs a hidden oracle checker (agent
+  suite 51 green; several checker fixture
+  bugs corrected across reruns, agent correct
+  per spec). Scorecard: 473/481 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

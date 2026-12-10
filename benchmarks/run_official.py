@@ -381,7 +381,12 @@ def parse_junit_statuses(xml_text):
     except ET.ParseError:
         return {}
     statuses = {}
-    for tc in root.iter("testcase"):
+    # Match by local name: some runners emit a default XML
+    # namespace, where bare-tag iteration finds zero testcases
+    # and verdicts silently fall back to suite exit codes.
+    for tc in root.iter():
+        if tc.tag.rsplit("}", 1)[-1] != "testcase":
+            continue
         name = tc.get("name") or ""
         if not name:
             continue

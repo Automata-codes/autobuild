@@ -6828,6 +6828,21 @@
       "cost_usd": 0,
       "commit": "d723b4f",
       "features": "notes excerpt surfaces elided first unchecked item: when head+tail elision drops the first checklist item into the middle, load_notes_excerpt appends an explicit [next unchecked from elided middle] checklist line (120-char clipped) so resume plan line and doctor name the true next item; small notes byte-identical; new test notes_excerpt_surfaces_first_unchecked_from_elided_middle; fresh-project build (envdiff)"
+    },
+    {
+      "cycle": 480,
+      "date": "2026-12-10",
+      "project": "Phone-number normalizer CLI phone.py + tests from scratch",
+      "checker": "agent suite green (51 tests) plus hidden oracle checker: independent normalizer matched on handcrafted cases (international/national/prefixed formats, separator variants) and 60 randomized inputs across countries, boundary digit counts, invalid-line classes, --country errors, file/arg errors; several checker fixture bugs (trunk-0 formats outside spec, generator lengths, country omission) corrected across reruns with agent correct per spec",
+      "result": "pass",
+      "perf_ms": 66720,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 72495,
+      "completion_tokens": 21939,
+      "cost_usd": 0,
+      "commit": "c9f9686",
+      "features": "official evaluator parses namespaced JUnit: testcase lookup now matches by local tag name, so default-namespace reports produce per-test verdicts instead of silently falling back to suite exit codes (all-skipped/xfail runs resolving nothing); new test test_namespaced_junit_statuses_parse; fresh-project build (phone normalizer)"
     }
   ]
 }

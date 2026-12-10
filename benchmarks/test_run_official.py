@@ -75,6 +75,32 @@ class JunitStatusTests(unittest.TestCase):
     def test_malformed_xml_gives_empty_statuses(self):
         self.assertEqual(run_official.parse_junit_statuses("not xml"), {})
 
+    def test_namespaced_junit_statuses_parse(self):
+        # Some runners emit a default XML namespace; iterating the
+        # bare tag name then finds zero testcases, silently falling
+        # back to suite exit codes (the all-skipped/resolved bug
+        # class per-test verdicts exist to prevent).
+        xml = (
+            '<testsuites xmlns="http://example.com/junit"><testsuite name="t">'
+            '<testcase classname="tests.test_x.TestA" name="test_one"/>'
+            '<testcase classname="tests.test_x.TestA" name="test_bad">'
+            '<failure message="boom"/></testcase>'
+            "</testsuite></testsuites>"
+        )
+        st = run_official.parse_junit_statuses(xml)
+        self.assertEqual(st["tests.test_x.TestA.test_one"], "passed")
+        self.assertEqual(st["tests.test_x.TestA.test_bad"], "failed")
+        self.assertTrue(
+            run_official.junit_ids_all_passed(
+                ["tests/test_x.py::TestA::test_one"], st
+            )
+        )
+        self.assertFalse(
+            run_official.junit_ids_all_passed(
+                ["tests/test_x.py::TestA::test_bad"], st
+            )
+        )
+
 
 DJANGO_OUT = """\
 test_one (mod.Class.test_one) ... ok
