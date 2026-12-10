@@ -6908,6 +6908,30 @@
   oracle (paging boundaries/markers, Unicode
   offsets, every invalid numeric form exact).
   Scorecard: 408/415 projects.
+- Invalid boolean arguments error, not false:
+  mapped from JSON Schema type keywords
+  (json-schema.org/understanding-json-schema/reference/type,
+  fetched this cycle) — boolean is its own
+  type, distinct from numbers and strings.
+  A present-but-malformed `replace_all`
+  ("yes", 1, truex) silently read as false,
+  so edits failed on multiple matches for the
+  wrong reason. `arg_bool` is refactored
+  around a `bool_token` probe, and a
+  presence-aware `invalid_bool_arg` helper
+  errors by name with an example on both the
+  agent and MCP edit paths. Tests
+  `invalid_bool_arg_is_error_not_false` + MCP
+  twin. Suites 313 default / 339 http green
+  (zero warnings); release http build ok;
+  mock bench with oracles OK then 0/2.
+  Dogfood cycle 415 recorded: feature-flag
+  CLI from scratch (tools 5, errors 0, tok
+  34024+13395, cached 26040) — PASS vs hidden
+  probes (strict true/false only, key
+  boundaries, corrupt-state refusal with file
+  untouched; agent suite 34 green).
+  Scorecard: 409/416 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

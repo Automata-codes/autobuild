@@ -5853,6 +5853,21 @@
       "cost_usd": 0,
       "commit": "6e29645",
       "features": "present-but-invalid optional numeric arguments are actionable errors: invalid_u64_arg presence-aware helper (via the top-level key scanner) wired into list/read/grep limit and read offset on agent + MCP surfaces, so float/quoted/negative values no longer silently fall back to defaults; tests invalid_optional_numeric_arg_is_error_not_default + MCP twin; fresh-project build (pager CLI)"
+    },
+    {
+      "cycle": 415,
+      "date": "2026-12-09",
+      "project": "Feature-flag CLI toggle.py + tests from scratch",
+      "checker": "agent suite green (34 tests) plus hidden black-box probes: get/set/unset/list round-trips across processes, strict bool values (yes/1/True/empty rejected, state unchanged), key boundary validation, absent-key errors, corrupt-state variants refused for every command with file untouched, argument errors (one checker trailing-space comparison corrected)",
+      "result": "pass",
+      "perf_ms": 43812,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 34024,
+      "completion_tokens": 13395,
+      "cost_usd": 0,
+      "commit": "5ba47cb",
+      "features": "invalid boolean tool arguments are actionable errors: presence-aware invalid_bool_arg (bool_token refactor) wired into edit_file/autobuild_edit replace_all on both surfaces, so malformed booleans no longer silently read as false; tests invalid_bool_arg_is_error_not_false + MCP twin; fresh-project build (feature-flag CLI)"
     }
   ]
 }

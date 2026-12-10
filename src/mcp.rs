@@ -300,7 +300,8 @@ const KNOWN_TOOLS: [&str; 7] = [
 /// privilege per MCP security guidance for local servers).
 fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<String, String> {
     use crate::agent::{
-        arg_string, invalid_u64_arg, missing_arg, unknown_arg, unknown_argument,
+        arg_string, invalid_bool_arg, invalid_u64_arg, missing_arg, unknown_arg,
+        unknown_argument,
     };
     let ws = &cfg.workspace;
     // Closed-schema enforcement (cycle 413), mirroring the agent
@@ -471,7 +472,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 )
             })?;
             let replace = arg_string(args, "replace").unwrap_or_default();
-            let replace_all = crate::agent::arg_bool(args, "replace_all");
+            let replace_all = invalid_bool_arg(
+                args,
+                "autobuild_edit",
+                "replace_all",
+                "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\",\"replace_all\":true}",
+            )?;
             crate::tools::edit_replace(ws, &path, &find, &replace, true, replace_all)
                 .map(|(p, count)| format!("edited {} ({count} replacement(s))", p.display()))
                 .map_err(|e| e.to_string())
@@ -1336,6 +1342,25 @@ mod tests {
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("invalid arg: offset"), "{r}");
         assert!(r.contains("autobuild_read"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn invalid_bool_arg_is_tool_error() {
+        let dir = std::env::temp_dir().join(format!("ab-mcp-badboolarg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "x x\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        cfg.auto_approve = true;
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_edit","arguments":{"path":"a.txt","find":"x","replace":"y","replace_all":1}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("invalid arg: replace_all"), "{r}");
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "x x\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

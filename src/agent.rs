@@ -1427,7 +1427,12 @@ impl<'a> Agent<'a> {
                         )
                     })?;
                     let repl = arg_string(args, "replace").unwrap_or_default();
-                    let replace_all = arg_bool(args, "replace_all");
+                    let replace_all = invalid_bool_arg(
+                        args,
+                        "edit_file",
+                        "replace_all",
+                        "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\",\"replace_all\":true}",
+                    )?;
                     let (p, count) =
                         tools::edit_replace(ws, &path, &find, &repl, approved, replace_all)
                             .map_err(|e| e.to_string())?;
@@ -2502,11 +2507,10 @@ pub fn arg_u64(json: &str, key: &str) -> Option<u64> {
     digits.parse().ok()
 }
 
-/// Boolean argument (JSON true/false; quoted "true" also accepted).
-pub fn arg_bool(json: &str, key: &str) -> bool {
-    let Some(start) = value_start(json, key) else {
-        return false;
-    };
+/// Boolean token at `key`: Some(true/false) for a valid full
+/// token (bare or quoted), None when absent or malformed.
+fn bool_token(json: &str, key: &str) -> Option<bool> {
+    let start = value_start(json, key)?;
     let v = json[start..].trim_start();
     // Full-token match only: bare `truex` must not read as
     // true (starts_with accepted it - the dangerous direction
@@ -2520,7 +2524,41 @@ pub fn arg_bool(json: &str, key: &str) -> bool {
         },
         None => false,
     };
-    tok_ok("true") || tok_ok("\"true\"")
+    if tok_ok("true") || tok_ok("\"true\"") {
+        Some(true)
+    } else if tok_ok("false") || tok_ok("\"false\"") {
+        Some(false)
+    } else {
+        None
+    }
+}
+
+/// Boolean argument (JSON true/false; quoted "true" also accepted).
+pub fn arg_bool(json: &str, key: &str) -> bool {
+    bool_token(json, key) == Some(true)
+}
+
+/// Optional boolean argument with presence-aware validation:
+/// absent -> Ok(false); present and a valid boolean token ->
+/// Ok(value); present but malformed ("yes", 1, truex) -> Err
+/// naming tool, argument, and an example. Without presence,
+/// malformed values silently read as false.
+pub(crate) fn invalid_bool_arg(
+    args: &str,
+    tool: &str,
+    key: &str,
+    example: &str,
+) -> Result<bool, String> {
+    if argument_keys(args).iter().any(|k| k == key) {
+        match bool_token(args, key) {
+            Some(v) => Ok(v),
+            None => Err(format!(
+                "invalid arg: {key} ({tool} {key} must be a boolean (true/false); e.g. {example})"
+            )),
+        }
+    } else {
+        Ok(false)
+    }
 }
 
 fn value_start(json: &str, key: &str) -> Option<usize> {
@@ -3625,6 +3663,59 @@ mod tests {
                     && m.content.contains("read_file")
             }),
             "invalid limit not surfaced: {:?}",
+            all.iter().filter(|m| m.role == "tool").map(|m| &m.content).collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn invalid_bool_arg_is_error_not_false() {
+        // Present-but-invalid replace_all ("yes") silently read
+        // as false: the edit then failed on multiple matches
+        // for the wrong reason, or single-replaced when the
+        // model meant all. Presence-aware validation errors.
+        let dir = std::env::temp_dir().join(format!("ab-badboolarg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "x x\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let bad_call = crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![crate::provider::ToolCall {
+                id: "e1".to_string(),
+                name: "edit_file".to_string(),
+                arguments: r#"{"path":"a.txt","find":"x","replace":"y","replace_all":"yes"}"#
+                    .to_string(),
+            }],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            cost_usd: 0.0,
+            finish_reason: None,
+        };
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                bad_call,
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let _ = agent.run("change a.txt", true);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("a.txt")).unwrap(),
+            "x x\n",
+            "invalid replace_all still edited"
+        );
+        let all = seen.lock().unwrap();
+        assert!(
+            all.iter().any(|m| {
+                m.role == "tool"
+                    && m.content.contains("invalid arg: replace_all")
+                    && m.content.contains("edit_file")
+            }),
+            "invalid replace_all not surfaced: {:?}",
             all.iter().filter(|m| m.role == "tool").map(|m| &m.content).collect::<Vec<_>>()
         );
         let _ = std::fs::remove_dir_all(&dir);
