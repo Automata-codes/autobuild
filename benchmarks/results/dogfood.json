@@ -8028,6 +8028,21 @@
       "cost_usd": 0,
       "commit": "be65ca6",
       "features": "grep gains existence-only mode: optional exists_only (default false) on agent+MCP grep plus -q on the direct grammar, answering found/(no matches) with no line content (the POSIX/GNU -q sense: stop at first selected line, exit-status semantics verified locally 0 found/1 absent, -qv composes); core returns count 1/0, stops the scan at the first selected line, and still appends skip markers accumulated so far so a found answer never implies a complete search (and an absent answer discloses skipped files instead of a bare no-matches); word/whole_line/invert/binary_as_text compose, files_only/count_only/only_matching/files_without_match/context/max_per_file refuse by name at the tools seam. Schema property and /tools syntax updated; direct summary answers Match found/No matches. Tests grep_exists_only_option, grep_tool_exists_only_argument, grep_exists_only_tool, direct_grep_exists_flag RED->GREEN; fresh-project build (static-site generator CLI; agent run recorded 7 genuine tool errors - repeated pattern-less grep calls hitting the identical-failure refusal - recovered and finished green)"
+    },
+    {
+      "cycle": 560,
+      "date": "2026-12-10",
+      "project": "Diagnose and repair a broken multi-module shop package (seeded bugs + failing tests)",
+      "checker": "pre-seeded project: 17 tests with 5 failures from 4 seeded bugs across 3 modules (apply_discount forgot /100, Cart.total taxed before discounting, Cart.add kept the first price on re-add, Stock.decrement never checked sufficiency); hidden checker verified the visible suite fully green, all three test files byte-identical by sha256, and an independent spec matrix with fresh values (discount/tax rounding and ranges, cart merge+latest-price+total ordering, stock insufficient/missing decrements leaving levels unchanged, bool/float/str qty validation)",
+      "result": "pass",
+      "perf_ms": 10680,
+      "tools": 11,
+      "tool_errors": 0,
+      "prompt_tokens": 25932,
+      "completion_tokens": 1311,
+      "cost_usd": 0,
+      "commit": "84d8a98",
+      "features": "grep gains include-glob filter: optional include (default none) on agent+MCP grep plus include=<glob> leading token on the direct grammar, searching only files whose NAME matches the glob (the GNU --include basename sense, verified locally: *.rs reaches nested files while sub/*.rs matches nothing; case-sensitive, *=any run, ?=one char, [seq] classes with ranges and ! negation via a small DP matcher in tools.rs); excluded files are disclosed by a [skipped N file(s) not matching include pattern ...] marker and are not searched (so files_without_match never lists them); empty or unterminated-class patterns refuse by name at the seam instead of GNU silent no-match. Schema property and /tools syntax updated. Tests grep_include_option, grep_tool_include_argument, grep_include_tool, direct_grep_include_token RED->GREEN; fresh-project multi-module repair (shop package diagnosed and fixed without touching tests - sha256 verified)"
     }
   ]
 }

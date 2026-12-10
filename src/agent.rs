@@ -597,7 +597,7 @@ impl<'a> Agent<'a> {
             // the direct surface, cycles 531/537). Anything
             // else stops flag parsing, so dash-led needles
             // (e.g. "-insulated") stay literal.
-            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only) = {
+            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include) = {
                 let mut s = needle.as_str();
                 let mut ci = false;
                 let mut ctx = 0usize;
@@ -611,10 +611,18 @@ impl<'a> Agent<'a> {
                 let mut whole_line = false;
                 let mut binary_as_text = false;
                 let mut exists_only = false;
+                let mut include: Option<String> = None;
                 let mut ctx_before = 0usize;
                 let mut ctx_after = 0usize;
                 loop {
                     let t = s.trim_start();
+                    if let Some(r) = t.strip_prefix("include=") {
+                        let tok: String =
+                            r.chars().take_while(|c| !c.is_whitespace()).collect();
+                        include = Some(tok.clone());
+                        s = &r[tok.len()..];
+                        continue;
+                    }
                     if let Some(r) = t.strip_prefix("-i ") {
                         ci = true;
                         s = r;
@@ -810,7 +818,7 @@ impl<'a> Agent<'a> {
                     s = t;
                     break;
                 }
-                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only)
+                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include)
             };
             plan.push(match &scope_path {
                 Some(p) => format!("Search {p} text for {needle:?} (read-only)"),
@@ -824,7 +832,7 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
-                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only) {
+                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include) {
                     Ok((hits, truncated, n)) => {
                         let unit = if files_without_match {
                             "file(s) without match"
@@ -2286,7 +2294,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
             };
@@ -2658,6 +2666,12 @@ impl<'a> Agent<'a> {
                         "exists_only",
                         "{\"pattern\":\"needle\",\"exists_only\":true}",
                     )?;
+                    let include = typed_string_arg(
+                        args,
+                        "grep",
+                        "include",
+                        "{\"pattern\":\"needle\",\"include\":\"*.rs\"}",
+                    )?;
                     let max_per_file = tools::grep_max_per_file_effective(invalid_u64_arg(
                         args,
                         "grep",
@@ -2678,7 +2692,7 @@ impl<'a> Agent<'a> {
                     )?);
                     let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only)
+                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include)
                         .map(|(h, truncated, n)| {
                             if exists_only {
                                 let base = if n > 0 { "found" } else { "(no matches)" };
@@ -9423,6 +9437,57 @@ mod tests {
     }
 
     #[test]
+    fn grep_tool_include_argument() {
+        // Include-glob grep (cycle 560): only files whose
+        // name matches the glob are searched (the GNU
+        // --include sense, matched against the file name);
+        // exclusions are disclosed by a marker; malformed
+        // argument types refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-grepincagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.rs"), "needle\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "needle\n").unwrap();
+        std::fs::write(dir.join("sub/c.rs"), "needle\n").unwrap();
+        std::fs::write(dir.join("sub/d.txt"), "needle\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","include":"*.rs"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("a.rs"), "included rs file missing:\n{out}");
+        assert!(out.contains("c.rs"), "nested included rs file missing:\n{out}");
+        assert!(!out.contains("b.txt"), "excluded txt file searched:\n{out}");
+        assert!(out.contains("not matching include pattern"), "exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","include":5}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: include"), "wrong-type include not refused:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","include":"["}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("include"), "unterminated glob not refused by name:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn grep_tool_exists_only_argument() {
         // Existence-only grep (cycle 559): answers found /
         // (no matches) with no line content (the -q sense);
@@ -11362,6 +11427,37 @@ mod tests {
         assert!(
             r.summary.starts_with("List failed:") && r.summary.contains("invalid depth"),
             "malformed depth not refused by name:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grep_include_token() {
+        // Direct-grammar include= parity (cycle 560): a
+        // leading include=<glob> token scopes the search to
+        // matching file names.
+        let dir = std::env::temp_dir().join(format!("ab-grepdirectinc-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.rs"), "needle\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "needle\n").unwrap();
+        std::fs::write(dir.join("sub/c.rs"), "needle\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep include=*.rs needle", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("a.rs"), "direct include= rs file missing:\n{out}");
+        assert!(out.contains("c.rs"), "direct include= nested rs missing:\n{out}");
+        assert!(!out.contains("b.txt:1"), "direct include= searched txt:\n{out}");
+        assert!(
+            r.summary.contains("2 match"),
+            "direct include= summary count wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

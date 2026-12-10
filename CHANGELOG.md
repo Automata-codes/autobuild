@@ -10942,6 +10942,46 @@
   randomized sites, error classes with
   out-dir-not-created assertions).
   Scorecard: 551/560 projects.
+- `grep` gains include-glob filter: mapped
+  from GNU grep(1) (man7.org, fetched cycle
+  556) — `--include=GLOB` searches only
+  files whose base name matches the glob
+  (verified locally: `*.rs` reaches nested
+  files, `sub/*.rs` matches nothing,
+  matching is case-sensitive; GNU silently
+  matches nothing for empty/unterminated
+  patterns). Agent and MCP grep now accept
+  `include` (default none) and the direct
+  grammar a leading `include=<glob>` token:
+  only files whose name matches are
+  searched (`*` any run, `?` one char,
+  `[seq]` classes with ranges and `!`
+  negation, matched by a small DP matcher
+  in tools.rs), exclusions are disclosed by
+  a `[skipped N file(s) not matching include
+  pattern ...]` marker, excluded files are
+  not searched (so `files_without_match`
+  never lists them), and empty or
+  unterminated-class patterns refuse by
+  name at the seam. Schema property and
+  `/tools` syntax updated. Tests
+  `grep_include_option`,
+  `grep_tool_include_argument`,
+  `grep_include_tool`, and
+  `direct_grep_include_token` RED->GREEN.
+  Suites: 470 default / 503 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 560
+  recorded: diagnose-and-repair of a seeded
+  broken multi-module shop package (tools
+  11, errors 0, tok 25932+1311, cached
+  11984) — PASS vs a hidden checker
+  (visible suite 17 green after fixing 4
+  seeded bugs behind 5 failures across
+  pricing/cart/stock, test files
+  byte-identical by sha256, independent
+  spec matrix with fresh values).
+  Scorecard: 552/561 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

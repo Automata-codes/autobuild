@@ -1035,7 +1035,7 @@ fn looks_regex_shaped(needle: &str) -> bool {
 /// their content) keep "no matches" from being false ground
 /// truth when the needle may live in an unsearched file.
 pub fn grep(workspace: &Path, needle: &str, max: usize) -> Result<Vec<String>, ToolError> {
-    grep_capped(workspace, needle, max, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false).map(|(h, _, _)| h)
+    grep_capped(workspace, needle, max, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, None).map(|(h, _, _)| h)
 }
 
 /// Like `grep`, but also reports whether more matches exist past
@@ -1113,6 +1113,103 @@ pub fn shell_timeout_effective(requested: Option<u64>, default: u64) -> u64 {
     }
 }
 
+/// One parsed glob token for `--include` patterns (cycle
+/// 560): `*` matches any run, `?` one character, `[...]` a
+/// character class (ranges, leading `!` negation, `]` literal
+/// when first), everything else is a literal character.
+#[derive(Debug, Clone, PartialEq)]
+enum GlobToken {
+    Star,
+    Any,
+    Char(char),
+    Class {
+        negated: bool,
+        ranges: Vec<(char, char)>,
+    },
+}
+
+/// Parse an include glob. Err(()) on an unterminated character
+/// class - the only malformed shape this grammar admits.
+fn parse_glob(pattern: &str) -> Result<Vec<GlobToken>, ()> {
+    let chars: Vec<char> = pattern.chars().collect();
+    let mut tokens = Vec::new();
+    let mut i = 0usize;
+    while i < chars.len() {
+        match chars[i] {
+            '*' => {
+                tokens.push(GlobToken::Star);
+                i += 1;
+            }
+            '?' => {
+                tokens.push(GlobToken::Any);
+                i += 1;
+            }
+            '[' => {
+                let mut j = i + 1;
+                let mut negated = false;
+                if j < chars.len() && chars[j] == '!' {
+                    negated = true;
+                    j += 1;
+                }
+                let mut ranges = Vec::new();
+                let mut first = true;
+                loop {
+                    if j >= chars.len() {
+                        return Err(());
+                    }
+                    let ch = chars[j];
+                    if ch == ']' && !first {
+                        break;
+                    }
+                    if j + 2 < chars.len() && chars[j + 1] == '-' && chars[j + 2] != ']' {
+                        ranges.push((ch, chars[j + 2]));
+                        j += 3;
+                    } else {
+                        ranges.push((ch, ch));
+                        j += 1;
+                    }
+                    first = false;
+                }
+                tokens.push(GlobToken::Class { negated, ranges });
+                i = j + 1;
+            }
+            c => {
+                tokens.push(GlobToken::Char(c));
+                i += 1;
+            }
+        }
+    }
+    Ok(tokens)
+}
+
+/// Match a parsed include glob against a file name
+/// (case-sensitive, whole-name anchored - the GNU
+/// `--include` basename sense).
+fn glob_match(tokens: &[GlobToken], name: &str) -> bool {
+    let name: Vec<char> = name.chars().collect();
+    let (m, n) = (tokens.len(), name.len());
+    let mut dp = vec![vec![false; n + 1]; m + 1];
+    dp[m][n] = true;
+    for ti in (0..m).rev() {
+        for ni in (0..=n).rev() {
+            dp[ti][ni] = match &tokens[ti] {
+                GlobToken::Star => dp[ti + 1][ni] || (ni < n && dp[ti][ni + 1]),
+                GlobToken::Any => ni < n && dp[ti + 1][ni + 1],
+                GlobToken::Char(c) => ni < n && name[ni] == *c && dp[ti + 1][ni + 1],
+                GlobToken::Class { negated, ranges } => {
+                    ni < n
+                        && (ranges
+                            .iter()
+                            .any(|(lo, hi)| *lo <= name[ni] && name[ni] <= *hi)
+                            != *negated)
+                        && dp[ti + 1][ni + 1]
+                }
+            };
+        }
+    }
+    dp[0][0]
+}
+
 pub fn grep_capped(
     workspace: &Path,
     needle: &str,
@@ -1131,10 +1228,29 @@ pub fn grep_capped(
     whole_line: bool,
     binary_as_text: bool,
     exists_only: bool,
+    include: Option<String>,
 ) -> Result<(Vec<String>, bool, usize), ToolError> {
     if needle.is_empty() {
         return Err(ToolError::Denied("grep pattern must not be empty".into()));
     }
+    // Include-glob validation (cycle 560): present-but-empty
+    // or unterminated-class patterns refuse by name instead
+    // of silently searching nothing (GNU --include='' or
+    // --include='[' quietly match nothing - a typo'd glob
+    // must not read as "no matches anywhere").
+    let include_tokens = match &include {
+        None => None,
+        Some(p) if p.is_empty() => {
+            return Err(ToolError::Denied(
+                "grep refused: include pattern must not be empty".into(),
+            ));
+        }
+        Some(p) => Some(parse_glob(p).map_err(|_| {
+            ToolError::Denied(format!(
+                "grep refused: include pattern {p:?} has an unterminated character class"
+            ))
+        })?),
+    };
     if files_only && max_per_file > 0 {
         return Err(ToolError::Denied(
             "grep refused: max_per_file cannot combine with files_only (files-only returns paths, per-file counts need match lines)"
@@ -1286,6 +1402,7 @@ pub fn grep_capped(
     let mut hits = Vec::new();
     let mut skipped_large = 0usize;
     let mut skipped_binary = 0usize;
+    let mut skipped_include = 0usize;
     let mut skipped_symlinked = 0usize;
     let mut skipped_non_regular = 0usize;
     let mut skipped_unreadable = 0usize;
@@ -1309,6 +1426,22 @@ pub fn grep_capped(
                 skipped_non_regular += 1;
             }
             continue;
+        }
+        if let Some(tokens) = &include_tokens {
+            // Include filter (cycle 560): the glob matches
+            // against the file NAME only (the GNU --include
+            // basename sense, verified locally: '*.rs' reaches
+            // nested files, 'sub/*.rs' matches nothing).
+            // Excluded files are out of scope for this search
+            // and disclosed by their own marker below.
+            let name = p
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if !glob_match(tokens, &name) {
+                skipped_include += 1;
+                continue;
+            }
         }
         // Never read through a symlink: it may target a file
         // outside the workspace jail (see resolve_inside canon guard).
@@ -1598,6 +1731,13 @@ pub fn grep_capped(
         hits.push(format!(
             "[skipped {pruned_dirs} pruned entrie(s) during search (target/.git/__pycache__/.autobuild are never searched); pass an explicit path to search inside one]"
         ));
+    }
+    if skipped_include > 0 {
+        if let Some(p) = &include {
+            hits.push(format!(
+                "[skipped {skipped_include} file(s) not matching include pattern {p:?}; pass a wider pattern or omit include]"
+            ));
+        }
     }
     Ok((
         hits,
@@ -2729,6 +2869,78 @@ mod tests {
     }
 
     #[test]
+    fn grep_include_option() {
+        // Include-glob grep (cycle 560): only files whose
+        // NAME matches the glob are searched (basename sense:
+        // '*.rs' reaches nested files, paths match nothing);
+        // exclusions are disclosed by their own marker and
+        // excluded files are not searched (not even for
+        // files_without_match); empty/unterminated patterns
+        // refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-grepinc-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.rs"), "needle\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "needle\n").unwrap();
+        std::fs::write(dir.join("sub/c.rs"), "needle\n").unwrap();
+        std::fs::write(dir.join("sub/d.txt"), "needle\n").unwrap();
+        let inc = |p: &str| Some(p.to_string());
+        let (hits, truncated, n) =
+            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, inc("*.rs"))
+                .unwrap();
+        assert_eq!(n, 2, "included count wrong: {hits:?}");
+        assert!(!truncated);
+        assert!(hits.iter().any(|h| h.contains("a.rs")), "{hits:?}");
+        assert!(hits.iter().any(|h| h.contains("c.rs")), "{hits:?}");
+        assert!(!hits.iter().any(|h| h.contains("b.txt")), "{hits:?}");
+        assert!(
+            hits.iter().any(|h| h.contains("[skipped 2 file(s) not matching include pattern")),
+            "exclusion undisclosed: {hits:?}"
+        );
+        let (hits, _, n) =
+            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, inc("?.txt"))
+                .unwrap();
+        assert_eq!(n, 2, "single-char glob wrong: {hits:?}");
+        let (hits, _, n) =
+            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, inc("[ab].*"))
+                .unwrap();
+        assert_eq!(n, 2, "class glob wrong: {hits:?}");
+        assert!(hits.iter().any(|h| h.contains("a.rs")), "{hits:?}");
+        assert!(hits.iter().any(|h| h.contains("b.txt")), "{hits:?}");
+        let (hits, _, n) =
+            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, inc("sub/*.rs"))
+                .unwrap();
+        assert_eq!(n, 0, "path-shaped glob must match nothing (basename sense): {hits:?}");
+        assert!(hits.iter().any(|h| h.contains("not matching include pattern")), "{hits:?}");
+        let (hits, _, n) =
+            grep_capped(&dir, "absent", 50, false, 0, false, false, false, 0, 0, 0, false, false, true, false, false, false, inc("*.rs"))
+                .unwrap();
+        assert_eq!(n, 2, "fwm must list only searched files: {hits:?}");
+        assert!(!hits.iter().any(|h| h.contains("b.txt")), "{hits:?}");
+        let err = grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, inc("["))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("include"), "unterminated glob unnamed: {err}");
+        let err = grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, inc(""))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("include"), "empty glob unnamed: {err}");
+        // Matcher unit checks: negation, ranges, stars.
+        let m = |p: &str, name: &str| glob_match(&parse_glob(p).unwrap(), name);
+        assert!(m("*.rs", "x.rs"));
+        assert!(!m("*.rs", "x.txt"));
+        assert!(m("a?c", "abc"));
+        assert!(!m("a?c", "ac"));
+        assert!(m("[!a]*", "bfile"));
+        assert!(!m("[!a]*", "afile"));
+        assert!(m("[a-c]x", "bx"));
+        assert!(!m("[a-c]x", "dx"));
+        assert!(m("*", ""));
+        assert!(m("a*b*c", "aXXbYYc"));
+        assert!(!m("a*b*c", "acb"));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn grep_exists_only_option() {
         // Existence-only grep (cycle 559): the scan stops at
         // the first selected line and the count is 1/0 with
@@ -2740,7 +2952,7 @@ mod tests {
         std::fs::write(dir.join("a.txt"), "needle here\nplain\n").unwrap();
         std::fs::write(dir.join("bin.dat"), b"plain\0bytes").unwrap();
         let (hits, truncated, n) =
-            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, true)
+            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, true, None)
                 .unwrap();
         assert_eq!(n, 1, "found count wrong: {hits:?}");
         assert!(!truncated);
@@ -2749,14 +2961,14 @@ mod tests {
             "match content leaked into existence result: {hits:?}"
         );
         let (hits, truncated, n) =
-            grep_capped(&dir, "absent", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, true)
+            grep_capped(&dir, "absent", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, true, None)
                 .unwrap();
         assert_eq!(n, 0, "absent count wrong: {hits:?}");
         assert!(!truncated);
         assert!(hits.iter().any(|h| h.contains("[skipped 1 binary")), "skip undisclosed: {hits:?}");
         // invert composes: a non-matching line exists.
         let (_, _, n) =
-            grep_capped(&dir, "needle", 50, false, 0, false, true, false, 0, 0, 0, false, false, false, false, false, true)
+            grep_capped(&dir, "needle", 50, false, 0, false, true, false, 0, 0, 0, false, false, false, false, false, true, None)
                 .unwrap();
         assert_eq!(n, 1, "inverted existence wrong");
         // whole_line + invert: exact-line dir with no other lines.
@@ -2764,7 +2976,7 @@ mod tests {
         std::fs::create_dir_all(&dir2).unwrap();
         std::fs::write(dir2.join("only.txt"), "needle\n").unwrap();
         let (_, _, n) =
-            grep_capped(&dir2, "needle", 50, false, 0, false, true, false, 0, 0, 0, false, false, false, true, false, true)
+            grep_capped(&dir2, "needle", 50, false, 0, false, true, false, 0, 0, 0, false, false, false, true, false, true, None)
                 .unwrap();
         assert_eq!(n, 0, "whole-line inverted existence wrong");
         for (fo, co, om, fwm, ctx, mpf) in [
@@ -2775,7 +2987,7 @@ mod tests {
             (false, false, false, false, 1, 0),
             (false, false, false, false, 0, 1),
         ] {
-            let err = grep_capped(&dir, "needle", 50, false, ctx, false, false, fo, mpf, 0, 0, co, om, fwm, false, false, true)
+            let err = grep_capped(&dir, "needle", 50, false, ctx, false, false, fo, mpf, 0, 0, co, om, fwm, false, false, true, None)
                 .unwrap_err()
                 .to_string();
             assert!(err.contains("exists_only"), "combo refusal unnamed: {err}");
@@ -2800,21 +3012,21 @@ mod tests {
         .unwrap();
         std::fs::write(dir.join("txt.txt"), "needle here\n").unwrap();
         let (hits, truncated, n) =
-            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false)
+            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, None)
                 .unwrap();
         assert_eq!(n, 1, "default count wrong: {hits:?}");
         assert!(!truncated);
         assert!(hits.iter().any(|h| h.contains("[skipped 1 binary")), "{hits:?}");
         assert!(!hits.iter().any(|h| h.contains("second needle")), "{hits:?}");
         let (hits, truncated, n) =
-            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, true, false)
+            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, true, false, None)
                 .unwrap();
         assert_eq!(n, 3, "binary-as-text count wrong: {hits:?}");
         assert!(!truncated);
         assert!(hits.iter().any(|h| h.contains("bin.dat:3: second needle")), "{hits:?}");
         assert!(!hits.iter().any(|h| h.contains("[skipped 1 binary")), "{hits:?}");
         let (hits, _, n) =
-            grep_capped(&dir, "absent", 50, false, 0, false, false, false, 0, 0, 0, false, false, true, false, true, false)
+            grep_capped(&dir, "absent", 50, false, 0, false, false, false, 0, 0, 0, false, false, true, false, true, false, None)
                 .unwrap();
         assert_eq!(n, 2, "binary file not searched for fwm: {hits:?}");
         assert!(hits.iter().any(|h| h.ends_with("bin.dat")), "{hits:?}");
@@ -2836,7 +3048,7 @@ mod tests {
         .unwrap();
         std::fs::write(dir.join("b.txt"), "needle\nneedle\n").unwrap();
         let (hits, truncated, n) =
-            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, true, false, false)
+            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, true, false, false, None)
                 .unwrap();
         assert_eq!(n, 3, "exact lines wrong: {hits:?}");
         assert!(!truncated);
@@ -2844,22 +3056,22 @@ mod tests {
         assert!(!hits.iter().any(|h| h.contains(":2: needle x")), "{hits:?}");
         assert!(!hits.iter().any(|h| h.contains(":5:")), "space-padded line selected: {hits:?}");
         let (hits, _, n) =
-            grep_capped(&dir, "needle", 50, true, 0, false, false, false, 0, 0, 0, false, false, false, true, false, false)
+            grep_capped(&dir, "needle", 50, true, 0, false, false, false, 0, 0, 0, false, false, false, true, false, false, None)
                 .unwrap();
         assert_eq!(n, 4, "CI exact lines wrong: {hits:?}");
         assert!(hits.iter().any(|h| h.contains(":4: NEEDLE")), "{hits:?}");
         let (hits, _, n) =
-            grep_capped(&dir, "needle", 50, false, 0, false, true, false, 0, 0, 0, false, false, false, true, false, false)
+            grep_capped(&dir, "needle", 50, false, 0, false, true, false, 0, 0, 0, false, false, false, true, false, false, None)
                 .unwrap();
         assert_eq!(n, 4, "inverted exact lines wrong: {hits:?}");
         assert!(hits.iter().any(|h| h.contains(":2: needle x")), "{hits:?}");
         let (hits, _, n) =
-            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, true, false, false, true, false, false)
+            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, true, false, false, true, false, false, None)
                 .unwrap();
         assert_eq!(n, 2, "count files wrong: {hits:?}");
         assert!(hits.iter().any(|h| h.ends_with("a.txt:1")), "{hits:?}");
         assert!(hits.iter().any(|h| h.ends_with("b.txt:2")), "{hits:?}");
-        let err = grep_capped(&dir, "needle", 50, false, 0, true, false, false, 0, 0, 0, false, false, false, true, false, false)
+        let err = grep_capped(&dir, "needle", 50, false, 0, true, false, false, 0, 0, 0, false, false, false, true, false, false, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("whole_line"), "word combo unnamed: {err}");
@@ -2880,7 +3092,7 @@ mod tests {
         std::fs::write(dir.join("empty.txt"), "").unwrap();
         std::fs::write(dir.join("bin.dat"), b"plain\0bytes").unwrap();
         let (hits, truncated, n) =
-            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, true, false, false, false)
+            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, true, false, false, false, None)
                 .unwrap();
         assert_eq!(n, 2, "without-match files wrong: {hits:?}");
         assert!(!truncated);
@@ -2890,12 +3102,12 @@ mod tests {
         assert!(!hits.iter().any(|h| h.contains("bin.dat")), "skipped file listed: {hits:?}");
         assert!(hits.iter().any(|h| h.contains("binary")), "skip undisclosed: {hits:?}");
         let (hits, truncated, n) =
-            grep_capped(&dir, "needle", 1, false, 0, false, false, false, 0, 0, 0, false, false, true, false, false, false)
+            grep_capped(&dir, "needle", 1, false, 0, false, false, false, 0, 0, 0, false, false, true, false, false, false, None)
                 .unwrap();
         assert_eq!(n, 1, "{hits:?}");
         assert!(truncated);
         let (hits, _, n) =
-            grep_capped(&dir, "NEEDLE", 50, true, 0, false, false, false, 0, 0, 0, false, false, true, false, false, false)
+            grep_capped(&dir, "NEEDLE", 50, true, 0, false, false, false, 0, 0, 0, false, false, true, false, false, false, None)
                 .unwrap();
         assert_eq!(n, 2, "CI without-match wrong: {hits:?}");
         assert!(!hits.iter().any(|h| h.contains("a.txt")), "{hits:?}");
@@ -2907,7 +3119,7 @@ mod tests {
             (false, false, false, false, 1, 0),
             (false, false, false, false, 0, 1),
         ] {
-            let err = grep_capped(&dir, "needle", 50, false, ctx, false, inv, fo, mpf, 0, 0, co, om, true, false, false, false)
+            let err = grep_capped(&dir, "needle", 50, false, ctx, false, inv, fo, mpf, 0, 0, co, om, true, false, false, false, None)
                 .unwrap_err()
                 .to_string();
             assert!(err.contains("files_without_match"), "combo refusal unnamed: {err}");
@@ -2927,32 +3139,32 @@ mod tests {
         std::fs::write(dir.join("b.txt"), "aa\n").unwrap();
         std::fs::write(dir.join("c.txt"), "cat scatter cat\n").unwrap();
         let (hits, truncated, n) =
-            grep_capped(&dir, "aa", 50, false, 0, false, false, false, 0, 0, 0, false, true, false, false, false, false).unwrap();
+            grep_capped(&dir, "aa", 50, false, 0, false, false, false, 0, 0, 0, false, true, false, false, false, false, None).unwrap();
         assert_eq!(n, 4, "occurrence count wrong: {hits:?}");
         assert!(!truncated);
         assert_eq!(hits.iter().filter(|h| h.ends_with(": aa")).count(), 4, "{hits:?}");
         assert!(!hits.iter().any(|h| h.contains("bb")), "{hits:?}");
         let (hits, truncated, n) =
-            grep_capped(&dir, "aa", 50, true, 0, false, false, false, 0, 0, 0, false, true, false, false, false, false).unwrap();
+            grep_capped(&dir, "aa", 50, true, 0, false, false, false, 0, 0, 0, false, true, false, false, false, false, None).unwrap();
         assert_eq!(n, 5, "{hits:?}");
         assert!(!truncated);
         assert!(hits.iter().any(|h| h.ends_with(": AA")), "CI case lost: {hits:?}");
         let (hits, _, n) =
-            grep_capped(&dir, "cat", 50, false, 0, true, false, false, 0, 0, 0, false, true, false, false, false, false).unwrap();
+            grep_capped(&dir, "cat", 50, false, 0, true, false, false, 0, 0, 0, false, true, false, false, false, false, None).unwrap();
         assert_eq!(n, 2, "{hits:?}");
         assert!(!hits.iter().any(|h| h.contains("scatter")), "{hits:?}");
         let (hits, truncated, n) =
-            grep_capped(&dir, "aa", 2, false, 0, false, false, false, 0, 0, 0, false, true, false, false, false, false).unwrap();
+            grep_capped(&dir, "aa", 2, false, 0, false, false, false, 0, 0, 0, false, true, false, false, false, false, None).unwrap();
         assert_eq!(n, 2, "{hits:?}");
         assert!(truncated);
         assert_eq!(hits.len(), 2, "{hits:?}");
         let (hits, truncated, n) =
-            grep_capped(&dir, "aa", 50, false, 0, false, false, false, 1, 0, 0, false, true, false, false, false, false).unwrap();
+            grep_capped(&dir, "aa", 50, false, 0, false, false, false, 1, 0, 0, false, true, false, false, false, false, None).unwrap();
         assert_eq!(n, 2, "per-file occurrences wrong: {hits:?}");
         assert!(!truncated, "per-file cap must not mark global truncation: {hits:?}");
         assert!(hits.iter().any(|h| h.starts_with("[per-file cap:")), "{hits:?}");
         for (fo, co, inv, ctx) in [(true, false, false, 0), (false, true, false, 0), (false, false, true, 0), (false, false, false, 1)] {
-            let err = grep_capped(&dir, "aa", 50, false, ctx, false, inv, fo, 0, 0, 0, co, true, false, false, false, false)
+            let err = grep_capped(&dir, "aa", 50, false, ctx, false, inv, fo, 0, 0, 0, co, true, false, false, false, false, None)
                 .unwrap_err()
                 .to_string();
             assert!(err.contains("only_matching"), "combo refusal unnamed: {err}");
@@ -2971,28 +3183,28 @@ mod tests {
         std::fs::write(dir.join("b.txt"), "plain\n").unwrap();
         std::fs::write(dir.join("c.txt"), "needle c1\nneedle c2\nneedle c3\n").unwrap();
         let (hits, truncated, n) =
-            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, true, false, false, false, false, false).unwrap();
+            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, true, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 2, "count files wrong: {hits:?}");
         assert!(!truncated);
         assert!(hits.iter().any(|h| h.ends_with("a.txt:2")), "{hits:?}");
         assert!(hits.iter().any(|h| h.ends_with("c.txt:3")), "{hits:?}");
         assert!(!hits.iter().any(|h| h.contains("b.txt")), "{hits:?}");
         let (hits, truncated, n) =
-            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 2, 0, 0, true, false, false, false, false, false).unwrap();
+            grep_capped(&dir, "needle", 50, false, 0, false, false, false, 2, 0, 0, true, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 2);
         assert!(!truncated, "per-file cap must not mark global truncation: {hits:?}");
         assert!(hits.iter().any(|h| h.ends_with("c.txt:2")), "{hits:?}");
         assert!(hits.iter().any(|h| h.starts_with("[per-file cap:")), "{hits:?}");
         let (hits, truncated, n) =
-            grep_capped(&dir, "needle", 1, false, 0, false, false, false, 0, 0, 0, true, false, false, false, false, false).unwrap();
+            grep_capped(&dir, "needle", 1, false, 0, false, false, false, 0, 0, 0, true, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 1);
         assert!(truncated);
         assert_eq!(hits.len(), 1, "{hits:?}");
-        let err = grep_capped(&dir, "needle", 50, false, 0, false, false, true, 0, 0, 0, true, false, false, false, false, false)
+        let err = grep_capped(&dir, "needle", 50, false, 0, false, false, true, 0, 0, 0, true, false, false, false, false, false, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("count_only"), "files_only combo unnamed: {err}");
-        let err = grep_capped(&dir, "needle", 50, false, 1, false, false, false, 0, 0, 0, true, false, false, false, false, false)
+        let err = grep_capped(&dir, "needle", 50, false, 1, false, false, false, 0, 0, 0, true, false, false, false, false, false, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("count_only"), "context combo unnamed: {err}");
@@ -3007,19 +3219,19 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ab-grepasym-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.txt"), "l1\nl2\nl3\nneedle here\nl5\nl6\nl7\n").unwrap();
-        let (hits, _, n) = grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 2, 0, false, false, false, false, false, false).unwrap();
+        let (hits, _, n) = grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 2, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 1);
         assert!(hits.iter().any(|h| h.contains("-2- l2")), "{hits:?}");
         assert!(hits.iter().any(|h| h.contains(":4: needle here")), "{hits:?}");
         assert!(!hits.iter().any(|h| h.contains("-5- l5")), "{hits:?}");
-        let (hits, _, _) = grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 2, false, false, false, false, false, false).unwrap();
+        let (hits, _, _) = grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 2, false, false, false, false, false, false, None).unwrap();
         assert!(hits.iter().any(|h| h.contains("-6- l6")), "{hits:?}");
         assert!(!hits.iter().any(|h| h.contains("-3- l3")), "{hits:?}");
-        let err = grep_capped(&dir, "needle", 50, false, 1, false, false, false, 0, 1, 0, false, false, false, false, false, false)
+        let err = grep_capped(&dir, "needle", 50, false, 1, false, false, false, 0, 1, 0, false, false, false, false, false, false, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("context_before"), "combo refusal unnamed: {err}");
-        let err = grep_capped(&dir, "needle", 50, false, 0, false, false, true, 0, 0, 1, false, false, false, false, false, false)
+        let err = grep_capped(&dir, "needle", 50, false, 0, false, false, true, 0, 0, 1, false, false, false, false, false, false, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("files_only"), "files_only combo unnamed: {err}");
@@ -3040,10 +3252,10 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.txt"), "needle a1\nneedle a2\nneedle a3\n").unwrap();
         std::fs::write(dir.join("b.txt"), "needle b1\nneedle b2\n").unwrap();
-        let (_hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (_hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 5);
         assert!(!truncated);
-        let (hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 0, false, false, false, 1, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 0, false, false, false, 1, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 2, "per-file cap count wrong: {hits:?}");
         assert!(!truncated, "per-file suppression must not mark global truncation: {hits:?}");
         assert!(hits.iter().any(|h| h.contains("needle a1")), "{hits:?}");
@@ -3053,10 +3265,10 @@ mod tests {
             hits.iter().any(|h| h.starts_with("[per-file cap:")),
             "suppression marker missing: {hits:?}"
         );
-        let (_hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 0, false, false, false, 2, 0, 0, false, false, false, false, false, false).unwrap();
+        let (_hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 0, false, false, false, 2, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 4);
         assert!(!truncated);
-        let err = grep_capped(&dir, "needle", 50, false, 0, false, false, true, 1, 0, 0, false, false, false, false, false, false)
+        let err = grep_capped(&dir, "needle", 50, false, 0, false, false, true, 1, 0, 0, false, false, false, false, false, false, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("max_per_file"), "combo refusal unnamed: {err}");
@@ -3073,7 +3285,7 @@ mod tests {
         std::fs::write(dir.join("a.txt"), "alpha\nneedle one\n").unwrap();
         std::fs::write(dir.join("b.txt"), "plain\n").unwrap();
         std::fs::write(dir.join("c.txt"), "needle x\nneedle y\n").unwrap();
-        let (hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 0, false, false, true, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 0, false, false, true, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 2, "files count wrong: {hits:?}");
         assert!(!truncated);
         assert!(hits.iter().any(|h| h.contains("a.txt")), "{hits:?}");
@@ -3083,18 +3295,18 @@ mod tests {
         // Inverted: files with at least one non-matching line
         // (compositional sense: selection flips, files_only
         // lists files with a selected line - c.txt has none).
-        let (hits, _, n) = grep_capped(&dir, "needle", 50, false, 0, false, true, true, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, _, n) = grep_capped(&dir, "needle", 50, false, 0, false, true, true, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 2, "inverted files count wrong: {hits:?}");
         assert!(hits.iter().any(|h| h.contains("a.txt")), "{hits:?}");
         assert!(hits.iter().any(|h| h.contains("b.txt")), "{hits:?}");
         assert!(!hits.iter().any(|h| h.contains("c.txt")), "{hits:?}");
         // Cap counts files.
-        let (hits, truncated, n) = grep_capped(&dir, "needle", 1, false, 0, false, false, true, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, truncated, n) = grep_capped(&dir, "needle", 1, false, 0, false, false, true, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 1);
         assert!(truncated);
         assert_eq!(hits.len(), 1, "{hits:?}");
         // Context combination refuses by name.
-        let err = grep_capped(&dir, "needle", 50, false, 1, false, false, true, 0, 0, 0, false, false, false, false, false, false)
+        let err = grep_capped(&dir, "needle", 50, false, 1, false, false, true, 0, 0, 0, false, false, false, false, false, false, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("files_only"), "combo refusal unnamed: {err}");
@@ -3114,20 +3326,20 @@ mod tests {
             "alpha\nneedle one\ngamma\ncatalog scatter\na cat.\n",
         )
         .unwrap();
-        let (hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 0, false, true, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 0, false, true, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 4, "inverted count wrong: {hits:?}");
         assert!(!truncated);
         assert!(hits.iter().any(|h| h.contains("alpha")), "{hits:?}");
         assert!(!hits.iter().any(|h| h.contains("needle one")), "{hits:?}");
         // Word+invert: lines without a whole-word 'cat'.
-        let (hits, _, n) = grep_capped(&dir, "cat", 50, false, 0, true, true, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, _, n) = grep_capped(&dir, "cat", 50, false, 0, true, true, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 4, "word+invert count wrong: {hits:?}");
         assert!(hits.iter().any(|h| h.contains("alpha")), "{hits:?}");
         assert!(!hits.iter().any(|h| h.contains("a cat.")), "{hits:?}");
         assert!(hits.iter().any(|h| h.contains("catalog scatter")), "{hits:?}");
         // Zero selected under invert: no regex hint line.
         std::fs::write(dir.join("b.txt"), "a|b x\na|b y\n").unwrap();
-        let (hits, truncated, n) = grep_capped(&dir, "a|b", 50, false, 0, false, true, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, truncated, n) = grep_capped(&dir, "a|b", 50, false, 0, false, true, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 5, "invert should select every a.txt line: {hits:?}");
         assert!(!truncated);
         assert!(
@@ -3154,9 +3366,9 @@ mod tests {
             "catalog cat scatter\na cat.\ncat_underscore\n",
         )
         .unwrap();
-        let (hits, _, n) = grep_capped(&dir, "cat", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, _, n) = grep_capped(&dir, "cat", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 3, "substring count wrong: {hits:?}");
-        let (hits, _, n) = grep_capped(&dir, "cat", 50, false, 0, true, false, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, _, n) = grep_capped(&dir, "cat", 50, false, 0, true, false, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 2, "word count wrong: {hits:?}");
         assert!(hits.iter().any(|h| h.contains(":1:")), "{hits:?}");
         assert!(hits.iter().any(|h| h.contains(":2:")), "{hits:?}");
@@ -3166,7 +3378,7 @@ mod tests {
         );
         let long = format!("catalog {}{}", "x".repeat(600), " Cat.");
         std::fs::write(dir.join("long.txt"), format!("{long}\n")).unwrap();
-        let (hits, _, n) = grep_capped(&dir, "cat", 50, true, 0, true, false, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, _, n) = grep_capped(&dir, "cat", 50, true, 0, true, false, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert!(hits.iter().any(|h| h.contains("Cat.")), "CI word window missed valid occurrence: {hits:?}");
         assert!(
             !hits
@@ -3196,11 +3408,11 @@ mod tests {
             "alpha\nneedle one\ngamma\ndelta\nepsilon\nzeta\neta\ntheta needle\niota\n",
         )
         .unwrap();
-        let (hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 2);
         assert!(!truncated);
         assert!(hits.iter().all(|h| !h.contains("- ")), "{hits:?}");
-        let (hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 1, false, false, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, truncated, n) = grep_capped(&dir, "needle", 50, false, 1, false, false, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 2, "context inflated match count: {hits:?}");
         assert!(!truncated);
         let has = |s: &str| hits.iter().any(|h| h.contains(s));
@@ -3213,13 +3425,13 @@ mod tests {
         assert!(!has("delta") && !has("epsilon") && !has("zeta"), "out-of-window leaked: {hits:?}");
         // Overlapping windows emit each line once.
         std::fs::write(dir.join("b.txt"), "l1\nl2 needle\nl3\nl4 needle\nl5\nl6\nl7\n").unwrap();
-        let (hits, _, n) = grep_capped(&dir, "needle", 50, false, 2, false, false, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, _, n) = grep_capped(&dir, "needle", 50, false, 2, false, false, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 4);
         let bhits: Vec<&String> = hits.iter().filter(|h| h.contains("b.txt")).collect();
         assert_eq!(bhits.len(), 6, "overlapping windows duplicated lines: {bhits:?}");
         // Cap counts matches only: limit 1 shows first match's
         // window, probes the second, counts 1.
-        let (hits, truncated, n) = grep_capped(&dir, "needle", 1, false, 2, false, false, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, truncated, n) = grep_capped(&dir, "needle", 1, false, 2, false, false, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(n, 1);
         assert!(truncated);
         assert!(hits.iter().any(|h| h.contains("needle one")), "{hits:?}");
@@ -3293,21 +3505,21 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ab-grepci-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("auth.py"), "def OAuth2():\n    pass\n").unwrap();
-        let (hits, _, _) = grep_capped(&dir, "oauth2", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, _, _) = grep_capped(&dir, "oauth2", 50, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(real_hit_count(&hits), 0, "case-sensitive default leaked: {hits:?}");
-        let (hits, _, _) = grep_capped(&dir, "oauth2", 50, true, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, _, _) = grep_capped(&dir, "oauth2", 50, true, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert_eq!(real_hit_count(&hits), 1, "CI grep missed: {hits:?}");
         assert!(hits[0].contains("OAuth2"), "hit text wrong: {hits:?}");
         let long = format!("{}oAuTh2{}", "x".repeat(600), "y".repeat(10));
         std::fs::write(dir.join("long.txt"), format!("{long}\n")).unwrap();
-        let (hits, _, _) = grep_capped(&dir, "OAUTH2", 50, true, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, _, _) = grep_capped(&dir, "OAUTH2", 50, true, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert!(
             hits.iter().any(|h| h.contains("oAuTh2")),
             "long-line CI window missed match: {hits:?}"
         );
         let shifted = format!("{}needleCI{}", "İ".repeat(400), "z".repeat(10));
         std::fs::write(dir.join("shift.txt"), format!("{shifted}\n")).unwrap();
-        let (hits, _, _) = grep_capped(&dir, "needleci", 50, true, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, _, _) = grep_capped(&dir, "needleci", 50, true, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert!(
             hits.iter().any(|h| h.contains("needleCI")),
             "byte-shifted CI window missed match: {hits:?}"
@@ -3466,7 +3678,7 @@ mod tests {
         for i in 0..5 {
             std::fs::write(dir.join(format!("f{i}.txt")), format!("needle line{i}\n")).unwrap();
         }
-        let (hits, truncated, _) = grep_capped(&dir, "needle", 3, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false).unwrap();
+        let (hits, truncated, _) = grep_capped(&dir, "needle", 3, false, 0, false, false, false, 0, 0, 0, false, false, false, false, false, false, None).unwrap();
         assert!(truncated, "over-cap result not marked truncated: {hits:?}");
         assert_eq!(real_hit_count(&hits), 3, "cap count wrong: {hits:?}");
         assert!(
