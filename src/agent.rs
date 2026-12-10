@@ -290,7 +290,8 @@ impl<'a> Agent<'a> {
             None
         };
         let mut usage = (0u64, 0u64, 0.0f64, 0u64, 0u64);
-        let (summary, tool_output) = if is_list_cmd {
+        let mut direct_path = true;
+        let (mut summary, tool_output) = if is_list_cmd {
             plan.push("Inspect workspace tree (read-only)".into());
             tool_calls = 1;
             let (files, truncated, unreadable_dirs) = tools::list_files_capped(ws, 200);
@@ -496,12 +497,63 @@ impl<'a> Agent<'a> {
             }
         } else {
             // General task: model-driven loop.
+            direct_path = false;
             let (final_text, output, calls, u) =
                 self.run_llm_loop(prompt, approved_eff, &mut plan);
             tool_calls = calls;
             usage = u;
             (final_text, output)
         };
+
+        // Verify gate parity: the model loop gates every finish
+        // on --verify after a mutation, but direct-grammar
+        // mutations returned success with the command never run.
+        // Run the same gate here (same consent rule): pass is
+        // noted, failure is marked + lessoned below, no consent
+        // is labelled NOT RUN. Read-only direct commands and
+        // failed mutations never arm it.
+        let mut direct_verify_failed = false;
+        let direct_mutated = direct_path
+            && (summary.starts_with("Edited ")
+                || summary.starts_with("Wrote ")
+                || summary.starts_with("Appended ")
+                || summary.starts_with("Command finished."));
+        if direct_mutated && !self.cfg.verify_command.is_empty() {
+            plan.push(format!("Verify: {}", self.cfg.verify_command));
+            let consent = self.cfg.allow_shell || self.cfg.verify_trusted;
+            if !consent {
+                summary.push_str(
+                    "\nVerified: NOT RUN - shell execution not consented for the verify command (supply --verify directly or enable shell).",
+                );
+            } else {
+                tool_calls += 1;
+                match tools::run_shell_status(
+                    ws,
+                    &self.cfg.verify_command,
+                    consent,
+                    self.cfg.shell_timeout,
+                ) {
+                    Ok((_out, Some(0))) => {
+                        summary.push_str(&format!(
+                            "\nVerified: `{}` passed.",
+                            self.cfg.verify_command
+                        ));
+                    }
+                    Ok((out, code)) => {
+                        direct_verify_failed = true;
+                        summary.push_str(&format!(
+                            "\nVerify failed (exit {:?}): {}",
+                            code,
+                            truncate(&verify_outcome_line(&out), 160)
+                        ));
+                    }
+                    Err(e) => {
+                        direct_verify_failed = true;
+                        summary.push_str(&format!("\nVerify failed: {e}"));
+                    }
+                }
+            }
+        }
 
         // Reflexion coverage: direct-grammar failures (edit pattern
         // absent, read missing, shell blocked, ...) are trials too -
@@ -522,8 +574,16 @@ impl<'a> Agent<'a> {
             "Command timed out.",
         ]
         .iter()
-        .any(|p| summary.starts_with(p));
+        .any(|p| summary.starts_with(p))
+            || direct_verify_failed;
         if direct_failed {
+            // A verify failure's decisive line is the appended
+            // verdict, not the (successful) mutation headline.
+            let detail_line = if direct_verify_failed {
+                summary.lines().last().unwrap_or("").to_string()
+            } else {
+                first_line(&summary)
+            };
             append_lesson(
                 &self.cfg.workspace,
                 &self.cfg.lessons_file,
@@ -532,7 +592,7 @@ impl<'a> Agent<'a> {
                 prompt,
                 &format!(
                     "{} | tools={tool_calls} mutations=0",
-                    truncate(&first_line(&summary), 160)
+                    truncate(&detail_line, 160)
                 ),
                 self.cfg.api_key().as_deref(),
             );
@@ -3118,6 +3178,59 @@ mod tests {
         assert!(r.summary.contains("Edited"), "{}", r.summary);
         let excerpt = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true).unwrap();
         assert_eq!(excerpt.matches("direct_failed").count(), 1, "{excerpt}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_mutations_run_verify_gate() {
+        // Gate bypass: --verify armed only inside the model loop,
+        // so a direct-grammar edit/write/append (or `run`) finished
+        // "successfully" with the command never executed. Direct
+        // mutations must run the same gate (pass noted, failure
+        // marked + lessoned, no-consent labelled NOT RUN);
+        // read-only direct commands must not trigger it.
+        let dir = std::env::temp_dir().join(format!("ab-directverify-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        cfg.lessons_trusted = true;
+        cfg.verify_command = "grep -q fixed a.txt".to_string();
+        cfg.verify_trusted = true;
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("edit a.txt: hello => fixed", true);
+        assert!(r.summary.contains("Edited"), "{}", r.summary);
+        assert!(
+            r.summary.contains("Verified: `grep -q fixed a.txt` passed."),
+            "direct edit skipped verify: {}",
+            r.summary
+        );
+        // Failing verify: marked in the summary and lessoned.
+        cfg.verify_command = "grep -q absent a.txt".to_string();
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("edit a.txt: fixed => fixed2", true);
+        assert!(
+            r.summary.contains("Verify failed"),
+            "direct verify failure unmarked: {}",
+            r.summary
+        );
+        let excerpt = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true).unwrap();
+        assert!(excerpt.contains("direct_failed"), "lesson text: {excerpt}");
+        assert!(excerpt.contains("Verify failed"), "lesson lacks verify reason: {excerpt}");
+        // No consent: NOT RUN label, edit still applied.
+        cfg.verify_trusted = false;
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("edit a.txt: fixed2 => fixed3", true);
+        assert!(r.summary.contains("Verified: NOT RUN"), "{}", r.summary);
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "fixed3\n");
+        // Read-only direct command never arms the gate.
+        cfg.verify_trusted = true;
+        cfg.verify_command = "touch should_not_exist".to_string();
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("read a.txt", true);
+        assert!(!r.summary.contains("Verified"), "{}", r.summary);
+        assert!(!dir.join("should_not_exist").exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

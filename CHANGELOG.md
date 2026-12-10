@@ -7281,6 +7281,33 @@
   (CRUD, error classes, concurrency; agent
   suite 31 green). Scorecard:
   421/429 projects.
+- Direct-grammar mutations run the verify
+  gate: mapped from the verify-gate contract
+  (evaluator-optimizer loop; our own --help
+  promises "run after changes; finish only if
+  it passes"). The gate existed only inside
+  the model loop, so direct edit/write/append
+  and `run` commands returned success with
+  the verify command never executed. Direct
+  successes now run the same gate with the
+  same consent rule (allow_shell or a
+  CLI/env-trusted command): pass is noted in
+  the summary, failure is marked
+  `Verify failed (exit ..)` with the decisive
+  line and recorded as a direct_failed lesson
+  carrying the verdict line, and no consent
+  is labelled NOT RUN. Read-only direct
+  commands never arm it. Test
+  `direct_mutations_run_verify_gate` RED->GREEN.
+  Suites: 317 default / 345 http green, zero
+  warnings; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 429
+  recorded: static-site generator from
+  scratch (tools 7, errors 0, tok
+  52837+18165, cached 35500, reasoning 11975)
+  — PASS vs a hidden renderer (byte-identical
+  pages; agent suite 23 green). Scorecard:
+  422/430 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

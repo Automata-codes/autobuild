@@ -6063,6 +6063,21 @@
       "cost_usd": 0,
       "commit": "4d66627",
       "features": "reasoning-token accounting: usage details reasoning_tokens (completion/output details shapes) parsed into AssistantReply.reasoning_tokens with saturating retry-spent and loop accumulation; perf line appends reasoning N only when >0 (live dogfood showed reasoning 8898); run_bench PERF_RE captures reasoning_tokens per result; fresh-project build (HTTP notes API)"
+    },
+    {
+      "cycle": 429,
+      "date": "2026-12-09",
+      "project": "Static-site generator sitegen.py + tests from scratch",
+      "checker": "agent suite green (23 tests) plus hidden oracle with independent markdown renderer: headings/paragraphs/lists byte-identical pages, inline bold/italic/code/link, code-span immunity, HTML escaping, unmatched markers literal, title fallback, index ordering, empty site, reserved index.md/non-UTF-8 write-nothing, missing src and arg errors",
+      "result": "pass",
+      "perf_ms": 53951,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 52837,
+      "completion_tokens": 18165,
+      "cost_usd": 0,
+      "commit": "597ca03",
+      "features": "direct-grammar mutations now run the verify gate (parity with model loop): run status checked after Edited/Wrote/Appended/Command-finished summaries, consent = allow_shell||verify_trusted mirroring loop, pass noted, failure marked Verify failed + direct_failed lesson with verdict line, no-consent labelled NOT RUN, read-only direct commands never arm; new test direct_mutations_run_verify_gate; fresh-project build (static-site generator)"
     }
   ]
 }
