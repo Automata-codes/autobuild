@@ -156,6 +156,14 @@ pub trait Provider {
         tools: &[ToolDef],
     ) -> Result<AssistantReply, String>;
 
+    /// Whether this provider has stickily dropped its
+    /// reasoning request after empty replies (cycle 584;
+    /// http provider only, default false). Surfaced in
+    /// doctor so the degraded mode is visible (cycle 587).
+    fn reasoning_dropped(&self) -> bool {
+        false
+    }
+
     /// Single-shot convenience (older callers/tests): wraps `chat`.
     fn complete(
         &self,
@@ -433,6 +441,10 @@ pub struct HttpProvider {
 impl Provider for HttpProvider {
     fn name(&self) -> &str {
         "http"
+    }
+
+    fn reasoning_dropped(&self) -> bool {
+        self.drop_reasoning.load(std::sync::atomic::Ordering::Relaxed)
     }
     fn chat(
         &self,
@@ -2099,6 +2111,7 @@ mod tests {
         let r1 = provider.chat(&[Message::user("hi")], &[]).expect("turn 1 answers");
         assert_eq!(r1.content, "", "turn 1 stays empty (observed behavior)");
         assert_eq!(r1.completion_tokens, 16000, "turn 1 usage sums both attempts");
+        assert!(provider.reasoning_dropped(), "sticky flag must read back through the trait");
         let r2 = provider.chat(&[Message::user("again")], &[]).expect("turn 2 answers");
         assert_eq!(r2.content, "recovered");
         let bodies = rx.recv_timeout(std::time::Duration::from_secs(15)).expect("bodies");
@@ -2121,6 +2134,7 @@ mod tests {
         };
         let r1 = provider.chat(&[Message::user("hi")], &[]).expect("turn 1 answers");
         assert_eq!(r1.content, "", "silent stop returned as-is");
+        assert!(provider.reasoning_dropped(), "silent-stop drop must read back through the trait");
         let r2 = provider.chat(&[Message::user("again")], &[]).expect("turn 2 answers");
         assert_eq!(r2.content, "back");
         let bodies = rx.recv_timeout(std::time::Duration::from_secs(15)).expect("bodies");

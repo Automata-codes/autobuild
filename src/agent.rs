@@ -345,6 +345,10 @@ impl<'a> Agent<'a> {
         self.provider.name()
     }
 
+    pub fn provider_reasoning_dropped(&self) -> bool {
+        self.provider.reasoning_dropped()
+    }
+
     pub fn run(&mut self, prompt: &str, approved: bool) -> TurnResult {
         let started = Instant::now();
         let ws: &Path = &self.cfg.workspace;

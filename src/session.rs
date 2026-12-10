@@ -458,6 +458,7 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                 let line = doctor_with_usage(
                     cfg,
                     Some((agent.usage_turns(), p, c, cost)),
+                    agent.provider_reasoning_dropped(),
                 );
                 if writeln!(out, "  {line}").is_err() {
                     return;
@@ -921,7 +922,7 @@ fn endpoint_display_for(endpoint: &str, dialed: bool) -> String {
 }
 
 pub fn doctor(cfg: &Config) -> String {
-    doctor_with_usage(cfg, None)
+    doctor_with_usage(cfg, None, false)
 }
 
 /// Doctor line with an optional session-usage segment (turns,
@@ -931,6 +932,7 @@ pub fn doctor(cfg: &Config) -> String {
 fn doctor_with_usage(
     cfg: &Config,
     usage: Option<(usize, u64, u64, f64)>,
+    reasoning_dropped: bool,
 ) -> String {
     let api_key = cfg.api_key();
     let has_key = api_key.is_some();
@@ -1089,8 +1091,18 @@ fn doctor_with_usage(
         }
         _ => String::new(),
     };
+    // Sticky reasoning-drop state (cycle 587, presence-
+    // only like undo=/usage=): after empty-reply traps the
+    // http provider stops requesting reasoning for the
+    // rest of the session (cycle 584); that degraded mode
+    // must be visible instead of silent.
+    let reasoning_suffix = if reasoning_dropped {
+        " reasoning=dropped (sticky after empty replies)".to_string()
+    } else {
+        String::new()
+    };
     format!(
-        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}",
+        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}",
         workspace_display_for(&cfg.workspace),
         provider,
         model_display_for(&cfg.model),
@@ -1831,6 +1843,23 @@ mod tests {
         assert!(line.contains("sessions=blocked"), "blocked store unmarked: {line}");
         assert!(!line.contains("sessions=0"), "blocked store mislabeled as empty: {line}");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn doctor_shows_reasoning_dropped_state() {
+        // Sticky reasoning-drop state (cycle 587): once the
+        // provider has dropped its reasoning request after
+        // empty replies (cycle 584), doctor marks it
+        // (presence-only segment, like undo=/usage=);
+        // the normal state stays silent.
+        let cfg = Config::default();
+        assert!(
+            !doctor_with_usage(&cfg, None, false).contains("reasoning=dropped"),
+            "phantom reasoning segment"
+        );
+        let line = doctor_with_usage(&cfg, None, true);
+        assert!(line.contains("reasoning=dropped"), "dropped state unmarked: {line}");
+        assert!(line.contains("sticky"), "remedy/context unnamed: {line}");
     }
 
     #[test]

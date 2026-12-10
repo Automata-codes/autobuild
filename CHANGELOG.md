@@ -11859,6 +11859,34 @@
   checker (agent suite 19 green; exact
   values incl. 100 randomized cases).
   Scorecard: 577/587 projects.
+- Doctor surfaces the sticky reasoning-
+  drop state: follow-up to cycle 584,
+  whose degraded mode was invisible in
+  long sessions. The `Provider` trait
+  gains a default `reasoning_dropped()`
+  (false), `HttpProvider` overrides it
+  from the `drop_reasoning` AtomicBool,
+  `Agent::provider_reasoning_dropped`
+  exposes it, and the REPL `/doctor` line
+  appends a presence-only
+  `reasoning=dropped (sticky after empty
+  replies)` segment via
+  `doctor_with_usage` when set (like the
+  undo=/usage= segments). Tests:
+  trait-readback asserts added to
+  `reasoning_drop_is_sticky_across_turns`
+  (both triggers) and new
+  `doctor_shows_reasoning_dropped_state`,
+  RED->GREEN. Suites: 557 default / 591
+  http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 587 recorded: printable-strings
+  extractor CLI from scratch (tools 6,
+  errors 0, tok 56927+12446, cached
+  35128) — PASS vs a hidden oracle
+  checker (agent suite 45 green; exact
+  output incl. 80 randomized blobs).
+  Scorecard: 578/588 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

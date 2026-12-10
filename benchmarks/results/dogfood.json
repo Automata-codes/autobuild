@@ -8433,6 +8433,21 @@
       "cost_usd": 0,
       "commit": "20d5dd7",
       "features": "list_files gains exact-permission filter: optional mode (3-4 octal digit string parsed by shared tools::parse_octal_mode and agent-side mode_arg with typed-string validation) on agent+MCP list plus trailing mode=<octal> token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after the hardlink filter with a fourteenth exact count in list_files_capped_filtered and a shared list_mode_marker disclosure (0oNNN rendering); permission bits are mask 0o7777 of the entry own symlink_metadata (directories included). Schema property, description, and /tools syntax updated. Tests list_mode_option, list_files_mode_argument, list_mode_tool, direct_list_mode_token RED->GREEN. Suites now 556 default / 590 http green; release http build ok; mock oracles OK then 0/2. Dogfood: UUIDv5 CLI (tools 13, errors 0, tok 140312+16181, cached 119256, reasoning 10190) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 587,
+      "date": "2026-12-10",
+      "project": "Printable-strings extractor strings.py (--min/--offset) + tests from scratch",
+      "checker": "agent suite green (45 tests) plus hidden oracle checker: independent byte-scanner oracle matched exact output on hand-built blobs (offset/start/EOF edge runs, tab/newline as separators, min-length boundaries) and 80 randomized binary blobs with random --min/--offset/flag-order/separator choices; invalid --min forms, duplicate/unknown flags, missing and directory files refused as specified",
+      "result": "pass",
+      "perf_ms": 37358,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 56927,
+      "completion_tokens": 12446,
+      "cost_usd": 0,
+      "commit": "e21a082",
+      "features": "Doctor surfaces the sticky reasoning-drop state (cycle 587): Provider gains a default reasoning_dropped() (false), HttpProvider overrides it from the cycle-584 AtomicBool, Agent::provider_reasoning_dropped exposes it, and the REPL /doctor line appends a presence-only reasoning=dropped (sticky after empty replies) segment via doctor_with_usage when set - the degraded mode from cycle 584 is no longer silent in long sessions. Tests reasoning_drop_is_sticky_across_turns (trait readback asserts both triggers) and doctor_shows_reasoning_dropped_state RED->GREEN. Suites now 557 default / 591 http green; release http build ok; mock oracles OK then 0/2. Dogfood: strings extractor CLI (tools 6, errors 0, tok 56927+12446, cached 35128, reasoning 6622) PASS vs hidden oracle"
     }
   ]
 }
