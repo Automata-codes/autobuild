@@ -11942,6 +11942,32 @@
   checker argv-unpacking bug, diagnosed
   by manual reproduction).
   Scorecard: 580/590 projects.
+- One-shot runs note a sticky reasoning
+  drop: interactive users see the degraded
+  mode via `/doctor` (587) and `/model`
+  (588), but unattended one-shot runs
+  never render either. `main.rs` gains
+  `reasoning_drop_note(agent)` mirroring
+  the cycle-462 one-shot undo note: after
+  a one-shot run whose provider stickily
+  dropped reasoning (584), a stderr note
+  names it (`note: reasoning request was
+  dropped after empty replies in this run
+  (sticky for the session; /clear resets
+  it interactively)`) instead of leaving
+  it silent in logs. Test
+  `reasoning_drop_note_only_when_dropped`
+  RED->GREEN. Suites: 560 default / 594
+  http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 590 recorded: CRC-32 CLI from
+  scratch (tools 6, errors 0, tok
+  38536+6601, cached 24516) — PASS vs a
+  hidden oracle checker (agent suite 23
+  green; exact output incl. standard
+  check vectors and chunk-boundary
+  sizes).
+  Scorecard: 581/591 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

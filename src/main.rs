@@ -175,14 +175,59 @@ fn main() -> ExitCode {
                     ),
                 );
             }
+            // Degraded-mode discoverability (cycle 590):
+            // a run that ended with reasoning stickily
+            // dropped says so instead of leaving it silent
+            // in unattended logs.
+            if let Some(note) = reasoning_drop_note(&agent) {
+                let mut err = std::io::stderr().lock();
+                out_line(&mut err, note);
+            }
             ExitCode::SUCCESS
         }
     }
 }
 
+/// One-shot degraded-mode note (cycle 590): Some when the
+/// provider stickily dropped its reasoning request after
+/// empty replies during the run (cycle 584). Mirrors the
+/// one-shot undo note's discoverability role.
+fn reasoning_drop_note(agent: &Agent) -> Option<&'static str> {
+    agent.provider_reasoning_dropped().then_some(
+        "note: reasoning request was dropped after empty replies in this run (sticky for the session; /clear resets it interactively)\n",
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reasoning_drop_note_only_when_dropped() {
+        // One-shot degraded-mode note (cycle 590): silent
+        // normally; named only when the provider stickily
+        // dropped reasoning after empty replies (cycle 584).
+        let cfg = Config::default();
+        let mock_agent = Agent::with_provider(
+            Box::new(autobuild_lib::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        assert!(reasoning_drop_note(&mock_agent).is_none());
+        let http_agent = Agent::with_provider(
+            Box::new(autobuild_lib::provider::HttpProvider {
+                endpoint: "http://127.0.0.1:1/chat".to_string(),
+                model: "meta/muse-ember-1.1:free".to_string(),
+                api_key: "k".to_string(),
+                drop_reasoning: std::sync::atomic::AtomicBool::new(true),
+            }),
+            &cfg,
+        );
+        let note = reasoning_drop_note(&http_agent).expect("dropped provider must note");
+        assert!(note.contains("reasoning"), "{note}");
+        assert!(note.contains("dropped"), "{note}");
+    }
 
     #[test]
     fn init_reports_created_vs_existing() {
