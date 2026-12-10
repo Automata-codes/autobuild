@@ -11664,6 +11664,38 @@
   mutated/random decode strings with
   oracle-decided validity).
   Scorecard: 571/581 projects.
+- `list_files` gains mtime-range filter:
+  mapped from `find -newermt` (verified
+  locally; ours uses inclusive epoch-second
+  bounds on both ends, like the size range).
+  Agent and MCP list now accept
+  `min_mtime`/`max_mtime` and the direct
+  grammar trailing `min_mtime=<sec>` /
+  `max_mtime=<sec>` tokens (any order with
+  the existing list tokens; malformed
+  values fail by name): entries modified
+  outside the range are skipped after the
+  type filter with a tenth exact count in
+  `list_files_capped_filtered` and a shared
+  `list_mtime_marker` disclosure; inverted
+  ranges refuse by name; metadata is fetched
+  whenever mtime bounds are present, even
+  under name sort. Schema properties,
+  description, and `/tools` syntax updated.
+  Tests `list_mtime_option`,
+  `list_files_mtime_argument`, `list_mtime_tool`,
+  and `direct_list_mtime_token` RED->GREEN
+  (one test-helper fix: directory mtime via
+  read-only fd fallback). Suites: 540
+  default / 573 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 581 recorded: word-frequency
+  CLI from scratch (tools 8, errors 0, tok
+  64725+18588, cached 53536) — PASS vs a
+  hidden oracle checker (agent suite 39
+  green; exact output incl. 110 randomized
+  texts with random --top values).
+  Scorecard: 572/582 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -312,7 +312,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only"],
+        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_stat" => &["path"],
         "autobuild_write" => &["path", "content", "create_only"],
@@ -408,6 +408,18 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "dirs_only",
                 "{\"dirs_only\":true}",
             )?;
+            let min_mtime = invalid_u64_arg(
+                args,
+                "autobuild_list",
+                "min_mtime",
+                "{\"min_mtime\":1700000000}",
+            )?;
+            let max_mtime = invalid_u64_arg(
+                args,
+                "autobuild_list",
+                "max_mtime",
+                "{\"max_mtime\":1800000000}",
+            )?;
             let list_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                 .map_err(|e| e.to_string())?;
             let depth_opt = if let Some(d) = depth {
@@ -417,7 +429,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             } else {
                 Some(1)
             };
-            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped) =
+            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped) =
                 crate::tools::list_files_capped_filtered(
                     &list_root,
                     limit,
@@ -431,6 +443,8 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                     max_size,
                     files_only,
                     dirs_only,
+                    min_mtime,
+                    max_mtime,
                 )
                 .map_err(|e| e.to_string())?;
             let mut body = if f.is_empty() {
@@ -482,6 +496,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 body.push_str(&format!(
                     "\n{}",
                     crate::tools::list_type_marker(files_only, type_skipped)
+                ));
+            }
+            if mtime_skipped > 0 {
+                body.push_str(&format!(
+                    "\n{}",
+                    crate::tools::list_mtime_marker(min_mtime, max_mtime, mtime_skipped)
                 ));
             }
             Ok(body)
@@ -2857,6 +2877,42 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("files_only"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_mtime_tool() {
+        // MCP parity for mtime-range listing (cycle 581):
+        // inclusive epoch bounds with disclosure; inverted
+        // ranges refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listmtime-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let set_mtime = |path: &std::path::Path, secs: u64| {
+            let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            f.set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs))
+                .unwrap();
+        };
+        std::fs::write(dir.join("old.txt"), "x").unwrap();
+        set_mtime(&dir.join("old.txt"), 1_600_000_000);
+        std::fs::write(dir.join("new.txt"), "x").unwrap();
+        set_mtime(&dir.join("new.txt"), 1_900_000_000);
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"max_mtime":1700000000}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("old.txt"), "{r}");
+        assert!(!r.contains("new.txt"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"min_mtime":1800000000,"max_mtime":1700000000}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("min_mtime"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

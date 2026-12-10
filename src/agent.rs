@@ -400,8 +400,11 @@ impl<'a> Agent<'a> {
         let mut list_files_only: Option<bool> = None;
         let mut list_dirs_only: Option<bool> = None;
         let mut list_type_err: Option<String> = None;
+        let mut list_min_mtime: Option<u64> = None;
+        let mut list_max_mtime: Option<u64> = None;
+        let mut list_mtime_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..12 {
+        for _ in 0..14 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -605,6 +608,50 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_min_mtime.is_none() && list_mtime_err.is_none() {
+                if let Some(v) = last.strip_prefix("min_mtime=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    if !v.is_empty() && v.len() <= 19 && v.chars().all(|c| c.is_ascii_digit()) {
+                        list_min_mtime = v.parse::<u64>().ok();
+                        if list_min_mtime.is_none() {
+                            list_mtime_err = Some(format!(
+                                "invalid min_mtime value {v:?} (expected min_mtime=<epoch-seconds>)"
+                            ));
+                        }
+                    } else {
+                        list_mtime_err = Some(format!(
+                            "invalid min_mtime value {v:?} (expected min_mtime=<epoch-seconds>)"
+                        ));
+                    }
+                    continue;
+                }
+            }
+            if list_max_mtime.is_none() && list_mtime_err.is_none() {
+                if let Some(v) = last.strip_prefix("max_mtime=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    if !v.is_empty() && v.len() <= 19 && v.chars().all(|c| c.is_ascii_digit()) {
+                        list_max_mtime = v.parse::<u64>().ok();
+                        if list_max_mtime.is_none() {
+                            list_mtime_err = Some(format!(
+                                "invalid max_mtime value {v:?} (expected max_mtime=<epoch-seconds>)"
+                            ));
+                        }
+                    } else {
+                        list_mtime_err = Some(format!(
+                            "invalid max_mtime value {v:?} (expected max_mtime=<epoch-seconds>)"
+                        ));
+                    }
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -641,6 +688,9 @@ impl<'a> Agent<'a> {
             || list_files_only.is_some()
             || list_dirs_only.is_some()
             || list_type_err.is_some()
+            || list_min_mtime.is_some()
+            || list_max_mtime.is_some()
+            || list_mtime_err.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -747,6 +797,8 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_type_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_mtime_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else {
                     match &list_path_rest {
                         None => Ok(ws.to_path_buf()),
@@ -755,9 +807,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false)) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -813,6 +865,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_type_marker(list_files_only.unwrap_or(false), type_skipped)
+                        ));
+                    }
+                    if mtime_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_mtime_marker(list_min_mtime, list_max_mtime, mtime_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -2704,7 +2762,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -2810,6 +2868,18 @@ impl<'a> Agent<'a> {
                         "dirs_only",
                         "{\"dirs_only\":true}",
                     )?;
+                    let min_mtime = invalid_u64_arg(
+                        args,
+                        "list_files",
+                        "min_mtime",
+                        "{\"min_mtime\":1700000000}",
+                    )?;
+                    let max_mtime = invalid_u64_arg(
+                        args,
+                        "list_files",
+                        "max_mtime",
+                        "{\"max_mtime\":1800000000}",
+                    )?;
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let depth_opt = if let Some(d) = depth {
@@ -2819,7 +2889,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -2833,6 +2903,8 @@ impl<'a> Agent<'a> {
                             max_size,
                             files_only,
                             dirs_only,
+                            min_mtime,
+                            max_mtime,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -2884,6 +2956,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_type_marker(files_only, type_skipped)
+                        ));
+                    }
+                    if mtime_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_mtime_marker(min_mtime, max_mtime, mtime_skipped)
                         ));
                     }
                     Ok(body)
@@ -10224,6 +10302,51 @@ mod tests {
     }
 
     #[test]
+    fn list_files_mtime_argument() {
+        // Mtime-range listing (cycle 581): inclusive epoch
+        // bounds with disclosure; inverted ranges and
+        // wrong-typed values refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-listmtimeagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let set_mtime = |path: &std::path::Path, secs: u64| {
+            let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            f.set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs))
+                .unwrap();
+        };
+        std::fs::write(dir.join("old.txt"), "x").unwrap();
+        set_mtime(&dir.join("old.txt"), 1_600_000_000);
+        std::fs::write(dir.join("new.txt"), "x").unwrap();
+        set_mtime(&dir.join("new.txt"), 1_900_000_000);
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"min_mtime":1700000000}"#), true, &mut cache);
+        assert!(out.contains("new.txt"), "min_mtime kept missing:\n{out}");
+        assert!(!out.contains("old.txt"), "min_mtime leaked old:\n{out}");
+        assert!(out.contains("mtime range"), "mtime exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"min_mtime":1800000000,"max_mtime":1700000000}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("min_mtime"), "inverted range unnamed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"min_mtime":"1700000000"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: min_mtime"), "wrong-type min_mtime not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_reverse_argument() {
         // Reverse-order listing (cycle 571): reverse=true
         // flips the sorted order for any sort key (the ls -r
@@ -13173,6 +13296,47 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("files_only"),
             "direct files_only=x summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_mtime_token() {
+        // Direct-grammar mtime parity for list (cycle 581):
+        // trailing min_mtime=/max_mtime= tokens scope by
+        // modification time; malformed values fail by name.
+        let dir = std::env::temp_dir().join(format!("ab-listdirectmtime-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let set_mtime = |path: &std::path::Path, secs: u64| {
+            let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            f.set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs))
+                .unwrap();
+        };
+        std::fs::write(dir.join("old.txt"), "x").unwrap();
+        set_mtime(&dir.join("old.txt"), 1_600_000_000);
+        std::fs::write(dir.join("new.txt"), "x").unwrap();
+        set_mtime(&dir.join("new.txt"), 1_900_000_000);
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list min_mtime=1700000000", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("new.txt"), "direct min_mtime kept missing:\n{out}");
+        assert!(!out.contains("old.txt"), "direct min_mtime leaked old:\n{out}");
+        let r = agent.run("list max_mtime=1700000000", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("old.txt"), "direct max_mtime kept missing:\n{out}");
+        assert!(!out.contains("new.txt"), "direct max_mtime leaked new:\n{out}");
+        let r = agent.run("list min_mtime=x", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("min_mtime"),
+            "direct min_mtime=x summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

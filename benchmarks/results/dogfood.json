@@ -8343,6 +8343,21 @@
       "cost_usd": 0,
       "commit": "e2ce0f3",
       "features": "list_files gains type filter: optional files_only/dirs_only (the find -type sense) on agent+MCP list plus bare/=true/=false trailing tokens on the direct grammar (any order with existing list tokens; malformed values fail by name in the list arm), applied after size range with a ninth exact count in list_files_capped_filtered and a shared list_type_marker disclosure; setting both refuses by name. Schema properties, description, and /tools syntax updated. Tests list_type_option, list_files_type_argument, list_type_tool, direct_list_type_token RED->GREEN (one expectation corrected: loose bool parsing accepts quoted true by design, only non-boolean tokens refuse). Suites now 536 default / 569 http green; release http build ok; mock oracles OK then 0/2. Dogfood: Base64 CLI (tools 8, errors 0, tok 71677+15258, cached 57632, reasoning 8918) PASS vs hidden oracle; agent discovered the base64.py stdlib shadowing itself and hand-rolled the codec"
+    },
+    {
+      "cycle": 581,
+      "date": "2026-12-10",
+      "project": "Word-frequency CLI wordfreq.py (--top, file input) + tests from scratch",
+      "checker": "agent suite green (39 tests) plus hidden oracle checker: independent regex tokenizer/counter matched exact output on hand cases (tie-breaking, case folding, digit tokens, unicode separators), all --top validation forms, missing/dir/non-UTF-8 file refusals, usage errors, and 110 randomized texts with random --top values; one checker construction bug in the usage section corrected and rerun",
+      "result": "pass",
+      "perf_ms": 64307,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 64725,
+      "completion_tokens": 18588,
+      "cost_usd": 0,
+      "commit": "20b4d1f",
+      "features": "list_files gains mtime-range filter: optional min_mtime/max_mtime (inclusive epoch seconds, the find -newermt sense with inclusive bounds) on agent+MCP list plus trailing min_mtime=/max_mtime= tokens on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after the type filter with a tenth exact count in list_files_capped_filtered and a shared list_mtime_marker disclosure; inverted ranges refuse by name; metadata is now fetched whenever mtime bounds are present even under name sort. Schema properties, description, and /tools syntax updated. Tests list_mtime_option, list_files_mtime_argument, list_mtime_tool, direct_list_mtime_token RED->GREEN (one test-helper fix: directory mtime needs a read-only fd fallback). Suites now 540 default / 573 http green; release http build ok; mock oracles OK then 0/2. Dogfood: word-frequency CLI (tools 8, errors 0, tok 64725+18588, cached 53536, reasoning 13105) PASS vs hidden oracle"
     }
   ]
 }
