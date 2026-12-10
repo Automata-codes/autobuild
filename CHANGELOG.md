@@ -7308,6 +7308,38 @@
   — PASS vs a hidden renderer (byte-identical
   pages; agent suite 23 green). Scorecard:
   422/430 projects.
+- Deep compaction resurfaces recent reads:
+  mapped from context-engineering guidance
+  (provider engineering post on effective
+  context engineering, fetched this cycle) —
+  after compaction the agent should continue
+  with the summary plus its most recently
+  accessed files, and clearing old tool
+  results is the safest light-touch lever.
+  Our deep compaction dropped middle read
+  results outright and aggressive truncation
+  capped retained ones at 160 chars, so just-
+  inspected files vanished from context. The
+  last five successful read_file results are
+  now collected before dropping and
+  resurfaced in one bounded survivor system
+  message (1,200-char head+tail each via the
+  quantified clipper); a previous survivor is
+  replaced rather than stacked, and the
+  junction dropped-count stays exact after
+  replacement. Test
+  `deep_compaction_resurfaces_recent_reads`
+  RED->GREEN (two existing length pins updated
+  for the added survivor message). Suites:
+  318 default / 346 http green; release http
+  build ok; mock bench with oracles OK then
+  0/2. Dogfood cycle 430 recorded: multi-file
+  ledger bugfix (tools 8, errors 0, tok
+  30053+5863, cached 13368) — PASS vs a hidden
+  Decimal oracle (half-up rounding anchors,
+  strict dates, stable chronological balance;
+  pre-fix failures reproduced first).
+  Scorecard: 423/431 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -6078,6 +6078,21 @@
       "cost_usd": 0,
       "commit": "597ca03",
       "features": "direct-grammar mutations now run the verify gate (parity with model loop): run status checked after Edited/Wrote/Appended/Command-finished summaries, consent = allow_shell||verify_trusted mirroring loop, pass noted, failure marked Verify failed + direct_failed lesson with verdict line, no-consent labelled NOT RUN, read-only direct commands never arm; new test direct_mutations_run_verify_gate; fresh-project build (static-site generator)"
+    },
+    {
+      "cycle": 430,
+      "date": "2026-12-09",
+      "project": "Multi-file bugfix in synthetic ledger repo (ledger.py/report.py)",
+      "checker": "pre-fix suite reproduced 2 errors; post-fix agent suite green (4 tests) plus hidden Decimal oracle: half-up cent rounding incl 1.005/-1.005/(1.005)/2.675 anchors, invalid amounts raise ValueError (incl NaN/Infinity/exponent/comma forms), strict real-date validation (leap boundaries 1900/2000/2023/2024, unpadded/basic formats rejected), field-count errors, monthly string-key totals, stable chronological running balance, 30 randomized ledgers matched exactly",
+      "result": "pass",
+      "perf_ms": 21297,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 30053,
+      "completion_tokens": 5863,
+      "cost_usd": 0,
+      "commit": "c6834a0",
+      "features": "deep compaction resurfaces recent reads: last five successful read_file results collected before dropping and re-emitted in one bounded survivor system message (compact_head_tail 1200), replaced not stacked on repeat compactions, quantified dropped count stays exact after replacement; new test deep_compaction_resurfaces_recent_reads; fresh-project build (ledger bugfix)"
     }
   ]
 }

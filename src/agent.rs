@@ -2161,8 +2161,41 @@ fn deep_compact(messages: &mut Vec<Message>) {
         aggressive_compact(messages);
         return;
     }
-    let mut kept: Vec<Message> = messages[..=task_idx].to_vec();
-    let mut tail = messages[tail_start..].to_vec();
+    // Recently-read continuity: aggressive truncation caps every
+    // tool result at 160 chars and deep compaction drops middle
+    // reads outright, so files inspected moments ago vanish from
+    // context (context-engineering guidance: continue with the
+    // summary plus the most recently accessed files). Collect
+    // the last five successful read_file results BEFORE dropping,
+    // and resurface them in one bounded system message after the
+    // retained tail. A previous survivor is replaced, not stacked.
+    const SURVIVOR_PREFIX: &str = "Recently read files resurfacing after compaction (re-read for exact lines before editing):";
+    let is_survivor = |m: &Message| m.role == "system" && m.content.starts_with(SURVIVOR_PREFIX);
+    let mut recent: Vec<String> = Vec::new();
+    for m in messages.iter().rev() {
+        if recent.len() >= 5 {
+            break;
+        }
+        if m.role == "tool"
+            && m.tool_name.as_deref() == Some("read_file")
+            && !m.content.starts_with("ERROR")
+            && !recent.contains(&m.content)
+        {
+            recent.push(m.content.clone());
+        }
+    }
+    recent.reverse();
+    let original_len = messages.len();
+    let mut kept: Vec<Message> = messages[..=task_idx]
+        .iter()
+        .filter(|m| !is_survivor(m))
+        .cloned()
+        .collect();
+    let mut tail: Vec<Message> = messages[tail_start..]
+        .iter()
+        .filter(|m| !is_survivor(m))
+        .cloned()
+        .collect();
     // Drop leading orphan tool results / assistant tool-calls whose
     // counterpart was dropped: only keep tail from first user/system.
     while matches!(tail.first().map(|m| m.role.as_str()), Some("tool")) {
@@ -2171,14 +2204,23 @@ fn deep_compact(messages: &mut Vec<Message>) {
     // Quantified junction marker (house cap-marker policy): the
     // dropped middle must be visible in-context, or the model
     // cannot tell turns are missing - every other elision in
-    // this codebase states its size where it lands.
-    let dropped = messages.len() - kept.len() - tail.len();
+    // this codebase states its size where it lands. Counted
+    // after survivor replacement so the number stays exact.
+    let dropped = original_len - kept.len() - tail.len();
     if dropped > 0 {
         kept.push(Message::system(format!(
             "…[{dropped} earlier message(s) elided by compaction]…"
         )));
     }
     kept.extend(tail);
+    if !recent.is_empty() {
+        let mut block = String::from(SURVIVOR_PREFIX);
+        for content in &recent {
+            block.push_str("\n---\n");
+            block.push_str(&compact_head_tail(content, 1200));
+        }
+        kept.push(Message::system(block));
+    }
     *messages = kept;
     aggressive_compact(messages);
 }
@@ -6658,6 +6700,53 @@ mod tests {
     }
 
     #[test]
+    fn deep_compaction_resurfaces_recent_reads() {
+        // Compaction continuity (context-engineering guidance:
+        // after compaction the agent continues with the summary
+        // plus its most recently accessed files). Deep compaction
+        // dropped middle read results entirely and aggressive
+        // truncation cut retained ones to 160 chars, so the model
+        // had to re-read (or guess) files it had just inspected.
+        let mut msgs = vec![Message::system("s"), Message::user("Task: x")];
+        for i in 0..8 {
+            let mut a = Message::assistant("calling");
+            a.tool_calls = vec![crate::provider::ToolCall {
+                id: format!("c{i}"),
+                name: "read_file".to_string(),
+                arguments: "{}".to_string(),
+            }];
+            msgs.push(a);
+            msgs.push(Message::tool(
+                format!("FILE{i} {} END{i}", "y".repeat(400)),
+                &format!("c{i}"),
+                "read_file",
+            ));
+        }
+        deep_compact(&mut msgs);
+        let survivors: Vec<&Message> = msgs
+            .iter()
+            .filter(|m| m.content.contains("resurfacing after compaction"))
+            .collect();
+        assert_eq!(survivors.len(), 1, "exactly one survivor message: {:?}", msgs.iter().map(|m| m.role.clone()).collect::<Vec<_>>());
+        let s = &survivors[0].content;
+        // The five most recent reads survive with their tails
+        // intact (aggressive truncation alone would cap at 160).
+        for i in 3..8 {
+            assert!(s.contains(&format!("FILE{i}")), "read {i} head lost: {}", s.chars().take(120).collect::<String>());
+            assert!(s.contains(&format!("END{i}")), "read {i} tail lost");
+        }
+        // Older dropped reads are not resurfacing.
+        assert!(!s.contains("FILE0"), "stale read resurfaced: {}", s.chars().take(120).collect::<String>());
+        // Re-compacting replaces the survivor instead of stacking.
+        deep_compact(&mut msgs);
+        let n = msgs
+            .iter()
+            .filter(|m| m.content.contains("resurfacing after compaction"))
+            .count();
+        assert_eq!(n, 1, "survivor duplicated on second compaction");
+    }
+
+    #[test]
     fn deep_compaction_preserves_pairing() {
         let mut msgs = vec![Message::system("s"), Message::user("Task: x")];
         for i in 0..8 {
@@ -6671,8 +6760,9 @@ mod tests {
             msgs.push(Message::tool("y".repeat(500), &format!("c{i}"), "read_file"));
         }
         deep_compact(&mut msgs);
-        // Prefix 2 + quantified junction marker 1 + tail 6.
-        assert!(msgs.len() <= 9, "len {}", msgs.len());
+        // Prefix 2 + quantified junction marker 1 + tail 6 +
+        // recent-reads survivor 1.
+        assert!(msgs.len() <= 10, "len {}", msgs.len());
         assert_eq!(msgs[0].role, "system");
         assert_eq!(msgs[1].role, "user");
         // No orphan tool result at the head of the retained tail.
@@ -6702,9 +6792,10 @@ mod tests {
         }
         assert_eq!(msgs.len(), 18);
         deep_compact(&mut msgs);
-        // Kept: prefix 2 (system+task) + marker + tail 6 = 9;
-        // dropped middle = 10 messages, stated exactly.
-        assert_eq!(msgs.len(), 9, "roles: {:?}", msgs.iter().map(|m| m.role.clone()).collect::<Vec<_>>());
+        // Kept: prefix 2 (system+task) + marker + tail 6 +
+        // recent-reads survivor = 10; dropped middle = 10
+        // messages, stated exactly.
+        assert_eq!(msgs.len(), 10, "roles: {:?}", msgs.iter().map(|m| m.role.clone()).collect::<Vec<_>>());
         assert!(
             msgs.iter().any(|m| m.content.contains("10 earlier message(s) elided")),
             "dropped count unmarked: {:?}",
