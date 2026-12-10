@@ -1863,7 +1863,7 @@ impl<'a> Agent<'a> {
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
                 "list_files" => &["path", "limit"],
-                "read_file" => &["path", "offset", "limit"],
+                "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
                 "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive"],
@@ -1929,33 +1929,78 @@ impl<'a> Agent<'a> {
                         "limit",
                         "{\"path\":\"a.txt\",\"limit\":100}",
                     )?);
+                    let line = invalid_u64_arg(
+                        args,
+                        "read_file",
+                        "line",
+                        "{\"path\":\"a.txt\",\"line\":10}",
+                    )?;
+                    if line.is_some() && offset > 0 {
+                        return Err("invalid arg: line (read_file takes offset or line, not both; e.g. {\"path\":\"a.txt\",\"line\":10})".to_string());
+                    }
                     let cache_key =
                         format!("{}@{offset}#{limit}", normalize_cache_path(&path));
-                    if offset == 0 {
+                    if line.is_none() && offset == 0 {
                         if let Some(hit) = cache.get(&cache_key) {
                             return Ok(hit.clone());
                         }
                     }
-                    let (text, has_more) = tools::read_range_capped(ws, &path, offset, limit)
+                    let text = if let Some(l) = line {
+                        let start_line = (l as usize).max(1);
+                        let (text, has_more, total) = tools::read_line_range_capped(
+                            ws,
+                            &path,
+                            start_line,
+                            limit,
+                        )
                         .map_err(|e| e.to_string())?;
-                    let text = if has_more {
-                        let shown = text.chars().count();
-                        format!("{}\n{}", text, tools::read_page_marker(shown, offset))
-                    } else if text.is_empty() && offset > 0 {
-                        tools::read_page_eof_marker(offset)
-                    } else if text.is_empty() {
-                        tools::read_empty_file_marker()
+                        if has_more {
+                            let shown = text.chars().count();
+                            let next_line = start_line
+                                + text.matches('\n').count()
+                                + if text.is_empty() || text.ends_with('\n') {
+                                    0
+                                } else {
+                                    1
+                                };
+                            format!(
+                                "{}\n{}",
+                                text,
+                                tools::read_line_page_marker(shown, next_line)
+                            )
+                        } else if text.is_empty() {
+                            match total {
+                                Some(0) | None => tools::read_empty_file_marker(),
+                                Some(t) => tools::read_line_eof_marker(start_line, t),
+                            }
+                        } else {
+                            text
+                        }
                     } else {
-                        text
+                        let (text, has_more) =
+                            tools::read_range_capped(ws, &path, offset, limit)
+                                .map_err(|e| e.to_string())?;
+                        if has_more {
+                            let shown = text.chars().count();
+                            format!("{}\n{}", text, tools::read_page_marker(shown, offset))
+                        } else if text.is_empty() && offset > 0 {
+                            tools::read_page_eof_marker(offset)
+                        } else if text.is_empty() {
+                            tools::read_empty_file_marker()
+                        } else {
+                            text
+                        }
                     };
-                    cache.insert(cache_key.clone(), text.clone());
-                    // Bounded cache: paging a huge file would retain
-                    // every page forever (~8KiB each). Past 64 entries
-                    // drop all but the current page; re-reads simply
-                    // stream from disk again.
-                    if cache.len() > 64 {
-                        cache.clear();
-                        cache.insert(cache_key, text.clone());
+                    if line.is_none() {
+                        cache.insert(cache_key.clone(), text.clone());
+                        // Bounded cache: paging a huge file would retain
+                        // every page forever (~8KiB each). Past 64 entries
+                        // drop all but the current page; re-reads simply
+                        // stream from disk again.
+                        if cache.len() > 64 {
+                            cache.clear();
+                            cache.insert(cache_key, text.clone());
+                        }
                     }
                     Ok(text)
                 }
@@ -8734,6 +8779,42 @@ mod tests {
         assert!(out.contains("timed out after 1s"), "timeout marker missing:\n{out}");
         let out = agent.execute_tool(&call(r#"{"command":"echo hi","timeout":"5"}"#), true, &mut cache);
         assert!(out.contains("invalid arg: timeout"), "malformed timeout not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_file_line_window_argument() {
+        // Line-windowed read (cycle 536): start at a 1-based
+        // line instead of a character offset (the file-viewer
+        // model); offset+line together refuse by name;
+        // past-end lines get the quantified marker.
+        let dir = std::env::temp_dir().join(format!("ab-readline-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "one\ntwo\nthree\nfour\nfive\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "read_file".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"path":"a.txt","line":3}"#), true, &mut cache);
+        assert!(out.contains("three"), "line window missed:\n{out}");
+        assert!(!out.contains("two"), "window leaked earlier lines:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"path":"a.txt","line":2,"offset":5}"#), true, &mut cache);
+        assert!(out.contains("offset or line"), "both-present refusal unnamed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"path":"a.txt","line":"3"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: line"), "malformed line not refused:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"path":"a.txt","line":99}"#), true, &mut cache);
+        assert!(out.contains("no line 99"), "past-end marker missing:\n{out}");
+        assert!(out.contains("has 5 lines"), "total not quantified:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

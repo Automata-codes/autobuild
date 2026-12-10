@@ -7668,6 +7668,21 @@
       "cost_usd": 0,
       "commit": "4f9e0bc",
       "features": "compare headline discloses agents with no trial-1 records: the headline loop iterated only trial1_by_agent keys, so an agent present in official records only via repeat trials vanished from the published comparison silently; it now iterates every agent in the records and emits an explicit no-trial-1 disclosure line (repeat-trial consistency segment retained when applicable). Test test_agent_without_trial1_disclosed_in_headline RED->GREEN; bench tests 64->65 green; regenerating the real comparison is byte-identical (both current agents have trial-1 records); fresh-project build (JSON Pointer CLI)"
+    },
+    {
+      "cycle": 536,
+      "date": "2026-12-10",
+      "project": "Strict Base64 codec CLI b64.py + tests from scratch",
+      "checker": "agent suite green (29 tests) plus hidden oracle checker: independent manual-validation oracle matched exact bytes on RFC 4648 vectors both alphabets and directions, canonicality rejections (unpadded, 3 pads, non-canonical pad bits Zh==, cross-alphabet, whitespace/newline), 60 randomized unicode texts (encode both alphabets + round-trips) and 80 randomized mutated decode inputs; arg errors verified. Checker-side bug corrected with rerun: NUL byte in an argv test text (impossible via exec)",
+      "result": "pass",
+      "perf_ms": 118618,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 56697,
+      "completion_tokens": 22982,
+      "cost_usd": 0,
+      "commit": "b3f31b2",
+      "features": "read_file gains line-windowed reads (line param, 1-based) on agent+MCP surfaces: the paged-read loop was generalized behind a WindowStart enum (Chars/Lines) preserving char-offset behavior bit-for-bit; past-end lines return a quantified marker (no line N, file has T lines, T exact from the EOF scan); continuation markers suggest the next line; offset>0+line refuses by name; strict u64 validation; line reads bypass the offset-keyed read cache; schema property updated. Tests read_line_range_windows_by_line, read_file_line_window_argument, read_line_window_tool RED->GREEN; fresh-project build (base64 CLI)"
     }
   ]
 }

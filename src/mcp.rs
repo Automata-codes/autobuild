@@ -311,7 +311,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // silently ignored.
     let allowed: &[&str] = match name {
         "autobuild_list" => &["path", "limit"],
-        "autobuild_read" => &["path", "offset", "limit"],
+        "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
         "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive"],
@@ -372,6 +372,44 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "limit",
                 "{\"path\":\"a.txt\",\"limit\":100}",
             )?);
+            let line = invalid_u64_arg(
+                args,
+                "autobuild_read",
+                "line",
+                "{\"path\":\"a.txt\",\"line\":10}",
+            )?;
+            if line.is_some() && offset > 0 {
+                return Err("invalid arg: line (autobuild_read takes offset or line, not both; e.g. {\"path\":\"a.txt\",\"line\":10})".to_string());
+            }
+            if let Some(l) = line {
+                let start_line = (l as usize).max(1);
+                return crate::tools::read_line_range_capped(ws, &path, start_line, limit)
+                    .map(|(text, has_more, total)| {
+                        if has_more {
+                            let shown = text.chars().count();
+                            let next_line = start_line
+                                + text.matches('\n').count()
+                                + if text.is_empty() || text.ends_with('\n') {
+                                    0
+                                } else {
+                                    1
+                                };
+                            format!(
+                                "{}\n{}",
+                                text,
+                                crate::tools::read_line_page_marker(shown, next_line)
+                            )
+                        } else if text.is_empty() {
+                            match total {
+                                Some(0) | None => crate::tools::read_empty_file_marker(),
+                                Some(t) => crate::tools::read_line_eof_marker(start_line, t),
+                            }
+                        } else {
+                            text
+                        }
+                    })
+                    .map_err(|e| e.to_string());
+            }
             crate::tools::read_range_capped(ws, &path, offset, limit)
                 .map(|(text, has_more)| {
                     if has_more {
@@ -1535,6 +1573,32 @@ mod tests {
         );
         assert!(r.contains("timed out after 1s"), "{r}");
         assert!(r.contains("\"isError\":true"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_line_window_tool() {
+        // MCP parity for the agent read_file line window:
+        // line starts the page; offset+line together refuse.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-readline-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "one\ntwo\nthree\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_read","arguments":{"path":"a.txt","line":2}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("two"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_read","arguments":{"path":"a.txt","line":2,"offset":1}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("offset or line"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

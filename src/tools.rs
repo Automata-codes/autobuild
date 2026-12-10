@@ -255,6 +255,63 @@ pub fn read_range_capped(
     offset: usize,
     max_chars: usize,
 ) -> Result<(String, bool), ToolError> {
+    read_window_capped(workspace, rel, WindowStart::Chars(offset), max_chars)
+        .map(|(s, more, _)| (s, more))
+}
+
+/// Window start for `read_window_capped`: a character offset
+/// (the historical paging contract) or a 1-based line number
+/// (cycle 536, the file-viewer model: start reading AT a line
+/// instead of counting characters to it).
+enum WindowStart {
+    Chars(usize),
+    Line(usize),
+}
+
+/// Line-windowed read: at most `max_chars` starting at 1-based
+/// `start_line`. Returns (text, has_more, total_lines) where
+/// total_lines is Some only when the scan reached EOF (the
+/// exact line count for the past-end marker); None when the
+/// page filled first. A start_line past the last line yields
+/// ("", false, Some(total)).
+pub fn read_line_range_capped(
+    workspace: &Path,
+    rel: &str,
+    start_line: usize,
+    max_chars: usize,
+) -> Result<(String, bool, Option<usize>), ToolError> {
+    read_window_capped(
+        workspace,
+        rel,
+        WindowStart::Line(start_line.max(1)),
+        max_chars,
+    )
+}
+
+/// Disclosure marker for a past-end line window: states the
+/// requested line and the file's exact line total (both known
+/// because the scan reached EOF), mirroring
+/// `read_page_eof_marker`.
+pub fn read_line_eof_marker(line: usize, total: usize) -> String {
+    format!(
+        "[… no line {line} (file has {total} lines) — re-read with line=1 to see the start …]"
+    )
+}
+
+/// Disclosure marker for a partial line-window page: shown-char
+/// count plus the next line to continue from.
+pub fn read_line_page_marker(shown_chars: usize, next_line: usize) -> String {
+    format!(
+        "[… {shown_chars} chars shown; more available — read again with line={next_line} …]"
+    )
+}
+
+fn read_window_capped(
+    workspace: &Path,
+    rel: &str,
+    start: WindowStart,
+    max_chars: usize,
+) -> Result<(String, bool, Option<usize>), ToolError> {
     use std::io::Read as _;
     let path = resolve_inside(workspace, rel)?;
     if !path.exists() {
@@ -262,16 +319,39 @@ pub fn read_range_capped(
     }
     let file = open_regular_file(&path)?;
     let mut reader = std::io::BufReader::with_capacity(8192, file);
-    let target = offset.saturating_add(max_chars);
+    let (offset, target) = match start {
+        WindowStart::Chars(o) => (o, o.saturating_add(max_chars)),
+        WindowStart::Line(_) => (0, usize::MAX),
+    };
+    let line_start = match start {
+        WindowStart::Line(sl) => sl,
+        WindowStart::Chars(_) => 1,
+    };
     let mut out = String::new();
     let mut seen: usize = 0;
+    let mut pushed: usize = 0;
+    let mut newlines: usize = 0;
+    let mut last_char: Option<char> = None;
+    let mut probed = false;
+    let mut hit_eof = false;
     let mut buf: Vec<u8> = Vec::new();
     let mut pos: usize = 0;
     let mut eof = false;
     let mut probed_binary = false;
-    while seen <= target {
+    loop {
+        // Termination mirrors the old `while seen <= target`
+        // for char windows; line windows stop one probed
+        // in-window char past a full page.
+        let done = match start {
+            WindowStart::Chars(_) => seen > target,
+            WindowStart::Line(_) => probed,
+        };
+        if done {
+            break;
+        }
         if pos >= buf.len() {
             if eof {
+                hit_eof = true;
                 break;
             }
             buf.clear();
@@ -308,10 +388,25 @@ pub fn read_range_capped(
         if pos + expected > buf.len() {
             if eof {
                 // Incomplete trailing sequence: one replacement char.
-                if seen >= offset && seen < target {
-                    out.push('\u{FFFD}');
+                match start {
+                    WindowStart::Chars(_) => {
+                        if seen >= offset && seen < target {
+                            out.push('\u{FFFD}');
+                        }
+                    }
+                    WindowStart::Line(_) => {
+                        if newlines + 1 >= line_start {
+                            if pushed < max_chars {
+                                out.push('\u{FFFD}');
+                            } else {
+                                probed = true;
+                            }
+                        }
+                    }
                 }
+                last_char = Some('\u{FFFD}');
                 seen += 1;
+                hit_eof = true;
                 break;
             }
             // Character straddles the chunk boundary: keep the tail
@@ -333,12 +428,43 @@ pub fn read_range_capped(
             Err(_) => ('\u{FFFD}', 1),
         };
         pos += consumed;
-        if seen >= offset && seen < target {
-            out.push(ch);
+        match start {
+            WindowStart::Chars(_) => {
+                if seen >= offset && seen < target {
+                    out.push(ch);
+                }
+            }
+            WindowStart::Line(_) => {
+                if newlines + 1 >= line_start {
+                    if pushed < max_chars {
+                        out.push(ch);
+                        pushed += 1;
+                    } else {
+                        probed = true;
+                    }
+                }
+            }
         }
+        if ch == '\n' {
+            newlines += 1;
+        }
+        last_char = Some(ch);
         seen += 1;
     }
-    Ok((out, seen > target))
+    let has_more = match start {
+        WindowStart::Chars(_) => seen > target,
+        WindowStart::Line(_) => probed,
+    };
+    let total = if matches!(start, WindowStart::Line(_)) && hit_eof {
+        Some(if seen == 0 {
+            0
+        } else {
+            newlines + if last_char == Some('\n') { 0 } else { 1 }
+        })
+    } else {
+        None
+    };
+    Ok((out, has_more, total))
 }
 
 /// Atomic whole-file write: serialize to an exclusive temp file
@@ -1582,6 +1708,54 @@ mod tests {
         std::fs::write(dir.join("big.txt"), "0123456789".repeat(100)).unwrap();
         assert_eq!(read_range(&dir, "big.txt", 10, 10).unwrap(), "0123456789");
         assert_eq!(read_range(&dir, "big.txt", 9999, 10).unwrap(), "");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_line_range_windows_by_line() {
+        // Line-windowed reads (cycle 536): start at a 1-based
+        // line, page by characters from there; past-end lines
+        // report the exact total; multibyte prefixes and
+        // binary refusal behave as on the char path.
+        let dir = std::env::temp_dir().join(format!("ab-readlinewin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "one\ntwo\nthree\nfour\nfive\n").unwrap();
+        let (t, more, total) = read_line_range_capped(&dir, "a.txt", 1, 1000).unwrap();
+        assert_eq!(t, "one\ntwo\nthree\nfour\nfive\n");
+        assert!(!more);
+        assert_eq!(total, Some(5));
+        let (t, more, total) = read_line_range_capped(&dir, "a.txt", 3, 4).unwrap();
+        assert_eq!(t, "thre");
+        assert!(more);
+        assert_eq!(total, None);
+        let (t, more, _) = read_line_range_capped(&dir, "a.txt", 5, 1000).unwrap();
+        assert_eq!(t, "five\n");
+        assert!(!more);
+        let (t, more, total) = read_line_range_capped(&dir, "a.txt", 6, 1000).unwrap();
+        assert_eq!(t, "");
+        assert!(!more);
+        assert_eq!(total, Some(5));
+        // No trailing newline: last line still counts.
+        std::fs::write(dir.join("b.txt"), "x\nyy").unwrap();
+        let (t, _, total) = read_line_range_capped(&dir, "b.txt", 3, 1000).unwrap();
+        assert_eq!(t, "");
+        assert_eq!(total, Some(2));
+        let (t, _, _) = read_line_range_capped(&dir, "b.txt", 2, 1000).unwrap();
+        assert_eq!(t, "yy");
+        // Multibyte prefix: line start lands on a char boundary.
+        std::fs::write(dir.join("c.txt"), "éé\nsecond\n").unwrap();
+        let (t, _, _) = read_line_range_capped(&dir, "c.txt", 2, 1000).unwrap();
+        assert_eq!(t, "second\n");
+        // Empty file: total 0.
+        std::fs::write(dir.join("empty.txt"), "").unwrap();
+        let (t, _, total) = read_line_range_capped(&dir, "empty.txt", 1, 1000).unwrap();
+        assert_eq!(t, "");
+        assert_eq!(total, Some(0));
+        // Binary refusal parity with the char path.
+        let mut bin = vec![0x89u8, b'P', b'N', b'G'];
+        bin.extend_from_slice(&[0u8; 64]);
+        std::fs::write(dir.join("img.png"), &bin).unwrap();
+        assert!(read_line_range_capped(&dir, "img.png", 2, 1000).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

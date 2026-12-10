@@ -10137,6 +10137,42 @@
   cached 131392) — PASS vs a hidden RFC
   6901 oracle checker (agent suite 34
   green). Scorecard: 527/536 projects.
+- `read_file` gains line-windowed reads:
+  mapped from agent-computer-interface
+  design (SWE-agent paper, fetched cycles
+  532-534) — its file viewer presents a
+  window of at most 100 lines and moves
+  with scroll/goto line commands, because
+  agents localize by line, not by counting
+  characters through a file. Autobuild's
+  paged read only offered char offsets, so
+  reaching line 400 meant reading (and
+  paying for) everything before it. Agent
+  and MCP `read` now accept `line`
+  (1-based): the streaming decoder was
+  generalized behind a `WindowStart`
+  enum (Chars/Lines) with char-offset
+  behavior preserved bit-for-bit; past-end
+  lines return a quantified marker (`no
+  line N (file has T lines)`, T exact from
+  the EOF scan); continuation markers
+  suggest the next line; `offset>0`+`line`
+  refuses by name; strict u64 validation;
+  line reads bypass the offset-keyed read
+  cache. Schema property added. Tests
+  `read_line_range_windows_by_line`,
+  `read_file_line_window_argument`, and
+  `read_line_window_tool` RED->GREEN.
+  Suites: 397 default / 430 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 536
+  recorded: strict Base64 codec CLI from
+  scratch (tools 8, errors 0, tok
+  56697+22982, cached 45344) — PASS vs a
+  hidden oracle checker (agent suite 29
+  green; checker-side fixture bug
+  corrected with rerun). Scorecard:
+  528/537 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
