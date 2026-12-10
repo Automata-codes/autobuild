@@ -10209,6 +10209,35 @@
   green; checker-oracle range-constant bug
   corrected with rerun — agent correct).
   Scorecard: 529/538 projects.
+- Direct grep grammar gains `-i`/`-C`
+  flags: mapped from the primary grep
+  manual (fetched this cycle) — `-i,
+  --ignore-case` and `-C NUM,
+  --context=NUM` are the canonical
+  spellings. Cycles 531/537 added
+  case-insensitivity and context to the
+  model tool surfaces but explicitly left
+  the REPL direct grammar case-sensitive
+  with no context, so the typed-command
+  surface lagged the tools. Leading `-i`
+  and `-C<n>`/`-C <n>` tokens before the
+  needle now apply both (anything else
+  stops flag parsing, so dash-led needles
+  like `-insulated` stay literal), wired
+  into the direct `grep_capped` call; the
+  `/tools` syntax fragment now reads
+  `grep [-i] [-C<n>] <term> [in <path>]`.
+  Test `direct_grep_flags_i_and_context`
+  RED->GREEN. Suites: 401 default / 434
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 538 recorded: RFC 3986 URI
+  parser/resolver CLI from scratch (tools
+  5, errors 0, tok 52620+27068, cached
+  38840) — PASS vs a hidden oracle checker
+  (agent suite 40 green; every RFC 3986
+  section 5.4.1/5.4.2 example matched).
+  Scorecard: 530/539 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

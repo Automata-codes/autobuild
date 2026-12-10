@@ -7698,6 +7698,21 @@
       "cost_usd": 0,
       "commit": "669463e",
       "features": "grep gains context lines: optional context param (default 0 = historical matches-only) on agent+MCP grep, clamped 0..=10 via grep_context_effective; matches keep path:line: style, context lines take path-line- separators with head-capped content; overlapping windows emit each line once; grep_capped now returns the exact match count (context lines never inflate the cap marker - dispatchers use it instead of counting hit lines); cap truncates by matches with the same probe disclosure; a cap-suppressed match inside a shown window displays as context (disclosed by the truncation marker). Tests grep_context_windows, grep_tool_context_argument, grep_context_tool RED->GREEN; fresh-project build (IP classifier CLI)"
+    },
+    {
+      "cycle": 538,
+      "date": "2026-12-10",
+      "project": "RFC 3986 URI parser/resolver CLI uri.py + tests from scratch",
+      "checker": "agent suite green (40 tests) plus hidden oracle checker: independent section 5.2.2/5.2.3/5.2.4/5.3 implementation matched exact outputs on every RFC 3986 section 5.4.1 normal and 5.4.2 abnormal example (base http://a/b/c/d;p?q), 24 parse decompositions (userinfo/port/IP-literal/empty authority+query+fragment distinctions), 17 invalid forms, relative-base rejection, and 180 randomized base/reference pairs + parses",
+      "result": "pass",
+      "perf_ms": 82968,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 52620,
+      "completion_tokens": 27068,
+      "cost_usd": 0,
+      "commit": "03c949b",
+      "features": "direct grep grammar gains -i/-C flags completing tool parity (cycles 531/537 left the direct surface behind): leading -i and -C<n>/-C <n> tokens are stripped before the needle (anything else stops flag parsing so dash-led needles stay literal), wired into grep_capped case_insensitive/context; /tools syntax fragment updated to grep [-i] [-C<n>] <term> [in <path>]. Test direct_grep_flags_i_and_context RED->GREEN; fresh-project build (URI parser/resolver CLI)"
     }
   ]
 }

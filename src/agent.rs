@@ -546,6 +546,56 @@ impl<'a> Agent<'a> {
                 }
                 None => (rest.trim().to_string(), None),
             };
+            // Leading flag tokens (the standard spellings):
+            // -i and -C<n> / -C <n> before the needle apply
+            // case-insensitivity/context (tool-flag parity on
+            // the direct surface, cycles 531/537). Anything
+            // else stops flag parsing, so dash-led needles
+            // (e.g. "-insulated") stay literal.
+            let (needle, case_insensitive, context) = {
+                let mut s = needle.as_str();
+                let mut ci = false;
+                let mut ctx = 0usize;
+                loop {
+                    let t = s.trim_start();
+                    if let Some(r) = t.strip_prefix("-i ") {
+                        ci = true;
+                        s = r;
+                        continue;
+                    }
+                    if t == "-i" {
+                        ci = true;
+                        s = "";
+                        break;
+                    }
+                    if let Some(r) = t.strip_prefix("-C") {
+                        let ndig: String =
+                            r.chars().take_while(|c| c.is_ascii_digit()).collect();
+                        if !ndig.is_empty() && ndig.len() <= 9 {
+                            ctx = tools::grep_context_effective(
+                                Some(ndig.parse().unwrap_or(0)),
+                            );
+                            s = &r[ndig.len()..];
+                            continue;
+                        }
+                        if r.starts_with(char::is_whitespace) {
+                            let after = r.trim_start();
+                            let ndig2: String =
+                                after.chars().take_while(|c| c.is_ascii_digit()).collect();
+                            if !ndig2.is_empty() && ndig2.len() <= 9 {
+                                ctx = tools::grep_context_effective(
+                                    Some(ndig2.parse().unwrap_or(0)),
+                                );
+                                s = &after[ndig2.len()..];
+                                continue;
+                            }
+                        }
+                    }
+                    s = t;
+                    break;
+                }
+                (s.trim().to_string(), ci, ctx)
+            };
             plan.push(match &scope_path {
                 Some(p) => format!("Search {p} text for {needle:?} (read-only)"),
                 None => format!("Search workspace text for {needle:?} (read-only)"),
@@ -558,7 +608,7 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
-                Ok(root) => match tools::grep_capped(&root, &needle, 50, false, 0) {
+                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context) {
                     Ok((hits, truncated, n)) => {
                         let body = if hits.is_empty() {
                             "(no matches)".to_string()
@@ -9912,6 +9962,50 @@ mod tests {
             "escape scope not refused by name:\n{}",
             r.summary
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grep_flags_i_and_context() {
+        // Direct-grammar parity with the grep tool flags:
+        // leading -i / -C<n> tokens before the needle (the
+        // standard spellings) apply case-insensitivity and
+        // context lines; a needle merely starting with the
+        // letters -i stays literal.
+        let dir = std::env::temp_dir().join(format!("ab-grepdirectflags-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("src")).unwrap();
+        std::fs::write(
+            dir.join("src/a.txt"),
+            "alpha\ndef OAuth2():\n-insulated needle\ngamma\n",
+        )
+        .unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep -i oauth2", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("OAuth2"), "-i direct grep missed:\n{out}");
+        let r = agent.run("grep OAUTH2", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(!out.contains("OAuth2"), "case-sensitive default leaked:\n{out}");
+        let r = agent.run("grep -C1 OAuth2", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("-1- alpha"), "direct context missing:\n{out}");
+        assert!(
+            out.contains(":2: def OAuth2():"),
+            "direct match style missing:\n{out}"
+        );
+        let r = agent.run("grep -i oauth2 in src", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("OAuth2"), "-i with scope missed:\n{out}");
+        let r = agent.run("grep -insulated", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("-insulated needle"), "dash needle mangled:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
