@@ -6168,6 +6168,21 @@
       "cost_usd": 0,
       "commit": "90cff23",
       "features": "grep zero-hit regex hint: regex-shaped needles (alternation/wildcard/class escapes/anchors/inline flags) with zero literal hits now return an actionable [hint:] marker naming the literal contract and the run_shell grep -E remedy; suppressed exactly by any literal hit; real_hit_count excludes hints; new test grep_regex_shaped_zero_hits_gets_hint; fresh-project build (cron calculator)"
+    },
+    {
+      "cycle": 436,
+      "date": "2026-12-09",
+      "project": "SQLite task tracker CLI tasks.py + tests from scratch",
+      "checker": "agent suite green (32 tests) plus hidden sequence oracle over separate processes: add/list with priority+due ordering (dateless last \u2014 checker initially expected dateless first, corrected openly), stats/overdue transitions, done/reopen idempotence, delete id non-reuse, title stripping, strict due validation (Feb 30, non-leap Feb 29, unpadded), exact error classes including uncreatable db path",
+      "result": "pass",
+      "perf_ms": 133303,
+      "tools": 9,
+      "tool_errors": 0,
+      "prompt_tokens": 100056,
+      "completion_tokens": 26593,
+      "cost_usd": 0,
+      "commit": "6194dab",
+      "features": "read_file refuses binary content: NUL-in-window probe (same heuristic grep skips on) now returns actionable Denied naming the run_shell remedy instead of lossy garble; NUL-free invalid UTF-8 stays lossy text; new test read_file_refuses_binary_content_actionably; fresh-project build (SQLite task tracker)"
     }
   ]
 }

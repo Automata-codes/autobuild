@@ -7480,6 +7480,32 @@
   semantics, leap days, randomized
   expressions; agent suite 93 green).
   Scorecard: 428/436 projects.
+- read_file refuses binary content: mapped
+  from agent-interface guidance (provider
+  engineering post on building effective
+  agents, fetched this cycle; Appendix 2 —
+  poka-yoke tools, obvious usage, invest in
+  the agent-computer interface like the HCI).
+  Reading a binary file returned lossy
+  replacement-char garble for the model to
+  reason over: wasted tokens inviting
+  hallucination. read_file_probe now refuses
+  NUL-in-window content (the same heuristic
+  grep skips on) with an actionable message
+  naming the run_shell remedy; invalid UTF-8
+  without NULs stays lossy text exactly as
+  before. Test
+  `read_file_refuses_binary_content_actionably`
+  RED->GREEN. Suites: 322 default / 350 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 436
+  recorded: SQLite task tracker CLI from
+  scratch (tools 9, errors 0, tok
+  100056+26593, cached 72712) — PASS vs a
+  hidden sequence oracle (ordering/stats/
+  idempotence across processes; agent suite
+  32 green; one checker expectation corrected
+  openly). Scorecard: 429/437 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

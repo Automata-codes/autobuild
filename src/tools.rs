@@ -149,6 +149,16 @@ pub fn read_file_probe(
     if truncated {
         bytes.truncate(max_bytes);
     }
+    // Binary content (NUL in the probe window — the same
+    // heuristic grep skips on) refuses actionably instead of
+    // returning lossy replacement-char garble for the model to
+    // reason over. Invalid UTF-8 without NULs stays lossy text.
+    if looks_binary(&bytes) {
+        return Err(ToolError::Denied(format!(
+            "{} looks binary (NUL bytes in content); not loaded as text - use run_shell to inspect it (e.g. file or xxd)",
+            path.display()
+        )));
+    }
     let shown = bytes.len();
     Ok((String::from_utf8_lossy(&bytes).to_string(), shown, truncated))
 }
@@ -1211,6 +1221,32 @@ mod tests {
         std::fs::write(dir.join("normal.txt"), "hello\n").unwrap();
         let (text, shown, truncated) = read_file_probe(&dir, "normal.txt", 1024).unwrap();
         assert_eq!((text.as_str(), shown, truncated), ("hello\n", 6, false));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn read_file_refuses_binary_content_actionably() {
+        // ACI poka-yoke: reading a binary file returned lossy
+        // replacement-char garble the model then had to reason
+        // over — wasted tokens inviting hallucination. Binary
+        // content (NUL in the probe window, same heuristic grep
+        // skips on) now refuses with the remedy named. Invalid
+        // UTF-8 without NULs is still lossy text (pinned).
+        let dir = std::env::temp_dir().join(format!("ab-readbin-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut png = vec![0x89u8, b'P', b'N', b'G'];
+        png.extend_from_slice(&[0u8; 64]);
+        png.extend_from_slice(b"IHDRgarbage");
+        std::fs::write(dir.join("img.png"), &png).unwrap();
+        let err = read_file_probe(&dir, "img.png", 16_384).unwrap_err();
+        let msg = err.to_string();
+        assert!(msg.contains("binary"), "binary refusal unnamed: {msg}");
+        assert!(msg.contains("run_shell"), "remedy unnamed: {msg}");
+        assert!(read_file(&dir, "img.png", 16_384).is_err());
+        // Lossy-but-not-binary stays readable.
+        std::fs::write(dir.join("lossy.txt"), vec![0xffu8; 512]).unwrap();
+        let (text, _, _) = read_file_probe(&dir, "lossy.txt", 16_384).unwrap();
+        assert!(text.contains('\u{fffd}'), "lossy text lost: {text:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
