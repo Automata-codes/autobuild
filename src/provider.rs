@@ -503,14 +503,19 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
     }
     let msg = &choice["message"];
     // Content may be a plain string or an array of parts
-    // ([{"type":"text","text":...}, ...]); flatten text parts.
-    let content = match &msg["content"] {
+    // ([{"type":"text","text":...}, ...]); flatten text parts
+    // (refusal parts flatten via their refusal text).
+    let mut content = match &msg["content"] {
         serde_json::Value::String(s) => s.clone(),
         serde_json::Value::Array(parts) => parts
             .iter()
             .filter_map(|p| match p {
                 serde_json::Value::String(s) => Some(s.clone()),
-                _ => p.get("text").and_then(|t| t.as_str()).map(|s| s.to_string()),
+                _ => p
+                    .get("text")
+                    .and_then(|t| t.as_str())
+                    .or_else(|| p.get("refusal").and_then(|t| t.as_str()))
+                    .map(|s| s.to_string()),
             })
             .collect::<Vec<_>>()
             .join(""),
@@ -578,6 +583,38 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
             }
         }
     }
+    // Refusal mapping: a non-empty message.refusal (or refusal
+    // content part) with no tool calls is a filtered reply, not
+    // an empty glitch. Surface the refusal text as content and
+    // mark finish_reason=content_filter so the loop aborts or
+    // discloses instead of nudging and claiming completion.
+    let mut finish_reason = value["choices"][0]["finish_reason"]
+        .as_str()
+        .map(|s| s.to_string());
+    if calls.is_empty() {
+        let top_refusal = msg["refusal"]
+            .as_str()
+            .filter(|s| !s.trim().is_empty())
+            .map(|s| s.to_string());
+        let part_refusal = msg["content"].as_array().map(|parts| {
+            parts.iter().any(|p| {
+                p.get("type").and_then(|t| t.as_str()) == Some("refusal")
+                    && (p.get("refusal")
+                        .and_then(|t| t.as_str())
+                        .or_else(|| p.get("text").and_then(|t| t.as_str()))
+                        .map(|s| !s.trim().is_empty())
+                        .unwrap_or(false))
+            })
+        });
+        if top_refusal.is_some() || part_refusal == Some(true) {
+            if content.trim().is_empty() {
+                if let Some(rt) = &top_refusal {
+                    content = rt.clone();
+                }
+            }
+            finish_reason = Some("content_filter".to_string());
+        }
+    }
     Ok(AssistantReply {
         content,
         tool_calls: calls,
@@ -594,9 +631,7 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
         cached_tokens: cached_tokens_from_usage(&value["usage"]),
         reasoning_tokens: reasoning_tokens_from_usage(&value["usage"]),
         cost_usd: usage_f64(&value["usage"]["cost"]),
-        finish_reason: value["choices"][0]["finish_reason"]
-            .as_str()
-            .map(|s| s.to_string()),
+        finish_reason,
     })
 }
 
@@ -1669,6 +1704,44 @@ mod tests {
         )
         .unwrap();
         assert!(r4.tool_calls.is_empty(), "{r4:?}");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn parse_maps_refusal_to_content_filter() {
+        // Refusals arrive as message.refusal (or a refusal content
+        // part) with empty content and finish_reason=stop. Without
+        // mapping they read as generic empty glitches and the loop
+        // nudges them up to six times. Surface the refusal text as
+        // content and mark finish_reason=content_filter so the
+        // loop's filtered-reply handling (abort/disclose) applies.
+        let r = parse_chat_response(
+            r#"{"choices":[{"message":{"content":"","refusal":"I cannot help with that."},"finish_reason":"stop"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(r.content, "I cannot help with that.");
+        assert_eq!(r.finish_reason.as_deref(), Some("content_filter"), "{r:?}");
+        let r2 = parse_chat_response(
+            r#"{"choices":[{"message":{"content":[{"type":"refusal","refusal":"Nope, cannot."}]},"finish_reason":"stop"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(r2.content, "Nope, cannot.");
+        assert_eq!(r2.finish_reason.as_deref(), Some("content_filter"), "{r2:?}");
+        // Null refusal and ordinary content stay untouched.
+        let r3 = parse_chat_response(
+            r#"{"choices":[{"message":{"content":"hi","refusal":null},"finish_reason":"stop"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(r3.content, "hi");
+        assert_eq!(r3.finish_reason.as_deref(), Some("stop"));
+        // A refusal alongside real tool calls does not hijack the
+        // finish reason: the calls still execute.
+        let r4 = parse_chat_response(
+            r#"{"choices":[{"message":{"content":"","refusal":"partial no","tool_calls":[{"id":"c1","type":"function","function":{"name":"read_file","arguments":"{}"}}]},"finish_reason":"tool_calls"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(r4.tool_calls.len(), 1, "{r4:?}");
+        assert_eq!(r4.finish_reason.as_deref(), Some("tool_calls"));
     }
 
     #[cfg(feature = "http")]

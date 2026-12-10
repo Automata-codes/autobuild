@@ -6783,6 +6783,21 @@
       "cost_usd": 0,
       "commit": "a73719a",
       "features": "legacy function_call parsing: chat responses using deprecated message.function_call {name, arguments} (string or object arguments) now parse into the same ToolCall shape when no modern tool_calls are present (empty id sanitized send-side; modern calls win; nameless dropped), so older endpoints tool calls execute instead of reading as empty text; new test parse_accepts_legacy_function_call; fresh-project build (pomodoro timer)"
+    },
+    {
+      "cycle": 477,
+      "date": "2026-12-10",
+      "project": "Flashcard quiz CLI quiz.py + tests from scratch",
+      "checker": "agent suite green (87 tests) plus hidden checker: multi-invocation add/list/quiz/stats workflows, normalized matching, EOF scoring, seeded shuffle order vs independent random.Random oracle (incl. huge-seed validity), duplicate/empty rejections with deck unchanged, malformed-deck variants, default deck path; two checker-harness bugs corrected across reruns (card count, seed range expectation)",
+      "result": "pass",
+      "perf_ms": 82293,
+      "tools": 9,
+      "tool_errors": 0,
+      "prompt_tokens": 85831,
+      "completion_tokens": 23033,
+      "cost_usd": 0,
+      "commit": "1a22881",
+      "features": "refusal mapping in provider parser: non-empty message.refusal or refusal content parts (with no tool calls) surface as content with finish_reason=content_filter, so the loop abort/disclose handling applies instead of generic empty-reply nudges; refusals alongside tool calls do not hijack finish_reason; new test parse_maps_refusal_to_content_filter; fresh-project build (flashcard quiz)"
     }
   ]
 }

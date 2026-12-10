@@ -8579,6 +8579,32 @@
   hidden checker (agent suite 46 green; one
   checker-harness path bug corrected and
   rerun). Scorecard: 469/477 projects.
+- Refusals map to content_filter: mapped
+  from tool-result/error handling guidance
+  (primary tool-call handling docs, fetched
+  this cycle) — errors should be instructive
+  and loops should bound retries. A refusal
+  arrives as `message.refusal` or a refusal
+  content part with empty content and
+  `finish_reason=stop`; our parser ignored
+  both, so the loop saw a generic empty
+  reply and nudged it repeatedly. The parser
+  now surfaces refusal text as content and
+  marks `finish_reason=content_filter` when
+  no tool calls are present (so cycle 475's
+  abort/disclose handling applies), while
+  refusals alongside real tool calls keep
+  their finish reason. Test
+  `parse_maps_refusal_to_content_filter`
+  RED->GREEN. Suites: 357 default / 389 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 477
+  recorded: flashcard quiz CLI from scratch
+  (tools 9, errors 0, tok 85831+23033, cached
+  73492) — PASS vs a hidden checker (agent
+  suite 87 green; two checker-harness bugs
+  corrected across reruns). Scorecard: 470/478
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
