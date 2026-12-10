@@ -8551,6 +8551,34 @@
   tok 46989+31279, cached 28728) — PASS vs a
   hidden oracle checker (agent suite 43
   green). Scorecard: 468/476 projects.
+- Legacy function calls parse correctly:
+  mapped from primary function-calling
+  guidance (fetched this cycle) — a function
+  call entry carries a name and JSON-encoded
+  arguments that the application must execute
+  and answer with an output referencing the
+  call. Older chat endpoints still answer
+  with the deprecated single
+  `message.function_call` and
+  `finish_reason=function_call`; our parser
+  read only `tool_calls`, so those replies
+  looked like empty text. The parser now
+  accepts the legacy shape (string or object
+  arguments) when no modern calls parsed,
+  with an empty id that send-side
+  sanitization replaces; modern calls win
+  when both are present and nameless legacy
+  calls drop like nameless tool calls. Test
+  `parse_accepts_legacy_function_call`
+  RED->GREEN. Suites: 357 default / 388 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 476
+  recorded: Pomodoro focus-timer CLI from
+  scratch (tools 10, errors 0, tok
+  96311+42785, cached 79380) — PASS vs a
+  hidden checker (agent suite 46 green; one
+  checker-harness path bug corrected and
+  rerun). Scorecard: 469/477 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

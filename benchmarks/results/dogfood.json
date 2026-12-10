@@ -6768,6 +6768,21 @@
       "cost_usd": 0,
       "commit": "a2326ed",
       "features": "content-filter finish handling: empty reply with finish_reason=content_filter now aborts immediately with a named Stopped summary and incomplete(content_filtered) lesson instead of burning the empty-reply nudge streak; a non-empty filtered answer finishes with an explicit [provider stopped: content_filter] disclosure and the same lesson kind instead of claiming plain completion; new tests content_filtered_empty_reply_aborts_immediately + content_filtered_partial_answer_is_disclosed; fresh-project build (markdown TOC generator)"
+    },
+    {
+      "cycle": 476,
+      "date": "2026-12-10",
+      "project": "Pomodoro focus-timer CLI pomodoro.py + tests from scratch",
+      "checker": "agent suite green (46 tests) plus hidden checker: deterministic multi-invocation workflows via --now (start/status/stop/log, cross-day and zero durations, already-running/not-running/end-before-start with no state change), corrupt state schema variants, invalid --now forms, usage errors, default state path, atomic-save cleanliness; first checker run had a relative-script-path harness bug, corrected and rerun in full",
+      "result": "pass",
+      "perf_ms": 149914,
+      "tools": 10,
+      "tool_errors": 0,
+      "prompt_tokens": 96311,
+      "completion_tokens": 42785,
+      "cost_usd": 0,
+      "commit": "a73719a",
+      "features": "legacy function_call parsing: chat responses using deprecated message.function_call {name, arguments} (string or object arguments) now parse into the same ToolCall shape when no modern tool_calls are present (empty id sanitized send-side; modern calls win; nameless dropped), so older endpoints tool calls execute instead of reading as empty text; new test parse_accepts_legacy_function_call; fresh-project build (pomodoro timer)"
     }
   ]
 }

@@ -555,6 +555,29 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
             });
         }
     }
+    // Legacy single-function shape (deprecated in favor of
+    // tool_calls): older endpoints answer with
+    // message.function_call {name, arguments} and
+    // finish_reason=function_call. Accept it when no modern
+    // calls parsed; empty id is fine (send-side sanitize
+    // assigns a synthetic id before history is re-sent).
+    if calls.is_empty() {
+        if let Some(fc) = msg.get("function_call") {
+            let name = fc["name"].as_str().unwrap_or("");
+            if !name.is_empty() {
+                let args = match &fc["arguments"] {
+                    serde_json::Value::String(s) => s.clone(),
+                    serde_json::Value::Null => "{}".to_string(),
+                    other => other.to_string(),
+                };
+                calls.push(ToolCall {
+                    id: String::new(),
+                    name: name.to_string(),
+                    arguments: args,
+                });
+            }
+        }
+    }
     Ok(AssistantReply {
         content,
         tool_calls: calls,
@@ -1609,6 +1632,43 @@ mod tests {
         .unwrap();
         assert_eq!(r2.finish_reason, None);
         assert_eq!(AssistantReply::text("x").finish_reason, None);
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn parse_accepts_legacy_function_call() {
+        // Older chat endpoints answer with the deprecated single
+        // message.function_call {name, arguments} instead of
+        // tool_calls. Parse it into the same ToolCall shape (empty
+        // id: send-side sanitize assigns a synthetic one) so the
+        // loop executes it instead of treating the reply as text.
+        // Modern tool_calls win when both are present; nameless
+        // legacy calls drop like nameless tool_calls.
+        let r = parse_chat_response(
+            r#"{"choices":[{"message":{"content":"","function_call":{"name":"read_file","arguments":"{\"path\":\"a.txt\"}"}},"finish_reason":"function_call"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(r.tool_calls.len(), 1, "{r:?}");
+        assert_eq!(r.tool_calls[0].name, "read_file");
+        assert_eq!(r.tool_calls[0].arguments, r#"{"path":"a.txt"}"#);
+        assert_eq!(r.tool_calls[0].id, "");
+        let r2 = parse_chat_response(
+            r#"{"choices":[{"message":{"content":"","function_call":{"name":"read_file","arguments":{"path":"b.txt"}}},"finish_reason":"function_call"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(r2.tool_calls.len(), 1, "{r2:?}");
+        assert_eq!(r2.tool_calls[0].arguments, r#"{"path":"b.txt"}"#);
+        let r3 = parse_chat_response(
+            r#"{"choices":[{"message":{"content":"","tool_calls":[{"id":"c1","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"a.txt\"}"}}],"function_call":{"name":"write_file","arguments":"{}"}},"finish_reason":"tool_calls"}]}"#,
+        )
+        .unwrap();
+        assert_eq!(r3.tool_calls.len(), 1, "{r3:?}");
+        assert_eq!(r3.tool_calls[0].name, "read_file");
+        let r4 = parse_chat_response(
+            r#"{"choices":[{"message":{"content":"","function_call":{"name":"","arguments":"{}"}},"finish_reason":"function_call"}]}"#,
+        )
+        .unwrap();
+        assert!(r4.tool_calls.is_empty(), "{r4:?}");
     }
 
     #[cfg(feature = "http")]
