@@ -501,6 +501,6 @@ See docs/OFFICIAL.md for protocol, probe results and analysis.
 
 ## Official pass-rate uncertainty (95% Wilson intervals)
 
-- autobuild: 58/176 = 33% (95% CI 26%–40%)
-- codex: 58/175 = 33% (95% CI 27%–40%)
+- autobuild: 58/176 = 33% (95% CI 26%–40%) [3 setup infra-fail(s) included in the denominator; never graded]
+- codex: 58/175 = 33% (95% CI 27%–40%) [3 setup infra-fail(s) included in the denominator; never graded]
 - Trial-1 records only (model temperature 0.2), deduplicated by (agent, instance) with last record winning (1 superseded duplicate(s) excluded from rates). Repeat trials (t2+) are listed in the table; see OFFICIAL.md variance notes.

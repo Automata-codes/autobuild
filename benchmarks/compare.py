@@ -157,6 +157,33 @@ def load(name):
     return data
 
 
+def trial1_by_agent(records):
+    """Headline trial-1 aggregation: one record per (agent,
+    instance, trial) with the LAST record winning (a superseding
+    retry can leave an earlier record with the same key in the
+    append-only file; counting both would double-count one
+    instance in the denominator). Repeat trials (trial > 1) are
+    excluded. Returns ({agent: [resolved, total, infra]}, dupes)
+    where infra counts deduped trial-1 records whose status is
+    infra_fail (setup failures that were never graded) so the
+    headline can disclose them instead of silently folding them
+    into the denominator."""
+    by_key = {}
+    trial1_total = 0
+    for r in records:
+        if r.get("trial", 1) > 1:
+            continue
+        trial1_total += 1
+        by_key[(r["agent"], r["instance_id"], r.get("trial", 1))] = r
+    by_agent = {}
+    for (agent, _inst, _trial), r in by_key.items():
+        a = by_agent.setdefault(agent, [0, 0, 0])
+        a[1] += 1
+        a[0] += 1 if r.get("resolved") else 0
+        a[2] += 1 if r.get("status") == "infra_fail" else 0
+    return by_agent, trial1_total - len(by_key)
+
+
 def main():
     rows, detail = [], {}
     for label, fname in CONFIGS:
@@ -237,29 +264,17 @@ def main():
             )
         lines += ["", "See docs/OFFICIAL.md for protocol, probe results and analysis.", "",
                   "## Official pass-rate uncertainty (95% Wilson intervals)", ""]
-        # Headline rates: trial-1 per (agent, instance), deduplicated.
-        # A superseding retry can leave an earlier record with the same
-        # key in the append-only file (sphinx-7686: 600s timeout record
-        # superseded by an 84.8s retry, both resolved=false); counting
-        # both double-counts one instance in the denominator. The LAST
-        # record for a key wins (supersede semantics); the full table
-        # above still lists every record for provenance.
-        by_key = {}
-        trial1_total = 0
-        for r in official["records"]:
-            if r.get("trial", 1) > 1:
-                continue  # headline rates are trial-1 per instance
-            trial1_total += 1
-            by_key[(r["agent"], r["instance_id"], r.get("trial", 1))] = r
-        by_agent = {}
-        for (agent, _inst, _trial), r in by_key.items():
-            a = by_agent.setdefault(agent, [0, 0])
-            a[1] += 1
-            a[0] += 1 if r.get("resolved") else 0
-        for agent, (k, n) in sorted(by_agent.items()):
+        # Headline rates: trial-1 per (agent, instance), deduplicated
+        # with last record winning (see trial1_by_agent); the full
+        # table above still lists every record for provenance.
+        by_agent, dupes = trial1_by_agent(official["records"])
+        for agent, (k, n, infra) in sorted(by_agent.items()):
             lo, hi = wilson(k, n)
-            lines.append(f"- {agent}: {k}/{n} = {k/n:.0%} (95% CI {lo:.0%}–{hi:.0%})")
-        dupes = trial1_total - len(by_key)
+            line = f"- {agent}: {k}/{n} = {k/n:.0%} (95% CI {lo:.0%}–{hi:.0%})"
+            if infra:
+                line += (f" [{infra} setup infra-fail(s) included in the "
+                         "denominator; never graded]")
+            lines.append(line)
         lines.append("- Trial-1 records only (model temperature 0.2), deduplicated "
                        f"by (agent, instance) with last record winning "
                        f"({dupes} superseded duplicate(s) excluded from rates). Repeat "

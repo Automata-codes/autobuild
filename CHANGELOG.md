@@ -7506,6 +7506,35 @@
   idempotence across processes; agent suite
   32 green; one checker expectation corrected
   openly). Scorecard: 429/437 projects.
+- Trial-1 headline discloses infra-fails:
+  mapped from evaluation best practices
+  (frontier evals guide, fetched this cycle)
+  — log everything, automate scoring, and
+  don't let a metric hide what it counts.
+  docs/OFFICIAL.md already disclosed setup
+  infra-fails per cohort in prose, but the
+  generated trial-1 headline in comparison.md
+  silently folded them into the denominator.
+  compare.py now extracts trial1_by_agent
+  (last-record-wins dedupe, repeat trials
+  excluded) counting deduped infra_fail per
+  agent, and annotates the headline lines
+  ("[3 setup infra-fail(s) included in the
+  denominator; never graded]" for both agents
+  on current data). Denominators, rates and
+  Wilson CIs are unchanged — disclosure only,
+  no methodology change. Tests: 4 new
+  test_compare tests RED->GREEN; bench suites
+  26 green; regenerated comparison.md diff is
+  exactly the two headline lines. Rust suites
+  unchanged: 322 default / 350 http green;
+  mock bench with oracles OK then 0/2.
+  Dogfood cycle 437 recorded: Rust CLI todo
+  app from scratch (tools 9, errors 0, tok
+  69369+25643, cached 44692) — PASS vs a
+  hidden checker (seeded-store escapes,
+  malformed shapes, id non-reuse; cargo test
+  24 green). Scorecard: 430/438 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

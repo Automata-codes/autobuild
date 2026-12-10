@@ -6183,6 +6183,21 @@
       "cost_usd": 0,
       "commit": "6194dab",
       "features": "read_file refuses binary content: NUL-in-window probe (same heuristic grep skips on) now returns actionable Denied naming the run_shell remedy instead of lossy garble; NUL-free invalid UTF-8 stays lossy text; new test read_file_refuses_binary_content_actionably; fresh-project build (SQLite task tracker)"
+    },
+    {
+      "cycle": 437,
+      "date": "2026-12-09",
+      "project": "Rust CLI todo app (no deps) + tests from scratch",
+      "checker": "cargo test green (24 tests) plus hidden checker: release binary driven across processes (add/list/done/reopen/delete exact stdout, multi-word titles, id non-reuse after deleting highest, store file parses to exact expected JSON incl escaped quotes/backslash/emoji/tab titles), seeded store with whitespace/escapes/surrogate pairs read correctly and next_id honored, 7 malformed-store shapes rejected as invalid value: store for list and add, default ./todo.json path, usage/id/title error classes",
+      "result": "pass",
+      "perf_ms": 83193,
+      "tools": 9,
+      "tool_errors": 0,
+      "prompt_tokens": 69369,
+      "completion_tokens": 25643,
+      "cost_usd": 0,
+      "commit": "50ec599",
+      "features": "trial-1 headline discloses infra-fails: compare.py trial1_by_agent helper (last-record-wins dedupe, repeat trials excluded) counts deduped infra_fail per agent and the generated headline annotates them (3+3 in current data, denominators/CIs unchanged; comparison.md diff is only the two headline lines); 4 new test_compare tests; fresh-project build (Rust todo CLI)"
     }
   ]
 }
