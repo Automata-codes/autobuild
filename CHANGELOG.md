@@ -7669,6 +7669,31 @@
   suite 22 green; one checker overreach
   corrected openly). Scorecard: 435/443
   projects.
+- Lessons append repairs torn tails: mapped
+  from harness hooks guidance (provider hooks
+  reference, fetched this cycle) — hooks fire
+  automatically at fixed lifecycle points,
+  same everywhere; our append paths are such
+  fixed points and must be robust at the
+  point itself. Cycle 442 repaired the
+  session store; the lessons append had the
+  identical flaw: a hand-edited or crash-torn
+  last line without a newline swallowed the
+  next reflection into the fragment, where
+  dedup (cycle 433) and injection could not
+  see it as its own lesson. append_lesson now
+  probes the last byte (bounded) and
+  terminates an unterminated fragment first;
+  clean files byte-identical. Test
+  `lessons_append_repairs_torn_tail`
+  RED->GREEN. Suites: 328 default / 356 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 443
+  recorded: CSV query CLI from scratch (tools
+  7, errors 0, tok 74915+31072, cached 57644)
+  — PASS vs a hidden csv oracle (25 randomized
+  tables; agent suite 92 green). Scorecard:
+  436/444 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

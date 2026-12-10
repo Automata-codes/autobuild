@@ -6273,6 +6273,21 @@
       "cost_usd": 0,
       "commit": "cddb94c",
       "features": "session append repairs torn tails: append now probes the last byte (bounded 1-byte read) and terminates an unterminated fragment before writing, so a crash-torn final line no longer swallows the next entry into a corrupt merged line; clean files byte-identical; new test append_repairs_torn_final_line; fresh-project build (unit converter)"
+    },
+    {
+      "cycle": 443,
+      "date": "2026-12-09",
+      "project": "CSV query CLI csvq.py + tests from scratch",
+      "checker": "agent suite green (92 tests) plus hidden csv-module oracle: where/select/sort/limit pipelines exact incl quoted commas/quotes/embedded newlines, 25 randomized tables x random flag combos matched byte-for-byte, stable sort with empty cells, ragged-row physical line numbers across quoted newlines, header/duplicate/empty-header refusals, unknown-column and flag-value errors per flag",
+      "result": "pass",
+      "perf_ms": 108404,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 74915,
+      "completion_tokens": 31072,
+      "cost_usd": 0,
+      "commit": "e08dc4f",
+      "features": "lessons append repairs torn tails: same bounded last-byte newline probe as the session store (cycle 442) applied to append_lesson, so a hand-edited or crash-torn lessons file no longer swallows the next reflection into the fragment line; clean files byte-identical; new test lessons_append_repairs_torn_tail; fresh-project build (CSV query CLI)"
     }
   ]
 }

@@ -2628,6 +2628,26 @@ fn append_lesson(
     let detail = scrub(detail);
     let line = format!("- [{secs}] {kind}: {clean_task} ({detail})\n");
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        // Torn-tail repair (session-store precedent, cycle 442):
+        // a hand-edited or crash-torn last line without a newline
+        // would swallow this reflection into the fragment line.
+        // Bounded 1-byte probe; failure keeps legacy behavior.
+        let needs_newline = std::fs::File::open(&path)
+            .and_then(|mut rf| {
+                use std::io::{Read as _, Seek as _, SeekFrom};
+                let len = rf.metadata()?.len();
+                if len == 0 {
+                    return Ok(false);
+                }
+                rf.seek(SeekFrom::End(-1))?;
+                let mut b = [0u8; 1];
+                rf.read_exact(&mut b)?;
+                Ok(b[0] != b'\n')
+            })
+            .unwrap_or(false);
+        if needs_newline {
+            let _ = f.write_all(b"\n");
+        }
         let _ = f.write_all(line.as_bytes());
     }
 }
@@ -4655,6 +4675,38 @@ mod tests {
         // Append-only file untouched by injection dedup.
         let raw = std::fs::read_to_string(dir.join(".autobuild").join("lessons.md")).unwrap();
         assert_eq!(raw.matches("direct_failed: fix parser").count(), 3);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lessons_append_repairs_torn_tail() {
+        // Same torn-tail class as the session store (cycle 442):
+        // a hand-edited or crash-torn lessons file whose last
+        // line lacks a newline swallowed the next reflection
+        // into the fragment line, where dedup/injection could
+        // not see it as its own lesson. Append terminates the
+        // fragment first; clean files stay byte-identical.
+        let dir = std::env::temp_dir().join(format!("ab-lessonstorn-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let path = dir.join(".autobuild/lessons.md");
+        std::fs::write(&path, "- [1] completed: old task (ok)").unwrap();
+        append_lesson(
+            &dir,
+            ".autobuild/lessons.md",
+            true,
+            "direct_failed",
+            "fix parser",
+            "Not edited: pattern absent",
+            None,
+        );
+        let raw = std::fs::read_to_string(&path).unwrap();
+        let lines: Vec<&str> = raw.lines().collect();
+        assert_eq!(lines.len(), 2, "append merged into torn line: {raw:?}");
+        assert_eq!(lines[0], "- [1] completed: old task (ok)");
+        assert!(lines[1].starts_with("- ["), "new lesson not on its own line: {}", lines[1]);
+        assert!(lines[1].contains("direct_failed: fix parser"), "{}", lines[1]);
+        let excerpt = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true).unwrap();
+        assert!(excerpt.contains("old task") && excerpt.contains("fix parser"), "{excerpt}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
