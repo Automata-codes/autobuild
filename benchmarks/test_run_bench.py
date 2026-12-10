@@ -358,6 +358,25 @@ class RegradeTests(unittest.TestCase):
         self.assertIn("--verify-oracles", str(cm.exception))
         self.assertIn("--regrade", str(cm.exception))
 
+    def test_tasks_with_regrade_refused(self):
+        # --tasks scopes a normal cohort run; regrade instead
+        # covers every record in the results file, so --tasks
+        # combined with --regrade was silently ignored (an
+        # operator expecting a scoped regrade gets all records
+        # regraded). Refuse the combination by name.
+        from unittest import mock
+
+        results_path = self.write_results([
+            {"task": "demo", "pass": True, "workspace": str(self.ws_ok)},
+        ])
+        argv = ["run_bench.py", "--regrade", str(results_path),
+                "--tasks", "demo"]
+        with mock.patch.object(run_bench.sys, "argv", argv):
+            with self.assertRaises(SystemExit) as cm:
+                run_bench.main()
+        self.assertIn("--tasks", str(cm.exception))
+        self.assertIn("--regrade", str(cm.exception))
+
     def test_regrade_missing_file_refused_by_name(self):
         with self.assertRaises(SystemExit) as cm:
             run_bench.regrade_results(self.tmp / "nope.json")

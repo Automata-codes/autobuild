@@ -9932,6 +9932,33 @@
   PASS vs a hidden oracle checker (agent
   suite 19 green). Scorecard: 521/530
   projects.
+- `--tasks` refuses to combine with
+  `--regrade`: mapped from the SWE-bench
+  harness docs (primary repo README,
+  fetched this cycle) — results are keyed
+  by run/instance identity and cache reuse
+  is explicit, never silently broadened.
+  Regrade covers every record in the
+  results file, so a `--tasks` selection
+  combined with `--regrade` was silently
+  ignored: an operator expecting a scoped
+  regrade regraded the whole file. It now
+  refuses by name beside the cycle-528
+  guards. (The audit hypothesis that
+  duplicate `--tasks` ids were accepted
+  was checked and disproved — already
+  refused.) Test
+  `test_tasks_with_regrade_refused`
+  RED->GREEN; bench unit tests 63 -> 64
+  green. Rust suites unchanged: 386
+  default / 419 http green; release http
+  build ok; mock bench with oracles OK
+  then 0/2. Dogfood cycle 530 recorded:
+  CSV column-stats CLI from scratch
+  (tools 7, errors 0, tok 54987+21116,
+  cached 33952) — PASS vs a hidden oracle
+  checker (agent suite 29 green).
+  Scorecard: 522/531 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

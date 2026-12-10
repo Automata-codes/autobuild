@@ -7578,6 +7578,21 @@
       "cost_usd": 0,
       "commit": "fac8244",
       "features": "grep and retrieval disclose walk-pruned directories: walk_files_capped now returns a pruned-entry count (target/.git/__pycache__/.autobuild); grep appends a [skipped N pruned entrie(s)...] marker and retrieval prepends the same skip to its head accounting, so a needle living only under a pruned dir no longer reads as a clean no-match - the remedy is naming the path explicitly (path narrowing search). Tests grep_marks_pruned_directories and relevant_context_discloses_pruned_dirs RED->GREEN; one transient http billing failure on the first full run, green targeted and on rerun; fresh-project build (EAN-13 CLI)"
+    },
+    {
+      "cycle": 530,
+      "date": "2026-12-10",
+      "project": "CSV column-stats CLI csvstat.py + tests from scratch",
+      "checker": "agent suite green (29 tests) plus hidden oracle checker: independent csv+classification oracle matched exact stats (int columns, float/exponent, strings, missing/short-row/quoted-comma cells, whitespace stripping, inf/nan/1_0 non-numeric, 1 vs 1.0 distinctness, header rejections) and 60 randomized CSVs x 3 columns; arg errors verified",
+      "result": "pass",
+      "perf_ms": 90615,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 54987,
+      "completion_tokens": 21116,
+      "cost_usd": 0,
+      "commit": "2ff7799",
+      "features": "--tasks refuses to combine with --regrade in run_bench: regrade covers every record in the results file, so a --tasks selection was silently ignored (operator expecting a scoped regrade regraded everything); named SystemExit beside the cycle-528 guards. Hypothesis that duplicate --tasks ids were accepted was checked and disproved (already refused). Test test_tasks_with_regrade_refused RED->GREEN; bench unit tests 63->64 green; fresh-project build (CSV stats CLI)"
     }
   ]
 }

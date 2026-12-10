@@ -552,6 +552,12 @@ def main() -> int:
             "--verify-oracles cannot combine with --regrade "
             "(regrade reruns no agents; verify oracles in a normal run)"
         )
+    if args.tasks and args.regrade:
+        raise SystemExit(
+            "--tasks cannot combine with --regrade "
+            "(regrade covers every record in the results file; "
+            "scope with --tasks in a normal run)"
+        )
     if args.regrade:
         outcomes = regrade_results(args.regrade)
         passed = sum(1 for o in outcomes if o["now"] == "pass")
