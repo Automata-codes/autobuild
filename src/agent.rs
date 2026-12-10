@@ -1122,7 +1122,7 @@ impl<'a> Agent<'a> {
                         }
                     }
                     snapshot_for_undo(ws, &path, &mut direct_snapshots);
-                    match tools::edit_replace(ws, &path, &find, &repl, approved_eff, false) {
+                    match tools::edit_replace(ws, &path, &find, &repl, approved_eff, false, None) {
                         Ok((p, count)) => (
                             format!("Edited {} ({count} replacement(s)).", p.display()),
                             Some("approval recorded".into()),
@@ -2508,7 +2508,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" => &["path", "content", "create_only"],
                 "append_file" => &["path", "content"],
-                "edit_file" => &["path", "find", "replace", "replace_all"],
+                "edit_file" => &["path", "find", "replace", "replace_all", "occurrence"],
                 "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
@@ -2829,9 +2829,21 @@ impl<'a> Agent<'a> {
                         "replace_all",
                         "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\",\"replace_all\":true}",
                     )?;
+                    let occurrence = invalid_u64_arg(
+                        args,
+                        "edit_file",
+                        "occurrence",
+                        "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\",\"occurrence\":2}",
+                    )?;
+                    if occurrence == Some(0) {
+                        return Err("invalid arg: occurrence (edit_file occurrence must be >= 1; e.g. {\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\",\"occurrence\":2})".to_string());
+                    }
+                    if occurrence.is_some() && replace_all {
+                        return Err("invalid arg: occurrence (edit_file takes occurrence or replace_all, not both; e.g. {\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\",\"occurrence\":2})".to_string());
+                    }
                     let before = bounded_before_image(ws, &path);
                     let (p, count) =
-                        tools::edit_replace(ws, &path, &find, &repl, approved, replace_all)
+                        tools::edit_replace(ws, &path, &find, &repl, approved, replace_all, occurrence.map(|n| usize::try_from(n).unwrap_or(usize::MAX)))
                             .map_err(|e| e.to_string())?;
                     cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&path))));
                     Ok(with_diff_preview(
@@ -10222,6 +10234,64 @@ mod tests {
             &mut cache,
         );
         assert!(out.contains("invalid arg: create_only"), "malformed create_only not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn edit_file_occurrence_argument() {
+        // Nth-occurrence edit (cycle 573): occurrence=k
+        // replaces only the k-th match (the sed s///k
+        // sense); out-of-range and replace_all combinations
+        // refuse by name with the file untouched.
+        let dir = std::env::temp_dir().join(format!("ab-editoccagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "foo bar foo baz foo\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "edit_file".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"path":"a.txt","find":"foo","replace":"XX","occurrence":2}"#),
+            true,
+            &mut cache,
+        );
+        assert!(!out.contains("ERROR"), "occurrence edit failed:\n{out}");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("a.txt")).unwrap(),
+            "foo bar XX baz foo\n"
+        );
+        let out = agent.execute_tool(
+            &call(r#"{"path":"a.txt","find":"foo","replace":"YY","occurrence":9}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("occurrence"), "out-of-range unnamed:\n{out}");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("a.txt")).unwrap(),
+            "foo bar XX baz foo\n"
+        );
+        let out = agent.execute_tool(
+            &call(r#"{"path":"a.txt","find":"foo","replace":"YY","occurrence":1,"replace_all":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("occurrence"), "replace_all combo unnamed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"path":"a.txt","find":"foo","replace":"YY","occurrence":0}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: occurrence"), "zero occurrence not refused:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

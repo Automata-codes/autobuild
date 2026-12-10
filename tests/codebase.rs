@@ -40,11 +40,11 @@ fn diff_marks_removed_and_added_lines() {
 fn edit_replace_and_grep_round_trip() {
     let ws = tmpdir("editgrep");
     std::fs::write(ws.join("note.txt"), "hello autobuild\nsecond line\n").unwrap();
-    edit_replace(&ws, "note.txt", "hello", "hi", true, false).unwrap();
+    edit_replace(&ws, "note.txt", "hello", "hi", true, false, None).unwrap();
     let hits = grep(&ws, "autobuild", 10).unwrap();
     assert!(hits.iter().any(|h| h.contains("note.txt:1")), "hits: {hits:?}");
-    assert!(edit_replace(&ws, "note.txt", "missing", "x", true, false).is_err());
-    assert!(edit_replace(&ws, "note.txt", "hi", "x", false, false).is_err(), "needs approval");
+    assert!(edit_replace(&ws, "note.txt", "missing", "x", true, false, None).is_err());
+    assert!(edit_replace(&ws, "note.txt", "hi", "x", false, false, None).is_err(), "needs approval");
     let _ = std::fs::remove_dir_all(&ws);
 }
 

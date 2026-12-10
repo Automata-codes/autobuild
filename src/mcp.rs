@@ -314,7 +314,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_write" => &["path", "content", "create_only"],
         "autobuild_append" => &["path", "content"],
-        "autobuild_edit" => &["path", "find", "replace", "replace_all"],
+        "autobuild_edit" => &["path", "find", "replace", "replace_all", "occurrence"],
         "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename"],
         "autobuild_run" => &["command", "cwd", "timeout"],
         _ => &[],
@@ -794,8 +794,20 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "replace_all",
                 "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\",\"replace_all\":true}",
             )?;
+            let occurrence = invalid_u64_arg(
+                args,
+                "autobuild_edit",
+                "occurrence",
+                "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\",\"occurrence\":2}",
+            )?;
+            if occurrence == Some(0) {
+                return Err("invalid arg: occurrence (autobuild_edit occurrence must be >= 1; e.g. {\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\",\"occurrence\":2})".to_string());
+            }
+            if occurrence.is_some() && replace_all {
+                return Err("invalid arg: occurrence (autobuild_edit takes occurrence or replace_all, not both; e.g. {\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\",\"occurrence\":2})".to_string());
+            }
             let before = crate::agent::bounded_before_image(ws, &path);
-            crate::tools::edit_replace(ws, &path, &find, &replace, true, replace_all)
+            crate::tools::edit_replace(ws, &path, &find, &replace, true, replace_all, occurrence.map(|n| usize::try_from(n).unwrap_or(usize::MAX)))
                 .map(|(p, count)| {
                     crate::agent::with_diff_preview(
                         ws,
@@ -2645,6 +2657,37 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(!r.contains("\"isError\":true"), "{r}");
         assert_eq!(std::fs::read_to_string(dir.join("new.txt")).unwrap(), "fresh\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn edit_occurrence_tool() {
+        // MCP parity for nth-occurrence edit (cycle 573):
+        // occurrence=2 replaces only the second match;
+        // out-of-range refuses by name.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-editocc-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "foo bar foo baz foo\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        cfg.auto_approve = true;
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_edit","arguments":{"path":"a.txt","find":"foo","replace":"XX","occurrence":2}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("a.txt")).unwrap(),
+            "foo bar XX baz foo\n"
+        );
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_edit","arguments":{"path":"a.txt","find":"foo","replace":"YY","occurrence":9}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("occurrence"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

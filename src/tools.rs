@@ -919,6 +919,7 @@ pub fn edit_replace(
     repl: &str,
     approved: bool,
     replace_all: bool,
+    occurrence: Option<usize>,
 ) -> Result<(PathBuf, usize), ToolError> {
     if !approved {
         return Err(ToolError::Denied(
@@ -927,6 +928,19 @@ pub fn edit_replace(
     }
     if find.is_empty() {
         return Err(ToolError::Denied("edit pattern must not be empty".into()));
+    }
+    // Nth-occurrence validation (cycle 573): occurrence and
+    // replace_all are alternative scopes, never combined.
+    if occurrence.is_some() && replace_all {
+        return Err(ToolError::Denied(
+            "edit refused: occurrence cannot combine with replace_all (pass one replacement scope)"
+                .into(),
+        ));
+    }
+    if occurrence == Some(0) {
+        return Err(ToolError::Denied(
+            "edit refused: occurrence must be >= 1".into(),
+        ));
     }
     if find == repl {
         return Err(ToolError::Denied(
@@ -988,16 +1002,36 @@ pub fn edit_replace(
             &text, find,
         )));
     }
-    if count > 1 && !replace_all {
+    if count > 1 && !replace_all && occurrence.is_none() {
         return Err(ToolError::MultipleMatches(count, clip_elided(find, 200)));
     }
-    let updated = if replace_all {
+    let updated = if let Some(k) = occurrence {
+        // Nth-occurrence splice (cycle 573): replace only the
+        // k-th non-overlapping match; out-of-range refuses by
+        // name with the exact match count, file untouched.
+        if count < k {
+            return Err(ToolError::Denied(format!(
+                "edit refused: occurrence {k} requested but only {count} match(es) of the find string in {}",
+                path.display()
+            )));
+        }
+        let pos = text
+            .match_indices(find)
+            .nth(k - 1)
+            .map(|(i, _)| i)
+            .expect("count >= k guarantees the k-th match exists");
+        let mut updated = String::with_capacity(text.len() - find.len() + repl.len());
+        updated.push_str(&text[..pos]);
+        updated.push_str(repl);
+        updated.push_str(&text[pos + find.len()..]);
+        updated
+    } else if replace_all {
         text.replace(find, repl)
     } else {
         text.replacen(find, repl, 1)
     };
     write_atomic(&path, updated.as_bytes(), false)?;
-    Ok((path, count))
+    Ok((path, if replace_all { count } else { 1 }))
 }
 
 /// Honest-cap marker for truncated listings/searches: silent caps
@@ -2545,6 +2579,58 @@ mod tests {
     }
 
     #[test]
+    fn edit_occurrence_replaces_only_nth_match() {
+        // Nth-occurrence edit (cycle 573): occurrence=k
+        // splices only the k-th non-overlapping match;
+        // out-of-range and replace_all combinations refuse
+        // by name with the file untouched.
+        let dir = std::env::temp_dir().join(format!("ab-editocc-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "foo bar foo baz foo\n").unwrap();
+        let (_p, n) = edit_replace(&dir, "a.txt", "foo", "XX", true, false, Some(2)).unwrap();
+        assert_eq!(n, 1);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("a.txt")).unwrap(),
+            "foo bar XX baz foo\n"
+        );
+        // Occurrence 1 and last behave like targeted splices.
+        let (_p, n) = edit_replace(&dir, "a.txt", "foo", "Y", true, false, Some(1)).unwrap();
+        assert_eq!(n, 1);
+        assert_eq!(
+            std::fs::read_to_string(dir.join("a.txt")).unwrap(),
+            "Y bar XX baz foo\n"
+        );
+        // Out-of-range refuses with the exact count, untouched.
+        let err = edit_replace(&dir, "a.txt", "foo", "Z", true, false, Some(3))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("occurrence 3") && err.contains("only 1 match"), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(dir.join("a.txt")).unwrap(),
+            "Y bar XX baz foo\n"
+        );
+        // replace_all combination and zero refuse by name.
+        let err = edit_replace(&dir, "a.txt", "foo", "Z", true, true, Some(1))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("occurrence"), "{err}");
+        let err = edit_replace(&dir, "a.txt", "foo", "Z", true, false, Some(0))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("occurrence"), "{err}");
+        // Non-overlapping counting: 'aa' occurs twice in 'aaaa'.
+        std::fs::write(dir.join("b.txt"), "aaaa\n").unwrap();
+        let (_p, n) = edit_replace(&dir, "b.txt", "aa", "X", true, false, Some(2)).unwrap();
+        assert_eq!(n, 1);
+        assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "aaX\n");
+        let err = edit_replace(&dir, "b.txt", "aa", "X", true, false, Some(3))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("only 1 match"), "{err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn write_create_only_refuses_existing() {
         // Create-only write (cycle 572): an existing target
         // (including a dangling symlink) refuses by name and
@@ -2595,7 +2681,7 @@ mod tests {
         assert_ne!(md.ino(), ino0, "write was in-place, not an atomic rename");
         assert_eq!(md.permissions().mode() & 0o777, 0o600, "mode not preserved");
         let ino1 = md.ino();
-        edit_replace(&dir, "a.txt", "new", "edited", true, false).unwrap();
+        edit_replace(&dir, "a.txt", "new", "edited", true, false, None).unwrap();
         let md = std::fs::metadata(&path).unwrap();
         assert_ne!(md.ino(), ino1, "edit was in-place, not an atomic rename");
         assert_eq!(md.permissions().mode() & 0o777, 0o600);
@@ -2734,7 +2820,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
         let w = write_file(&dir, "x.txt", "hi", false, false).unwrap_err().to_string();
-        let e = edit_replace(&dir, "a.txt", "hello", "bye", false, false)
+        let e = edit_replace(&dir, "a.txt", "hello", "bye", false, false, None)
             .unwrap_err()
             .to_string();
         for msg in [&w, &e] {
@@ -4754,7 +4840,7 @@ mod tests {
         let d = dir.clone();
         std::thread::spawn(move || {
             let _ = tx.send(
-                edit_replace(&d, "pipe.txt", "a", "b", true, false)
+                edit_replace(&d, "pipe.txt", "a", "b", true, false, None)
                     .map(|(p, n)| format!("{}:{}", p.display(), n))
                     .map_err(|e| e.to_string()),
             );
@@ -4783,7 +4869,7 @@ mod tests {
             f.seek(SeekFrom::Start(0)).unwrap();
             f.write_all(b"hello\n").unwrap();
         }
-        let err = edit_replace(&dir, "big.txt", "hello", "bye", true, false)
+        let err = edit_replace(&dir, "big.txt", "hello", "bye", true, false, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("16MiB"), "no size-cap refusal: {err}");
@@ -4803,7 +4889,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.txt"), "hello world\n").unwrap();
         for replace_all in [false, true] {
-            let err = edit_replace(&dir, "a.txt", "hello", "hello", true, replace_all)
+            let err = edit_replace(&dir, "a.txt", "hello", "hello", true, replace_all, None)
                 .unwrap_err()
                 .to_string();
             assert!(err.contains("identical"), "no-op refusal unnamed: {err}");
@@ -4813,7 +4899,7 @@ mod tests {
                 "file mutated on no-op refusal"
             );
         }
-        let (_p, n) = edit_replace(&dir, "a.txt", "hello", "goodbye", true, false).unwrap();
+        let (_p, n) = edit_replace(&dir, "a.txt", "hello", "goodbye", true, false, None).unwrap();
         assert_eq!(n, 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -4829,14 +4915,14 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let latin1: &[u8] = b"caf\xe9 value\n";
         std::fs::write(dir.join("latin.txt"), latin1).unwrap();
-        let err = edit_replace(&dir, "latin.txt", "value", "amount", true, false)
+        let err = edit_replace(&dir, "latin.txt", "value", "amount", true, false, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("not valid UTF-8"), "refusal unnamed: {err}");
         assert!(err.contains("iconv") && err.contains("write_file"), "remedy unnamed: {err}");
         assert_eq!(std::fs::read(dir.join("latin.txt")).unwrap(), latin1, "file mutated on refusal");
         std::fs::write(dir.join("nul.txt"), b"a\0b value\n").unwrap();
-        let (_p, n) = edit_replace(&dir, "nul.txt", "value", "amount", true, false).unwrap();
+        let (_p, n) = edit_replace(&dir, "nul.txt", "value", "amount", true, false, None).unwrap();
         assert_eq!(n, 1);
         assert_eq!(std::fs::read(dir.join("nul.txt")).unwrap(), b"a\0b amount\n");
         let _ = std::fs::remove_dir_all(&dir);
@@ -4850,17 +4936,17 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ab-editmulti-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.txt"), "foo bar foo\n").unwrap();
-        let err = edit_replace(&dir, "a.txt", "foo", "baz", true, false)
+        let err = edit_replace(&dir, "a.txt", "foo", "baz", true, false, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("multiple occurrences (2)"), "{err}");
         assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "foo bar foo\n");
-        let (p, count) = edit_replace(&dir, "a.txt", "foo", "baz", true, true).unwrap();
+        let (p, count) = edit_replace(&dir, "a.txt", "foo", "baz", true, true, None).unwrap();
         assert_eq!(count, 2);
         assert!(p.ends_with("a.txt"));
         assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "baz bar baz\n");
         // Unique match still works without the flag and reports count 1.
-        let (_p, count) = edit_replace(&dir, "a.txt", "bar", "qux", true, false).unwrap();
+        let (_p, count) = edit_replace(&dir, "a.txt", "bar", "qux", true, false, None).unwrap();
         assert_eq!(count, 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -4884,11 +4970,11 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ab-tools-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.txt"), "alpha beta\n").unwrap();
-        edit_replace(&dir, "a.txt", "beta", "gamma", true, false).unwrap();
+        edit_replace(&dir, "a.txt", "beta", "gamma", true, false, None).unwrap();
         let hits = grep(&dir, "gamma", 10).unwrap();
         assert_eq!(hits.len(), 1);
         assert!(hits[0].contains(":1:"));
-        assert!(edit_replace(&dir, "a.txt", "nope", "x", true, false).is_err());
+        assert!(edit_replace(&dir, "a.txt", "nope", "x", true, false, None).is_err());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -4904,7 +4990,7 @@ mod tests {
             "def average(xs):\n    return sum(xs) / len(xs)\n",
         )
         .unwrap();
-        let err = edit_replace(&dir, "a.txt", "return sum(xs)/len(xs)", "x", true, false)
+        let err = edit_replace(&dir, "a.txt", "return sum(xs)/len(xs)", "x", true, false, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("pattern not found"), "{err}");
@@ -4914,7 +5000,7 @@ mod tests {
         );
         assert!(err.contains("read_file"), "error lacks correction hint:\n{err}");
         // Success path unchanged.
-        edit_replace(&dir, "a.txt", "return sum(xs) / len(xs)", "return 0", true, false).unwrap();
+        edit_replace(&dir, "a.txt", "return sum(xs) / len(xs)", "return 0", true, false, None).unwrap();
         assert!(std::fs::read_to_string(dir.join("a.txt")).unwrap().contains("return 0"));
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -4932,7 +5018,7 @@ mod tests {
         )
         .unwrap();
         let find = format!("alpha {}", "y".repeat(300));
-        let err = edit_replace(&dir, "long.txt", &find, "z", true, false)
+        let err = edit_replace(&dir, "long.txt", &find, "z", true, false, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("(+106 chars)"), "pattern clip unquantified:\n{err}");

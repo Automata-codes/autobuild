@@ -127,8 +127,8 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "edit_file",
-            description: "Replace an exact string in a workspace file. The find string must match the file exactly as read (including whitespace) and occur exactly once; prefer a unique anchor. If it occurs multiple times the edit fails untouched unless replace_all=true. If it is not found, the error lists the most similar lines — copy the exact text from there. Requires approval.",
-            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"find":{"type":"string","description":"Exact text to replace (must occur exactly once unless replace_all)"},"replace":{"type":"string","description":"Text substituted for the exact found text"},"replace_all":{"type":"boolean","description":"Replace every occurrence (default false)"}},"required":["path","find","replace"],"additionalProperties":false}"#,
+            description: "Replace an exact string in a workspace file. The find string must match the file exactly as read (including whitespace) and occur exactly once; prefer a unique anchor. If it occurs multiple times the edit fails untouched unless replace_all=true or occurrence=N selects the Nth match (1-based, non-overlapping, cannot combine with replace_all). If it is not found, the error lists the most similar lines — copy the exact text from there. Requires approval.",
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"find":{"type":"string","description":"Exact text to replace (must occur exactly once unless replace_all)"},"replace":{"type":"string","description":"Text substituted for the exact found text"},"replace_all":{"type":"boolean","description":"Replace every occurrence (default false)"},"occurrence":{"type":"integer","description":"Replace only the Nth occurrence (1-based, non-overlapping counting; cannot combine with replace_all)"}},"required":["path","find","replace"],"additionalProperties":false}"#,
         },
         ToolDef {
             name: "grep",

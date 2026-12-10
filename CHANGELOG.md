@@ -11408,6 +11408,43 @@
   normalized URLs incl. 120 randomized URLs
   and 120 mutations).
   Scorecard: 564/573 projects.
+- `edit_file` gains nth-occurrence
+  replacement: mapped from GNU sed's
+  `s///k` sense (verified locally: `s/a/X/2`
+  replaces only the second `a`; a
+  non-existent second `aa` in `aaa` leaves
+  the line unchanged). Agent and MCP edit
+  now accept `occurrence` (1-based,
+  non-overlapping counting): only the k-th
+  match is spliced, out-of-range requests
+  refuse by name with the exact match count
+  and the file untouched, and
+  `occurrence`+`replace_all` / `occurrence=0`
+  refuse by name at both dispatch and core
+  layers. The returned replacement count is
+  corrected to actual replacements made (it
+  previously reported total matches,
+  coinciding only in the old unique/
+  replace-all modes). Direct grammar keeps
+  unique/replace-all behavior. Schema
+  property and description updated. Tests
+  `edit_occurrence_replaces_only_nth_match`,
+  `edit_file_occurrence_argument`, and
+  `edit_occurrence_tool` RED->GREEN (two
+  expectations plus integration-test arity
+  corrected during development). Suites:
+  519 default / 552 http green; release
+  http build ok; mock bench with oracles OK
+  then 0/2. Dogfood cycle 573 recorded:
+  Sudoku solver CLI from scratch (tools 7,
+  errors 0, tok 67817+22716, cached 44704)
+  — PASS vs a hidden oracle checker (agent
+  suite 24 green; known puzzle exact in
+  four formats, six generated unique puzzles
+  exact, Inkala hard puzzle matched;
+  checker whitespace-normalization bug
+  corrected with rerun).
+  Scorecard: 565/574 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
