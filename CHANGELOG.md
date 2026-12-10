@@ -8187,6 +8187,34 @@
   59686+19384, cached 40108) — PASS vs a
   hidden Fraction oracle (agent suite 42
   green). Scorecard: 455/463 projects.
+- Provider adapts to max_tokens rejection:
+  mapped from primary chat-completions API
+  docs (fetched this cycle) — `max_tokens`
+  is deprecated in favor of
+  `max_completion_tokens` and is incompatible
+  with some model families. Our payload
+  always sent `max_tokens`, and a 400 naming
+  it failed fast by design, killing the turn
+  deterministically. Now a 400 (HTTP status
+  or embedded 200-body error) that names
+  `max_tokens` triggers exactly one resend
+  with `max_completion_tokens` instead,
+  preserving the reasoning flag and the
+  length-retry payload shape; endpoints that
+  accept the historical field keep it, so
+  default payloads are unchanged. Test
+  `max_tokens_rejection_retries_with_max_completion_tokens`
+  RED->GREEN against a local two-response
+  server. Suites: 346 default / 375 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 463
+  recorded: in-memory HTTP JSON API server
+  from scratch (tools 19, errors 0, tok
+  237201+39026, cached 173480) — PASS vs a
+  hidden real-HTTP checker (agent suite 34
+  green; one contradictory checker assertion
+  corrected and rerun). Scorecard: 456/464
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

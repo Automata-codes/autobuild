@@ -6573,6 +6573,21 @@
       "cost_usd": 0,
       "commit": "dd088c3",
       "features": "one-shot undo discoverability: Agent::undo_depth() accessor plus a stderr note after one-shot runs when depth>0 (note: N turn(s) of edits are undoable from an interactive session (/undo)), so persisted journal edits do not become invisible when the process exits; verified live in the dogfood log (note: 3 turn(s)...); new test undo_depth_tracks_journal; fresh-project build (grade calculator)"
+    },
+    {
+      "cycle": 463,
+      "date": "2026-12-10",
+      "project": "In-memory HTTP JSON API server server.py + tests from scratch",
+      "checker": "agent suite green (34 tests) plus hidden real-HTTP checker: lifecycle/status/body exactness, POST validation classes, missing/invalid/oversized Content-Length, id sequencing across failures/deletions, 20 concurrent creates with unique ids, trailing-slash/leading-zero/method 404s incl. HEAD headers, CLI port errors and bind failure; first checker run had a contradictory expected-id assertion (checker bug), corrected and rerun in full",
+      "result": "pass",
+      "perf_ms": 152589,
+      "tools": 19,
+      "tool_errors": 0,
+      "prompt_tokens": 237201,
+      "completion_tokens": 39026,
+      "cost_usd": 0,
+      "commit": "53e129a",
+      "features": "provider completion-limit adaptation: when an endpoint deterministically rejects max_tokens by name (HTTP 400, or embedded 200-body error code 400), resend once with max_completion_tokens instead of failing the turn, preserving reasoning flag and updated length-retry payload; historical payload unchanged for endpoints that accept max_tokens; new local-server test max_tokens_rejection_retries_with_max_completion_tokens; fresh-project build (HTTP items API) with corrected checker assertion noted"
     }
   ]
 }

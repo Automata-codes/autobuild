@@ -898,16 +898,28 @@ fn http_chat(
     // reasoning-max models get a larger max_tokens headroom.
     let effort_max = reasoning_effort_for(&p.model) == "max";
     // Body is rebuilt for the length-retry below (same payload
-    // minus the reasoning request), hence a small closure.
-    let build_body = |with_reasoning: bool| -> String {
+    // minus the reasoning request) and for the one-time
+    // completion-limit field adaptation below, hence a closure.
+    // The limit field starts as max_tokens (historical payload);
+    // endpoints that reject it by name get max_completion_tokens
+    // instead (see the status/embedded branches).
+    let build_body = |with_reasoning: bool, use_max_completion_tokens: bool| -> String {
         let mut body = serde_json::json!({
             "model": p.model,
             "messages": msgs.clone(),
             "tools": tools_json.clone(),
             "tool_choice": "auto",
             "temperature": 0.2,
-            "max_tokens": if effort_max { 16384 } else { 4096 },
         });
+        let limit_field = if use_max_completion_tokens {
+            "max_completion_tokens"
+        } else {
+            "max_tokens"
+        };
+        body.as_object_mut().unwrap().insert(
+            limit_field.into(),
+            serde_json::json!(if effort_max { 16384 } else { 4096 }),
+        );
         if with_reasoning && effort_max {
             body.as_object_mut()
                 .unwrap()
@@ -915,9 +927,10 @@ fn http_chat(
         }
         body.to_string()
     };
-    let mut body = build_body(true);
+    let mut body = build_body(true, false);
     let mut sent_with_reasoning = effort_max;
     let mut length_retried = false;
+    let mut swapped_completion_limit = false;
     // Usage spent on a length-exhausted first attempt is added
     // back into the retry's reply so accounting stays honest.
     let mut spent = (0u64, 0u64, 0u64, 0.0f64, 0u64);
@@ -980,7 +993,7 @@ fn http_chat(
                             } else {
                                 f64::MAX
                             };
-                            body = build_body(false);
+                            body = build_body(false, swapped_completion_limit);
                             last_err = format!(
                                 "provider request failed (attempt {}): reasoning budget exhausted (finish=length, empty reply)",
                                 attempt + 1
@@ -1012,6 +1025,23 @@ fn http_chat(
                     Err(e) => {
                         last_err =
                             format!("provider request failed (attempt {}): {e}", attempt + 1);
+                        // One-time payload adaptation for 200-body
+                        // embedded errors: an endpoint that rejects
+                        // max_tokens by name (deprecated/incompatible
+                        // for some model families) gets the same
+                        // request with max_completion_tokens instead.
+                        if !swapped_completion_limit
+                            && embedded_status == Some(400)
+                            && e.contains("max_tokens")
+                        {
+                            swapped_completion_limit = true;
+                            body = build_body(sent_with_reasoning, true);
+                            last_err = format!(
+                                "provider request failed (attempt {}): endpoint rejected max_tokens; retrying with max_completion_tokens: {e}",
+                                attempt + 1
+                            );
+                            continue;
+                        }
                         if embedded_billing {
                             break;
                         }
@@ -1043,19 +1073,30 @@ fn http_chat(
                 // (into_string allows 10MiB and blocks until the
                 // declared Content-Length arrives — a drip-feed
                 // server stalls the retry loop for minutes).
-                let body = {
+                let err_body = {
                     use std::io::Read as _;
                     let mut buf = Vec::new();
                     let _ = resp.into_reader().take(8192).read_to_end(&mut buf);
                     String::from_utf8_lossy(&buf).into_owned()
                 };
-                let billing_429 = code == 429 && non_retryable_429_code(&body);
-                let body = error_body_excerpt(&body);
+                let billing_429 = code == 429 && non_retryable_429_code(&err_body);
+                // One-time payload adaptation: a deterministic 400
+                // naming max_tokens will never succeed as-is (400
+                // fails fast below), but the same request with
+                // max_completion_tokens may. Swap fields once.
+                let rejects_max_tokens =
+                    code == 400 && !swapped_completion_limit && err_body.contains("max_tokens");
+                let err_body = error_body_excerpt(&err_body);
                 last_err = format!(
                     "provider request failed (attempt {}): status {code}: {}",
                     attempt + 1,
-                    body.replace(&p.api_key, "***")
+                    err_body.replace(&p.api_key, "***")
                 );
+                if rejects_max_tokens {
+                    swapped_completion_limit = true;
+                    body = build_body(sent_with_reasoning, true);
+                    continue;
+                }
                 if billing_429 {
                     break;
                 }
@@ -1319,6 +1360,108 @@ mod tests {
         let other = capture_body("stealth/tinsel-alpha");
         assert_eq!(other["max_tokens"], 4096, "non-reasoning model payload changed");
         assert!(other.get("reasoning").is_none());
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn max_tokens_rejection_retries_with_max_completion_tokens() {
+        // Primary-source gap: the chat-completions reference marks
+        // max_tokens deprecated in favor of max_completion_tokens
+        // and incompatible with some model families. Those
+        // endpoints answer a deterministic 400 naming max_tokens,
+        // which retry_delay_ms correctly refuses to retry as-is.
+        // The provider must adapt once: resend the same request
+        // with max_completion_tokens instead of max_tokens.
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (tx, rx) = std::sync::mpsc::channel::<serde_json::Value>();
+        std::thread::spawn(move || {
+            for first in [true, false] {
+                let Ok((mut sock, _)) = listener.accept() else { return };
+                let _ = sock.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+                let mut raw = Vec::new();
+                let mut buf = [0u8; 8192];
+                let header_end = loop {
+                    match sock.read(&mut buf) {
+                        Ok(0) | Err(_) => break None,
+                        Ok(n) => {
+                            raw.extend_from_slice(&buf[..n]);
+                            if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                                break Some(pos + 4);
+                            }
+                        }
+                    }
+                };
+                let Some(hend) = header_end else { return };
+                let head = String::from_utf8_lossy(&raw[..hend]).to_lowercase();
+                let clen: usize = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("content-length:"))
+                    .and_then(|v| v.trim().parse().ok())
+                    .unwrap_or(0);
+                while raw.len() < hend + clen {
+                    match sock.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => raw.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let Ok(sent) = serde_json::from_slice::<serde_json::Value>(&raw[hend..hend + clen])
+                else {
+                    return;
+                };
+                if tx.send(sent).is_err() {
+                    return;
+                }
+                let (status, body) = if first {
+                    (
+                        "400 Bad Request",
+                        r#"{"error":{"message":"Unsupported parameter: 'max_tokens' is not supported with this model. Use 'max_completion_tokens' instead.","type":"invalid_request_error","code":400}}"#,
+                    )
+                } else {
+                    (
+                        "200 OK",
+                        r#"{"choices":[{"message":{"content":"ok","tool_calls":[]}}]}"#,
+                    )
+                };
+                let resp = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes());
+                let _ = sock.flush();
+                if !first {
+                    break;
+                }
+            }
+        });
+        let provider = HttpProvider {
+            endpoint: format!("http://127.0.0.1:{port}/v1/chat/completions"),
+            model: "vendor/o3".to_string(),
+            api_key: "test-key".to_string(),
+        };
+        let reply = provider
+            .chat(&[Message::user("hi")], &[])
+            .expect("max_tokens rejection must adapt and then succeed");
+        assert_eq!(reply.content, "ok");
+        let first_body = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("first request body must be captured");
+        let second_body = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("adapted request body must be captured");
+        assert_eq!(first_body["max_tokens"], 4096);
+        assert!(first_body.get("max_completion_tokens").is_none());
+        assert_eq!(second_body["max_completion_tokens"], 4096);
+        assert!(
+            second_body.get("max_tokens").is_none(),
+            "adapted body must drop deprecated field: {second_body}"
+        );
+        assert!(
+            rx.recv_timeout(std::time::Duration::from_millis(300)).is_err(),
+            "adaptation must send exactly one extra request"
+        );
     }
 
     #[cfg(feature = "http")]
