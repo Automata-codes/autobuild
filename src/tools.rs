@@ -764,6 +764,17 @@ pub fn grep_effective_limit(requested: Option<u64>, default: usize) -> usize {
     }
 }
 
+/// Effective per-call shell timeout in seconds: absent -> the
+/// config default; present -> clamped to 1..=600 (the config
+/// knob's range). Same effective-value contract family as the
+/// limit helpers (cycle 533).
+pub fn shell_timeout_effective(requested: Option<u64>, default: u64) -> u64 {
+    match requested {
+        None => default,
+        Some(n) => n.clamp(1, 600),
+    }
+}
+
 pub fn grep_capped(
     workspace: &Path,
     needle: &str,
@@ -1274,6 +1285,18 @@ mod tests {
         assert_eq!(list_effective_limit(Some(0)), 1000);
         assert_eq!(list_effective_limit(Some(3)), 3);
         assert_eq!(list_effective_limit(Some(99999)), 1000);
+    }
+
+    #[test]
+    fn shell_timeout_effective_clamps() {
+        // Per-call timeout contract (cycle 533): absent ->
+        // config default; present -> clamped 1..=600 like the
+        // config knob (0 never means unbounded or instant).
+        assert_eq!(shell_timeout_effective(None, 180), 180);
+        assert_eq!(shell_timeout_effective(Some(0), 180), 1);
+        assert_eq!(shell_timeout_effective(Some(30), 180), 30);
+        assert_eq!(shell_timeout_effective(Some(99999), 180), 600);
+        assert_eq!(shell_timeout_effective(Some(600), 180), 600);
     }
 
     #[test]

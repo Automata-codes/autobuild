@@ -10032,6 +10032,38 @@
   green; checker-side fixture bug
   corrected with rerun). Scorecard:
   524/533 projects.
+- `run_shell` gains per-call `timeout`:
+  mapped from agent guidance (primary
+  vendor engineering post on building
+  effective agents, fetched this cycle) —
+  agents need ground truth at each step
+  with stopping conditions, and tools
+  should be poka-yoked so mistakes are
+  hard. The shell timeout existed only as
+  a config knob, so a quick probe of a
+  hanging command waited out the full
+  configured 180s before ground truth
+  arrived. Agent and MCP `run` now accept
+  an optional `timeout` (seconds), strict-
+  validated like other numeric args and
+  clamped 1..=600 via the shared
+  `shell_timeout_effective` helper (absent
+  -> configured timeout; 0 clamps to 1,
+  never unbounded). Schema property and
+  tool description updated; the direct
+  grammar keeps the config timeout. Tests
+  `shell_timeout_effective_clamps`,
+  `run_shell_tool_honors_timeout_argument`,
+  and `run_honors_timeout_argument`
+  RED->GREEN. Suites: 393 default / 426
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 533 recorded: cron next-fire
+  evaluator CLI from scratch (tools 6,
+  errors 0, tok 44636+25458, cached
+  32824) — PASS vs a hidden brute-force
+  oracle checker (agent suite 21 green).
+  Scorecard: 525/534 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

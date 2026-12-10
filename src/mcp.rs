@@ -315,7 +315,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
         "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive"],
-        "autobuild_run" => &["command", "cwd"],
+        "autobuild_run" => &["command", "cwd", "timeout"],
         _ => &[],
     };
     if !allowed.is_empty() {
@@ -559,11 +559,20 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "{\"command\":\"cargo test\",\"cwd\":\"crates/foo\"}",
             )?
             .unwrap_or_default();
+            let timeout = crate::tools::shell_timeout_effective(
+                invalid_u64_arg(
+                    args,
+                    "autobuild_run",
+                    "timeout",
+                    "{\"command\":\"cargo test\",\"timeout\":60}",
+                )?,
+                cfg.shell_timeout,
+            );
             // Nonzero exit (or signal/timeout kill) is a failed
             // tool call on this surface: surface it as Err so the
             // result carries isError=true, text (with the
             // [exit N] footer) preserved either way.
-            match crate::tools::run_shell_status_in(ws, &cwd, &command, true, cfg.shell_timeout) {
+            match crate::tools::run_shell_status_in(ws, &cwd, &command, true, timeout) {
                 Ok((text, Some(0))) => Ok(text),
                 Ok((text, _)) => Err(text),
                 Err(e) => Err(e.to_string()),
@@ -1499,6 +1508,33 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("invalid arg: case_insensitive"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn run_honors_timeout_argument() {
+        // MCP parity for the agent run_shell timeout option:
+        // a 1s per-call timeout bounds a sleep 5 inside the
+        // call, reported as a tool error with the timeout
+        // marker.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-timeoutarg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        cfg.allow_shell = true;
+        let start = std::time::Instant::now();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_run","arguments":{"command":"sleep 5","timeout":1}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(
+            start.elapsed().as_secs() < 4,
+            "per-call timeout ignored: {:?}",
+            start.elapsed()
+        );
+        assert!(r.contains("timed out after 1s"), "{r}");
+        assert!(r.contains("\"isError\":true"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

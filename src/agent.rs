@@ -1867,7 +1867,7 @@ impl<'a> Agent<'a> {
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
                 "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive"],
-                "run_shell" => &["command", "cwd"],
+                "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
             };
             if !allowed.is_empty() {
@@ -2131,12 +2131,21 @@ impl<'a> Agent<'a> {
                         "{\"command\":\"cargo test\",\"cwd\":\"crates/foo\"}",
                     )?
                     .unwrap_or_default();
+                    let timeout = tools::shell_timeout_effective(
+                        invalid_u64_arg(
+                            args,
+                            "run_shell",
+                            "timeout",
+                            "{\"command\":\"cargo test\",\"timeout\":60}",
+                        )?,
+                        self.cfg.shell_timeout,
+                    );
                     let out = tools::run_shell_in(
                         ws,
                         &cwd,
                         &command,
                         self.cfg.allow_shell,
-                        self.cfg.shell_timeout,
+                        timeout,
                     )
                     .map_err(|e| e.to_string())?;
                     // Any shell command may have mutated any file:
@@ -8688,6 +8697,43 @@ mod tests {
             out.contains("unknown arg: caseInsensitive"),
             "typo'd key not refused:\n{out}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn run_shell_tool_honors_timeout_argument() {
+        // Per-call timeout (cycle 533): the config timeout is
+        // one-size-fits-all, so a quick probe waits out a full
+        // 180s hang. timeout bounds the call (clamped 1..=600
+        // like the config knob); malformed values refuse by
+        // name.
+        let dir = std::env::temp_dir().join(format!("ab-shelltimeoutarg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.allow_shell = true;
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "run_shell".to_string(),
+            arguments: args.to_string(),
+        };
+        let start = std::time::Instant::now();
+        let out = agent.execute_tool(&call(r#"{"command":"sleep 5","timeout":1}"#), true, &mut cache);
+        assert!(
+            start.elapsed().as_secs() < 4,
+            "per-call timeout ignored: {:?}",
+            start.elapsed()
+        );
+        assert!(out.contains("timed out after 1s"), "timeout marker missing:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"command":"echo hi","timeout":"5"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: timeout"), "malformed timeout not refused:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
