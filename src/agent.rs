@@ -1732,7 +1732,7 @@ fn snapshot_for_undo(ws: &Path, rel: &str, frame: &mut Vec<(String, Option<Vec<u
 /// Some("") for a missing file (write creates it), the bounded
 /// text for a readable one, None when a preview would mislead
 /// (oversized, non-regular, binary, or jailed out).
-fn bounded_before_image(ws: &Path, rel: &str) -> Option<String> {
+pub(crate) fn bounded_before_image(ws: &Path, rel: &str) -> Option<String> {
     match std::fs::metadata(ws.join(rel)) {
         Err(_) => Some(String::new()),
         Ok(meta) if !meta.is_file() || meta.len() > 1024 * 1024 => None,
@@ -1745,7 +1745,7 @@ fn bounded_before_image(ws: &Path, rel: &str) -> Option<String> {
 /// changed (the direct path previewed only to the user). Any
 /// preview failure (oversized/binary/vanished) keeps the plain
 /// confirmation line byte-identical.
-fn with_diff_preview(ws: &Path, rel: &str, before: Option<String>, base: String) -> String {
+pub(crate) fn with_diff_preview(ws: &Path, rel: &str, before: Option<String>, base: String) -> String {
     let Some(before) = before else { return base };
     let Some(after) = tools::read_file(ws, rel, 1024 * 1024).ok() else {
         return base;

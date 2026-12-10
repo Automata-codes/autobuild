@@ -423,8 +423,16 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "path, content",
                 "{\"path\":\"a.txt\",\"content\":\"...\"}",
             )?;
+            let before = crate::agent::bounded_before_image(ws, &path);
             crate::tools::write_file(ws, &path, &content, true)
-                .map(|p| format!("wrote {}", p.display()))
+                .map(|p| {
+                    crate::agent::with_diff_preview(
+                        ws,
+                        &path,
+                        before,
+                        format!("wrote {}", p.display()),
+                    )
+                })
                 .map_err(|e| e.to_string())
         }
         "autobuild_append" => {
@@ -448,8 +456,16 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "path, content",
                 "{\"path\":\"a.txt\",\"content\":\"...\"}",
             )?;
+            let before = crate::agent::bounded_before_image(ws, &path);
             crate::tools::append_file(ws, &path, &content, true)
-                .map(|p| format!("appended {}", p.display()))
+                .map(|p| {
+                    crate::agent::with_diff_preview(
+                        ws,
+                        &path,
+                        before,
+                        format!("appended {}", p.display()),
+                    )
+                })
                 .map_err(|e| e.to_string())
         }
         "autobuild_edit" => {
@@ -486,8 +502,16 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "replace_all",
                 "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\",\"replace_all\":true}",
             )?;
+            let before = crate::agent::bounded_before_image(ws, &path);
             crate::tools::edit_replace(ws, &path, &find, &replace, true, replace_all)
-                .map(|(p, count)| format!("edited {} ({count} replacement(s))", p.display()))
+                .map(|(p, count)| {
+                    crate::agent::with_diff_preview(
+                        ws,
+                        &path,
+                        before,
+                        format!("edited {} ({count} replacement(s))", p.display()),
+                    )
+                })
                 .map_err(|e| e.to_string())
         }
         "autobuild_run" => {
@@ -1213,6 +1237,42 @@ mod tests {
         let r = call(&cfg, "autobuild_write", r#"{"path":"b.txt","content":"x"}"#);
         assert!(r.contains("\"isError\":false"), "{r}");
         assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "x");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mcp_edit_write_results_include_diff_preview() {
+        // Surface parity with the agent loop (cycle 454): MCP
+        // mutation results were bare confirmations, so an MCP
+        // client agent never saw what its edit actually changed.
+        // Results now carry the same bounded diff preview.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-diff-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello world\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        cfg.auto_approve = true;
+        let call = |name: &str, args: &str| {
+            handle_line_with_config(
+                &format!(
+                    r#"{{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{{"name":"{name}","arguments":{args}}}}}"#
+                ),
+                &cfg,
+            )
+            .unwrap()
+        };
+        let r = call(
+            "autobuild_edit",
+            r#"{"path":"a.txt","find":"world","replace":"there"}"#,
+        );
+        assert!(r.contains("\"isError\":false"), "{r}");
+        assert!(r.contains("- hello world") && r.contains("+ hello there"), "edit diff missing: {r}");
+        let r = call(
+            "autobuild_write",
+            r#"{"path":"b.txt","content":"fresh line\n"}"#,
+        );
+        assert!(r.contains("\"isError\":false"), "{r}");
+        assert!(r.contains("+ fresh line"), "write diff missing: {r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -6453,6 +6453,21 @@
       "cost_usd": 0,
       "commit": "c23d2d3",
       "features": "loop edit/write/append results carry diff previews: successful mutations in the model loop now append the bounded unified diff (render_diff budgets) to their confirmation line, giving ground truth on what actually changed including whitespace surprises; preview skipped exactly for oversized/binary/missing-after reads so plain results stay byte-identical; new test loop_edit_results_include_diff_preview; fresh-project build (weighted scheduler)"
+    },
+    {
+      "cycle": 455,
+      "date": "2026-12-09",
+      "project": "Maximum-cardinality interval scheduler CLI select.py + tests from scratch",
+      "checker": "agent suite green (47 tests) plus hidden oracle: greedy-by-end selections exact on fixed and 50 randomized sets, accepted count verified against brute-force subset optimum on small sets, touching endpoints accepted, duplicates single-accepted, full-day boundaries, physical line numbers in errors, dash-file via --",
+      "result": "pass",
+      "perf_ms": 62640,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 38497,
+      "completion_tokens": 19878,
+      "cost_usd": 0,
+      "commit": "e40a148",
+      "features": "MCP mutation results carry diff previews (surface parity with cycle 454 loop results): autobuild_write/append/edit results append the same bounded unified diff via the now-shared agent preview helpers, so MCP client agents see ground truth of their changes; plain confirmations byte-identical when no preview applies; new test mcp_edit_write_results_include_diff_preview; fresh-project build (interval scheduler)"
     }
   ]
 }

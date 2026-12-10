@@ -7992,6 +7992,31 @@
   a hidden oracle (80 randomized configs;
   agent suite 18 green). Scorecard: 447/455
   projects.
+- MCP mutation results carry diff previews:
+  mapped from task/verifier structure
+  guidance (Harbor tasks overview, fetched
+  this cycle) — tasks separate instruction,
+  environment, and tests so results are
+  inspectable artifacts. Cycle 454 added
+  diff previews to agent-loop edit results;
+  the MCP surface (autobuild_write/append/
+  edit) still returned bare confirmations,
+  so MCP client agents never saw what their
+  mutations changed. The three MCP mutation
+  handlers now share the agent's bounded
+  preview helpers (now pub(crate)) and append
+  the same diff; plain confirmations stay
+  byte-identical when no preview applies.
+  Test `mcp_edit_write_results_include_diff_preview`
+  RED->GREEN. Suites: 337 default / 365 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 455
+  recorded: maximum-cardinality interval
+  scheduler CLI from scratch (tools 6, errors
+  0, tok 38497+19878, cached 19268) — PASS vs
+  a hidden greedy oracle verified against
+  brute-force optima (agent suite 47 green).
+  Scorecard: 448/456 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
