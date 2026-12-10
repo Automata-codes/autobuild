@@ -7884,6 +7884,32 @@
   stdlib oracle (agent suite 37 green; one
   checker fixture bug corrected openly).
   Scorecard: 443/451 projects.
+- Edited-files compaction survivor: mapped
+  from context-window guidance (provider
+  context-window docs, fetched this cycle) —
+  after compaction the agent gets back up to
+  five most recently read OR EDITED files.
+  Cycles 430/439 resurfaced reads only; an
+  edited file's stale pre-edit read could
+  resurrect, or vanish entirely if it was
+  written without being read this run. After
+  empty-reply compaction the loop now also
+  resurfaces the last five edited paths
+  (edit/write/append calls) at CURRENT
+  on-disk content, replaced in place rather
+  than stacked, with vanished/unreadable
+  files counted in the block. Test
+  `edited_survivor_resurfaces_current_disk_content`
+  RED->GREEN. Suites: 333 default / 361 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 451
+  recorded: text justification CLI from
+  scratch (tools 8, errors 0, tok
+  72580+20285, cached 61844) — PASS vs a hidden
+  wrapping oracle (60 randomized texts; agent
+  suite 63 green; one checker overreach
+  corrected openly). Scorecard: 444/452
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

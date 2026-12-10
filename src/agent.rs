@@ -910,6 +910,10 @@ impl<'a> Agent<'a> {
                     if empty_streak >= 2 {
                         deep_compact(&mut messages);
                     }
+                    // Edited files resurface at current on-disk
+                    // content (read-or-edited parity); refreshed
+                    // in place so repeat empty streaks never stack.
+                    push_edited_survivor(&mut messages, &self.cfg.workspace);
                     let nudge = if empty_streak >= 2 {
                         "Your replies have been empty repeatedly. Your NEXT reply \
                          must be a tool call: edit_file/write_file/append_file from your best \
@@ -2218,6 +2222,60 @@ fn recent_reads_block(messages: &[Message], min_chars: usize) -> Option<String> 
         block.push_str(&compact_head_tail(content, 1200));
     }
     Some(block)
+}
+
+/// Prefix for the edited-files survivor (current on-disk
+/// content, refreshed in place — never stacked).
+const EDITED_SURVIVOR_PREFIX: &str =
+    "Most recently edited files resurfacing after compaction (current on-disk content; re-read before editing):";
+
+/// Resurface the most recently edited files' CURRENT content
+/// after compaction (read-or-edited parity with read resurfacing,
+/// but edited content comes from disk, so it cannot be the stale
+/// pre-edit read). Replaces any previous edited survivor.
+/// Edited paths that no longer read cleanly are counted in the
+/// block instead of silently vanishing.
+fn push_edited_survivor(messages: &mut Vec<Message>, ws: &Path) {
+    messages.retain(|m| {
+        !(m.role == "system" && m.content.starts_with(EDITED_SURVIVOR_PREFIX))
+    });
+    let mut paths: Vec<String> = Vec::new();
+    for m in messages.iter() {
+        for call in &m.tool_calls {
+            if matches!(call.name.as_str(), "edit_file" | "write_file" | "append_file") {
+                if let Some(p) = arg_string(&call.arguments, "path") {
+                    let p = normalize_cache_path(&p).to_string();
+                    if !p.is_empty() {
+                        paths.retain(|x| *x != p);
+                        paths.push(p);
+                    }
+                }
+            }
+        }
+    }
+    let recent: Vec<String> = paths.iter().rev().take(5).rev().cloned().collect();
+    let mut blocks: Vec<String> = Vec::new();
+    let mut skipped = 0usize;
+    for p in &recent {
+        match tools::read_file(ws, p, 2000) {
+            Ok(text) => blocks.push(format!("--- {p}\n{}", compact_head_tail(&text, 2000))),
+            Err(_) => skipped += 1,
+        }
+    }
+    if blocks.is_empty() {
+        return;
+    }
+    let mut block = String::from(EDITED_SURVIVOR_PREFIX);
+    for b in &blocks {
+        block.push('\n');
+        block.push_str(b);
+    }
+    if skipped > 0 {
+        block.push_str(&format!(
+            "\n[{skipped} edited file(s) could not be resurfaced (missing, unreadable, or binary)]"
+        ));
+    }
+    messages.push(Message::system(block));
 }
 
 /// Deep compaction for repeated empty replies: keep everything
@@ -7115,6 +7173,60 @@ mod tests {
             .filter(|m| m.content.contains("resurfacing after compaction"))
             .count();
         assert_eq!(n, 1, "survivor duplicated on second compaction");
+    }
+
+    #[test]
+    fn edited_survivor_resurfaces_current_disk_content() {
+        // Compaction continuity parity: guidance hands back the
+        // most recently read OR EDITED files. Reads resurface
+        // their (possibly stale, pre-edit) tool results; edited
+        // files resurface CURRENT on-disk content, replaced not
+        // stacked, with vanished files counted in the block.
+        let dir = std::env::temp_dir().join(format!("ab-edresurf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "MARKER-V2 current\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "BEE-CONTENT\n").unwrap();
+        let mut calls = Message::assistant("editing");
+        calls.tool_calls = vec![
+            crate::provider::ToolCall {
+                id: "e1".to_string(),
+                name: "edit_file".to_string(),
+                arguments: r#"{"path":"a.txt","find":"x","replace":"y"}"#.to_string(),
+            },
+            crate::provider::ToolCall {
+                id: "e2".to_string(),
+                name: "append_file".to_string(),
+                arguments: r#"{"path":"b.txt","content":"more"}"#.to_string(),
+            },
+        ];
+        let mut msgs = vec![
+            Message::system("s"),
+            Message::user("Task: x"),
+            calls,
+            Message::tool("Edited a.txt (1 replacement(s)).", "e1", "edit_file"),
+            Message::tool("Appended b.txt.", "e2", "append_file"),
+        ];
+        push_edited_survivor(&mut msgs, &dir);
+        let surv = msgs.last().unwrap();
+        assert_eq!(surv.role, "system");
+        assert!(surv.content.contains("MARKER-V2"), "current a.txt missing: {}", surv.content);
+        assert!(surv.content.contains("BEE-CONTENT"), "current b.txt missing: {}", surv.content);
+        // Refresh replaces (never stacks) with newer disk content.
+        std::fs::write(dir.join("a.txt"), "MARKER-V3 newest\n").unwrap();
+        push_edited_survivor(&mut msgs, &dir);
+        let n = msgs
+            .iter()
+            .filter(|m| m.content.starts_with("Most recently edited files"))
+            .count();
+        assert_eq!(n, 1, "edited survivor stacked");
+        assert!(msgs.last().unwrap().content.contains("MARKER-V3"));
+        // Vanished edited file: skipped and counted in the block.
+        std::fs::remove_file(dir.join("b.txt")).unwrap();
+        push_edited_survivor(&mut msgs, &dir);
+        let surv = msgs.last().unwrap();
+        assert!(!surv.content.contains("BEE-CONTENT"), "stale b.txt resurfaced");
+        assert!(surv.content.contains("could not be resurfaced"), "skip uncounted: {}", surv.content);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
