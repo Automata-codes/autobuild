@@ -7068,6 +7068,21 @@
       "cost_usd": 0,
       "commit": "a999be4",
       "features": "paged reads disclose past-EOF pages: an empty read result at offset>0 now returns a shared read_page_eof_marker (no characters at offset=N, file empty or offset at/past end, re-read with offset=0) on agent and MCP surfaces instead of an empty string indistinguishable from an empty file; tools-layer raw paging unchanged; assertions extended in read_pages_disclose_more_available and tools_call_executes_readonly_and_gates_mutations; fresh-project build (base64 codec)"
+    },
+    {
+      "cycle": 496,
+      "date": "2026-12-10",
+      "project": "Multi-file bugfix in synthetic repo (slugify accent/apostrophe + Gregorian leap-year add_days)",
+      "checker": "visible suite 5 failures before, 10/10 green after with test files untouched (agent log shows impl-only writes); hidden oracle checker: slugify matched NFKD-fold oracle on handcrafted + 60 randomized cases (spec-covered characters only), add_days matched datetime.timedelta oracle on 300 randomized dates/offsets plus leap boundaries; first checker run had a syntax typo, corrected and rerun",
+      "result": "pass",
+      "perf_ms": 12814,
+      "tools": 9,
+      "tool_errors": 0,
+      "prompt_tokens": 31224,
+      "completion_tokens": 3348,
+      "cost_usd": 0,
+      "commit": "71fa9fa",
+      "features": "resume plan states lessons unloaded state: when lessons are configured but load_lessons_excerpt yields nothing, the plan now says Lessons configured but nothing loaded: <path> (<missing|unreadable or empty|outside workspace jail>) instead of silence, matching doctor; state classification extracted to shared lessons_unloaded_state used by both surfaces; lessons-off stays silent, loaded keeps its line; new test resume_plan_states_lessons_unloaded_state; fresh-project bugfix (2 modules, 5 failing tests to green)"
     }
   ]
 }

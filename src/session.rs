@@ -936,15 +936,13 @@ fn doctor_with_usage(
                 // (untrusted resolution refused), absent, or
                 // present-but-empty/unreadable. "(missing)" for
                 // all three hid real configuration problems.
-                let state = match crate::agent::resolve_lessons_path(
+                // Shared with the resume plan line (cycle 496).
+                let state = crate::agent::lessons_unloaded_state(
                     &cfg.workspace,
                     &cfg.lessons_file,
                     cfg.lessons_trusted,
-                ) {
-                    None => "outside workspace jail",
-                    Some(p) if p.symlink_metadata().is_ok() => "unreadable or empty",
-                    Some(_) => "missing",
-                };
+                )
+                .unwrap_or("missing");
                 format!("{lessons_path} ({state}) ({lessons_trust})")
             }
         }

@@ -9069,6 +9069,32 @@
   green; two checker bugs corrected and
   rerun, agent correct). Scorecard: 488/496
   projects.
+- Resume plan states lessons-unloaded state:
+  mapped from Reflexion (arXiv:2303.11366,
+  fetched this cycle) — reflective text
+  only helps later trials if it is actually
+  carried into them. Doctor already
+  distinguished missing / empty /
+  jailed-out configured lessons, but the
+  run plan was silent when configured
+  lessons yielded nothing, so the operator
+  believed episodic memory was active when
+  it was not. The plan now states
+  `Lessons configured but nothing loaded:
+  <path> (<state>)`, with the classification
+  extracted to shared `lessons_unloaded_state`
+  used by both surfaces; lessons-off stays
+  silent and loaded lessons keep their line.
+  Test `resume_plan_states_lessons_unloaded_state`
+  RED->GREEN. Suites: 369 default / 402 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 496
+  recorded: multi-file bugfix in a synthetic
+  repo (tools 9, errors 0, tok 31224+3348,
+  cached 20652) — PASS vs hidden oracles
+  (visible suite 5 failures to 10/10 green,
+  tests untouched). Scorecard: 489/497
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
