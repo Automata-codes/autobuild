@@ -325,6 +325,39 @@ class RegradeTests(unittest.TestCase):
         with mock.patch.object(run_bench.sys, "argv", argv + ["--strict"]):
             self.assertEqual(run_bench.main(), 1)
 
+    def test_regrade_out_without_regrade_refused(self):
+        # --regrade-out alone was silently ignored: main fell
+        # through to a normal cohort run and wrote nothing where
+        # the operator expected regraded results. Refuse by name.
+        from unittest import mock
+
+        out_path = self.tmp / "regraded.json"
+        argv = ["run_bench.py", "--provider", "mock",
+                "--regrade-out", str(out_path)]
+        with mock.patch.object(run_bench.sys, "argv", argv):
+            with self.assertRaises(SystemExit) as cm:
+                run_bench.main()
+        self.assertIn("--regrade-out requires --regrade", str(cm.exception))
+        self.assertFalse(out_path.exists())
+
+    def test_verify_oracles_with_regrade_refused(self):
+        # --verify-oracles only runs in the normal cohort path;
+        # combined with --regrade it was silently ignored (the
+        # regrade branch returns first), implying oracle checks
+        # that never happened. Refuse the combination by name.
+        from unittest import mock
+
+        results_path = self.write_results([
+            {"task": "demo", "pass": True, "workspace": str(self.ws_ok)},
+        ])
+        argv = ["run_bench.py", "--regrade", str(results_path),
+                "--verify-oracles"]
+        with mock.patch.object(run_bench.sys, "argv", argv):
+            with self.assertRaises(SystemExit) as cm:
+                run_bench.main()
+        self.assertIn("--verify-oracles", str(cm.exception))
+        self.assertIn("--regrade", str(cm.exception))
+
     def test_regrade_missing_file_refused_by_name(self):
         with self.assertRaises(SystemExit) as cm:
             run_bench.regrade_results(self.tmp / "nope.json")

@@ -541,6 +541,17 @@ def main() -> int:
     ap.add_argument("--regrade-out", default=None, metavar="PATH",
                     help="with --regrade: write compare-consumable results (graded records only) to PATH")
     args = ap.parse_args()
+    # Incoherent flag combinations refuse by name instead of
+    # being silently ignored: --regrade-out only has meaning
+    # with --regrade, and --verify-oracles only runs in the
+    # normal cohort path (the regrade branch returns first).
+    if args.regrade_out and not args.regrade:
+        raise SystemExit("--regrade-out requires --regrade")
+    if args.verify_oracles and args.regrade:
+        raise SystemExit(
+            "--verify-oracles cannot combine with --regrade "
+            "(regrade reruns no agents; verify oracles in a normal run)"
+        )
     if args.regrade:
         outcomes = regrade_results(args.regrade)
         passed = sum(1 for o in outcomes if o["now"] == "pass")

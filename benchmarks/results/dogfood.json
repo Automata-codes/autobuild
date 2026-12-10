@@ -7548,6 +7548,21 @@
       "cost_usd": 0,
       "commit": "dace494",
       "features": "retrieval matches tokens case-insensitively and admits digit-bearing identifiers: relevant_context token_occurrences and definition_bonus now match on lowercased line/token (FTS5-style case-independent prefetch; grep tool stays case-sensitive), and plain salient-token eligibility accepts letter-starting alphanumeric tokens (oauth2, html5parser) instead of alphabetic-only; term-boundary rules unchanged (oauth2 inside OAuth2Login still does not match); new test relevant_context_matches_tokens_case_insensitively_and_with_digits; fresh-project build (vigenere CLI)"
+    },
+    {
+      "cycle": 528,
+      "date": "2026-12-10",
+      "project": "Battleship fleet validator CLI battleship.py + tests from scratch",
+      "checker": "agent suite green (31 tests) plus hidden oracle checker: independent connected-components oracle matched verdicts on a known valid fleet, 30 generated legal fleets, 50 mutated fleets (flips creating/merging/breaking ships), wrong-length/invalid-char boards, arg errors; touching/diagonal/composition violations all refused as invalid value: board",
+      "result": "pass",
+      "perf_ms": 61917,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 59990,
+      "completion_tokens": 18689,
+      "cost_usd": 0,
+      "commit": "493f344",
+      "features": "incoherent bench flag combinations refuse by name: --regrade-out without --regrade and --verify-oracles combined with --regrade now raise named SystemExits at startup instead of being silently ignored (the former fell through to a full cohort run writing nothing to the requested path; the latter implied oracle checks that never happened because the regrade branch returns first); new tests test_regrade_out_without_regrade_refused and test_verify_oracles_with_regrade_refused; bench unit tests 61->63 green; fresh-project build (battleship validator)"
     }
   ]
 }

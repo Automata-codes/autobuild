@@ -9878,6 +9878,31 @@
   cached 58760) — PASS vs a hidden oracle
   checker (agent suite 21 green).
   Scorecard: 519/528 projects.
+- Incoherent bench flags refuse by name:
+  mapped from regrade guidance (primary
+  task-framework docs, fetched this cycle)
+  — regrading reruns only the verifier
+  against recorded outputs, with named
+  requirements. `--regrade-out` without
+  `--regrade` was silently ignored (main
+  fell through to a normal cohort run and
+  wrote nothing to the requested path), and
+  `--verify-oracles` combined with
+  `--regrade` was silently ignored (the
+  regrade branch returns first), implying
+  oracle checks that never happened. Both
+  now raise named SystemExits at startup.
+  Tests `test_regrade_out_without_regrade_refused`
+  and `test_verify_oracles_with_regrade_refused`
+  RED->GREEN; bench unit tests 61 -> 63
+  green. Rust suites: 384 default / 417 http
+  green; mock bench with oracles OK then
+  0/2. Dogfood cycle 528 recorded:
+  Battleship fleet validator CLI from
+  scratch (tools 8, errors 0, tok
+  59990+18689, cached 39468) — PASS vs a
+  hidden oracle checker (agent suite 31
+  green). Scorecard: 520/529 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
