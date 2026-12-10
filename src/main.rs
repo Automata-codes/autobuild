@@ -461,7 +461,7 @@ fn export_traces(cfg: &Config) -> ExitCode {
             let mut err = std::io::stderr().lock();
             out_line(
                 &mut err,
-                "traces: session store blocked (symlinked or non-regular path); nothing exported",
+                "traces: session store blocked (symlinked, non-regular, or unreadable path); nothing exported",
             );
             return ExitCode::FAILURE;
         }

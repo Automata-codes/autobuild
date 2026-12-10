@@ -7863,6 +7863,21 @@
       "cost_usd": 0,
       "commit": "0a72f75",
       "features": "listing surfaces disclose pruned dirs: list_files_capped/list_files_shallow now return the walk pruned-entry count (4-tuple) and agent+MCP list append a [skipped N pruned entrie(s)... pass an explicit path...] marker at the tail (parity with grep cycle 529; previously list silently omitted target/ entirely - verified live); direct list appends the same marker; workspace map gains a matching pruned-skip line so startup context never reads as complete when pruned dirs exist. Tests list_files_discloses_pruned_and_scopes_into_them, list_pruned_tool, direct_list_discloses_pruned RED->GREEN plus remedy pins (explicit path into target/ lists its contents, recursive and shallow); fresh-project build (quoted-printable codec)"
+    },
+    {
+      "cycle": 549,
+      "date": "2026-12-10",
+      "project": "HTTP-date parser/formatter CLI httpdate.py (RFC 9110) + tests from scratch",
+      "checker": "agent suite green (33 tests) plus hidden oracle checker: closed-form civil-calendar oracle matched exact epochs on the canonical 784111777 instant in all three formats, weekday-mismatch/leap-second/zone/case rejections, RFC 850 year pivots, format boundaries (epoch 0, -1, year 9999 max, year 1 min), and 70 randomized epochs across the full supported range with format/parse/asctime/RFC850 round-trips plus weekday mutations",
+      "result": "pass",
+      "perf_ms": 99533,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 72109,
+      "completion_tokens": 21359,
+      "cost_usd": 0,
+      "commit": "c9fa4e8",
+      "features": "blocked-cause wording completed for cycles 544/547: splash session-store label, REPL /traces refusal, and CLI traces refusal now say blocked (symlinked, non-regular, or unreadable path) instead of claiming only symlink/non-regular causes block, matching the widened blocked() predicates; stale comments updated to match. Test splash_marks_unreadable_session_store RED->GREEN; fresh-project build (HTTP-date CLI)"
     }
   ]
 }

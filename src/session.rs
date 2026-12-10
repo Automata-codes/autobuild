@@ -255,10 +255,11 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
     }
     let store = SessionStore::new(&cfg.workspace);
     if cfg.workspace.join(".autobuild").exists() {
-        // Blocked stores (symlinked/non-regular session path)
-        // count as 0 - say blocked, not empty (honest splash).
+        // Blocked stores (symlinked/non-regular/unreadable
+        // session path) count as 0 - say blocked, not empty
+        // (honest splash).
         let label = if store.blocked() {
-            "session store: blocked (symlinked or non-regular path); resume disabled".to_string()
+            "session store: blocked (symlinked, non-regular, or unreadable path); resume disabled".to_string()
         } else {
             // Capped count: a huge transcript must not tax every
             // startup with a full scan just for the splash line.
@@ -585,7 +586,7 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                     Err("blocked") => {
                         if writeln!(
                             out,
-                            "  traces: session store blocked (symlinked or non-regular path); nothing exported"
+                            "  traces: session store blocked (symlinked, non-regular, or unreadable path); nothing exported"
                         )
                         .is_err()
                         {
@@ -1052,7 +1053,7 @@ fn doctor_with_usage(
     // Session-store state (splash parity, cycle 336): absent
     // .autobuild stays silent (the norm); a present store
     // shows its exact capped count, and a blocked store
-    // (symlinked/non-regular session path) says blocked -
+    // (symlinked/non-regular/unreadable session path) says blocked -
     // never a misleading zero indistinguishable from empty.
     let sessions_suffix = if cfg.workspace.join(".autobuild").exists() {
         let store = crate::session_store::SessionStore::new(&cfg.workspace);
@@ -1352,9 +1353,37 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[cfg(unix)]
+    #[test]
+    fn splash_marks_unreadable_session_store() {
+        // Blocked-cause wording parity (cycle 549): since
+        // 544 blocked() also covers permission-denied files,
+        // the splash label must name that cause, not claim
+        // only symlinked/non-regular paths block.
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ab-splashunread-{}", std::process::id()));
+        let store = crate::session_store::SessionStore::new(&dir);
+        store.append("user", "q").unwrap();
+        std::fs::set_permissions(&store.path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::File::open(&store.path).is_ok() {
+            let _ = std::fs::set_permissions(&store.path, std::fs::Permissions::from_mode(0o644));
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut input = std::io::Cursor::new(b"/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("unreadable"), "blocked cause unnamed:\n{text}");
+        let _ = std::fs::set_permissions(&store.path, std::fs::Permissions::from_mode(0o644));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn splash_marks_blocked_session_store() {
-        // A symlinked/non-regular session path is refused by
+        // A symlinked/non-regular/unreadable session path is refused by
         // every store operation, but the splash counted it as
         // "0 entr(ies) on disk" - indistinguishable from an
         // empty store. Blocked must say blocked.

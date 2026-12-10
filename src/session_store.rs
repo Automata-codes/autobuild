@@ -202,7 +202,7 @@ impl SessionStore {
     /// Bounded transcript export (`autobuild traces` CLI and
     /// `/traces` REPL): serialized JSONL entries in store
     /// order. Refuses by name instead of partially exporting:
-    /// "blocked" for symlinked/non-regular paths, "cap" when
+    /// "blocked" for symlinked/non-regular/unreadable paths, "cap" when
     /// the 64MiB counting scan caps (store too large to
     /// certify complete). Missing store exports empty.
     pub fn export_lines(&self) -> Result<Vec<String>, &'static str> {

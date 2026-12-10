@@ -10574,6 +10574,30 @@
   PASS vs a hidden oracle checker (agent
   suite 25 green). Scorecard: 540/549
   projects.
+- Blocked-cause wording completed: mapped
+  from the cycle-544/547 predicate fixes —
+  those cycles widened `blocked()` to
+  include permission-denied files, but the
+  user-facing labels still claimed blocked
+  meant only "symlinked or non-regular
+  path". The splash session-store label,
+  the REPL `/traces` refusal, and the CLI
+  `autobuild traces` refusal now say
+  "blocked (symlinked, non-regular, or
+  unreadable path)", and stale comments
+  match. Test
+  `splash_marks_unreadable_session_store`
+  RED->GREEN (existing blocked tests pin
+  the unchanged symlinked/non-regular
+  fixtures). Suites: 432 default / 465
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 549 recorded: HTTP-date
+  parser/formatter CLI from scratch
+  (tools 7, errors 0, tok 72109+21359,
+  cached 42540) — PASS vs a hidden oracle
+  checker (agent suite 33 green).
+  Scorecard: 541/550 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

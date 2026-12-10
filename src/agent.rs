@@ -2484,7 +2484,7 @@ impl<'a> Agent<'a> {
 /// snapshot `{"path":..,"exists":bool,"data_b64":".."}` closed by
 /// a `{"frame":true}` marker, plus `{"pop":true}` lines — replay
 /// reconstructs exactly the in-memory stack semantics. Best-
-/// effort like lessons: refused (symlinked/non-regular) targets
+/// effort like lessons: refused (symlinked/non-regular/unreadable) targets
 /// degrade to in-memory-only, never break the loop.
 fn undo_journal_path(ws: &Path) -> std::path::PathBuf {
     ws.join(".autobuild").join("undo.jsonl")
