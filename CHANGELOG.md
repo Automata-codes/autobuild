@@ -9272,6 +9272,29 @@
   cached 39200) — PASS vs a hidden oracle
   checker (agent suite 24 green).
   Scorecard: 496/504 projects.
+- Verification reminder scales with budget:
+  mapped from Plan-and-Solve (arXiv:2305.04091,
+  fetched this cycle) — dividing work into
+  planned subtasks addresses missing-step
+  errors; steering must actually fire at
+  every budget scale. The mid-run
+  verification reminder was gated on absolute
+  turn 12, so under small budgets (bench runs
+  use 10 turns) it never fired at all. It now
+  fires once at turn min(12, max_turns/2),
+  only outside the final-verification window;
+  the default 50-turn behavior is unchanged.
+  Scenario extended in
+  `budget_and_final_phase_nudges_fire_once`
+  RED->GREEN. Suites: 373 default / 406 http
+  green (unchanged counts); release http build
+  ok; mock bench with oracles OK then 0/2.
+  Dogfood cycle 504 recorded: human-duration
+  parser/formatter CLI from scratch (tools 13,
+  errors 0, tok 73558+20437, cached 37140) —
+  PASS vs a hidden Fraction oracle checker
+  (agent suite 20 green). Scorecard: 497/505
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

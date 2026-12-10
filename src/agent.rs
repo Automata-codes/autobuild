@@ -1054,7 +1054,17 @@ impl<'a> Agent<'a> {
                 ));
                 plan.push("Final verification: broader test run".to_string());
             }
-            if turn_idx == 12 && (mutations > 0 || shell_mutations > 0) {
+            // Mid-run verification reminder (cycle 504): the
+            // old absolute turn-12 gate never fired under small
+            // budgets (bench runs use 10 turns). Scale it to
+            // min(12, max_turns/2) so it fires mid-run at any
+            // budget, but never inside the final-verification
+            // window above (which carries the same message).
+            let reminder_turn = 12.min(self.cfg.max_turns / 2);
+            if turn_idx == reminder_turn
+                && turn_idx + 3 < self.cfg.max_turns
+                && (mutations > 0 || shell_mutations > 0)
+            {
                 messages.push(Message::system(
                     "Verification reminder: stop exploring. Run the existing test \
                      file(s) most relevant to the files you changed (grep tests for \
@@ -7503,6 +7513,18 @@ mod tests {
             plan.iter().filter(|p| *p == "Final verification: broader test run").count(),
             1,
             "plan spammed with final-verification entries: {plan:?}"
+        );
+        // Mid-run verification reminder scales with the budget:
+        // the old absolute turn-12 gate never fired at all under
+        // a 10-turn budget, leaving only the final-phase nudge.
+        let mut c: Vec<crate::provider::AssistantReply> = vec![edit_reply("hello", "goodbye")];
+        c.extend((0..8).map(|_| read_reply()));
+        c.push(crate::provider::AssistantReply::text("Done."));
+        let (msgs, _plan) = run_scenario(10, c);
+        assert_eq!(
+            count(&msgs, "Verification reminder"),
+            1,
+            "mid-run verification reminder must fire once under a 10-turn budget"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

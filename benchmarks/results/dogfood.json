@@ -7188,6 +7188,21 @@
       "cost_usd": 0,
       "commit": "1c1f75e",
       "features": "tool descriptions document current result contracts: edit_file now states its approval requirement (parity with write/append), run_shell documents the [stderr] section marker, read_file documents the past-end no-characters marker - boundaries/results stated where the model chooses tools (MCP list inherits the same text); assertions extended in tool_definitions_document_boundaries; fresh-project build (ini converter)"
+    },
+    {
+      "cycle": 504,
+      "date": "2026-12-10",
+      "project": "Human-duration parser/formatter CLI durations.py + tests from scratch",
+      "checker": "agent suite green (20 tests) plus hidden oracle checker: independent Fraction oracle matched exact parse/format on handcrafted cases, 80 randomized format+round-trip values incl 1e30, 60 generated fractional expressions, every rejection class (order, repeats, non-whole totals, syntax) and arg/-- errors",
+      "result": "pass",
+      "perf_ms": 139012,
+      "tools": 13,
+      "tool_errors": 0,
+      "prompt_tokens": 73558,
+      "completion_tokens": 20437,
+      "cost_usd": 0,
+      "commit": "a3b5238",
+      "features": "mid-run verification reminder scales with the turn budget: fires at turn min(12, max_turns/2) once, only outside the final-verification window, replacing the absolute turn-12 gate that never fired under small budgets (e.g. bench max_turns=10); default 50-turn behavior unchanged (turn 12); scenario extended in budget_and_final_phase_nudges_fire_once; fresh-project build (duration CLI)"
     }
   ]
 }
