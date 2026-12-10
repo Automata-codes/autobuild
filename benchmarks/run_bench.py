@@ -188,6 +188,52 @@ def parse_perf(agent_out: str) -> dict:
 MAX_PROMPT_BYTES = 256 * 1024
 
 
+def verify_oracle(task_id: str, task_dir: Path, timeout: int = 120) -> bool:
+    """Run a task's oracle.py in a scratch copy of its input and
+    require check.py to pass there (Terminal-Bench-style task
+    integrity: a checker no reference solution passes would
+    otherwise surface only as agent failures). Raises SystemExit
+    naming the task on any failure; the scratch dir is removed.
+    """
+    oracle = task_dir / "oracle.py"
+    if not oracle.is_file():
+        raise SystemExit(
+            f"task {task_id}: --verify-oracles requires oracle.py (reference solution)"
+        )
+    work = Path(tempfile.mkdtemp(prefix=f"autobuild-oracle-{task_id}-"))
+    try:
+        src = task_dir / "input"
+        if src.is_dir():
+            shutil.copytree(src, work, dirs_exist_ok=True)
+        env = dict(os.environ)
+        env["PYTHONPATH"] = str(work) + os.pathsep + env.get("PYTHONPATH", "")
+        try:
+            rc, out = run_group(
+                [sys.executable, str(oracle)], timeout=timeout, cwd=work, env=env
+            )
+        except subprocess.TimeoutExpired:
+            raise SystemExit(f"task {task_id}: oracle timed out after {timeout}s")
+        if rc != 0:
+            raise SystemExit(
+                f"task {task_id}: oracle failed (rc={rc}): {redact(out.strip())[-500:]}"
+            )
+        try:
+            crc, cout = run_group(
+                [sys.executable, str(task_dir / "check.py")],
+                timeout=660, cwd=work, env=env,
+            )
+        except subprocess.TimeoutExpired:
+            raise SystemExit(f"task {task_id}: oracle checker timed out")
+        if crc != 0:
+            raise SystemExit(
+                f"task {task_id}: oracle solution failed its checker "
+                f"(rc={crc}): {redact(cout.strip())[-500:]}"
+            )
+        return True
+    finally:
+        shutil.rmtree(work, ignore_errors=True)
+
+
 def run_task(task_id: str, args) -> dict:
     task_dir = TASKS_DIR / task_id
     with (task_dir / "prompt.txt").open("rb") as f:
@@ -283,6 +329,8 @@ def main() -> int:
                     help="agent turn budget (1 = loop ablation baseline)")
     ap.add_argument("--out", default=str(ROOT / "benchmarks/results/latest.json"))
     ap.add_argument("--strict", action="store_true", help="exit 1 unless all pass")
+    ap.add_argument("--verify-oracles", action="store_true",
+                    help="run each task's oracle.py in a scratch workspace and require its checker to pass before any agent runs")
     args = ap.parse_args()
 
     task_ids = args.tasks or sorted(p.name for p in TASKS_DIR.iterdir() if p.is_dir())
@@ -417,6 +465,11 @@ def main() -> int:
             "max_turns": args.max_turns,
             "results": results,
         }
+
+    if args.verify_oracles:
+        for tid in task_ids:
+            verify_oracle(tid, TASKS_DIR / tid)
+            print(f"oracle {tid} OK", flush=True)
 
     print(f"{'TASK':<22} {'RESULT':<8} {'SECS':>6}")
     for tid in task_ids:

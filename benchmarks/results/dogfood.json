@@ -5673,6 +5673,21 @@
       "cost_usd": 0,
       "commit": "a63a269",
       "features": "official evaluator verdicts per test, not exit code alone: pytest JUnit statuses (skipped/error/failed/missing block resolved) and Django verbose-label verdicts, exit-code fallback only when no parseable statuses; records carry f2p_all_passed/p2p_all_passed; tests benchmarks/test_run_official.py (6) + live pytest rc0-with-skip probe; fresh-project build (cron calculator)"
+    },
+    {
+      "cycle": 403,
+      "date": "2026-12-09",
+      "project": "Python intervals package + CLI + tests (merge_intervals/free_slots)",
+      "checker": "agent suite green (103 tests) plus hidden oracle: 150 randomized merge/free-slot tables, touching/nested/zero-length intervals, exact validation messages (bool/float/non-pair), clipping and min-duration boundaries, CLI JSON merging and every error class (checker oracle corrected on zero-length intervals splitting gaps)",
+      "result": "pass",
+      "perf_ms": 88643,
+      "tools": 16,
+      "tool_errors": 0,
+      "prompt_tokens": 121885,
+      "completion_tokens": 24036,
+      "cost_usd": 0,
+      "commit": "d2fbba6",
+      "features": "run_bench --verify-oracles: each selected task oracle.py runs in a scratch workspace and must pass check.py before any agent runs (missing oracle refused by name); pilot oracles for fix-average/add-slugify; tests benchmarks/test_run_bench.py (3, RED first) + live mock run prints oracle OK lines; fresh-project build (intervals package)"
     }
   ]
 }

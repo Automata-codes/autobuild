@@ -6592,6 +6592,34 @@
   minute-scan oracle (OR day semantics, leap
   years, exact invalid-field messages).
   Scorecard: 396/403 projects.
+- Bench tasks can prove solvability up front:
+  mapped from Terminal-Bench (tbench.ai and
+  its GitHub README, fetched this cycle) —
+  every task ships an instruction, a test
+  script, and a reference oracle solution, with
+  resolution reported with confidence
+  intervals, cost, and tokens. Our local tasks
+  had prompt + checker but no oracle, so an
+  impossible checker would surface only as
+  agent failures. `run_bench --verify-oracles`
+  now runs each selected task's `oracle.py`
+  in a scratch copy of its input and requires
+  `check.py` to pass there before any agent
+  runs (missing oracle refused by name;
+  scratch always removed). Pilot oracles added
+  for fix-average and add-slugify. Tests:
+  benchmarks/test_run_bench.py (3 tests, RED
+  first); live mock run prints both oracle OK
+  lines before the documented 0/2. Rust suites
+  unchanged: 302 default / 328 http green.
+  Dogfood cycle 403 recorded: Python intervals
+  package + CLI (tools 16, errors 0, tok
+  121885+24036, cached 90316) — PASS vs an
+  independent oracle (150 randomized tables,
+  exact validation messages, CLI error classes;
+  checker oracle corrected on zero-length
+  intervals splitting gaps). Scorecard:
+  397/404 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
