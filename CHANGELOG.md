@@ -10832,6 +10832,42 @@
   delimiter-expectation bug corrected with
   rerun, agent correct).
   Scorecard: 548/557 projects.
+- `grep` gains whole-line selection: mapped
+  from POSIX grep(1p) (man7.org) — `-x`
+  considers "only input lines that use all
+  characters in the line excluding the
+  terminating <newline> to match an entire
+  fixed string" (verified locally: `-x`,
+  `-xi`, `-xv`; GNU lets `-x` override
+  `-w`). Agent and MCP grep now accept
+  `whole_line` (default false) and the
+  direct grammar `-x` token: only lines
+  exactly equal to the pattern are
+  selected (case-insensitively after
+  lowering when requested; space-padded
+  lines do not qualify), `invert` selects
+  non-exact lines, and count/files/
+  only-matching modes compose on the
+  exact-line selection. `word` refuses by
+  name at the tools seam (whole-line
+  already anchors both ends). Schema
+  property and `/tools` syntax updated.
+  Tests `grep_whole_line_option`,
+  `grep_tool_whole_line_argument`,
+  `grep_whole_line_tool`, and
+  `direct_grep_whole_line_flag`
+  RED->GREEN. Suites: 458 default / 491
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 557 recorded: diagnose-and-repair
+  of a seeded broken inventory CLI (tools
+  8, errors 0, tok 46208+1322, cached
+  29740) — PASS vs a hidden checker
+  (visible suite 12 green after fixing 3
+  seeded bugs behind 4 failures, test file
+  byte-identical by sha256, independent
+  spec matrix with fresh values).
+  Scorecard: 549/558 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

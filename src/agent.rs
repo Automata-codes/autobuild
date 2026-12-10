@@ -597,7 +597,7 @@ impl<'a> Agent<'a> {
             // the direct surface, cycles 531/537). Anything
             // else stops flag parsing, so dash-led needles
             // (e.g. "-insulated") stay literal.
-            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match) = {
+            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line) = {
                 let mut s = needle.as_str();
                 let mut ci = false;
                 let mut ctx = 0usize;
@@ -608,6 +608,7 @@ impl<'a> Agent<'a> {
                 let mut count_only = false;
                 let mut only_matching = false;
                 let mut files_without_match = false;
+                let mut whole_line = false;
                 let mut ctx_before = 0usize;
                 let mut ctx_after = 0usize;
                 loop {
@@ -679,6 +680,16 @@ impl<'a> Agent<'a> {
                     }
                     if t == "-L" {
                         files_without_match = true;
+                        s = "";
+                        break;
+                    }
+                    if let Some(r) = t.strip_prefix("-x ") {
+                        whole_line = true;
+                        s = r;
+                        continue;
+                    }
+                    if t == "-x" {
+                        whole_line = true;
                         s = "";
                         break;
                     }
@@ -777,7 +788,7 @@ impl<'a> Agent<'a> {
                     s = t;
                     break;
                 }
-                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match)
+                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line)
             };
             plan.push(match &scope_path {
                 Some(p) => format!("Search {p} text for {needle:?} (read-only)"),
@@ -791,10 +802,14 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
-                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match) {
+                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line) {
                     Ok((hits, truncated, n)) => {
                         let unit = if files_without_match {
                             "file(s) without match"
+                        } else if whole_line && invert {
+                            "non-whole-line(s)"
+                        } else if whole_line {
+                            "whole-line match(es)"
                         } else if only_matching {
                             "matching part(s)"
                         } else if count_only {
@@ -2233,7 +2248,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
             };
@@ -2587,6 +2602,12 @@ impl<'a> Agent<'a> {
                         "files_without_match",
                         "{\"pattern\":\"needle\",\"files_without_match\":true}",
                     )?;
+                    let whole_line = invalid_bool_arg(
+                        args,
+                        "grep",
+                        "whole_line",
+                        "{\"pattern\":\"needle\",\"whole_line\":true}",
+                    )?;
                     let max_per_file = tools::grep_max_per_file_effective(invalid_u64_arg(
                         args,
                         "grep",
@@ -2607,7 +2628,7 @@ impl<'a> Agent<'a> {
                     )?);
                     let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match)
+                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line)
                         .map(|(h, truncated, n)| {
                             let what = if files_only || count_only || files_without_match {
                                 "files"
@@ -9344,6 +9365,62 @@ mod tests {
     }
 
     #[test]
+    fn grep_tool_whole_line_argument() {
+        // Whole-line grep (cycle 557): only lines exactly
+        // equal to the pattern are selected (the -x sense);
+        // case-insensitive compares equal-after-lowering;
+        // word combination refuses by name.
+        let dir = std::env::temp_dir().join(format!("ab-grepxagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("a.txt"),
+            "needle\nneedle x\nx needle\nNEEDLE\n",
+        )
+        .unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","whole_line":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("a.txt:1: needle"), "exact line missing:\n{out}");
+        assert!(!out.contains("needle x"), "substring line leaked:\n{out}");
+        assert!(!out.contains(":3:"), "substring line leaked:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","whole_line":true,"case_insensitive":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("a.txt:4: NEEDLE"), "CI exact line missing:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","whole_line":true,"word":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("whole_line"), "word combo refusal unnamed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"needle","whole_line":"yes"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: whole_line"), "malformed whole_line not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn grep_tool_files_without_match_argument() {
         // Files-without-match grep (cycle 556): lists searched
         // files with no selected lines (the -L sense), so a
@@ -11129,6 +11206,34 @@ mod tests {
         assert!(
             r.summary.starts_with("List failed:") && r.summary.contains("invalid depth"),
             "malformed depth not refused by name:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grep_whole_line_flag() {
+        // Direct-grammar -x parity (cycle 557): leading -x
+        // token selects exact lines only and the summary
+        // counts whole-line matches.
+        let dir = std::env::temp_dir().join(format!("ab-grepdirectx-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "needle\nneedle x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep -x needle", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("a.txt:1: needle"), "direct -x exact line missing:\n{out}");
+        assert!(!out.contains("needle x"), "direct -x leaked substring line:\n{out}");
+        assert!(
+            r.summary.contains("whole-line"),
+            "direct -x summary uncounted:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

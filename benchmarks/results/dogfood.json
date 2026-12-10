@@ -7983,6 +7983,21 @@
       "cost_usd": 0,
       "commit": "6552186",
       "features": "grep gains files-without-match mode: optional files_without_match (default false) on agent+MCP grep plus -L on the direct grammar, listing actually-searched files with no selected lines (the GNU grep(1) -L sense: names from which no output would normally have been printed) so missing-needle files can be found directly - something invert+files_only cannot express; cap counts files (probed past the cap); skipped large/binary/symlinked/unreadable files are never listed (unsearched is not matched-nothing) and stay disclosed by skip markers; files_only/count_only/only_matching/invert/context/max_per_file combinations refuse by name at the tools seam. Schema property and /tools syntax updated. Tests grep_files_without_match_option, grep_tool_files_without_match_argument, grep_files_without_match_tool, direct_grep_files_without_match_flag RED->GREEN (first GREEN attempt caught matched files falling through to normal emission - fixed); fresh-project build (CSV profiler CLI; hidden-checker delimiter expectation bug corrected with rerun, agent correct)"
+    },
+    {
+      "cycle": 557,
+      "date": "2026-12-10",
+      "project": "Diagnose and repair a broken inventory CLI (seeded bugs + failing tests)",
+      "checker": "pre-seeded project: 12 tests with 4 failures from 3 seeded bugs (add overwrote instead of accumulating, list sorted by quantity descending, remove silently succeeded on missing names); hidden checker verified the visible suite fully green, the test file byte-identical by sha256, and an independent spec matrix with fresh values (accumulation, set-to-zero deletion, name-sorted listing, failed-remove preservation on existing and missing databases, name/qty validation, corrupt-database shapes, usage-before-file and database-before-validation precedence)",
+      "result": "pass",
+      "perf_ms": 17248,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 46208,
+      "completion_tokens": 1322,
+      "cost_usd": 0,
+      "commit": "aae7964",
+      "features": "grep gains whole-line selection: optional whole_line (default false) on agent+MCP grep plus -x on the direct grammar, selecting only lines exactly equal to the pattern excluding the terminating newline (the POSIX grep(1p) -x sense; case-insensitive compares after lowering, invert selects non-exact lines, count/files/only-matching modes compose on exact-line selection, space-padded lines do not qualify); word combination refuses by name at the tools seam (GNU silently lets -x win; refusal is the honest house contract). Schema property and /tools syntax updated. Tests grep_whole_line_option, grep_tool_whole_line_argument, grep_whole_line_tool, direct_grep_whole_line_flag RED->GREEN; fresh-project repair (broken inventory CLI diagnosed and fixed without touching tests - sha256 verified)"
     }
   ]
 }
