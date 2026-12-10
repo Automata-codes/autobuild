@@ -493,6 +493,16 @@ class PerfMetricsTests(unittest.TestCase):
         self.assertEqual(m["reasoning_tokens"], 0)
         self.assertEqual(m["tool_calls"], 0)
 
+    def test_reasoning_dropped_captured(self):
+        # Degraded-run visibility in official records
+        # (cycle 594): drop suffix captures as a boolean.
+        out = ("perf 123ms · tools 4 · provider http · "
+               "tok 100+50 $0.0000 cached 20 reasoning 7 · reasoning=dropped\n")
+        self.assertTrue(run_official.perf_metrics(out)["reasoning_dropped"])
+        out = ("perf 123ms · tools 4 · provider http · "
+               "tok 100+50 $0.0000 cached 20 reasoning 7\n")
+        self.assertFalse(run_official.perf_metrics(out)["reasoning_dropped"])
+
 
 if __name__ == "__main__":
     unittest.main()

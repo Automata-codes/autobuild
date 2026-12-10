@@ -12051,6 +12051,34 @@
   wrong and the agent correctly followed
   the algorithm instead).
   Scorecard: 584/594 projects.
+- Bench records capture
+  `reasoning_dropped`: the perf-line
+  suffix (592) was recorded nowhere, so
+  meta-loop analysis could not see
+  degraded runs. `run_bench.PERF_RE`
+  gains a capturing dropped group
+  (earlier indices unchanged) and
+  `parse_perf` returns
+  `reasoning_dropped`, recorded per
+  result; `run_official.perf_metrics`
+  captures the same into official
+  records (compare/merge validators
+  tolerate the field; regeneration
+  byte-identical on existing records).
+  Tests `test_reasoning_dropped_captured`
+  in both suites RED->GREEN; bench unit
+  suite 81 tests OK; mock bench records
+  carry `reasoning_dropped=false`.
+  Dogfood cycle 594 recorded: Ascii85
+  codec CLI from scratch (tools 9,
+  errors 0, tok 95343+28734, cached
+  63368) — PASS vs a hidden oracle
+  checker (agent suite 34 green; exact
+  output incl. 240 randomized/mutated
+  cases; two garbled prompt vectors
+  were wrong and the agent correctly
+  followed the specified rules).
+  Scorecard: 585/595 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -513,6 +513,17 @@ class PerfParseTests(unittest.TestCase):
                "tok 100+50 $0.0000 cached 20\n")
         self.assertEqual(run_bench.parse_perf(out)["reasoning_tokens"], 0)
 
+    def test_reasoning_dropped_captured(self):
+        # Degraded-run visibility in bench records (cycle
+        # 594): the perf-line drop suffix captures as a
+        # boolean; unsuffixed lines read False.
+        out = ("perf 123ms · tools 4 · provider http · "
+               "tok 100+50 $0.0000 cached 20 reasoning 7 · reasoning=dropped\n")
+        self.assertTrue(run_bench.parse_perf(out)["reasoning_dropped"])
+        out = ("perf 123ms · tools 4 · provider http · "
+               "tok 100+50 $0.0000 cached 20 reasoning 7\n")
+        self.assertFalse(run_bench.parse_perf(out)["reasoning_dropped"])
+
 
 if __name__ == "__main__":
     unittest.main()
