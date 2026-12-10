@@ -7218,6 +7218,21 @@
       "cost_usd": 0,
       "commit": "eae11b5",
       "features": "resume discloses dropped unanswered trailing user turns: seed_history counts user entries no assistant reply followed (pending at end) into seeded_dropped_unanswered, rendered in both the model-facing resume label and the plan line (N unanswered entr(ies) not resumed); cleared by /clear; new test resume_discloses_unanswered_trailing_user_turn; fresh-project build (focus planner)"
+    },
+    {
+      "cycle": 506,
+      "date": "2026-12-10",
+      "project": "Leveled log-filter CLI logtail.py + tests from scratch",
+      "checker": "agent suite green (58 tests) plus hidden oracle checker: independent regex/datetime oracle matched exact JSON at every min-level on a mixed sample (valid levels, invalid month, lowercase level, empty message), blank-line ignoring, 30 randomized logs, flag placement forms, usage/invalid-level/file error classes; first checker run had an argv-assembly bug, corrected and rerun",
+      "result": "pass",
+      "perf_ms": 60965,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 63331,
+      "completion_tokens": 22992,
+      "cost_usd": 0,
+      "commit": "282d531",
+      "features": "proactive compaction waits for worthwhile savings: compact_messages computes shrink candidates first and applies them all-at-once only when cumulative savings reach 512 chars (clear_at_least analogue - mutating earlier messages breaks stable prompt prefixes, so tiny savings must not churn them); below the bar messages stay untouched and clearing retries with more elders; deep/aggressive paths unchanged; new test proactive_compaction_waits_for_worthwhile_savings; fresh-project build (log filter)"
     }
   ]
 }

@@ -9321,6 +9321,33 @@
   hidden oracle checker (agent suite 37
   green; one checker syntax typo corrected
   and rerun). Scorecard: 498/506 projects.
+- Compaction waits for worthwhile savings:
+  mapped from context-editing guidance
+  (primary provider docs, fetched this
+  cycle) — clearing should meet a minimum
+  saving so cache invalidation is paid for.
+  Proactive compaction mutated earlier tool
+  results whenever any elder exceeded 240
+  chars, even when the total saving was a
+  few dozen chars — churn that breaks stable
+  prompt prefixes for almost no gain.
+  `compact_messages` now computes shrink
+  candidates first and applies them
+  all-at-once only when cumulative savings
+  reach 512 chars; below the bar messages are
+  untouched and clearing retries next turn
+  with more elders. Deep/aggressive paths
+  (acute context pressure) are unchanged.
+  Test `proactive_compaction_waits_for_worthwhile_savings`
+  RED->GREEN. Suites: 375 default / 408 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 506
+  recorded: leveled log-filter CLI from
+  scratch (tools 7, errors 0, tok
+  63331+22992, cached 52768) — PASS vs a
+  hidden oracle checker (agent suite 58
+  green; one checker harness bug corrected
+  and rerun). Scorecard: 499/507 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

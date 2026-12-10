@@ -2610,7 +2610,15 @@ fn compact_messages(messages: &mut Vec<Message>) -> bool {
     if tool_idx.len() <= 6 {
         return false;
     }
-    let mut truncated_any = false;
+    // Clearing mutates earlier messages, which breaks stable
+    // prompt prefixes (provider prefix caching) - worthwhile
+    // only past a minimum cumulative saving, applied
+    // all-at-once so one invalidation buys the whole batch.
+    // Below the bar nothing is mutated and clearing retries
+    // next turn with more accumulated elders.
+    const MIN_SAVINGS: usize = 512;
+    let mut cands: Vec<(usize, String, usize)> = Vec::new();
+    let mut savings = 0usize;
     for &i in &tool_idx[..tool_idx.len() - 6] {
         let orig = messages[i].content.chars().count();
         if orig > 240 {
@@ -2618,13 +2626,20 @@ fn compact_messages(messages: &mut Vec<Message>) -> bool {
             // elision marker overhead can make the compacted
             // form larger than the original result.
             let cand = compact_head_tail(&messages[i].content, 240);
-            if cand.chars().count() < orig {
-                messages[i].content = cand;
-                truncated_any = true;
+            let cand_len = cand.chars().count();
+            if cand_len < orig {
+                savings += orig - cand_len;
+                cands.push((i, cand, orig - cand_len));
             }
         }
     }
-    truncated_any
+    if savings < MIN_SAVINGS {
+        return false;
+    }
+    for (i, cand, _saved) in cands {
+        messages[i].content = cand;
+    }
+    true
 }
 
 /// Identifier-like tokens worth grepping for: snake_case, CamelCase,
@@ -4458,6 +4473,40 @@ mod tests {
             "large result not shrunk: {}",
             msgs[1].content.chars().count()
         );
+    }
+
+    #[test]
+    fn proactive_compaction_waits_for_worthwhile_savings() {
+        // Clearing mutates earlier messages, which invalidates
+        // stable prompt prefixes - worth it only when the
+        // savings are material (context-editing clear_at_least
+        // analogue). A lone 300-char result saves ~30 chars:
+        // leave every message untouched until accumulated
+        // savings clear the bar, then apply all at once.
+        let mk = |sizes: &[usize]| {
+            let mut msgs: Vec<Message> = vec![Message::user("task")];
+            for (i, n) in sizes.iter().enumerate() {
+                msgs.push(Message::tool("x".repeat(*n), &format!("c{i}"), "read_file"));
+            }
+            msgs
+        };
+        let mut msgs = mk(&[300, 10, 10, 10, 10, 10, 10, 10]);
+        assert!(
+            !compact_messages(&mut msgs),
+            "tiny savings must not mutate the prefix"
+        );
+        assert_eq!(msgs[1].content.chars().count(), 300, "small-saving result mutated");
+        // Four 500-char elders: ~230 chars saved each, cumulative
+        // clears the bar and all four compact together.
+        let mut msgs = mk(&[500, 500, 500, 500, 10, 10, 10, 10, 10, 10]);
+        assert!(compact_messages(&mut msgs), "cumulative savings must compact");
+        for i in 1..5 {
+            assert!(
+                msgs[i].content.contains("[compacted:"),
+                "elder {i} not compacted once bar cleared: {}",
+                msgs[i].content.chars().count()
+            );
+        }
     }
 
     #[test]
