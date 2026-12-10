@@ -52,6 +52,15 @@ ROOT = Path(__file__).resolve().parent.parent
 # memory before any validation runs.
 MAX_INSTANCES_BYTES = 256 * 1024 * 1024
 
+# Per-record patch text cap: the upstream harness keeps a
+# patch.diff per instance so a verdict can be reproduced or
+# regraded without rerunning the agent. We store the patch on
+# each record (key-redacted, byte-capped) instead of only in
+# the work dir, which --prune-work deletes. 256KiB covers
+# realistic SWE-bench patches with room to spare; oversize
+# patches keep their head plus an exact truncated flag.
+MAX_PATCH_BYTES = 256 * 1024
+
 
 def write_atomic(path: Path, text: str) -> None:
     """Temp+fsync+rename: a crash at the end of a long cohort
@@ -153,6 +162,19 @@ def wilson(k: int, n: int, z: float = 1.96):
 def redact(text: str) -> str:
     key = os.environ.get("AUTOBUILD_API_KEY", "")
     return text.replace(key, "***") if key else text
+
+
+def bounded_patch(patch: str) -> tuple:
+    """(stored_text, truncated) for a record: key-redacted and
+    capped at MAX_PATCH_BYTES with the cut backed off to a
+    UTF-8 boundary (errors='ignore' drops a split trailing
+    char instead of storing invalid bytes)."""
+    text = redact(patch)
+    raw = text.encode("utf-8", errors="replace")
+    if len(raw) <= MAX_PATCH_BYTES:
+        return text, False
+    cut = raw[:MAX_PATCH_BYTES].decode("utf-8", errors="ignore")
+    return cut, True
 
 
 REQUIRED_INSTANCE_KEYS = (
@@ -565,6 +587,7 @@ def run_instance(inst, args) -> dict:
         patch_path = base / "agent.patch"
         patch_path.write_text(patch, encoding="utf-8")
         rec["patch_bytes"] = len(patch)
+        rec["patch"], rec["patch_truncated"] = bounded_patch(patch)
 
         # Eval: reset, apply patch, reset test files, apply official test patch.
         run(["git", "reset", "--hard", inst["base_commit"]], cwd=repo, timeout=300)

@@ -7340,6 +7340,33 @@
   strict dates, stable chronological balance;
   pre-fix failures reproduced first).
   Scorecard: 423/431 projects.
+- Official records carry bounded patch text:
+  mapped from the frontier benchmark
+  evaluation guide (fetched this cycle) —
+  the upstream harness keeps a patch.diff
+  per instance so verdicts can be reproduced
+  and regraded. Our records stored only
+  patch_bytes; the patch text lived in the
+  work dir and vanished under --prune-work,
+  making a recorded verdict unreproducible.
+  Records now store bounded_patch output:
+  key-redacted patch text capped at 256KiB
+  (UTF-8-boundary-safe cut) plus a
+  patch_truncated flag, alongside the
+  existing byte count. Tests: 5 new
+  BoundedPatchTests (small/empty/oversize/
+  multibyte-boundary/redaction) RED->GREEN;
+  bench suites 19 green. Rust suites
+  unchanged: 318 default / 346 http green;
+  mock bench with oracles OK then 0/2.
+  Dogfood cycle 431 recorded: terminal
+  diagnosis of a broken batch job (tools 12,
+  errors 0, tok 47058+10430, cached 22780) —
+  PASS vs a hidden oracle (cwd-independent
+  run.sh, quoted CSV amounts, exact-cent
+  rounding; agent suite 8 green; one checker
+  launch bug corrected first). Scorecard:
+  424/432 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

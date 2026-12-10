@@ -101,5 +101,49 @@ class DjangoLabelTests(unittest.TestCase):
             )
 
 
+class BoundedPatchTests(unittest.TestCase):
+    def test_small_patch_unchanged(self):
+        patch = "diff --git a/x b/x\n+hello\n"
+        text, truncated = run_official.bounded_patch(patch)
+        self.assertEqual(text, patch)
+        self.assertFalse(truncated)
+
+    def test_empty_patch(self):
+        self.assertEqual(run_official.bounded_patch(""), ("", False))
+
+    def test_oversize_patch_truncated_at_byte_cap(self):
+        patch = "x" * (run_official.MAX_PATCH_BYTES + 100)
+        text, truncated = run_official.bounded_patch(patch)
+        self.assertTrue(truncated)
+        self.assertLessEqual(
+            len(text.encode("utf-8")), run_official.MAX_PATCH_BYTES
+        )
+        self.assertTrue(patch.startswith(text))
+
+    def test_multibyte_boundary_never_splits(self):
+        # A 4-byte character straddling the cap must not produce
+        # invalid UTF-8 or raise: the cut backs off to a boundary.
+        pad = "a" * (run_official.MAX_PATCH_BYTES - 2)
+        patch = pad + "\U0001F600" + "tail"
+        text, truncated = run_official.bounded_patch(patch)
+        self.assertTrue(truncated)
+        encoded = text.encode("utf-8")  # raises if surrogates/invalid
+        self.assertLessEqual(len(encoded), run_official.MAX_PATCH_BYTES)
+
+    def test_patch_is_key_redacted(self):
+        import os
+
+        old = os.environ.get("AUTOBUILD_API_KEY")
+        os.environ["AUTOBUILD_API_KEY"] = "test-key-value"
+        try:
+            text, _ = run_official.bounded_patch("+" + "test-key-value" + "\n")
+        finally:
+            if old is None:
+                del os.environ["AUTOBUILD_API_KEY"]
+            else:
+                os.environ["AUTOBUILD_API_KEY"] = old
+        self.assertNotIn("test-key-value", text)
+
+
 if __name__ == "__main__":
     unittest.main()
