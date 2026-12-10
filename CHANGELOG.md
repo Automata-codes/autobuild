@@ -6620,6 +6620,32 @@
   checker oracle corrected on zero-length
   intervals splitting gaps). Scorecard:
   397/404 projects.
+- Every local bench task ships an oracle:
+  mapped from the Harbor task format
+  (harborframework.com/docs/task-format,
+  fetched this cycle) — a task is an
+  instruction, environment, and test script,
+  with solution/ holding the reference solve
+  and trials isolated/reproducible. Cycle
+  403's `--verify-oracles` refused the seven
+  tasks that still lacked `oracle.py`;
+  csv-totals, duration-parser,
+  multifile-bugfix, project-scaffold,
+  readme-from-code, rust-bugfix, and
+  terminal-fix-script now ship reference
+  solutions. A full mock cohort with
+  `--verify-oracles` prints all nine
+  `oracle <task> OK` lines before the
+  documented mock 0/9. Bench unit tests
+  (9 total across both runners) green; Rust
+  suites unchanged 302 default / 328 http.
+  Dogfood cycle 404 recorded: JSON config
+  validator package + CLI (tools 14, errors
+  0, tok 87241+14819, cached 62844) — PASS vs
+  hidden probes (exact error ordering,
+  grammar boundaries, bool/non-finite settings
+  values, CLI error classes; agent suite 63
+  green). Scorecard: 398/405 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

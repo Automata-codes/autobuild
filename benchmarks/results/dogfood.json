@@ -5688,6 +5688,21 @@
       "cost_usd": 0,
       "commit": "d2fbba6",
       "features": "run_bench --verify-oracles: each selected task oracle.py runs in a scratch workspace and must pass check.py before any agent runs (missing oracle refused by name); pilot oracles for fix-average/add-slugify; tests benchmarks/test_run_bench.py (3, RED first) + live mock run prints oracle OK lines; fresh-project build (intervals package)"
+    },
+    {
+      "cycle": 404,
+      "date": "2026-12-09",
+      "project": "JSON config validator package + CLI + tests (cfgcheck)",
+      "checker": "agent suite green (63 tests) plus hidden probes: exact error ordering (missing/field/settings-sorted/unknown), name/version grammar boundaries, settings value types incl bool and non-finite floats, non-string settings keys, CLI ok/errors exact stderr+exit codes",
+      "result": "pass",
+      "perf_ms": 43292,
+      "tools": 14,
+      "tool_errors": 0,
+      "prompt_tokens": 87241,
+      "completion_tokens": 14819,
+      "cost_usd": 0,
+      "commit": "66341fc",
+      "features": "every local bench task now ships an oracle.py: csv-totals, duration-parser, multifile-bugfix, project-scaffold, readme-from-code, rust-bugfix, terminal-fix-script added (reference solutions run in scratch workspaces by --verify-oracles); all 9 oracle OK lines live in a full mock cohort run; fresh-project build (cfgcheck validator)"
     }
   ]
 }
