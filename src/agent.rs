@@ -1533,10 +1533,16 @@ impl<'a> Agent<'a> {
                         "{\"path\":\"a.txt\",\"content\":\"...\"}",
                     )?
                     .unwrap_or_default();
+                    let before = bounded_before_image(ws, &path);
                     let p = tools::write_file(ws, &path, &content, approved)
                         .map_err(|e| e.to_string())?;
                     cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&path))));
-                    Ok(format!("wrote {} ({} bytes)", p.display(), content.len()))
+                    Ok(with_diff_preview(
+                        ws,
+                        &path,
+                        before,
+                        format!("wrote {} ({} bytes)", p.display(), content.len()),
+                    ))
                 }
                 "append_file" => {
                     let path = required_string_arg(
@@ -1553,10 +1559,16 @@ impl<'a> Agent<'a> {
                         "{\"path\":\"a.txt\",\"content\":\"...\"}",
                     )?
                     .unwrap_or_default();
+                    let before = bounded_before_image(ws, &path);
                     let p = tools::append_file(ws, &path, &content, approved)
                         .map_err(|e| e.to_string())?;
                     cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&path))));
-                    Ok(format!("appended {} ({} bytes)", p.display(), content.len()))
+                    Ok(with_diff_preview(
+                        ws,
+                        &path,
+                        before,
+                        format!("appended {} ({} bytes)", p.display(), content.len()),
+                    ))
                 }
                 "edit_file" => {
                     let path = required_string_arg(
@@ -1586,11 +1598,17 @@ impl<'a> Agent<'a> {
                         "replace_all",
                         "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\",\"replace_all\":true}",
                     )?;
+                    let before = bounded_before_image(ws, &path);
                     let (p, count) =
                         tools::edit_replace(ws, &path, &find, &repl, approved, replace_all)
                             .map_err(|e| e.to_string())?;
                     cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&path))));
-                    Ok(format!("edited {} ({count} replacement(s))", p.display()))
+                    Ok(with_diff_preview(
+                        ws,
+                        &path,
+                        before,
+                        format!("edited {} ({count} replacement(s))", p.display()),
+                    ))
                 }
                 "grep" => {
                     // Alias chain with typed presence (cycle 417):
@@ -1707,6 +1725,36 @@ fn snapshot_for_undo(ws: &Path, rel: &str, frame: &mut Vec<(String, Option<Vec<u
         }
         Ok(_) => {}
         Err(_) => frame.push((norm, None)),
+    }
+}
+
+/// Before-image for a loop edit/write/append diff preview:
+/// Some("") for a missing file (write creates it), the bounded
+/// text for a readable one, None when a preview would mislead
+/// (oversized, non-regular, binary, or jailed out).
+fn bounded_before_image(ws: &Path, rel: &str) -> Option<String> {
+    match std::fs::metadata(ws.join(rel)) {
+        Err(_) => Some(String::new()),
+        Ok(meta) if !meta.is_file() || meta.len() > 1024 * 1024 => None,
+        Ok(_) => tools::read_file(ws, rel, 1024 * 1024).ok(),
+    }
+}
+
+/// Append the bounded unified diff of a successful mutation to
+/// its result line, so the model sees ground truth of what
+/// changed (the direct path previewed only to the user). Any
+/// preview failure (oversized/binary/vanished) keeps the plain
+/// confirmation line byte-identical.
+fn with_diff_preview(ws: &Path, rel: &str, before: Option<String>, base: String) -> String {
+    let Some(before) = before else { return base };
+    let Some(after) = tools::read_file(ws, rel, 1024 * 1024).ok() else {
+        return base;
+    };
+    let diff = crate::diff::render_diff(&before, &after);
+    if diff.trim().is_empty() {
+        base
+    } else {
+        format!("{base}\n{diff}")
     }
 }
 
@@ -4133,6 +4181,65 @@ mod tests {
         let restored = agent.undo_last_turn().expect("direct write must be undoable");
         assert_eq!(restored, vec!["new.txt".to_string()]);
         assert!(!dir.join("new.txt").exists(), "created file survived undo");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn loop_edit_results_include_diff_preview() {
+        // Ground truth after acting: loop edit/write results
+        // were bare confirmations ("edited … (1 replacement(s))")
+        // — the model never saw what its edit actually changed
+        // (direct grammar previews to the user only). Results
+        // now append the bounded unified diff.
+        let dir = std::env::temp_dir().join(format!("ab-loopdiff-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let run_once = |reply: crate::provider::AssistantReply| {
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let provider = SequencedProvider {
+                replies: std::cell::RefCell::new(std::collections::VecDeque::from([
+                    reply,
+                    crate::provider::AssistantReply::text("Done."),
+                ])),
+                seen: seen.clone(),
+            };
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+            agent.run("change files", true);
+            let all = seen.lock().unwrap();
+            let out: Vec<String> = all
+                .iter()
+                .filter(|m| m.role == "tool")
+                .map(|m| m.content.clone())
+                .collect();
+            out
+        };
+        let tools = run_once(edit_reply("hello", "world"));
+        assert!(
+            tools.iter().any(|t| t.contains("- hello") && t.contains("+ world")),
+            "edit result lacks diff:\n{tools:?}"
+        );
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "world\n");
+        let write_reply = crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![crate::provider::ToolCall {
+                id: "w1".to_string(),
+                name: "write_file".to_string(),
+                arguments: r#"{"path":"new.txt","content":"fresh line\n"}"#.to_string(),
+            }],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            reasoning_tokens: 0,
+            cost_usd: 0.0,
+            finish_reason: None,
+        };
+        let tools = run_once(write_reply);
+        assert!(
+            tools.iter().any(|t| t.contains("+ fresh line")),
+            "write result lacks diff:\n{tools:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

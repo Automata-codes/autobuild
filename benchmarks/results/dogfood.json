@@ -6438,6 +6438,21 @@
       "cost_usd": 0,
       "commit": "f1d8678",
       "features": "per-turn undo journal + REPL /undo (checkpoint parity): every turn snapshots before-bytes of files edit/write/append touch (first-touch wins, 1MiB bound, 20-frame cap, shell changes untracked by design), undo_last_turn restores exact bytes or removes created files LIFO; /undo slash command reports each restored path or honest nothing-to-undo, /clear resets the journal; fresh-project build (interval merger)"
+    },
+    {
+      "cycle": 454,
+      "date": "2026-12-09",
+      "project": "Smooth weighted round-robin scheduler CLI swrr.py + tests from scratch",
+      "checker": "agent suite green (18 tests) plus hidden independent oracle: classic 5:1:1 sequence a,a,b,a,c,a,a exact, equal-weight rotation, tie-breaking to lowest index, common-factor weights, total below/above weight sum, 80 randomized configs matched exactly, every malformed-entry and bad-total class refused by name",
+      "result": "pass",
+      "perf_ms": 68263,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 50974,
+      "completion_tokens": 13748,
+      "cost_usd": 0,
+      "commit": "c23d2d3",
+      "features": "loop edit/write/append results carry diff previews: successful mutations in the model loop now append the bounded unified diff (render_diff budgets) to their confirmation line, giving ground truth on what actually changed including whitespace surprises; preview skipped exactly for oversized/binary/missing-after reads so plain results stay byte-identical; new test loop_edit_results_include_diff_preview; fresh-project build (weighted scheduler)"
     }
   ]
 }

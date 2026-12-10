@@ -7965,6 +7965,33 @@
   PASS vs a hidden merge oracle (50 randomized
   sets; agent suite 88 green). Scorecard:
   446/454 projects.
+- Loop edit results carry diff previews:
+  mapped from sandboxing/ACI guidance
+  (provider sandboxing docs, fetched this
+  cycle) — agents should gain ground truth
+  from the environment at each step, and
+  tool results should return only high-signal
+  information. Loop edit/write/append results
+  were bare confirmations ("edited … (1
+  replacement(s))") — the model never saw
+  what its edit actually changed (direct
+  grammar diffed only for the user). Successful
+  loop mutations now append the bounded
+  unified diff (existing render budgets) to
+  the confirmation line; preview is skipped
+  exactly when it would mislead (oversized,
+  binary, or unreadable before/after images),
+  leaving plain results byte-identical. Test
+  `loop_edit_results_include_diff_preview`
+  RED->GREEN. Suites: 336 default / 364 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 454
+  recorded: smooth weighted round-robin
+  scheduler CLI from scratch (tools 7, errors
+  0, tok 50974+13748, cached 40224) — PASS vs
+  a hidden oracle (80 randomized configs;
+  agent suite 18 green). Scorecard: 447/455
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
