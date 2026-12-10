@@ -397,8 +397,11 @@ impl<'a> Agent<'a> {
         let mut list_min_size: Option<u64> = None;
         let mut list_max_size: Option<u64> = None;
         let mut list_size_err: Option<String> = None;
+        let mut list_files_only: Option<bool> = None;
+        let mut list_dirs_only: Option<bool> = None;
+        let mut list_type_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..8 {
+        for _ in 0..12 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -546,6 +549,62 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_files_only.is_none() && list_type_err.is_none() {
+                if last == "files_only" {
+                    list_files_only = Some(true);
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    continue;
+                }
+                if let Some(v) = last.strip_prefix("files_only=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    match v {
+                        "true" => list_files_only = Some(true),
+                        "false" => list_files_only = Some(false),
+                        _ => {
+                            list_type_err = Some(format!(
+                                "invalid files_only value {v:?} (expected files_only=true or files_only=false)"
+                            ));
+                        }
+                    }
+                    continue;
+                }
+            }
+            if list_dirs_only.is_none() && list_type_err.is_none() {
+                if last == "dirs_only" {
+                    list_dirs_only = Some(true);
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    continue;
+                }
+                if let Some(v) = last.strip_prefix("dirs_only=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    match v {
+                        "true" => list_dirs_only = Some(true),
+                        "false" => list_dirs_only = Some(false),
+                        _ => {
+                            list_type_err = Some(format!(
+                                "invalid dirs_only value {v:?} (expected dirs_only=true or dirs_only=false)"
+                            ));
+                        }
+                    }
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -579,6 +638,9 @@ impl<'a> Agent<'a> {
             || list_min_size.is_some()
             || list_max_size.is_some()
             || list_size_err.is_some()
+            || list_files_only.is_some()
+            || list_dirs_only.is_some()
+            || list_type_err.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -683,6 +745,8 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_size_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_type_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else {
                     match &list_path_rest {
                         None => Ok(ws.to_path_buf()),
@@ -691,9 +755,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false)) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -743,6 +807,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_size_marker(list_min_size, list_max_size, size_skipped)
+                        ));
+                    }
+                    if type_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_type_marker(list_files_only.unwrap_or(false), type_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -2634,7 +2704,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -2728,6 +2798,18 @@ impl<'a> Agent<'a> {
                         "max_size",
                         "{\"max_size\":500}",
                     )?;
+                    let files_only = invalid_bool_arg(
+                        args,
+                        "list_files",
+                        "files_only",
+                        "{\"files_only\":true}",
+                    )?;
+                    let dirs_only = invalid_bool_arg(
+                        args,
+                        "list_files",
+                        "dirs_only",
+                        "{\"dirs_only\":true}",
+                    )?;
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let depth_opt = if let Some(d) = depth {
@@ -2737,7 +2819,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -2749,6 +2831,8 @@ impl<'a> Agent<'a> {
                             reverse,
                             min_size,
                             max_size,
+                            files_only,
+                            dirs_only,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -2794,6 +2878,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_size_marker(min_size, max_size, size_skipped)
+                        ));
+                    }
+                    if type_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_type_marker(files_only, type_skipped)
                         ));
                     }
                     Ok(body)
@@ -10093,6 +10183,47 @@ mod tests {
     }
 
     #[test]
+    fn list_files_type_argument() {
+        // Type-filtered listing (cycle 580): files_only /
+        // dirs_only scope by entry kind with disclosure;
+        // setting both refuses by name.
+        let dir = std::env::temp_dir().join(format!("ab-listtypeagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("small.txt"), "x".repeat(2)).unwrap();
+        std::fs::write(dir.join("sub/inner.txt"), "x".repeat(75)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"files_only":true}"#), true, &mut cache);
+        assert!(out.contains("small.txt") && out.contains("inner.txt"), "files_only kept wrong:\n{out}");
+        assert!(!out.lines().any(|l| l.ends_with("sub/")), "files_only leaked dir entry:\n{out}");
+        assert!(out.contains("type filter"), "type exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"dirs_only":true}"#), true, &mut cache);
+        assert!(out.lines().any(|l| l.ends_with("sub/")), "dirs_only kept missing:\n{out}");
+        assert!(!out.contains("small.txt"), "dirs_only leaked file:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"files_only":true,"dirs_only":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("files_only"), "both-set unnamed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"files_only":"yes"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: files_only"), "wrong-type files_only not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_reverse_argument() {
         // Reverse-order listing (cycle 571): reverse=true
         // flips the sorted order for any sort key (the ls -r
@@ -13008,6 +13139,40 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("size"),
             "direct min_size=x summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_type_token() {
+        // Direct-grammar type parity for list (cycle 580):
+        // trailing bare files_only / dirs_only tokens scope
+        // by entry kind; malformed values fail by name.
+        let dir = std::env::temp_dir().join(format!("ab-listdirecttype-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("small.txt"), "x".repeat(2)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list files_only", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("small.txt"), "direct files_only kept missing:\n{out}");
+        assert!(!out.lines().any(|l| l.ends_with("sub/")), "direct files_only leaked dir:\n{out}");
+        assert!(out.contains("type filter"), "direct type exclusion undisclosed:\n{out}");
+        let r = agent.run("list dirs_only", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.lines().any(|l| l.ends_with("sub/")), "direct dirs_only kept missing:\n{out}");
+        assert!(!out.contains("small.txt"), "direct dirs_only leaked file:\n{out}");
+        let r = agent.run("list files_only=x", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("files_only"),
+            "direct files_only=x summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

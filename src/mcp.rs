@@ -312,7 +312,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size"],
+        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_stat" => &["path"],
         "autobuild_write" => &["path", "content", "create_only"],
@@ -396,6 +396,18 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "max_size",
                 "{\"max_size\":500}",
             )?;
+            let files_only = invalid_bool_arg(
+                args,
+                "autobuild_list",
+                "files_only",
+                "{\"files_only\":true}",
+            )?;
+            let dirs_only = invalid_bool_arg(
+                args,
+                "autobuild_list",
+                "dirs_only",
+                "{\"dirs_only\":true}",
+            )?;
             let list_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                 .map_err(|e| e.to_string())?;
             let depth_opt = if let Some(d) = depth {
@@ -405,7 +417,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             } else {
                 Some(1)
             };
-            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped) =
+            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped) =
                 crate::tools::list_files_capped_filtered(
                     &list_root,
                     limit,
@@ -417,6 +429,8 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                     reverse,
                     min_size,
                     max_size,
+                    files_only,
+                    dirs_only,
                 )
                 .map_err(|e| e.to_string())?;
             let mut body = if f.is_empty() {
@@ -462,6 +476,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 body.push_str(&format!(
                     "\n{}",
                     crate::tools::list_size_marker(min_size, max_size, size_skipped)
+                ));
+            }
+            if type_skipped > 0 {
+                body.push_str(&format!(
+                    "\n{}",
+                    crate::tools::list_type_marker(files_only, type_skipped)
                 ));
             }
             Ok(body)
@@ -2810,6 +2830,33 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("min_size"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_type_tool() {
+        // MCP parity for type-filtered listing (cycle 580):
+        // kind scoping with disclosure; setting both refuses.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listtype-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("small.txt"), "x").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"dirs_only":true}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("sub/"), "{r}");
+        assert!(!r.contains("small.txt"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"files_only":true,"dirs_only":true}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("files_only"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

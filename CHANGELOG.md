@@ -11633,6 +11633,37 @@
   expectation corrected to the prompt
   reading on dash-letter tokens).
   Scorecard: 570/580 projects.
+- `list_files` gains type filter: mapped
+  from `find -type` (verified locally:
+  `-type f` selects files, `-type d`
+  selects directories). Agent and MCP list
+  now accept `files_only`/`dirs_only` and
+  the direct grammar bare or `=true|false`
+  trailing tokens (any order with the
+  existing list tokens; malformed values
+  fail by name): entries of the other kind
+  are skipped after the size range with a
+  ninth exact count in
+  `list_files_capped_filtered` and a shared
+  `list_type_marker` disclosure; setting
+  both refuses by name. Schema properties,
+  description, and `/tools` syntax updated.
+  Tests `list_type_option`,
+  `list_files_type_argument`, `list_type_tool`,
+  and `direct_list_type_token` RED->GREEN
+  (one expectation corrected: loose bool
+  parsing accepts quoted `true` by design).
+  Suites: 536 default / 569 http green;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 580 recorded:
+  Base64 CLI from scratch (tools 8, errors
+  0, tok 71677+15258, cached 57632) — PASS
+  vs a hidden oracle checker (agent suite
+  21 green; RFC 4648 vectors, unicode,
+  120 randomized round-trips, 250
+  mutated/random decode strings with
+  oracle-decided validity).
+  Scorecard: 571/581 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

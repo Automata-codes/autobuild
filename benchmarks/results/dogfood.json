@@ -8328,6 +8328,21 @@
       "cost_usd": 0,
       "commit": "0b1657b",
       "features": "stat_file line counts uncapped: the former 16MiB gate in stat_file removed so line counting streams the whole file in bounded memory at any size (the wc -l sense, verified locally on an 18MB file counted at 9000000 lines); binary detection unchanged (NUL in first 8KiB yields undisclosed lines), schema description updated to match. Test stat_lines_counted_beyond_16mib RED->GREEN (>16MiB file reports exact size and line count). Suites now 532 default / 565 http green; release http build ok; mock oracles OK then 0/2. Dogfood: unit converter CLI (tools 8, errors 0, tok 79854+35243, cached 57248, reasoning 28688) PASS vs hidden oracle; one checker expectation corrected as noted"
+    },
+    {
+      "cycle": 580,
+      "date": "2026-12-10",
+      "project": "Base64 CLI base64.py (strict canonical decode) + tests from scratch",
+      "checker": "agent suite green (21 tests) plus hidden oracle checker: independent manual bit-level codec matched exact outputs on RFC 4648 vectors, unicode texts, 120 randomized encode/round-trips, 150 mutated Base64 strings and 100 random alphabet strings with oracle-decided validity (nonzero pad bits, bad padding, non-UTF-8 payloads rejected); checker argv NUL limitation corrected (NUL reachable only via decode AA==) with rerun",
+      "result": "pass",
+      "perf_ms": 65511,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 71677,
+      "completion_tokens": 15258,
+      "cost_usd": 0,
+      "commit": "e2ce0f3",
+      "features": "list_files gains type filter: optional files_only/dirs_only (the find -type sense) on agent+MCP list plus bare/=true/=false trailing tokens on the direct grammar (any order with existing list tokens; malformed values fail by name in the list arm), applied after size range with a ninth exact count in list_files_capped_filtered and a shared list_type_marker disclosure; setting both refuses by name. Schema properties, description, and /tools syntax updated. Tests list_type_option, list_files_type_argument, list_type_tool, direct_list_type_token RED->GREEN (one expectation corrected: loose bool parsing accepts quoted true by design, only non-boolean tokens refuse). Suites now 536 default / 569 http green; release http build ok; mock oracles OK then 0/2. Dogfood: Base64 CLI (tools 8, errors 0, tok 71677+15258, cached 57632, reasoning 8918) PASS vs hidden oracle; agent discovered the base64.py stdlib shadowing itself and hand-rolled the codec"
     }
   ]
 }
