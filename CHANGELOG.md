@@ -11540,6 +11540,39 @@
   randomized command sequences, corrupt-state
   refusals leave files untouched).
   Scorecard: 568/577 projects.
+- `run_official` gains parallel cohort
+  execution: mapped from cycle 576's
+  `run_bench --jobs` (the `make -j` lesson).
+  `--jobs N` (bounded 1..32, default 1 = the
+  historical sequential loop unchanged)
+  runs independent per-instance work
+  (unique work dirs, subprocess-bound
+  agent/eval) on a thread pool with the
+  existing per-instance exception isolation
+  to infra_fail records, incremental
+  persistence and prune-work handling on
+  the main thread per completion, final
+  records re-sorted into instance order,
+  and KeyboardInterrupt cancelling pending
+  futures. Tests `JobsTests` (range
+  refusals, parallel order/thread use with
+  an elapsed bound, jobs=1 on the calling
+  thread) RED->GREEN; bench unit suite 72
+  tests OK and a real `--jobs 3` smoke run
+  (stub binary, fabricated instances)
+  verified ordered infra_fail records
+  end-to-end. Dogfood cycle 577 recorded
+  as FAIL (not a product-code failure):
+  three attempts at the change-making CLI
+  produced no files — two aborted on
+  empty-reply streaks after 1 tool call
+  (~197k reasoning tokens each) and the
+  third hit the 1400s timeout with no perf
+  line; metrics are the second attempt's;
+  the empty-reply abort path behaved as
+  designed (named Stopped summary, no
+  partial files).
+  Scorecard: 568/578 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

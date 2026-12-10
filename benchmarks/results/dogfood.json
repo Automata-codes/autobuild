@@ -8283,6 +8283,21 @@
       "cost_usd": 0,
       "commit": "68d7c0e",
       "features": "run_bench gains parallel cohort execution: --jobs N (bounded 1..32 via argparse type, default 1 = the historical sequential path byte-identical) runs independent per-task subprocess work on a thread pool with per-task exception isolation preserved, incremental persistence after each completion under the main thread, final results re-sorted into task order so the summary file shape is unchanged, and KeyboardInterrupt cancelling pending futures without waiting; --jobs with --regrade refuses by name in the existing incoherent-flag family. Tests JobsTests (range refusals, regrade combination, parallel order/thread use with elapsed bound, jobs=1 calling-thread) RED->GREEN; bench unit suite 69 tests OK and a real --jobs 3 mock cohort verified ordered results; fresh-project build (Pomodoro state-machine CLI)"
+    },
+    {
+      "cycle": 577,
+      "date": "2026-12-10",
+      "project": "Optimal change-making CLI change.py (attempted)",
+      "checker": "hidden checker not run: three agent attempts produced no files at all (two aborted on empty-reply streaks after 1 tool call, one timed out at 1400s); workspace verified empty after each attempt",
+      "result": "fail",
+      "perf_ms": 622607,
+      "tools": 1,
+      "tool_errors": 0,
+      "prompt_tokens": 58159,
+      "completion_tokens": 196875,
+      "cost_usd": 0,
+      "commit": "a594b23",
+      "features": "run_official gains parallel cohort execution: --jobs N (bounded 1..32, default 1 = historical sequential loop unchanged) runs independent per-instance work (unique work dirs, subprocess-bound agent/eval) on a thread pool with existing per-instance exception isolation to infra_fail records, incremental persistence + prune-work handling on the main thread per completion, final records re-sorted into instance order (verified end-to-end with stub binary + fabricated instances: ordered infra_fail records), KeyboardInterrupt cancelling pending futures. Tests JobsTests RED->GREEN (range refusals, parallel order/thread use with elapsed bound, jobs=1 calling thread); bench unit suite 72 tests OK. Dogfood FAILED honestly (not a product-code failure): the provider returned empty replies repeatedly across three attempts (reasoning-only turns exhausting output, ~197k reasoning tokens per attempt) and the third attempt hit the 1400s shell timeout with no perf line; metrics recorded are the second attempt, the last to emit a perf line; the product empty-reply abort path behaved as designed (named Stopped summary, no partial files)"
     }
   ]
 }

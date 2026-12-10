@@ -146,6 +146,20 @@ def _positive_int(s):
     return v
 
 
+def _jobs_int(s):
+    """argparse type: --jobs worker count, bounded so a typo
+    cannot spawn an unbounded thread storm (cycle 577)."""
+    try:
+        v = int(s)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"must be an integer in 1..32, got {s!r}") from None
+    if not (1 <= v <= 32):
+        raise argparse.ArgumentTypeError(
+            f"must be an integer in 1..32, got {s!r}")
+    return v
+
+
 def wilson(k: int, n: int, z: float = 1.96):
     """95% Wilson score interval for a binomial pass rate.
     Same formula as compare.py so the console headline carries
@@ -818,6 +832,8 @@ def main():
     ap.add_argument("--strict", action="store_true", help="exit 1 unless all instances resolved (run_bench parity)")
     ap.add_argument("--prune-work", action="store_true",
                     help="remove each instance's work dir (clone + venv) after its record is persisted; repeat trials then re-clone. Default off: dirs are retained for trial reuse.")
+    ap.add_argument("--jobs", type=_jobs_int, default=1,
+                    help="run up to N instances in parallel (default 1 = sequential; records are written in instance order)")
     args = ap.parse_args()
 
     instances = load_instances(args.data)
@@ -896,17 +912,16 @@ def main():
             "records": records,
         }
 
-    for inst in instances:
-        print(f"== {inst['instance_id']} ({args.agent}) ==", flush=True)
+    def run_one(inst):
         try:
-            rec = run_instance(inst, args)
+            return run_instance(inst, args)
         except Exception as e:
             # Per-instance isolation: an unexpected failure in one
             # instance (mkdir/write/OS errors, malformed fields)
             # must record infra_fail and let the cohort continue -
             # the summary writes only at the end, so an uncaught
             # exception would lose every record collected so far.
-            rec = {
+            return {
                 "instance_id": inst["instance_id"],
                 "agent": args.agent,
                 "trial": args.trial,
@@ -914,6 +929,8 @@ def main():
                 "stage": "exception",
                 "tail": redact(f"{type(e).__name__}: {e}")[-1500:],
             }
+
+    def record(rec, iid):
         records.append(rec)
         print(f"   -> {rec.get('status')} resolved={rec.get('resolved')} "
               f"agent={rec.get('agent_seconds')}s tools={rec.get('tool_calls')} "
@@ -928,8 +945,34 @@ def main():
             # retained state (41G measured at cycle 240). The
             # record above is already persisted, so pruning
             # here can never lose cohort results.
-            shutil.rmtree(args.work_root / inst["instance_id"], ignore_errors=True)
+            shutil.rmtree(args.work_root / iid, ignore_errors=True)
             print("   pruned work dir", flush=True)
+
+    if args.jobs > 1:
+        # Parallel cohort (cycle 577): instances are
+        # independent (per-instance work dirs, subprocess-bound
+        # agent/eval work). Records persist as they complete
+        # on the main thread and are re-sorted into instance
+        # order for the final summary, keeping its shape
+        # identical to a sequential run.
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        order = {inst["instance_id"]: i for i, inst in enumerate(instances)}
+        executor = ThreadPoolExecutor(max_workers=args.jobs)
+        try:
+            futs = {executor.submit(run_one, inst): inst["instance_id"]
+                    for inst in instances}
+            for fut in as_completed(futs):
+                record(fut.result(), futs[fut])
+        except KeyboardInterrupt:
+            executor.shutdown(wait=False, cancel_futures=True)
+            raise
+        executor.shutdown(wait=True)
+        records.sort(key=lambda r: order[r["instance_id"]])
+    else:
+        for inst in instances:
+            print(f"== {inst['instance_id']} ({args.agent}) ==", flush=True)
+            record(run_one(inst), inst["instance_id"])
 
     summary = build_summary()
     write_atomic(out, json.dumps(summary, indent=2))

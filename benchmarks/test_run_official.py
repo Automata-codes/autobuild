@@ -367,5 +367,110 @@ class InstanceEvalTimeoutTests(unittest.TestCase):
             self.assertIn("eval_timeout_sec", str(cm.exception), repr(v))
 
 
+class JobsTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="bench-official-jobs-"))
+        insts = []
+        for iid in ("demo-a", "demo-b", "demo-c"):
+            insts.append({
+                "instance_id": iid,
+                "repo": "owner/name",
+                "base_commit": "0123abc",
+                "problem_statement": "fix it",
+                "test_patch": "diff",
+                "FAIL_TO_PASS": ["t1"],
+                "PASS_TO_PASS": [],
+            })
+        self.data = self.tmp / "instances.json"
+        self.data.write_text(json.dumps(insts), encoding="utf-8")
+        self.binary = self.tmp / "autobuild-stub"
+        self.binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        self.binary.chmod(0o755)
+        self.out = self.tmp / "official.json"
+        self.work = self.tmp / "work"
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _argv(self, *extra):
+        return [
+            "run_official.py", "--data", str(self.data),
+            "--binary", str(self.binary), "--out", str(self.out),
+            "--work-root", str(self.work), *extra,
+        ]
+
+    def _run_main(self, argv, fake):
+        from unittest import mock
+
+        with mock.patch.object(run_official, "run_instance", fake):
+            with mock.patch.object(run_official.os, "environ",
+                                   {**run_official.os.environ,
+                                    "AUTOBUILD_API_KEY": "test-key"}):
+                with mock.patch.object(run_official.sys, "argv", argv):
+                    return run_official.main()
+
+    def test_jobs_rejects_out_of_range(self):
+        from unittest import mock
+
+        for bad in ["0", "33", "x", "-1"]:
+            with mock.patch.object(run_official.sys, "argv",
+                                   self._argv("--jobs", bad)):
+                with self.assertRaises(SystemExit):
+                    run_official.main()
+
+    def test_jobs_parallel_preserves_order_and_uses_threads(self):
+        import threading
+        import time
+
+        delays = {"demo-a": 0.30, "demo-b": 0.20, "demo-c": 0.10}
+        threads = []
+
+        def fake(inst, args):
+            threads.append(threading.current_thread().name)
+            time.sleep(delays[inst["instance_id"]])
+            return {
+                "instance_id": inst["instance_id"], "agent": args.agent,
+                "trial": args.trial, "status": "resolved", "resolved": True,
+                "agent_seconds": delays[inst["instance_id"]],
+                "tool_calls": 1, "prompt_tokens": 1,
+                "completion_tokens": 1, "cost_usd": 0.0,
+            }
+
+        start = time.monotonic()
+        rc = self._run_main(self._argv("--jobs", "3"), fake)
+        elapsed = time.monotonic() - start
+        self.assertEqual(rc, 0)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(
+            [r["instance_id"] for r in data["records"]],
+            ["demo-a", "demo-b", "demo-c"],
+        )
+        self.assertEqual(data["resolved"], 3)
+        self.assertGreater(len(set(threads)), 1)
+        self.assertLess(elapsed, 0.55)
+
+    def test_jobs_one_runs_on_calling_thread(self):
+        import threading
+
+        threads = []
+
+        def fake(inst, args):
+            threads.append(threading.current_thread().name)
+            return {
+                "instance_id": inst["instance_id"], "agent": args.agent,
+                "trial": args.trial, "status": "resolved", "resolved": True,
+                "agent_seconds": 0.0, "tool_calls": 1, "prompt_tokens": 1,
+                "completion_tokens": 1, "cost_usd": 0.0,
+            }
+
+        rc = self._run_main(self._argv("--jobs", "1"), fake)
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(set(threads)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
