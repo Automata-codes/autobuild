@@ -1850,9 +1850,10 @@ fn append_undo_journal_line(ws: &Path, line: &str) {
     let _ = f.sync_all();
 }
 
-fn append_undo_journal(ws: &Path, frame: &[(String, Option<Vec<u8>>)]) {
-    for (rel, snap) in frame {
-        let line = match snap {
+fn undo_frame_lines(frame: &[(String, Option<Vec<u8>>)]) -> Vec<String> {
+    frame
+        .iter()
+        .map(|(rel, snap)| match snap {
             Some(bytes) => format!(
                 "{{\"path\":\"{}\",\"exists\":true,\"data_b64\":\"{}\"}}",
                 crate::mcp::json_escape(rel),
@@ -1862,10 +1863,49 @@ fn append_undo_journal(ws: &Path, frame: &[(String, Option<Vec<u8>>)]) {
                 "{{\"path\":\"{}\",\"exists\":false}}",
                 crate::mcp::json_escape(rel)
             ),
-        };
+        })
+        .collect()
+}
+
+fn append_undo_journal(ws: &Path, frame: &[(String, Option<Vec<u8>>)]) {
+    for line in undo_frame_lines(frame) {
         append_undo_journal_line(ws, &line);
     }
     append_undo_journal_line(ws, "{\"frame\":true}");
+    // Bounded-everything: the journal is append-only by replay
+    // design, but past the 16MiB load cap the on-disk file must
+    // not grow forever — rewrite it from the surviving frames.
+    let over_cap = std::fs::metadata(undo_journal_path(ws))
+        .map(|m| m.len() > 16 * 1024 * 1024)
+        .unwrap_or(false);
+    if over_cap {
+        compact_undo_journal(ws);
+    }
+}
+
+/// Rewrite the journal from its currently live frames (atomic
+/// temp+rename in the same directory). Best-effort: any failure
+/// leaves the original journal untouched.
+fn compact_undo_journal(ws: &Path) {
+    if undo_journal_blocked(ws) {
+        return;
+    }
+    let frames = load_undo_frames(ws);
+    let mut content = String::new();
+    for frame in &frames {
+        for line in undo_frame_lines(frame) {
+            content.push_str(&line);
+            content.push('\n');
+        }
+        content.push_str("{\"frame\":true}\n");
+    }
+    let dir = ws.join(".autobuild");
+    let tmp = dir.join(format!("undo.jsonl.tmp-{}", std::process::id()));
+    if std::fs::write(&tmp, content.as_bytes()).is_ok() {
+        if std::fs::rename(&tmp, undo_journal_path(ws)).is_err() {
+            let _ = std::fs::remove_file(&tmp);
+        }
+    }
 }
 
 fn load_undo_frames(ws: &Path) -> Vec<Vec<(String, Option<Vec<u8>>)>> {
@@ -4501,6 +4541,29 @@ mod tests {
             &cfg,
         );
         assert!(agent3.undo_last_turn().is_none(), "undone frame resurrected after restart");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn undo_journal_compacts_past_cap() {
+        // Bounded-everything: the append-only journal must not
+        // grow without bound in a long-lived workspace. Past the
+        // 16MiB load cap, appending a frame rewrites the journal
+        // from the surviving (tail-loaded) frames only.
+        let dir = std::env::temp_dir().join(format!("ab-undocompact-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let journal = undo_journal_path(&dir);
+        let mut seed = format!(
+            "{{\"path\":\"a.txt\",\"exists\":true,\"data_b64\":\"{}\"}}\n{{\"frame\":true}}\n",
+            b64_encode(b"hello\n")
+        );
+        seed.push_str(&"x".repeat(17 * 1024 * 1024));
+        std::fs::write(&journal, seed).unwrap();
+        append_undo_journal(&dir, &[("b.txt".to_string(), Some(b"new\n".to_vec()))]);
+        let len = std::fs::metadata(&journal).unwrap().len();
+        assert!(len < 1024 * 1024, "journal not compacted: {len} bytes");
+        let frames = load_undo_frames(&dir);
+        assert_eq!(frames, vec![vec![("b.txt".to_string(), Some(b"new\n".to_vec()))]]);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

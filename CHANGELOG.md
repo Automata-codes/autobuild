@@ -8047,6 +8047,30 @@
   flagged four mis-listed expected values in
   the task prompt itself). Scorecard: 449/457
   projects.
+- Undo journal compacts past its cap: mapped
+  from verifier/retention guidance (Harbor
+  verifier docs, fetched this cycle) —
+  verification artifacts are bounded and
+  retained deliberately, not accumulated.
+  The cycle-456 journal appended forever:
+  load tail-capped reads at 16MiB, but the
+  on-disk file grew without bound in a
+  long-lived workspace. Appending a frame
+  past 16MiB now rewrites the journal from
+  the tail-loaded live frames only (atomic
+  temp+rename, best-effort), so replay
+  semantics are unchanged while disk stays
+  bounded; small journals are untouched.
+  Test `undo_journal_compacts_past_cap`
+  RED->GREEN. Suites: 339 default / 367 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 457
+  recorded: grid connected-components CLI
+  from scratch (tools 8, errors 0, tok
+  68550+24738, cached 45728) — PASS vs a
+  hidden flood-fill oracle (50 randomized
+  grids; agent suite 65 green). Scorecard:
+  450/458 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
