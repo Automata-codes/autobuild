@@ -41,7 +41,18 @@ pub fn resolve_dir_in_workspace(
 /// (which falsely marks a complete listing of exactly cap-many
 /// entries).
 pub fn list_files_capped(workspace: &Path, max: usize) -> (Vec<String>, bool, usize) {
-    let (paths, truncated, unreadable_dirs, _pruned) = walk_files_capped(workspace, max);
+    list_files_capped_depth(workspace, max, None)
+}
+
+/// Like `list_files_capped`, but the walk descends at most
+/// `depth` levels (None = unlimited, the historical
+/// behavior; Some(1) is exactly the shallow listing).
+pub fn list_files_capped_depth(
+    workspace: &Path,
+    max: usize,
+    depth: Option<usize>,
+) -> (Vec<String>, bool, usize) {
+    let (paths, truncated, unreadable_dirs, _pruned) = walk_files_depth(workspace, max, depth);
     let mut out = Vec::new();
     for p in paths {
         let shown = if p.is_dir() {
@@ -65,41 +76,7 @@ pub fn list_files_capped(workspace: &Path, max: usize) -> (Vec<String>, bool, us
 /// exact truncation (true iff more entries exist than
 /// shown), unreadable-entry count.
 pub fn list_files_shallow(workspace: &Path, max: usize) -> (Vec<String>, bool, usize) {
-    let mut unreadable = 0usize;
-    let mut paths: Vec<PathBuf> = Vec::new();
-    match std::fs::read_dir(workspace) {
-        Ok(entries) => {
-            for entry in entries {
-                match entry {
-                    Ok(e) => {
-                        if matches!(
-                            e.file_name().to_string_lossy().as_ref(),
-                            "target" | ".git" | "__pycache__" | ".autobuild"
-                        ) {
-                            continue;
-                        }
-                        paths.push(e.path());
-                    }
-                    Err(_) => unreadable += 1,
-                }
-            }
-        }
-        Err(_) => unreadable += 1,
-    }
-    paths.sort();
-    let truncated = paths.len() > max;
-    paths.truncate(max);
-    let mut out = Vec::new();
-    for p in paths {
-        let shown = if p.is_dir() {
-            format!("{}/", p.display())
-        } else {
-            p.display().to_string()
-        };
-        out.push(shown);
-    }
-    out.sort();
-    (out, truncated, unreadable)
+    list_files_capped_depth(workspace, max, Some(1))
 }
 
 /// Sorted walk of workspace entries (files + dirs), skipping build/VCS noise.
@@ -116,11 +93,25 @@ pub fn walk_files(workspace: &Path, max: usize) -> Vec<PathBuf> {
 /// __pycache__/.autobuild - counted so search callers can
 /// disclose them instead of reporting clean no-matches).
 pub fn walk_files_capped(workspace: &Path, max: usize) -> (Vec<PathBuf>, bool, usize, usize) {
+    walk_files_depth(workspace, max, None)
+}
+
+/// Depth-limited walk (cycle 543): `max_depth` caps descent
+/// (root entries are level 1; a directory at level L is
+/// descended only when L < max_depth; None = unlimited).
+/// Depth-limited non-descent is by design, not truncation -
+/// the truncated flag still means only the entry cap was hit
+/// with undiscovered entries.
+pub fn walk_files_depth(
+    workspace: &Path,
+    max: usize,
+    max_depth: Option<usize>,
+) -> (Vec<PathBuf>, bool, usize, usize) {
     let mut out = Vec::new();
     let mut unreadable_dirs = 0usize;
     let mut pruned_dirs = 0usize;
-    let mut stack = vec![workspace.to_path_buf()];
-    while let Some(dir) = stack.pop() {
+    let mut stack: Vec<(PathBuf, usize)> = vec![(workspace.to_path_buf(), 0)];
+    while let Some((dir, depth)) = stack.pop() {
         let Ok(entries) = std::fs::read_dir(&dir) else {
             unreadable_dirs += 1;
             continue;
@@ -134,7 +125,8 @@ pub fn walk_files_capped(workspace: &Path, max: usize) -> (Vec<PathBuf>, bool, u
         }
         paths.sort();
         let paths_len = paths.len();
-        for (idx, p) in paths.into_iter().enumerate() {
+        for idx in 0..paths_len {
+            let p = paths[idx].clone();
             let name = p
                 .file_name()
                 .unwrap_or_default()
@@ -152,11 +144,22 @@ pub fn walk_files_capped(workspace: &Path, max: usize) -> (Vec<PathBuf>, bool, u
                 .unwrap_or(false);
             let is_dir = !is_symlink && p.is_dir();
             out.push(p.clone());
-            if is_dir {
-                stack.push(p);
+            if is_dir && max_depth.map_or(true, |md| depth + 1 < md) {
+                stack.push((p, depth + 1));
             }
             if out.len() >= max {
-                let truncated = idx + 1 < paths_len || !stack.is_empty();
+                // Exact-cap honesty: entries remaining in THIS
+                // directory that the prune would skip anyway do
+                // not make the listing truncated (nothing more
+                // would be shown); unvisited stack dirs still
+                // count conservatively.
+                let more_here = paths[idx + 1..].iter().any(|q| {
+                    !matches!(
+                        q.file_name().unwrap_or_default().to_string_lossy().as_ref(),
+                        "target" | ".git" | "__pycache__" | ".autobuild"
+                    )
+                });
+                let truncated = more_here || !stack.is_empty();
                 out.sort();
                 return (out, truncated, unreadable_dirs, pruned_dirs);
             }
@@ -2425,6 +2428,32 @@ mod tests {
         assert!(truncated);
         assert!(hits.iter().any(|h| h.contains("needle one")), "{hits:?}");
         assert!(!hits.iter().any(|h| h.contains("theta")), "capped match shown: {hits:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_files_capped_depth_levels() {
+        // Depth-limited walk (cycle 543): depth=1 equals the
+        // shallow listing, depth=2 reaches one more level,
+        // None stays recursive; depth non-descent is not
+        // truncation.
+        let dir = std::env::temp_dir().join(format!("ab-listdepthfn-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub/deep")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/b.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/deep/c.txt"), "x\n").unwrap();
+        let (d1, t1, _) = list_files_capped_depth(&dir, 200, Some(1));
+        let (sh, ts, _) = list_files_shallow(&dir, 200);
+        assert_eq!(d1, sh, "depth=1 must equal shallow listing");
+        assert_eq!(t1, ts);
+        assert!(!t1, "depth limit falsely marked truncated");
+        let (d2, t2, _) = list_files_capped_depth(&dir, 200, Some(2));
+        assert!(!t2);
+        assert!(d2.iter().any(|s| s.ends_with("b.txt")), "{d2:?}");
+        assert!(!d2.iter().any(|s| s.ends_with("c.txt")), "{d2:?}");
+        let (dn, _, _) = list_files_capped_depth(&dir, 200, None);
+        assert!(dn.iter().any(|s| s.ends_with("c.txt")), "{dn:?}");
+        assert_eq!(dn, list_files_capped(&dir, 200).0);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -10373,6 +10373,43 @@
   PASS vs a hidden difflib-ground-truth
   checker (agent suite 47 green).
   Scorecard: 534/543 projects.
+- Depth-limited listing on all list
+  surfaces: mapped from the same
+  level-by-level navigation guidance as
+  cycle 540 (fetched agent-interface
+  paper). Cycle 540's shallow mode was a
+  second, single-level implementation;
+  the walk now carries an optional depth
+  cap (`walk_files_depth`: root entries
+  are level 1, descent only below the
+  cap, non-descent by design is not
+  truncation) and shallow listing
+  delegates to depth=1, retiring the
+  duplicate code path. Agent and MCP
+  list accept `depth` (>=1; `recursive`
+  and `depth` together refuse by name,
+  mirroring offset/line), and the direct
+  grammar accepts a trailing `depth=<n>`
+  token (malformed values fail by name).
+  Regression caught in the first full
+  run: the walk's cap check counted
+  pruned-only remainders as truncation
+  once shallow delegated to it; fixed by
+  scanning the remainder for non-pruned
+  entries so exact-cap listings stay
+  honest. Tests
+  `list_files_capped_depth_levels`,
+  `list_files_depth_argument`,
+  `list_depth_tool`, and
+  `direct_list_depth_token` RED->GREEN.
+  Suites: 416 default / 449 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 543
+  recorded: path glob matcher CLI from
+  scratch (tools 5, errors 0, tok
+  47092+28193, cached 23608) — PASS vs a
+  hidden oracle checker (agent suite 23
+  green). Scorecard: 535/544 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

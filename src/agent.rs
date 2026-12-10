@@ -373,33 +373,69 @@ impl<'a> Agent<'a> {
         // list_files path argument. A bare word naming an existing
         // in-workspace directory (`list src`) scopes too; other
         // bare-word rests stay model-loop.
-        let list_path_rest = if first_word == "list" || first_word == "ls" {
+        let list_rest_raw = if first_word == "list" || first_word == "ls" {
             extract_after_ci(prompt, "list ")
                 .or_else(|| extract_after_ci(prompt, "ls "))
                 .map(|r| r.trim().to_string())
-                .filter(|r| {
-                    !r.is_empty()
-                        && !r.contains(char::is_whitespace)
-                        && (looks_like_path(r)
-                            || tools::resolve_dir_in_workspace(ws, Some(r)).is_ok())
-                        && !matches!(
-                            r.to_ascii_lowercase().as_str(),
-                            "files"
-                                | "file"
-                                | "everything"
-                                | "all"
-                                | "workspace"
-                                | "repo"
-                                | "repository"
-                                | "dir"
-                                | "directory"
-                                | "contents"
-                        )
-                })
         } else {
             None
         };
+        // Optional trailing depth=<n> token (cycle 543): limits
+        // the listing to n levels; a malformed value fails by
+        // name in the list arm instead of being swallowed into
+        // the path guess.
+        let mut list_depth: Option<usize> = None;
+        let mut list_depth_err: Option<String> = None;
+        let mut list_path_part: Option<String> = list_rest_raw.clone();
+        if let Some(r) = &list_rest_raw {
+            let (head, last) = match r.rsplit_once(char::is_whitespace) {
+                Some((h, l)) => (h.trim(), l),
+                None => ("", r.as_str()),
+            };
+            if let Some(v) = last.strip_prefix("depth=") {
+                list_path_part = if head.is_empty() {
+                    None
+                } else {
+                    Some(head.to_string())
+                };
+                if !v.is_empty() && v.len() <= 9 && v.chars().all(|c| c.is_ascii_digit()) {
+                    let n = v.parse::<usize>().unwrap_or(0);
+                    if n >= 1 {
+                        list_depth = Some(n);
+                    } else {
+                        list_depth_err = Some(format!(
+                            "invalid depth value {v:?} (expected depth=<number>=1..>)"
+                        ));
+                    }
+                } else {
+                    list_depth_err = Some(format!(
+                        "invalid depth value {v:?} (expected depth=<number>=1..>)"
+                    ));
+                }
+            }
+        }
+        let list_path_rest = list_path_part.filter(|r| {
+            !r.is_empty()
+                && !r.contains(char::is_whitespace)
+                && (looks_like_path(r)
+                    || tools::resolve_dir_in_workspace(ws, Some(r)).is_ok())
+                && !matches!(
+                    r.to_ascii_lowercase().as_str(),
+                    "files"
+                        | "file"
+                        | "everything"
+                        | "all"
+                        | "workspace"
+                        | "repo"
+                        | "repository"
+                        | "dir"
+                        | "directory"
+                        | "contents"
+                )
+        });
         let is_list_cmd = list_path_rest.is_some()
+            || list_depth.is_some()
+            || list_depth_err.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -488,15 +524,19 @@ impl<'a> Agent<'a> {
             plan.push("Inspect workspace tree (read-only)".into());
             tool_calls = 1;
             let resolved_root: Result<std::path::PathBuf, crate::sandbox::ToolError> =
-                match &list_path_rest {
-                    None => Ok(ws.to_path_buf()),
-                    Some(p) => tools::resolve_dir_in_workspace(ws, Some(p)),
+                if let Some(e) = &list_depth_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else {
+                    match &list_path_rest {
+                        None => Ok(ws.to_path_buf()),
+                        Some(p) => tools::resolve_dir_in_workspace(ws, Some(p)),
+                    }
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
                 Ok(root) => {
                     let (files, truncated, unreadable_dirs) =
-                        tools::list_files_capped(&root, 200);
+                        tools::list_files_capped_depth(&root, 200, list_depth);
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -1984,7 +2024,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive"],
+                "list_files" => &["path", "limit", "recursive", "depth"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
@@ -2021,9 +2061,23 @@ impl<'a> Agent<'a> {
                     } else {
                         true
                     };
+                    let depth = invalid_u64_arg(
+                        args,
+                        "list_files",
+                        "depth",
+                        "{\"path\":\"src\",\"depth\":2}",
+                    )?;
+                    if depth.is_some() && argument_keys(args).iter().any(|k| k == "recursive") {
+                        return Err("invalid arg: depth (list_files takes recursive or depth, not both; e.g. {\"path\":\"src\",\"depth\":2})".to_string());
+                    }
+                    if depth == Some(0) {
+                        return Err("invalid arg: depth (list_files depth must be >= 1; e.g. {\"path\":\"src\",\"depth\":2})".to_string());
+                    }
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    let (f, truncated, unreadable_dirs) = if recursive {
+                    let (f, truncated, unreadable_dirs) = if let Some(d) = depth {
+                        tools::list_files_capped_depth(&list_root, limit, Some(d as usize))
+                    } else if recursive {
                         tools::list_files_capped(&list_root, limit)
                     } else {
                         tools::list_files_shallow(&list_root, limit)
@@ -8829,6 +8883,48 @@ mod tests {
     }
 
     #[test]
+    fn list_files_depth_argument() {
+        // Depth-limited listing (cycle 543): depth=N lists N
+        // levels; depth=0 and depth+recursive refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-listdepth-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub/deep")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/b.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/deep/c.txt"), "x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"depth":1}"#), true, &mut cache);
+        assert!(out.contains("a.txt"), "depth=1 lost top level:\n{out}");
+        assert!(!out.contains("b.txt"), "depth=1 leaked level 2:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"depth":2}"#), true, &mut cache);
+        assert!(out.contains("b.txt"), "depth=2 lost level 2:\n{out}");
+        assert!(!out.contains("c.txt"), "depth=2 leaked level 3:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"depth":0}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: depth"), "depth=0 not refused:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"depth":1,"recursive":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("recursive or depth"), "both-present refusal unnamed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"depth":"2"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: depth"), "malformed depth not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_recursive_argument() {
         // Shallow listing (cycle 540): recursive=false lists
         // only the immediate level (one navigation step
@@ -10204,6 +10300,44 @@ mod tests {
         assert!(
             r.summary.starts_with("Search failed:") && r.summary.contains("outside workspace"),
             "escape scope not refused by name:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_depth_token() {
+        // Direct-grammar depth token (cycle 543): a trailing
+        // depth=<n> limits the listing to n levels; malformed
+        // values fail by name; bare list stays recursive.
+        let dir = std::env::temp_dir().join(format!("ab-directlistdepth-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub/deep")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/b.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/deep/c.txt"), "x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("c.txt"), "bare list must stay recursive:\n{out}");
+        let r = agent.run("list depth=1", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("a.txt"), "depth=1 lost top level:\n{out}");
+        assert!(!out.contains("b.txt"), "depth=1 leaked level 2:\n{out}");
+        let r = agent.run("list sub depth=1", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("deep/"), "scoped depth=1 lost dir:\n{out}");
+        assert!(!out.contains("c.txt"), "scoped depth=1 leaked:\n{out}");
+        let r = agent.run("list depth=x", true);
+        assert!(
+            r.summary.starts_with("List failed:") && r.summary.contains("invalid depth"),
+            "malformed depth not refused by name:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

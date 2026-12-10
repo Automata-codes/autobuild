@@ -310,7 +310,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["path", "limit", "recursive"],
+        "autobuild_list" => &["path", "limit", "recursive", "depth"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
@@ -342,9 +342,23 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             } else {
                 true
             };
+            let depth = invalid_u64_arg(
+                args,
+                "autobuild_list",
+                "depth",
+                "{\"path\":\"src\",\"depth\":2}",
+            )?;
+            if depth.is_some() && argument_keys(args).iter().any(|k| k == "recursive") {
+                return Err("invalid arg: depth (autobuild_list takes recursive or depth, not both; e.g. {\"path\":\"src\",\"depth\":2})".to_string());
+            }
+            if depth == Some(0) {
+                return Err("invalid arg: depth (autobuild_list depth must be >= 1; e.g. {\"path\":\"src\",\"depth\":2})".to_string());
+            }
             let list_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                 .map_err(|e| e.to_string())?;
-            let (f, truncated, unreadable_dirs) = if recursive {
+            let (f, truncated, unreadable_dirs) = if let Some(d) = depth {
+                crate::tools::list_files_capped_depth(&list_root, limit, Some(d as usize))
+            } else if recursive {
                 crate::tools::list_files_capped(&list_root, limit)
             } else {
                 crate::tools::list_files_shallow(&list_root, limit)
@@ -1730,6 +1744,35 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("invalid arg: word"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_depth_tool() {
+        // MCP parity for the agent list_files depth option:
+        // depth=2 lists two levels; depth+recursive refuse.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listdepth-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub/deep")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/b.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/deep/c.txt"), "x\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"depth":2}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("b.txt"), "{r}");
+        assert!(!r.contains("c.txt"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"depth":1,"recursive":false}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("recursive or depth"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

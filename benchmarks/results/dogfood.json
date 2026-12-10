@@ -7773,6 +7773,21 @@
       "cost_usd": 0,
       "commit": "2880f02",
       "features": "grep word-boundary matching: optional word arg (default false) on agent+MCP grep plus -w token on the direct grammar, implementing whole-word occurrence search (non-alphanumeric/underscore neighbors, per the fetched grep manual -w entry) with long-line windows anchored on the first boundary-valid occurrence (CI mapped through per-char lowercase widths, reusing the cycle-531 anchor machinery); schema property + /tools syntax updated. Tests grep_word_boundary_option, grep_tool_word_argument, grep_word_tool, direct_grep_word_flag RED->GREEN (test fixtures corrected during development: standalone valid occurrence in the shared fixture line); fresh-project build (unified-diff patch applier)"
+    },
+    {
+      "cycle": 543,
+      "date": "2026-12-10",
+      "project": "Path glob matcher CLI globmatch.py + tests from scratch",
+      "checker": "agent suite green (23 tests) plus hidden oracle checker: independent segment-DP oracle matched exact match/no-match verdicts on hand cases (* ? classes ** at all positions, absolute paths, empty segments, literal dot segments, escapes, class-not-slash), 15 invalid-pattern classes (unterminated/empty classes, reversed ranges, ** misuse, trailing backslash), and 220 randomized pattern/path pairs incl. malformed patterns",
+      "result": "pass",
+      "perf_ms": 97800,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 47092,
+      "completion_tokens": 28193,
+      "cost_usd": 0,
+      "commit": "ed43ea0",
+      "features": "depth-limited listing: walk generalized with max_depth (walk_files_depth; root entries are level 1, descent only below the cap, depth non-descent is by-design not truncation) exposed as list_files_capped_depth on agent+MCP list via a new depth param (recursive-or-depth refuse together, depth=0 refused by name, strict u64 validation), completing cycle 540 shallow mode onto the shared walk (list_files_shallow now delegates to depth=1); regression caught in full-suite run: walk cap-check counted pruned-only remainders as truncation, fixed by scanning the remainder for non-pruned entries (exact-cap honesty); direct list grammar gains trailing depth=<n> token (malformed values fail by name); schema + /tools syntax updated. Tests list_files_capped_depth_levels, list_files_depth_argument, list_depth_tool, direct_list_depth_token RED->GREEN; fresh-project build (glob matcher CLI)"
     }
   ]
 }
