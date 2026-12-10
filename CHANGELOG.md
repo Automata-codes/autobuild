@@ -9595,6 +9595,31 @@
   — PASS vs a hidden oracle checker (agent
   suite 38 green). Scorecard: 509/517
   projects.
+- Effectively-empty oracles refuse by name:
+  mapped from task-configuration guidance
+  (primary task-framework docs, fetched
+  this cycle) — a task package's components
+  must be valid, not merely present. Cycle
+  510 refused effectively-empty checkers at
+  startup; the mirror defect remained in
+  `verify_oracle`: a whitespace/comment-only
+  `oracle.py` is_file()-passes, does nothing,
+  and surfaces misleadingly as "oracle
+  solution failed its checker" after burning
+  the negative/positive checker runs. It now
+  refuses by name (`oracle.py is effectively
+  empty`) before either control. Test
+  `test_effectively_empty_oracle_refused_by_name`
+  RED->GREEN; bench unit tests 54 -> 55
+  green. Rust suites: 380 default / 413 http
+  green; mock bench with oracles OK then
+  0/2. Dogfood cycle 517 recorded:
+  Mastermind scoring CLI from scratch (tools
+  5, errors 0, tok 34407+11086, cached 25528)
+  — PASS vs a hidden oracle checker (agent
+  suite 31 green; one checker pool bug
+  corrected and rerun). Scorecard: 510/518
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

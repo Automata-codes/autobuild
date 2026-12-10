@@ -88,6 +88,17 @@ class VerifyOracleTests(unittest.TestCase):
             run_bench.verify_oracle("demo", self.task, timeout=30)
         self.assertIn("oracle.py", str(cm.exception))
 
+    def test_effectively_empty_oracle_refused_by_name(self):
+        # A whitespace/comment-only oracle does nothing, then
+        # surfaces as "oracle solution failed its checker" -
+        # misdiagnosing a broken task as a broken solution.
+        # Refuse it by name like effectively-empty checkers.
+        (self.task / "oracle.py").write_text("\n# nothing here\n", encoding="utf-8")
+        with self.assertRaises(SystemExit) as cm:
+            run_bench.verify_oracle("demo", self.task, timeout=30)
+        self.assertIn("oracle.py", str(cm.exception))
+        self.assertIn("empty", str(cm.exception))
+
     def test_oracle_run_honors_task_limit_timeout(self):
         # Per-task limits (cycle 427) bound the agent and checker
         # runs; the oracle (reference solution) run kept the fixed

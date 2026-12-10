@@ -289,6 +289,10 @@ def verify_oracle(task_id: str, task_dir: Path, timeout: int = 120) -> bool:
         raise SystemExit(
             f"task {task_id}: --verify-oracles requires oracle.py (reference solution)"
         )
+    if checker_effectively_empty(oracle):
+        raise SystemExit(
+            f"task {task_id}: oracle.py is effectively empty (no executable code)"
+        )
     work = Path(tempfile.mkdtemp(prefix=f"autobuild-oracle-{task_id}-"))
     try:
         src = task_dir / "input"

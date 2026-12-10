@@ -7383,6 +7383,21 @@
       "cost_usd": 0,
       "commit": "37769b0",
       "features": "empty tool results are explicit: list_files on an empty dir now returns (no entries) and read_file of an empty file at offset 0 returns a shared read_empty_file_marker (file is empty (0 characters)) on agent and MCP surfaces instead of a bare empty string indistinguishable from a failed/no-op call (grep already answered (no matches)); new test empty_list_and_read_results_are_explicit plus MCP assertions; fresh-project build (password strength CLI)"
+    },
+    {
+      "cycle": 517,
+      "date": "2026-12-10",
+      "project": "Mastermind scoring CLI mastermind.py + tests from scratch",
+      "checker": "agent suite green (31 tests) plus hidden oracle checker: independent pool-matching bulls/cows oracle matched exact JSON on handcrafted cases (repeated digits, win/loss truncation at 10, leading zeros) and 70 randomized games; secret/guess validation with upfront guess syntax check and order verified; first checker run had a cow-pool bug (agent correct), corrected and rerun",
+      "result": "pass",
+      "perf_ms": 36236,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 34407,
+      "completion_tokens": 11086,
+      "cost_usd": 0,
+      "commit": "b18a3c3",
+      "features": "effectively-empty oracles refuse by name: verify_oracle now refuses an oracle.py with no executable code (whitespace/comment/docstring-only, via checker_effectively_empty) with a named SystemExit before the negative control, instead of surfacing misleadingly as oracle solution failed its checker after burning a checker run; new test test_effectively_empty_oracle_refused_by_name; bench unit tests 54->55 green; fresh-project build (mastermind CLI)"
     }
   ]
 }
