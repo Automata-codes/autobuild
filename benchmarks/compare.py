@@ -110,6 +110,24 @@ def load(name):
                     v = r[k]
                     if isinstance(v, bool) or not isinstance(v, int) or v < 0:
                         raise SystemExit(f"{path}: result {k} must be an int >= 0, got {v!r}")
+            # Token/cost fields the detail table sums (a string
+            # prompt_tokens crashes that sum with a traceback)
+            # and the per-task limit fields recorded since cycle
+            # 427 (positive ints; mirror of run_bench limits).
+            for k in ("prompt_tokens", "completion_tokens", "reasoning_tokens"):
+                if k in r:
+                    v = r[k]
+                    if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                        raise SystemExit(f"{path}: result {k} must be an int >= 0, got {v!r}")
+            if "cost_usd" in r:
+                v = r["cost_usd"]
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0:
+                    raise SystemExit(f"{path}: result cost_usd must be a finite number >= 0, got {v!r}")
+            for k in ("agent_timeout_sec", "max_turns", "checker_timeout_sec"):
+                if k in r:
+                    v = r[k]
+                    if isinstance(v, bool) or not isinstance(v, int) or v < 1:
+                        raise SystemExit(f"{path}: result {k} must be a positive int, got {v!r}")
     records = data.get("records")
     if records is not None:
         if not isinstance(records, list) or any(not isinstance(r, dict) for r in records):

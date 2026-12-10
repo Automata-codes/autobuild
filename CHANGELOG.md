@@ -7803,6 +7803,33 @@
   Decimal oracle (80 randomized expressions;
   agent suite 23 green). Scorecard: 440/448
   projects.
+- Compare results-array validation covers new
+  fields: mapped from regrading guidance
+  (Harbor regrade docs, fetched this cycle) —
+  regrading reruns the verifier against
+  recorded outputs without rerunning the
+  agent, which requires recorded results to
+  be complete and readable. Cycle 444
+  tightened official-record validation; the
+  run_bench results-array path still skipped
+  reasoning_tokens (428), the cycle-427 limit
+  fields, and the token/cost fields the
+  detail table sums (a string prompt_tokens
+  crashed that sum with a traceback). All are
+  now refused by name at load (ints >= 0,
+  cost finite >= 0, limits positive ints);
+  existing latest.json passes and the
+  regenerated comparison is byte-identical.
+  Tests: ResultsFieldValidationTests
+  RED->GREEN; bench suites 36 green. Rust
+  suites unchanged: 331 default / 359 http
+  green; mock bench with oracles OK then 0/2.
+  Dogfood cycle 448 recorded: room booking
+  scheduler CLI from scratch (tools 7, errors
+  0, tok 65923+17371, cached 51232) — PASS vs
+  a hidden greedy oracle (40 randomized
+  instances; agent suite 34 green). Scorecard:
+  441/449 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

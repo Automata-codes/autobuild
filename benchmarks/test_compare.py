@@ -136,5 +136,69 @@ class RecordFieldValidationTests(unittest.TestCase):
             self.assertIn(field, str(cm.exception), repr(extra))
 
 
+class ResultsFieldValidationTests(unittest.TestCase):
+    """run_bench result rows gained reasoning_tokens (cycle 428)
+    and per-task limit fields (cycle 427); the results-array
+    loader must type-check them (and the token/cost fields the
+    detail table sums) like every other trusted field."""
+
+    def setUp(self):
+        import tempfile
+
+        self._old = compare.RESULTS
+        self.tmp = Path(tempfile.mkdtemp(prefix="compare-results-"))
+        compare.RESULTS = self.tmp
+
+    def tearDown(self):
+        import shutil
+
+        compare.RESULTS = self._old
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def load_results(self, results):
+        path = self.tmp / "latest.json"
+        path.write_text(json.dumps({"results": results}), encoding="utf-8")
+        return compare.load("latest.json")
+
+    def base(self, **extra):
+        r = {"task": "t1", "pass": True, "seconds": 1.5}
+        r.update(extra)
+        return r
+
+    def test_valid_result_with_new_fields_loads(self):
+        data = self.load_results([
+            self.base(
+                reasoning_tokens=12,
+                prompt_tokens=100,
+                completion_tokens=10,
+                cost_usd=0.0,
+                agent_timeout_sec=900,
+                max_turns=20,
+                checker_timeout_sec=660,
+            )
+        ])
+        self.assertEqual(len(data["results"]), 1)
+
+    def test_bad_result_fields_refused_by_name(self):
+        for extra in [
+            {"reasoning_tokens": -1},
+            {"reasoning_tokens": "12"},
+            {"prompt_tokens": "x"},
+            {"completion_tokens": 1.5},
+            {"cost_usd": "free"},
+            {"cost_usd": -1},
+            {"agent_timeout_sec": 0},
+            {"agent_timeout_sec": "900"},
+            {"max_turns": 0},
+            {"max_turns": True},
+            {"checker_timeout_sec": 0},
+            {"checker_timeout_sec": "660"},
+        ]:
+            with self.assertRaises(SystemExit) as cm:
+                self.load_results([self.base(**extra)])
+            field = next(iter(extra))
+            self.assertIn(field, str(cm.exception), repr(extra))
+
+
 if __name__ == "__main__":
     unittest.main()
