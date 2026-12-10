@@ -11752,6 +11752,41 @@
   suite 38 green; exact output incl. 60
   randomized check scenarios).
   Scorecard: 574/584 projects.
+- Provider reasoning drop is now sticky
+  across turns: mapped from the OpenRouter
+  Parameters docs (max_tokens covers
+  reasoning + visible output together, so a
+  small budget can be consumed entirely by
+  reasoning, returning finish=length with
+  empty content) and live logs from cycles
+  577/578, where a reasoning-trapped model
+  returned empty replies turn after turn,
+  each re-requesting reasoning and burning
+  ~32k reasoning tokens (~197k per aborted
+  attempt). `HttpProvider` gains a
+  `drop_reasoning` AtomicBool: once a
+  reasoning-sent reply returns empty
+  (length-exhausted - the existing per-call
+  retry case - or a silent stop with
+  reasoning tokens spent), later `chat()`
+  calls on the same provider omit the
+  reasoning request entirely. max_tokens
+  headroom behavior unchanged; non-reasoning
+  models untouched. Test
+  `reasoning_drop_is_sticky_across_turns`
+  RED->GREEN (both triggers; payload-capture
+  assertions across two chat() calls on one
+  provider; all 30 HttpProvider literals
+  updated for the new field). Suites: 548
+  default / 582 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 584 recorded: Caesar cipher
+  CLI from scratch (tools 7, errors 0, tok
+  64411+20463, cached 53664) — PASS vs a
+  hidden oracle checker (agent suite 39
+  green; exact output incl. 150 randomized
+  cases with huge/negative shifts).
+  Scorecard: 575/585 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

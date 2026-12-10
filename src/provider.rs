@@ -422,6 +422,12 @@ pub struct HttpProvider {
     pub endpoint: String,
     pub model: String,
     pub api_key: String,
+    /// Sticky reasoning drop (cycle 584): once a reasoning-
+    /// sent reply comes back empty (length-exhausted, or a
+    /// silent stop with reasoning tokens spent), later
+    /// turns on this provider omit the reasoning request
+    /// instead of re-burning the completion budget.
+    pub drop_reasoning: std::sync::atomic::AtomicBool,
 }
 
 impl Provider for HttpProvider {
@@ -1020,6 +1026,11 @@ fn http_chat(
     // finish=length, reasoning=4094/4096, empty reply), so
     // reasoning-max models get a larger max_tokens headroom.
     let effort_max = reasoning_effort_for(&p.model) == "max";
+    // Sticky reasoning drop (cycle 584): a previous turn on
+    // this provider already proved reasoning produces empty
+    // replies here; do not re-request it (and re-burn the
+    // completion budget) on every later turn.
+    let sticky_drop = p.drop_reasoning.load(std::sync::atomic::Ordering::Relaxed);
     // Body is rebuilt for the length-retry below (same payload
     // minus the reasoning request) and for the one-time
     // completion-limit field adaptation below, hence a closure.
@@ -1062,8 +1073,8 @@ fn http_chat(
         }
         body.to_string()
     };
-    let mut body = build_body(true, false, true);
-    let mut sent_with_reasoning = effort_max;
+    let mut body = build_body(!sticky_drop, false, true);
+    let mut sent_with_reasoning = effort_max && !sticky_drop;
     let mut length_retried = false;
     let mut swapped_completion_limit = false;
     let mut dropped_temperature = false;
@@ -1120,6 +1131,11 @@ fn http_chat(
                         if exhausted {
                             length_retried = true;
                             sent_with_reasoning = false;
+                            // Sticky (cycle 584): never ask
+                            // for reasoning again on this
+                            // provider instance.
+                            p.drop_reasoning
+                                .store(true, std::sync::atomic::Ordering::Relaxed);
                             spent.0 = spent.0.saturating_add(reply.prompt_tokens);
                             spent.1 = spent.1.saturating_add(reply.completion_tokens);
                             spent.2 = spent.2.saturating_add(reply.cached_tokens);
@@ -1145,6 +1161,21 @@ fn http_chat(
                                 }
                                 None => break,
                             }
+                        }
+                        // Silent thinking (cycle 584): the
+                        // reply is empty but reasoning tokens
+                        // were spent and we asked for them -
+                        // drop reasoning stickily for later
+                        // turns (this reply is returned as-is;
+                        // the agent's empty-reply handling
+                        // proceeds on it).
+                        if sent_with_reasoning
+                            && reply.content.trim().is_empty()
+                            && reply.tool_calls.is_empty()
+                            && reply.reasoning_tokens > 0
+                        {
+                            p.drop_reasoning
+                                .store(true, std::sync::atomic::Ordering::Relaxed);
                         }
                         if spent != (0, 0, 0, 0.0, 0) {
                             reply.prompt_tokens = reply.prompt_tokens.saturating_add(spent.0);
@@ -1332,6 +1363,7 @@ pub fn provider_from_config(cfg: &Config) -> Box<dyn Provider> {
             endpoint: cfg.endpoint.clone(),
             model: cfg.model.clone(),
             api_key: key,
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
         }),
         _ => Box::new(ErrorProvider {
             message: format!(
@@ -1501,6 +1533,7 @@ mod tests {
                 endpoint: format!("http://127.0.0.1:{port}/chat"),
                 model: model.to_string(),
                 api_key: "test-key".to_string(),
+                drop_reasoning: std::sync::atomic::AtomicBool::new(false),
             };
             provider
                 .chat(&[Message::user("hi")], &[])
@@ -1603,6 +1636,7 @@ mod tests {
             endpoint: format!("http://127.0.0.1:{port}/v1/chat/completions"),
             model: "vendor/o3".to_string(),
             api_key: "test-key".to_string(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
         };
         let reply = provider
             .chat(&[Message::user("hi")], &[])
@@ -1703,6 +1737,7 @@ mod tests {
             endpoint: format!("http://127.0.0.1:{port}/v1/chat/completions"),
             model: "vendor/alpha".to_string(),
             api_key: "test-key".to_string(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
         };
         let reply = provider
             .chat(&[Message::user("hi")], &[])
@@ -1939,6 +1974,7 @@ mod tests {
             endpoint: format!("http://127.0.0.1:{port}/chat"),
             model: "meta/muse-ember-1.1:free".to_string(),
             api_key: "test-key".to_string(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
         };
         let reply = provider
             .chat(&[Message::user("hi")], &[])
@@ -1961,6 +1997,7 @@ mod tests {
             endpoint: format!("http://127.0.0.1:{port}/chat"),
             model: "stealth/tinsel-alpha".to_string(),
             api_key: "test-key".to_string(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
         };
         let reply = provider
             .chat(&[Message::user("hi")], &[])
@@ -1971,6 +2008,126 @@ mod tests {
             .recv_timeout(std::time::Duration::from_secs(15))
             .expect("server must report captured bodies");
         assert_eq!(bodies.len(), 1, "non-reasoning model must not retry");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn reasoning_drop_is_sticky_across_turns() {
+        // Cycles 577/578 live evidence: a reasoning-max model
+        // trapped in silent thinking returned empty replies
+        // turn after turn, each re-requesting reasoning and
+        // burning ~32k reasoning tokens (~197k per attempt).
+        // The per-call length retry is not enough: once a
+        // reasoning-sent reply comes back empty (length-
+        // exhausted, or stop with reasoning tokens spent and
+        // nothing said), later turns on the same provider
+        // must not request reasoning again.
+        use std::io::{Read as _, Write as _};
+        fn serve(responses: Vec<String>) -> (u16, std::sync::mpsc::Receiver<Vec<Vec<u8>>>) {
+            let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+            let port = listener.local_addr().unwrap().port();
+            let (tx, rx) = std::sync::mpsc::channel();
+            std::thread::spawn(move || {
+                let mut bodies = Vec::new();
+                for resp_body in &responses {
+                    let _ = listener.set_nonblocking(true);
+                    let mut sock = loop {
+                        match listener.accept() {
+                            Ok((s, _)) => break s,
+                            Err(ref e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                                std::thread::sleep(std::time::Duration::from_millis(50));
+                                continue;
+                            }
+                            Err(_) => return,
+                        }
+                    };
+                    let _ = sock.set_read_timeout(Some(std::time::Duration::from_secs(5)));
+                    let mut raw = Vec::new();
+                    let mut buf = [0u8; 8192];
+                    let header_end = loop {
+                        match sock.read(&mut buf) {
+                            Ok(0) | Err(_) => break None,
+                            Ok(n) => {
+                                raw.extend_from_slice(&buf[..n]);
+                                if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                                    break Some(pos + 4);
+                                }
+                            }
+                        }
+                    };
+                    if let Some(hend) = header_end {
+                        let head = String::from_utf8_lossy(&raw[..hend]).to_lowercase();
+                        let clen: usize = head
+                            .lines()
+                            .find_map(|l| l.strip_prefix("content-length:"))
+                            .and_then(|v| v.trim().parse().ok())
+                            .unwrap_or(0);
+                        while raw.len() < hend + clen {
+                            match sock.read(&mut buf) {
+                                Ok(0) | Err(_) => break,
+                                Ok(n) => raw.extend_from_slice(&buf[..n]),
+                            }
+                        }
+                        bodies.push(raw[hend..hend + clen].to_vec());
+                    }
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n{}",
+                        resp_body.len(),
+                        resp_body
+                    );
+                    let _ = sock.write_all(resp.as_bytes());
+                    let _ = sock.flush();
+                }
+                let _ = tx.send(bodies);
+            });
+            (port, rx)
+        }
+        let muse = "meta/muse-ember-1.1:free".to_string();
+        let length_empty = r#"{"choices":[{"message":{"content":"","tool_calls":[]},"finish_reason":"length"}],"usage":{"prompt_tokens":100,"completion_tokens":16000,"reasoning_tokens":15900,"total_tokens":16100}}"#.to_string();
+        let empty_stop = r#"{"choices":[{"message":{"content":"","tool_calls":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":0,"total_tokens":100}}"#.to_string();
+        let recovered = r#"{"choices":[{"message":{"content":"recovered","tool_calls":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":5,"total_tokens":105}}"#.to_string();
+
+        // Scenario A: length-exhausted turn 1 (retry also
+        // empty), turn 2 must not re-request reasoning.
+        let (port, rx) = serve(vec![length_empty, empty_stop, recovered]);
+        let provider = HttpProvider {
+            endpoint: format!("http://127.0.0.1:{port}/chat"),
+            model: muse.clone(),
+            api_key: "test-key".to_string(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+        };
+        let r1 = provider.chat(&[Message::user("hi")], &[]).expect("turn 1 answers");
+        assert_eq!(r1.content, "", "turn 1 stays empty (observed behavior)");
+        assert_eq!(r1.completion_tokens, 16000, "turn 1 usage sums both attempts");
+        let r2 = provider.chat(&[Message::user("again")], &[]).expect("turn 2 answers");
+        assert_eq!(r2.content, "recovered");
+        let bodies = rx.recv_timeout(std::time::Duration::from_secs(15)).expect("bodies");
+        assert_eq!(bodies.len(), 3, "expected 3 requests");
+        let v: Vec<serde_json::Value> = bodies.iter().map(|b| serde_json::from_slice(b).unwrap()).collect();
+        assert_eq!(v[0]["reasoning"]["effort"], "max", "turn 1 attempt 1 asks reasoning");
+        assert!(v[1].get("reasoning").is_none(), "turn 1 retry drops reasoning: {}", v[1]);
+        assert!(v[2].get("reasoning").is_none(), "turn 2 must stay dropped (sticky): {}", v[2]);
+
+        // Scenario B: silent-thinking stop (empty content,
+        // reasoning tokens spent, finish=stop) also drops.
+        let stop_silent = r#"{"choices":[{"message":{"content":"","tool_calls":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":5000,"reasoning_tokens":4990,"total_tokens":5100}}"#.to_string();
+        let back = r#"{"choices":[{"message":{"content":"back","tool_calls":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":3,"total_tokens":103}}"#.to_string();
+        let (port, rx) = serve(vec![stop_silent, back]);
+        let provider = HttpProvider {
+            endpoint: format!("http://127.0.0.1:{port}/chat"),
+            model: muse,
+            api_key: "test-key".to_string(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+        };
+        let r1 = provider.chat(&[Message::user("hi")], &[]).expect("turn 1 answers");
+        assert_eq!(r1.content, "", "silent stop returned as-is");
+        let r2 = provider.chat(&[Message::user("again")], &[]).expect("turn 2 answers");
+        assert_eq!(r2.content, "back");
+        let bodies = rx.recv_timeout(std::time::Duration::from_secs(15)).expect("bodies");
+        assert_eq!(bodies.len(), 2, "expected 2 requests (no in-call retry on stop)");
+        let v: Vec<serde_json::Value> = bodies.iter().map(|b| serde_json::from_slice(b).unwrap()).collect();
+        assert_eq!(v[0]["reasoning"]["effort"], "max", "turn 1 asks reasoning");
+        assert!(v[1].get("reasoning").is_none(), "turn 2 must drop reasoning (sticky): {}", v[1]);
     }
 
     #[cfg(feature = "http")]
@@ -1987,6 +2144,7 @@ mod tests {
                 endpoint: endpoint.to_string(),
                 model: "m".into(),
                 api_key: "test-key".into(),
+                drop_reasoning: std::sync::atomic::AtomicBool::new(false),
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -2011,6 +2169,7 @@ mod tests {
                     endpoint: "https://example.invalid/v1/chat/completions".into(),
                     model: "  ".into(),
                     api_key: "test-key".into(),
+                    drop_reasoning: std::sync::atomic::AtomicBool::new(false),
                 },
                 "empty model",
             ),
@@ -2019,6 +2178,7 @@ mod tests {
                     endpoint: "https://example.invalid/v1/chat/completions".into(),
                     model: "some-model".into(),
                     api_key: " ".into(),
+                    drop_reasoning: std::sync::atomic::AtomicBool::new(false),
                 },
                 "empty api key",
             ),
@@ -2046,6 +2206,7 @@ mod tests {
                 endpoint: endpoint.to_string(),
                 model: "some-model".into(),
                 api_key: "test-key".into(),
+                drop_reasoning: std::sync::atomic::AtomicBool::new(false),
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -2069,6 +2230,7 @@ mod tests {
                 endpoint: endpoint.to_string(),
                 model: "some-model".into(),
                 api_key: "test-key".into(),
+                drop_reasoning: std::sync::atomic::AtomicBool::new(false),
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -2092,6 +2254,7 @@ mod tests {
                 endpoint: endpoint.to_string(),
                 model: "some-model".into(),
                 api_key: "test-key".into(),
+                drop_reasoning: std::sync::atomic::AtomicBool::new(false),
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -2114,6 +2277,7 @@ mod tests {
                 endpoint: "https://example.invalid/v1/chat/completions".into(),
                 model: model.to_string(),
                 api_key: "test-key".into(),
+                drop_reasoning: std::sync::atomic::AtomicBool::new(false),
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -2137,6 +2301,7 @@ mod tests {
                 endpoint: "https://example.invalid/v1/chat/completions".into(),
                 model: "some-model".into(),
                 api_key: key.to_string(),
+                drop_reasoning: std::sync::atomic::AtomicBool::new(false),
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -2160,6 +2325,7 @@ mod tests {
                 endpoint: endpoint.to_string(),
                 model: "some-model".into(),
                 api_key: "test-key".into(),
+                drop_reasoning: std::sync::atomic::AtomicBool::new(false),
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -2176,6 +2342,7 @@ mod tests {
             endpoint: "http://[::1]:9/chat".into(),
             model: "some-model".into(),
             api_key: "test-key".into(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
         };
         let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
         assert!(!err.contains("malformed endpoint"), "valid IPv6 endpoint refused: {err}");
@@ -2195,6 +2362,7 @@ mod tests {
                 endpoint: endpoint.to_string(),
                 model: "some-model".into(),
                 api_key: "test-key".into(),
+                drop_reasoning: std::sync::atomic::AtomicBool::new(false),
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -2211,6 +2379,7 @@ mod tests {
             endpoint: "http://127.0.0.1:9/chat".into(),
             model: "some-model".into(),
             api_key: "test-key".into(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
         };
         let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
         assert!(!err.contains("malformed endpoint"), "valid numeric port refused: {err}");
@@ -2226,6 +2395,7 @@ mod tests {
                 endpoint: endpoint.to_string(),
                 model: "some-model".into(),
                 api_key: "test-key".into(),
+                drop_reasoning: std::sync::atomic::AtomicBool::new(false),
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -2241,6 +2411,7 @@ mod tests {
             endpoint: "http://127.0.0.1:65535/chat".into(),
             model: "some-model".into(),
             api_key: "test-key".into(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
         };
         let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
         assert!(!err.contains("malformed endpoint"), "valid max port refused: {err}");
@@ -2258,6 +2429,7 @@ mod tests {
                     endpoint: "https://exa\u{1}mple.com/chat".into(),
                     model: "some-model".into(),
                     api_key: "test-key".into(),
+                    drop_reasoning: std::sync::atomic::AtomicBool::new(false),
                 },
                 "malformed endpoint",
             ),
@@ -2266,6 +2438,7 @@ mod tests {
                     endpoint: "https://example.invalid/chat".into(),
                     model: "mo\u{2}del".into(),
                     api_key: "test-key".into(),
+                    drop_reasoning: std::sync::atomic::AtomicBool::new(false),
                 },
                 "malformed model",
             ),
@@ -2274,6 +2447,7 @@ mod tests {
                     endpoint: "https://example.invalid/chat".into(),
                     model: "some-model".into(),
                     api_key: "te\u{7}st".into(),
+                    drop_reasoning: std::sync::atomic::AtomicBool::new(false),
                 },
                 "malformed api key",
             ),
@@ -2495,6 +2669,7 @@ mod tests {
             endpoint: format!("http://127.0.0.1:{port}/chat"),
             model: "test-model".to_string(),
             api_key: "test-key".to_string(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
         };
         let started = std::time::Instant::now();
         let err = provider
@@ -2541,6 +2716,7 @@ mod tests {
             endpoint: format!("http://127.0.0.1:{port}/chat"),
             model: "test-model".to_string(),
             api_key: "test-key".to_string(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
         };
         let err = provider
             .chat(&[Message::user("hi")], &[])
@@ -2585,6 +2761,7 @@ mod tests {
             endpoint: format!("http://127.0.0.1:{port}/chat"),
             model: "test-model".to_string(),
             api_key: "test-key".to_string(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
         };
         let err = provider
             .chat(&[Message::user("hi")], &[])
@@ -2667,6 +2844,7 @@ mod tests {
             endpoint: format!("http://127.0.0.1:{port}/chat"),
             model: "test-model".to_string(),
             api_key: "test-key".to_string(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
         };
         let err = provider
             .chat(&[Message::user("hi")], &[])
@@ -3022,6 +3200,7 @@ mod tests {
             endpoint: "https://example.invalid/v1/chat/completions".into(),
             model: "x".into(),
             api_key: "k".into(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
         };
         let err = p.complete("hi", &[]).unwrap_err();
         assert!(err.contains("--features http"), "err: {err}");
