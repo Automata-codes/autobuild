@@ -466,9 +466,26 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
     let value: serde_json::Value =
         serde_json::from_str(text).map_err(|e| format!("provider response not JSON: {e}"))?;
     if let Some(err) = value.get("error") {
-        return Err(format!("provider error: {err}"));
+        if !err.is_null() {
+            return Err(format!("provider error: {err}"));
+        }
     }
-    let msg = &value["choices"][0]["message"];
+    // Errors can also arrive inside a 200 body at choice level
+    // (mid-generation provider failures carry partial content
+    // alongside error{code,message,metadata}); surface them
+    // instead of returning the partial reply as success. A
+    // missing/empty choices array is malformed, not an empty
+    // reply.
+    let choice = value["choices"]
+        .as_array()
+        .and_then(|a| a.first())
+        .ok_or_else(|| "provider response missing choices".to_string())?;
+    if let Some(err) = choice.get("error") {
+        if !err.is_null() {
+            return Err(format!("provider error: {err}"));
+        }
+    }
+    let msg = &choice["message"];
     // Content may be a plain string or an array of parts
     // ([{"type":"text","text":...}, ...]); flatten text parts.
     let content = match &msg["content"] {
@@ -1963,6 +1980,18 @@ mod tests {
         assert_eq!(r.prompt_tokens, 10);
         assert_eq!(r.cached_tokens, 7);
         assert_eq!(r.cost_usd, 0.5);
+        // Errors that arrive inside a 200 body at choice level
+        // (mid-generation provider failures) must surface as
+        // errors, not as partial-content replies.
+        let choice_err = r#"{"choices":[{"message":{"content":"partial"},"finish_reason":"error","error":{"code":429,"message":"Rate limit exceeded","metadata":{"error_type":"rate_limit_exceeded"}}}]}"#;
+        let e = parse_chat_response(choice_err).expect_err("choice-level error must fail");
+        assert!(e.contains("429") && e.contains("Rate limit exceeded"), "{e}");
+        // No choices at all is a malformed reply, not an empty one.
+        assert!(parse_chat_response(r#"{"choices":[]}"#).is_err());
+        assert!(parse_chat_response(r#"{}"#).is_err());
+        // A null top-level error field is not a failure.
+        let null_err = r#"{"error":null,"choices":[{"message":{"content":"hi","tool_calls":[]}}]}"#;
+        assert_eq!(parse_chat_response(null_err).unwrap().content, "hi");
     }
 
     #[cfg(feature = "http")]

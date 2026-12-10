@@ -5928,6 +5928,21 @@
       "cost_usd": 0,
       "commit": "b0e77eb",
       "features": "insufficient-credits 402 fails fast (OpenRouter numeric error shape): retry_delay_ms returns None for 402 unless a Retry-After header marks the transient in-flight-budget case, which waits the capped header; test extended in retry_policy_fails_fast_on_deterministic_and_backs_off_on_429; fresh-project build (retry-policy CLI)"
+    },
+    {
+      "cycle": 420,
+      "date": "2026-12-09",
+      "project": "Saved-response inspector CLI respcheck.py + tests from scratch",
+      "checker": "agent suite green (54 tests) plus hidden black-box probes: exact-byte success output (no added newline), content-array flattening, null-error tolerance, top-level and choice-level error formats with code/message fallbacks, partial-content-with-error precedence, missing choices/message, non-object top levels, malformed JSON, missing/non-UTF-8 files (one checker encoding bug corrected)",
+      "result": "pass",
+      "perf_ms": 33395,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 49124,
+      "completion_tokens": 9750,
+      "cost_usd": 0,
+      "commit": "4846417",
+      "features": "200-with-error-body replies surface as errors: parse_chat_response now fails on non-null choices[0].error (even with partial content), errors on missing/empty choices instead of fabricating an empty reply, and ignores a null top-level error field; test extended in parse_chat_response_handles_valid_invalid_and_error_bodies; fresh-project build (response inspector CLI)"
     }
   ]
 }

@@ -7037,6 +7037,34 @@
   oracle (402 header matrix, billing codes,
   attempt boundaries; agent suite 47 green).
   Scorecard: 412/420 projects.
+- 200-with-error-body replies surface as
+  errors: mapped from OpenRouter's limits and
+  errors documentation
+  (openrouter.ai/docs/api_reference/limits.md
+  and .../errors, fetched this and last cycle)
+  — provider errors during generation arrive
+  inside a 200 body, either top-level or at
+  choices[0].error with partial content, and
+  clients must check the body for an error
+  field rather than relying on status alone.
+  Our parser checked only the top level (and
+  treated a null error as failure), returned
+  partial content as success on choice-level
+  errors, and fabricated an empty reply when
+  choices were missing. It now fails on any
+  non-null error at either level, errors on
+  missing/empty choices, and ignores null
+  error fields. Test extended in
+  `parse_chat_response_handles_valid_invalid_and_error_bodies`.
+  Suites unchanged: 316 default / 343 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 420
+  recorded: saved-response inspector CLI
+  from scratch (tools 7, errors 0, tok
+  49124+9750, cached 39840) — PASS vs hidden
+  probes (exact-byte output, error precedence,
+  fallbacks; agent suite 54 green).
+  Scorecard: 413/421 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
