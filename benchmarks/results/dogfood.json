@@ -5508,6 +5508,21 @@
       "cost_usd": 0,
       "commit": "f68cef2",
       "features": "research-only prompts audit (no product change): prompts capability stays undeclared (prompts/list honestly -32601) until a real prompt surface exists; fresh-project build (Minesweeper deduction)"
+    },
+    {
+      "cycle": 392,
+      "date": "2026-12-09",
+      "project": "Sudoku solver CLI (sudoku.py, stdlib) from scratch",
+      "checker": "independent MRV reference solver: classic/empty/hard (Inkala) puzzles property-validated, 40 random punched puzzles solved+givens preserved, consistent-but-unsolvable verified none by reference, malformed line numbers (checker accepted agent missing-line precedence on short single-line file)",
+      "result": "pass",
+      "perf_ms": 56689,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 40320,
+      "completion_tokens": 16626,
+      "cost_usd": 0,
+      "commit": "d9c0e48",
+      "features": "research-only completion audit (no product change): completions capability undeclared -> completion/complete honestly -32601 per spec error table, same posture as resources/prompts; fresh-project build (Sudoku solver)"
     }
   ]
 }

@@ -6306,6 +6306,24 @@
   independent set-fixpoint oracle plus
   ground-truth property checks on 200 random
   boards. Scorecard: 386/392 projects.
+- Research-only completion audit (no product
+  change): mapped from the MCP completion spec
+  (modelcontextprotocol.io/specification/2025-06-18/server/utilities/completion,
+  fetched this cycle) — completions MUST be
+  declared to be supported, and the spec's own
+  error table assigns -32601 to unsupported
+  completion. Ours stays undeclared (no prompt
+  or resource templates exist to complete
+  against), completing the capability honesty
+  arc: tools implemented, resources/prompts/
+  completions honestly absent. Dogfood cycle
+  392 recorded: Sudoku solver CLI from scratch
+  (tools 6, errors 0, tok 40320+16626, cached
+  25528) — PASS vs an independent MRV reference
+  solver (classic/hardest puzzles, 40 random
+  punched puzzles property-validated,
+  consistent-but-unsolvable verified none).
+  Scorecard: 387/393 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
