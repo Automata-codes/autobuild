@@ -8013,6 +8013,21 @@
       "cost_usd": 0,
       "commit": "8f5e574",
       "features": "grep gains binary-as-text mode: optional binary_as_text (default false) on agent+MCP grep plus -a on the direct grammar, treating binary files as text instead of skipping them (the GNU grep(1) -a sense, verified locally against a NUL-containing probe file: lines past the NUL match and print); searched as lossy UTF-8 lines (the same decoding grep already uses), so binary files also count as searched for files_without_match; by default they stay skipped with the disclosed binary marker. Schema property and /tools syntax updated. Tests grep_binary_as_text_option, grep_tool_binary_as_text_argument, grep_binary_as_text_tool, direct_grep_binary_as_text_flag RED->GREEN; fresh-project docs-from-code build (README written from an existing package without touching sources - sha256 verified; hidden-checker exit-code phrasing variants too narrow, widened with rerun, agent correct)"
+    },
+    {
+      "cycle": 559,
+      "date": "2026-12-10",
+      "project": "Static-site generator sitegen.py + tests from scratch",
+      "checker": "agent suite green (37 tests) plus hidden oracle checker: structured site builds (headings/paragraphs/lists, code/link/bold/italic single-pass-no-nesting inline parsing, escaping, title fallback, CRLF, ignored files, index ordering, repeated placeholders) matched byte-for-byte against an independent renderer, plus overlap/placeholder/stem/UTF-8 error classes with out-dir-not-created assertions and 40 randomized sites",
+      "result": "pass",
+      "perf_ms": 254033,
+      "tools": 29,
+      "tool_errors": 7,
+      "prompt_tokens": 439647,
+      "completion_tokens": 69921,
+      "cost_usd": 0,
+      "commit": "be65ca6",
+      "features": "grep gains existence-only mode: optional exists_only (default false) on agent+MCP grep plus -q on the direct grammar, answering found/(no matches) with no line content (the POSIX/GNU -q sense: stop at first selected line, exit-status semantics verified locally 0 found/1 absent, -qv composes); core returns count 1/0, stops the scan at the first selected line, and still appends skip markers accumulated so far so a found answer never implies a complete search (and an absent answer discloses skipped files instead of a bare no-matches); word/whole_line/invert/binary_as_text compose, files_only/count_only/only_matching/files_without_match/context/max_per_file refuse by name at the tools seam. Schema property and /tools syntax updated; direct summary answers Match found/No matches. Tests grep_exists_only_option, grep_tool_exists_only_argument, grep_exists_only_tool, direct_grep_exists_flag RED->GREEN; fresh-project build (static-site generator CLI; agent run recorded 7 genuine tool errors - repeated pattern-less grep calls hitting the identical-failure refusal - recovered and finished green)"
     }
   ]
 }

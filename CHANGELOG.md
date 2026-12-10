@@ -10903,6 +10903,45 @@
   narrow — widened with rerun, agent
   correct).
   Scorecard: 550/559 projects.
+- `grep` gains existence-only mode: mapped
+  from POSIX grep(1p) `-q` (nothing written,
+  zero status if a line is selected;
+  verified locally: found=0, absent=1,
+  `-qv` composes). Agent and MCP grep now
+  accept `exists_only` (default false) and
+  the direct grammar `-q` token: the scan
+  stops at the first selected line and the
+  answer is `found` / `(no matches)` with
+  no line content (count 1/0 at the core).
+  Skip markers accumulated before the stop
+  still append, so a found answer never
+  implies a complete search and an absent
+  answer discloses skipped files instead of
+  a bare no-matches. `word`/`whole_line`/
+  `invert`/`binary_as_text` compose;
+  `files_only`/`count_only`/
+  `only_matching`/`files_without_match`/
+  `context`/`max_per_file` refuse by name
+  at the tools seam. Schema property and
+  `/tools` syntax updated; direct summary
+  answers Match found / No matches. Tests
+  `grep_exists_only_option`,
+  `grep_tool_exists_only_argument`,
+  `grep_exists_only_tool`, and
+  `direct_grep_exists_flag` RED->GREEN.
+  Suites: 466 default / 499 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 559
+  recorded: static-site generator CLI from
+  scratch (tools 29, errors 7 genuine —
+  repeated pattern-less grep calls hitting
+  the identical-failure refusal, recovered;
+  tok 439647+69921, cached 293832) — PASS
+  vs a hidden oracle checker (agent suite
+  37 green; byte-exact site trees incl. 40
+  randomized sites, error classes with
+  out-dir-not-created assertions).
+  Scorecard: 551/560 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
