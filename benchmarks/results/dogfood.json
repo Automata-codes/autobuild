@@ -7248,6 +7248,21 @@
       "cost_usd": 0,
       "commit": "871681b",
       "features": "MCP initialize instructions name append gating: instructions now read Write/edit/append require the server auto_approve config (append added cycle 375 but the server-level guidance lagged the tools/list suffixes, which already disclosed all three); assertions extended in initialize_includes_server_title_and_instructions and tools_list_discloses_mcp_gating (exactly 3 auto_approve disclosures); fresh-project build (wordwrap)"
+    },
+    {
+      "cycle": 508,
+      "date": "2026-12-10",
+      "project": "Exact-rational temperature converter CLI temp.py + tests from scratch",
+      "checker": "agent suite green (22 tests) plus hidden oracle checker: independent Fraction/Decimal oracle matched exact conversions across all unit pairs, half-up 4dp rounding incl ties and negative zero, absolute-zero boundaries in each scale, validation order (units before value), syntax rejections, 80 randomized conversions",
+      "result": "pass",
+      "perf_ms": 58028,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 35625,
+      "completion_tokens": 15690,
+      "cost_usd": 0,
+      "commit": "e3c3c1a",
+      "features": "OpenRouter sticky session_id: http payload now sends a stable per-process session_id (autobuild-<pid>-<nanos hex>, OnceLock) only when the endpoint host parses to exactly openrouter.ai, pinning multi-turn requests to one upstream provider for prefix-cache warmth per provider caching docs; lookalike/userinfo hosts and all other endpoints keep the historical payload byte-identical (pinned by capture test); new test openrouter_session_id_is_host_gated_and_stable; fresh-project build (temperature converter)"
     }
   ]
 }

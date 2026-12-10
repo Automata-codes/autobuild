@@ -9373,6 +9373,32 @@
   PASS vs a hidden oracle checker (agent
   suite 75 green). Scorecard: 500/508
   projects.
+- OpenRouter sticky session_id: mapped
+  from provider caching docs (primary
+  provider docs, fetched this cycle) — a
+  stable session_id pins multi-turn
+  requests to one upstream provider so
+  prefix caches stay warm, instead of
+  relying on opening-message hashing (and
+  sticky routing only activating after a
+  cache hit). The http payload now sends a
+  per-process session_id only when the
+  endpoint host parses to exactly
+  openrouter.ai (userinfo/port aware);
+  lookalike hosts and every other endpoint
+  keep the historical payload byte-identical.
+  Test `openrouter_session_id_is_host_gated_and_stable`
+  RED->GREEN, plus a capture assertion that
+  localhost payloads carry no session_id.
+  Suites: 376 default / 409 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 508
+  recorded: exact-rational temperature
+  converter CLI from scratch (tools 5,
+  errors 0, tok 35625+15690, cached 22596) —
+  PASS vs a hidden Fraction oracle checker
+  (agent suite 22 green). Scorecard: 501/509
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

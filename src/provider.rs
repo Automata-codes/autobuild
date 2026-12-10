@@ -369,6 +369,38 @@ pub fn reasoning_effort_for(model: &str) -> &'static str {
     }
 }
 
+/// Sticky-routing session id for OpenRouter endpoints only:
+/// provider caching docs recommend a stable session_id so
+/// multi-turn requests pin to the same upstream provider
+/// (prefix cache stays warm) instead of relying on
+/// opening-message hashing. One id per process (REPL agent
+/// and one-shot runs are one session each). The endpoint
+/// host must match exactly - lookalikes and userinfo tricks
+/// never receive it, and other endpoints keep the
+/// historical payload byte-identical.
+#[cfg_attr(not(feature = "http"), allow(dead_code))]
+fn openrouter_session_id(endpoint: &str) -> Option<String> {
+    let authority = endpoint.split("://").nth(1)?;
+    let authority = authority.split('/').next()?;
+    let hostport = authority.rsplit('@').next()?;
+    let host = hostport.split(':').next()?;
+    if !host.eq_ignore_ascii_case("openrouter.ai") {
+        return None;
+    }
+    static SESSION_ID: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    Some(
+        SESSION_ID
+            .get_or_init(|| {
+                let nanos = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos())
+                    .unwrap_or(0);
+                format!("autobuild-{}-{nanos:x}", std::process::id())
+            })
+            .clone(),
+    )
+}
+
 pub struct HttpProvider {
     pub endpoint: String,
     pub model: String,
@@ -992,6 +1024,11 @@ fn http_chat(
                 .unwrap()
                 .insert("temperature".into(), serde_json::json!(0.2));
         }
+        if let Some(sid) = openrouter_session_id(&p.endpoint) {
+            body.as_object_mut()
+                .unwrap()
+                .insert("session_id".into(), serde_json::json!(sid));
+        }
         let limit_field = if use_max_completion_tokens {
             "max_completion_tokens"
         } else {
@@ -1466,6 +1503,9 @@ mod tests {
         let other = capture_body("stealth/tinsel-alpha");
         assert_eq!(other["max_tokens"], 4096, "non-reasoning model payload changed");
         assert!(other.get("reasoning").is_none());
+        // Localhost capture endpoint is not OpenRouter: no
+        // session_id may leak into its payload (cycle 508).
+        assert!(other.get("session_id").is_none(), "session_id sent to non-OpenRouter host");
     }
 
     #[cfg(feature = "http")]
@@ -2289,6 +2329,35 @@ mod tests {
             assert!(!model_sendable(bad), "should refuse: {bad:?}");
         }
         assert!(model_sendable("  padded/model  "));
+    }
+
+    #[test]
+    fn openrouter_session_id_is_host_gated_and_stable() {
+        // Sticky routing (provider caching docs): a session_id
+        // pins multi-turn requests to one provider endpoint.
+        // It is sent only when the endpoint host is exactly
+        // openrouter.ai - lookalike hosts and userinfo tricks
+        // must never receive it, and non-OpenRouter payloads
+        // stay byte-identical to the historical shape.
+        let some = openrouter_session_id("https://openrouter.ai/api/v1/chat/completions");
+        assert!(some.is_some(), "openrouter endpoint must get a session id");
+        let sid = some.unwrap();
+        assert!(!sid.is_empty() && sid.len() <= 256, "session id shape: {sid}");
+        assert_eq!(
+            openrouter_session_id("http://openrouter.ai:443/chat").as_deref(),
+            Some(sid.as_str()),
+            "session id must be stable per process"
+        );
+        for ep in [
+            "https://openrouter.ai.evil.com/chat",
+            "https://evilopenrouter.ai/chat",
+            "https://openrouter.ai@evil.com/chat",
+            "http://127.0.0.1:9999/chat",
+            "openrouter.ai/chat",
+            "",
+        ] {
+            assert_eq!(openrouter_session_id(ep), None, "host gate failed for {ep}");
+        }
     }
 
     #[test]
