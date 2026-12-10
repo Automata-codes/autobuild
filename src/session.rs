@@ -463,6 +463,43 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                     }
                 }
             }
+            _ if command_key.starts_with("/undo ") => {
+                // Counted rewind: /undo N pops up to N journal
+                // frames (bounded 1..20). Invalid counts are
+                // refused by name instead of falling through to
+                // the generic takes-no-arguments branch.
+                let arg = command_key.split_whitespace().nth(1).unwrap_or("");
+                let count = arg
+                    .parse::<usize>()
+                    .ok()
+                    .filter(|n| (1..=20).contains(n));
+                match count {
+                    None => {
+                        if writeln!(out, "  undo: invalid count (expected 1..20)").is_err() {
+                            return;
+                        }
+                    }
+                    Some(n) => {
+                        let mut any = false;
+                        for _ in 0..n {
+                            match agent.undo_last_turn() {
+                                Some(restored) => {
+                                    any = true;
+                                    for path in &restored {
+                                        if writeln!(out, "  undo: restored {path}").is_err() {
+                                            return;
+                                        }
+                                    }
+                                }
+                                None => break,
+                            }
+                        }
+                        if !any && writeln!(out, "  undo: nothing to undo").is_err() {
+                            return;
+                        }
+                    }
+                }
+            }
             "/traces" => {
                 // Same bounded export as `autobuild traces`
                 // (cycle 386), via the shared store helper:
@@ -1354,6 +1391,29 @@ mod tests {
     }
 
     #[test]
+    fn slash_undo_count_rewinds_multiple_turns() {
+        // Rewind to a point, not just one step: /undo N pops N
+        // journal frames (bounded 1..20, invalid counts named),
+        // restoring each turn's files in LIFO order.
+        let dir = std::env::temp_dir().join(format!("ab-slashundo2-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "one\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut input = std::io::Cursor::new(
+            b"edit a.txt: one => two --yes\nedit a.txt: two => three --yes\n/undo 2\n/undo 0\n/undo x\n/exit\n"
+                .to_vec(),
+        );
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "one\n", "{text}");
+        assert_eq!(text.matches("undo: restored a.txt").count(), 2, "{text}");
+        assert!(text.contains("undo: invalid count"), "bad count unnamed:\n{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn display_line_clips_long_metadata_lines() {
         // Prompt echoes and plan steps are metadata, printed raw:
         // a paste-sized prompt or a heredoc command in a plan
@@ -1937,7 +1997,7 @@ pub fn help_text() -> &'static str {
      /tools   show agent tool syntax\n  \
      /doctor  workspace + config health\n  \
      /traces  export session transcript as JSONL\n  \
-     /undo    restore files changed by the last turn\n  \
+     /undo    restore files changed by the last turn (/undo N for N turns)\n  \
      /theme   show Automata brand palette\n  \
      /clear   remove this conversation from memory and disk\n  \
      /exit    quit (aliases /quit, /q)\n\

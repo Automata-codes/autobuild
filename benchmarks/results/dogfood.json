@@ -6513,6 +6513,21 @@
       "cost_usd": 0,
       "commit": "4841d25",
       "features": "doctor and splash surface undo depth: presence-only undo=N segment in doctor and an undo splash line when a persisted journal exists, so recovery state is visible before it is needed (bounded tail load, absent journal silent); new tests doctor_shows_undo_state + splash_shows_undo_state; fresh-project build (invoice calculator)"
+    },
+    {
+      "cycle": 459,
+      "date": "2026-12-09",
+      "project": "Levenshtein distance/alignment CLI lev.py + tests from scratch",
+      "checker": "agent suite green (37 tests) plus hidden DP oracle implementing the stated backtrack preference (diagonal > deletion > insertion): classic pairs and tie-heavy binary-alphabet randoms exact for both distance and 3-line alignment, unicode code points, empty operands, length cap boundary (2000x2001 refused, 2000x2000 computed), -- operand handling",
+      "result": "pass",
+      "perf_ms": 129745,
+      "tools": 20,
+      "tool_errors": 0,
+      "prompt_tokens": 143329,
+      "completion_tokens": 46542,
+      "cost_usd": 0,
+      "commit": "d83c034",
+      "features": "counted rewind /undo N: slash dispatch now accepts /undo N (bounded 1..20, invalid counts refused by name instead of the generic takes-no-arguments branch), popping N journal frames LIFO with per-file restore lines, stopping at journal exhaustion; help text updated; new test slash_undo_count_rewinds_multiple_turns; fresh-project build (Levenshtein CLI)"
     }
   ]
 }

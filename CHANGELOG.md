@@ -8094,6 +8094,26 @@
   hidden Fraction oracle (60 randomized
   invoices; agent suite 46 green). Scorecard:
   451/459 projects.
+- Counted rewind /undo N: mapped from
+  permission/checkpoint guidance (provider
+  permissions docs, fetched this cycle) —
+  fine-grained, user-controlled depth: the
+  rewind menu selects a point, not just one
+  step. /undo popped exactly one frame;
+/undo N now rewinds up to N turns (bounded
+  1..20, invalid counts refused by name
+  instead of the generic takes-no-arguments
+  branch), stopping at journal exhaustion.
+  Help text updated. Test
+  `slash_undo_count_rewinds_multiple_turns`
+  RED->GREEN. Suites: 342 default / 370 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 459
+  recorded: Levenshtein distance/alignment CLI
+  from scratch (tools 20, errors 0, tok
+  143329+46542, cached 81984) — PASS vs a
+  hidden DP oracle (agent suite 37 green).
+  Scorecard: 452/460 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
