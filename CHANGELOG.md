@@ -11372,6 +11372,42 @@
   250 sampled integers both directions and
   350 randomized/mutated strings).
   Scorecard: 563/572 projects.
+- `write_file` gains create-only mode:
+  mapped from the atomic-create concern in
+  the write seam's existing design (temp +
+  fsync + rename around a jailed target).
+  Agent and MCP write now accept
+  `create_only` (default false; both
+  allowlists split from the shared
+  write/append lists so append is unchanged,
+  and the direct grammar keeps overwrite
+  behavior): an existing target in any form
+  (including a dangling symlink) refuses by
+  name before any parent creation, and the
+  write itself is enforced atomically by
+  hard-linking the synced temp file into
+  place (AlreadyExists maps to the same
+  refusal) instead of renaming over.
+  `write_atomic` gained a create-only branch
+  (`restore_bytes`/edit keep rename
+  semantics). Schema property, description,
+  and closed-schema enforcement updated.
+  Tests `write_create_only_refuses_existing`,
+  `write_file_create_only_argument`, and
+  `write_create_only_tool` RED->GREEN.
+  Suites: 516 default / 549 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 572
+  recorded: URL parser/normalizer CLI from
+  scratch without urllib.parse in product
+  code (tools 9, errors 1 genuine — one
+  write_file call missing its path argument,
+  retried; tok 114994+37569, cached 92424)
+  — PASS vs a hidden oracle checker (agent
+  suite 46 green; exact parse JSON and
+  normalized URLs incl. 120 randomized URLs
+  and 120 mutations).
+  Scorecard: 564/573 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

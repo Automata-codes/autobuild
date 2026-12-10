@@ -312,7 +312,8 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     let allowed: &[&str] = match name {
         "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
-        "autobuild_write" | "autobuild_append" => &["path", "content"],
+        "autobuild_write" => &["path", "content", "create_only"],
+        "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
         "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename"],
         "autobuild_run" => &["command", "cwd", "timeout"],
@@ -708,8 +709,14 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "path, content",
                 "{\"path\":\"a.txt\",\"content\":\"...\"}",
             )?;
+            let create_only = invalid_bool_arg(
+                args,
+                "autobuild_write",
+                "create_only",
+                "{\"path\":\"a.txt\",\"content\":\"...\",\"create_only\":true}",
+            )?;
             let before = crate::agent::bounded_before_image(ws, &path);
-            crate::tools::write_file(ws, &path, &content, true)
+            crate::tools::write_file(ws, &path, &content, true, create_only)
                 .map(|p| {
                     crate::agent::with_diff_preview(
                         ws,
@@ -2610,6 +2617,34 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("reverse"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_create_only_tool() {
+        // MCP parity for create-only write (cycle 572):
+        // existing targets refuse by name; missing created.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-wco-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "original\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        cfg.auto_approve = true;
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_write","arguments":{"path":"a.txt","content":"hacked\n","create_only":true}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("already exists"), "{r}");
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "original\n");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_write","arguments":{"path":"new.txt","content":"fresh\n","create_only":true}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        assert_eq!(std::fs::read_to_string(dir.join("new.txt")).unwrap(), "fresh\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

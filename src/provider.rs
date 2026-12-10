@@ -117,8 +117,8 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "write_file",
-            description: "Create or overwrite a workspace file with full content. Use for new files or wholesale rewrites; prefer edit_file for small changes. Requires approval (--yes, unattended, or auto_approve); creates parent directories as needed and writes atomically (temp file + rename), so readers never see a partial file.",
-            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"content":{"type":"string","description":"Full new file content"}},"required":["path","content"],"additionalProperties":false}"#,
+            description: "Create or overwrite a workspace file with full content. Use for new files or wholesale rewrites; prefer edit_file for small changes. Requires approval (--yes, unattended, or auto_approve); creates parent directories as needed and writes atomically (temp file + rename), so readers never see a partial file. Set create_only=true to refuse when the target already exists instead of overwriting it (checked before writing and enforced atomically at the link step).",
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"content":{"type":"string","description":"Full new file content"},"create_only":{"type":"boolean","description":"Refuse if the target file already exists (default false; overwrites as usual)"}},"required":["path","content"],"additionalProperties":false}"#,
         },
         ToolDef {
             name: "append_file",

@@ -680,7 +680,7 @@ fn read_window_capped(
 /// file; a read-only target is refused (rename would otherwise
 /// silently bypass the mode protection). Renaming replaces a
 /// symlink itself rather than writing through it.
-fn write_atomic(path: &Path, content: &[u8]) -> Result<(), ToolError> {
+fn write_atomic(path: &Path, content: &[u8], create_only: bool) -> Result<(), ToolError> {
     use std::io::Write as _;
     let existing_perm = std::fs::metadata(path).ok().map(|m| m.permissions());
     if let Some(p) = &existing_perm {
@@ -714,11 +714,33 @@ fn write_atomic(path: &Path, content: &[u8]) -> Result<(), ToolError> {
         let _ = tmp_file.set_permissions(perm);
     }
     drop(tmp_file);
-    if let Err(e) = std::fs::rename(&tmp_path, path) {
+    if create_only {
+        // Atomic create-only (cycle 572): hard-link the temp
+        // into place (fails iff the target appeared since the
+        // caller's pre-check), then unlink the temp name.
+        match std::fs::hard_link(&tmp_path, path) {
+            Ok(()) => {
+                cleanup(&tmp_path);
+                Ok(())
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                cleanup(&tmp_path);
+                Err(ToolError::Denied(format!(
+                    "write refused: {} already exists (create_only)",
+                    path.display()
+                )))
+            }
+            Err(e) => {
+                cleanup(&tmp_path);
+                Err(ToolError::Io(e))
+            }
+        }
+    } else if let Err(e) = std::fs::rename(&tmp_path, path) {
         cleanup(&tmp_path);
-        return Err(ToolError::Io(e));
+        Err(ToolError::Io(e))
+    } else {
+        Ok(())
     }
-    Ok(())
 }
 
 /// Write is only for callers that recorded explicit user approval.
@@ -727,6 +749,7 @@ pub fn write_file(
     rel: &str,
     content: &str,
     approved: bool,
+    create_only: bool,
 ) -> Result<PathBuf, ToolError> {
     if !approved {
         return Err(ToolError::Denied(
@@ -734,6 +757,16 @@ pub fn write_file(
         ));
     }
     let path = resolve_inside(workspace, rel)?;
+    // Create-only pre-check (cycle 572): refuse before any
+    // parent creation or write when the target exists in any
+    // form (including a dangling symlink). The atomic link in
+    // write_atomic closes the race after this check.
+    if create_only && std::fs::symlink_metadata(&path).is_ok() {
+        return Err(ToolError::Denied(format!(
+            "write refused: {} already exists (create_only)",
+            path.display()
+        )));
+    }
     // No-op guard (cycle 534): rewriting identical bytes is
     // not a mutation - refuse by name instead of reporting
     // false progress (verify arming, undo frames, failure-
@@ -755,7 +788,7 @@ pub fn write_file(
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(ToolError::Io)?;
     }
-    write_atomic(&path, content.as_bytes())?;
+    write_atomic(&path, content.as_bytes(), create_only)?;
     Ok(path)
 }
 
@@ -767,7 +800,7 @@ pub fn restore_bytes(workspace: &Path, rel: &str, bytes: &[u8]) -> Result<PathBu
     if let Some(parent) = path.parent() {
         std::fs::create_dir_all(parent).map_err(ToolError::Io)?;
     }
-    write_atomic(&path, bytes)?;
+    write_atomic(&path, bytes, false)?;
     Ok(path)
 }
 
@@ -963,7 +996,7 @@ pub fn edit_replace(
     } else {
         text.replacen(find, repl, 1)
     };
-    write_atomic(&path, updated.as_bytes())?;
+    write_atomic(&path, updated.as_bytes(), false)?;
     Ok((path, count))
 }
 
@@ -2511,6 +2544,37 @@ mod tests {
         );
     }
 
+    #[test]
+    fn write_create_only_refuses_existing() {
+        // Create-only write (cycle 572): an existing target
+        // (including a dangling symlink) refuses by name and
+        // is left byte-identical; a missing target is created.
+        let dir = std::env::temp_dir().join(format!("ab-wco-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        write_file(&dir, "a.txt", "original\n", true, false).unwrap();
+        let err = write_file(&dir, "a.txt", "hacked\n", true, true)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("already exists"), "{err}");
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "original\n");
+        // Normal overwrite still works when create_only is off.
+        write_file(&dir, "a.txt", "replaced\n", true, false).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "replaced\n");
+        // Missing target is created.
+        write_file(&dir, "new.txt", "fresh\n", true, true).unwrap();
+        assert_eq!(std::fs::read_to_string(dir.join("new.txt")).unwrap(), "fresh\n");
+        // Dangling symlink also counts as existing.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("missing-target", dir.join("link.txt")).unwrap();
+            let err = write_file(&dir, "link.txt", "x\n", true, true)
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("already exists"), "{err}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[cfg(unix)]
     #[test]
     fn writes_are_atomic_replacements_preserving_mode() {
@@ -2525,7 +2589,7 @@ mod tests {
         std::fs::write(&path, "old\n").unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
         let ino0 = std::fs::metadata(&path).unwrap().ino();
-        write_file(&dir, "a.txt", "new content\n", true).unwrap();
+        write_file(&dir, "a.txt", "new content\n", true, false).unwrap();
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "new content\n");
         let md = std::fs::metadata(&path).unwrap();
         assert_ne!(md.ino(), ino0, "write was in-place, not an atomic rename");
@@ -2539,7 +2603,7 @@ mod tests {
         // Readonly target: refused, content untouched (rename
         // would otherwise silently succeed past the protection).
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o444)).unwrap();
-        assert!(write_file(&dir, "a.txt", "hacked\n", true).is_err());
+        assert!(write_file(&dir, "a.txt", "hacked\n", true, false).is_err());
         assert_eq!(std::fs::read_to_string(&path).unwrap(), "edited content\n");
         let _ = std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644));
         let _ = std::fs::remove_dir_all(&dir);
@@ -2629,7 +2693,7 @@ mod tests {
 
     #[test]
     fn write_needs_approval() {
-        assert!(write_file(Path::new("/tmp"), "x.txt", "hi", false).is_err());
+        assert!(write_file(Path::new("/tmp"), "x.txt", "hi", false, false).is_err());
     }
 
     #[test]
@@ -2642,12 +2706,12 @@ mod tests {
         // writes/appends still work.
         let dir = std::env::temp_dir().join(format!("ab-noopmut-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        write_file(&dir, "a.txt", "hello\n", true).unwrap();
-        let err = write_file(&dir, "a.txt", "hello\n", true)
+        write_file(&dir, "a.txt", "hello\n", true, false).unwrap();
+        let err = write_file(&dir, "a.txt", "hello\n", true, false)
             .unwrap_err()
             .to_string();
         assert!(err.contains("already contains"), "identical write unnamed: {err}");
-        write_file(&dir, "a.txt", "goodbye\n", true).unwrap();
+        write_file(&dir, "a.txt", "goodbye\n", true, false).unwrap();
         let err = append_file(&dir, "a.txt", "", true).unwrap_err().to_string();
         assert!(err.contains("empty"), "empty append unnamed: {err}");
         let err = append_file(&dir, "new.txt", "", true).unwrap_err().to_string();
@@ -2669,7 +2733,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ab-approve-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
-        let w = write_file(&dir, "x.txt", "hi", false).unwrap_err().to_string();
+        let w = write_file(&dir, "x.txt", "hi", false, false).unwrap_err().to_string();
         let e = edit_replace(&dir, "a.txt", "hello", "bye", false, false)
             .unwrap_err()
             .to_string();

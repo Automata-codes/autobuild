@@ -1306,7 +1306,7 @@ impl<'a> Agent<'a> {
                         }
                     }
                     snapshot_for_undo(ws, &path, &mut direct_snapshots);
-                    match tools::write_file(ws, &path, &content, approved_eff) {
+                    match tools::write_file(ws, &path, &content, approved_eff, false) {
                         Ok(p) => (format!("Wrote {}.", p.display()), Some("approval recorded".into())),
                         Err(e) => {
                             let hint = if approved_eff {
@@ -2506,7 +2506,8 @@ impl<'a> Agent<'a> {
             let allowed: &[&str] = match call.name.as_str() {
                 "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse"],
                 "read_file" => &["path", "offset", "limit", "line"],
-                "write_file" | "append_file" => &["path", "content"],
+                "write_file" => &["path", "content", "create_only"],
+                "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
                 "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename"],
                 "run_shell" => &["command", "cwd", "timeout"],
@@ -2757,8 +2758,14 @@ impl<'a> Agent<'a> {
                         "{\"path\":\"a.txt\",\"content\":\"...\"}",
                     )?
                     .unwrap_or_default();
+                    let create_only = invalid_bool_arg(
+                        args,
+                        "write_file",
+                        "create_only",
+                        "{\"path\":\"a.txt\",\"content\":\"...\",\"create_only\":true}",
+                    )?;
                     let before = bounded_before_image(ws, &path);
-                    let p = tools::write_file(ws, &path, &content, approved)
+                    let p = tools::write_file(ws, &path, &content, approved, create_only)
                         .map_err(|e| e.to_string())?;
                     cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&path))));
                     Ok(with_diff_preview(
@@ -10171,6 +10178,50 @@ mod tests {
             out.contains("[truncated: showing first 2 of at least"),
             "marker must state effective limit 2:\n{out}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn write_file_create_only_argument() {
+        // Create-only write (cycle 572): refuses to overwrite
+        // an existing file by name; creates a missing file.
+        let dir = std::env::temp_dir().join(format!("ab-wcoagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "original\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "write_file".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"path":"a.txt","content":"hacked\n","create_only":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("already exists"), "create_only refusal unnamed:\n{out}");
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "original\n");
+        let out = agent.execute_tool(
+            &call(r#"{"path":"new.txt","content":"fresh\n","create_only":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(!out.contains("ERROR"), "create_only create failed:\n{out}");
+        assert_eq!(std::fs::read_to_string(dir.join("new.txt")).unwrap(), "fresh\n");
+        let out = agent.execute_tool(
+            &call(r#"{"path":"b.txt","content":"x\n","create_only":"yes"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: create_only"), "malformed create_only not refused:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

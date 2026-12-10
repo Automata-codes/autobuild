@@ -8208,6 +8208,21 @@
       "cost_usd": 0,
       "commit": "f2dc39e",
       "features": "list_files gains reverse ordering: optional reverse on agent+MCP list plus trailing bare reverse / reverse=true|false tokens on the direct grammar (any order with the five existing list tokens; malformed values fail by name in the list arm), flipping the final sorted order entirely for any sort key (the ls -r sense, verified locally). Schema property, description, and /tools syntax updated. Tests list_reverse_option, list_files_reverse_argument, list_reverse_tool, direct_list_reverse_token RED->GREEN; fresh-project build (strict Roman numeral converter; hidden checker avoided the ambiguous -1 argument form rather than asserting on it)"
+    },
+    {
+      "cycle": 572,
+      "date": "2026-12-10",
+      "project": "URL parser/normalizer CLI urltool.py + tests from scratch",
+      "checker": "agent suite green (46 tests) plus hidden oracle checker: independent manual parser and RFC3986-style normalizer matched exact parse JSON and normalized URLs on hand cases (userinfo/port/IPv6/query-fragment null-vs-empty, default-port removal, unreserved percent decoding, dot-segment resolution incl. beyond-root) and 120 randomized URLs plus 120 mutations with oracle-decided validity",
+      "result": "pass",
+      "perf_ms": 198198,
+      "tools": 9,
+      "tool_errors": 1,
+      "prompt_tokens": 114994,
+      "completion_tokens": 37569,
+      "cost_usd": 0,
+      "commit": "df61ffb",
+      "features": "write_file gains create-only mode: optional create_only on agent+MCP write (both allowlists split from the shared write/append lists so append stays unchanged; direct grammar keeps overwrite behavior) refusing when the target exists in any form including a dangling symlink, checked before any parent creation and enforced atomically at the final step via temp-file hard-link (write_atomic gained a create_only branch; restore_bytes/edit keep rename semantics); schema property, description, and closed-schema enforcement updated. Tests write_create_only_refuses_existing, write_file_create_only_argument, write_create_only_tool RED->GREEN; fresh-project build (URL parser/normalizer CLI written without urllib.parse in product code); agent run recorded 1 genuine tool error (one write_file call missing its path argument, retried successfully)"
     }
   ]
 }
