@@ -138,7 +138,7 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         ToolDef {
             name: "run_shell",
             description: "Run a shell command in the workspace root (tests/builds/git). Only when shell is enabled. Use to verify your changes. Output is truncated to a bounded head+tail; commands exceeding the configured timeout are killed.",
-            parameters: r#"{"type":"object","properties":{"command":{"type":"string","description":"e.g. cargo test or python3 -m pytest -q"}},"required":["command"],"additionalProperties":false}"#,
+            parameters: r#"{"type":"object","properties":{"command":{"type":"string","description":"e.g. cargo test or python3 -m pytest -q"},"cwd":{"type":"string","description":"Optional workspace-relative subdirectory to run in (default: workspace root); must exist inside the workspace"}},"required":["command"],"additionalProperties":false}"#,
         },
     ]
 }

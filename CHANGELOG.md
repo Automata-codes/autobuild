@@ -7614,6 +7614,35 @@
   randomized coordinates; agent suite 22
   green; one checker miscount corrected
   openly). Scorecard: 433/441 projects.
+- run_shell gains optional jailed cwd:
+  mapped from tool-use guidance (provider
+  tool-use overview, fetched this cycle) —
+  client tools run in our application, so
+  the harness owns making each call obvious
+  and hard to misuse. Subdirectory work (per-
+  crate cargo test) previously required
+  `cd sub && cmd` string prefixes — the
+  classic relative-path mistake class that
+  fails far from its cause. run_shell now
+  takes an optional cwd: a workspace-relative
+  subdirectory resolved through the sandbox
+  jail and validated as an existing directory
+  before spawn (escapes, missing dirs, and
+  files refused by name); typed and
+  allowlisted on the agent and MCP surfaces,
+  documented in the schema, default root
+  unchanged. Tests
+  `run_shell_in_validates_cwd_inside_workspace`
+  + `run_shell_honors_cwd_argument` RED->GREEN.
+  Suites: 326 default / 354 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 441
+  recorded: Morse code translator CLI from
+  scratch (tools 5, errors 0, tok
+  28226+8802, cached 14392) — PASS vs a hidden
+  ITU-table oracle (full charset, randomized
+  round-trips; agent suite 29 green).
+  Scorecard: 434/442 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

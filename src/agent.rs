@@ -1376,7 +1376,7 @@ impl<'a> Agent<'a> {
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
                 "grep" => &["pattern", "needle", "query", "limit"],
-                "run_shell" => &["command"],
+                "run_shell" => &["command", "cwd"],
                 _ => &[],
             };
             if !allowed.is_empty() {
@@ -1584,8 +1584,16 @@ impl<'a> Agent<'a> {
                         "command",
                         "{\"command\":\"cargo test\"}",
                     )?;
-                    let out = tools::run_shell(
+                    let cwd = typed_string_arg(
+                        args,
+                        "run_shell",
+                        "cwd",
+                        "{\"command\":\"cargo test\",\"cwd\":\"crates/foo\"}",
+                    )?
+                    .unwrap_or_default();
+                    let out = tools::run_shell_in(
                         ws,
+                        &cwd,
                         &command,
                         self.cfg.allow_shell,
                         self.cfg.shell_timeout,
@@ -3581,6 +3589,62 @@ mod tests {
             crate::provider::AssistantReply::text("Fixed via edit call."),
         ]);
         assert!(!excerpt.contains(" shell="), "edit-only lesson gained shell segment: {excerpt}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn run_shell_honors_cwd_argument() {
+        // cwd is an accepted, typed run_shell argument: a valid
+        // subdirectory runs there; an escaping one refuses by
+        // name (never an opaque shell failure).
+        fn shell_cwd_reply(id: &str, cwd: &str) -> crate::provider::AssistantReply {
+            crate::provider::AssistantReply {
+                content: String::new(),
+                tool_calls: vec![crate::provider::ToolCall {
+                    id: id.to_string(),
+                    name: "run_shell".to_string(),
+                    arguments: format!(r#"{{"command":"pwd","cwd":"{cwd}"}}"#),
+                }],
+                prompt_tokens: 0,
+                completion_tokens: 0,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+                cost_usd: 0.0,
+                finish_reason: None,
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("ab-agentcwd-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let run_once = |reply: crate::provider::AssistantReply| {
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let provider = SequencedProvider {
+                replies: std::cell::RefCell::new(std::collections::VecDeque::from([
+                    reply,
+                    crate::provider::AssistantReply::text("Done."),
+                ])),
+                seen: seen.clone(),
+            };
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            cfg.allow_shell = true;
+            let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+            agent.run("pwd please", true);
+            let all = seen.lock().unwrap();
+            all.iter()
+                .filter(|m| m.role == "tool")
+                .map(|m| m.content.clone())
+                .collect::<Vec<_>>()
+        };
+        let tools = run_once(shell_cwd_reply("s1", "sub"));
+        assert!(
+            tools.iter().any(|t| t.contains("/sub") && !t.contains("unknown argument")),
+            "cwd arg rejected or ignored: {tools:?}"
+        );
+        let tools = run_once(shell_cwd_reply("s2", "../outside"));
+        assert!(
+            tools.iter().any(|t| t.starts_with("ERROR") && t.contains("cwd")),
+            "escaping cwd not refused by name: {tools:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

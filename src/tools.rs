@@ -871,6 +871,37 @@ pub fn run_shell(
     run_shell_status(workspace, command, allow_shell, timeout_secs).map(|(s, _)| s)
 }
 
+/// Like `run_shell`, in a workspace subdirectory (jailed cwd).
+pub fn run_shell_in(
+    workspace: &Path,
+    cwd_rel: &str,
+    command: &str,
+    allow_shell: bool,
+    timeout_secs: u64,
+) -> Result<String, ToolError> {
+    run_shell_status_in(workspace, cwd_rel, command, allow_shell, timeout_secs).map(|(s, _)| s)
+}
+
+/// Resolve a shell cwd inside the workspace jail: empty/"." is
+/// the root; anything else must resolve inside and be an existing
+/// directory. Refusals name the cwd argument so the model can
+/// fix the spelling instead of guessing from a spawn error.
+fn resolve_shell_cwd(workspace: &Path, cwd_rel: &str) -> Result<PathBuf, ToolError> {
+    let trimmed = cwd_rel.trim();
+    if trimmed.is_empty() || trimmed == "." {
+        return Ok(workspace.to_path_buf());
+    }
+    let resolved = resolve_inside(workspace, trimmed).map_err(|_| {
+        ToolError::Denied(format!("cwd {cwd_rel:?} escapes the workspace"))
+    })?;
+    if !resolved.is_dir() {
+        return Err(ToolError::Denied(format!(
+            "cwd {cwd_rel:?} is not an existing directory inside the workspace"
+        )));
+    }
+    Ok(resolved)
+}
+
 /// Like `run_shell`, but also returns the process exit code (`None`
 /// if terminated by signal or killed on timeout). The returned
 /// text carries an `[exit N]` footer (cycle 410): the exit code
@@ -883,12 +914,26 @@ pub fn run_shell_status(
     allow_shell: bool,
     timeout_secs: u64,
 ) -> Result<(String, Option<i32>), ToolError> {
+    run_shell_status_in(workspace, "", command, allow_shell, timeout_secs)
+}
+
+/// `run_shell_status` in a workspace subdirectory (`cwd_rel`
+/// empty = workspace root). The cwd is jailed like every other
+/// path this harness touches and validated before spawn.
+pub fn run_shell_status_in(
+    workspace: &Path,
+    cwd_rel: &str,
+    command: &str,
+    allow_shell: bool,
+    timeout_secs: u64,
+) -> Result<(String, Option<i32>), ToolError> {
     use std::time::{Duration, Instant};
     if !allow_shell {
         return Err(ToolError::Denied(
             "shell is disabled — set AUTOBUILD_ALLOW_SHELL=1 or .autobuild/config allow_shell=true".into(),
         ));
     }
+    let cwd_dir = resolve_shell_cwd(workspace, cwd_rel)?;
     let timeout_secs = timeout_secs.max(1);
     // Output goes to temp files, not pipes: on timeout we kill sh
     // and snapshot whatever was written. Pipes would block reader
@@ -914,7 +959,7 @@ pub fn run_shell_status(
     cleanup.0.push(err_path.clone());
     let mut shell_cmd = build_shell_command(
         command,
-        workspace,
+        &cwd_dir,
         std::process::Stdio::from(out_file),
         std::process::Stdio::from(err_file),
     );
@@ -1363,6 +1408,31 @@ mod tests {
         assert!(out.starts_with('H'), "head lost");
         assert!(out.contains("TTT"), "tail lost");
         assert!(out.len() < 40_000, "readback unbounded: {} bytes", out.len());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn run_shell_in_validates_cwd_inside_workspace() {
+        // Subdirectory work (per-crate cargo test) previously
+        // required `cd sub && cmd` strings — the classic relative-
+        // path mistake class. An explicit cwd parameter, jailed
+        // to the workspace and validated before spawn, replaces it.
+        let dir = std::env::temp_dir().join(format!("ab-shellcwd-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        let (out, code) = run_shell_status_in(&dir, "sub", "pwd", true, 10).unwrap();
+        assert_eq!(code, Some(0));
+        assert!(
+            out.lines().next().unwrap_or("").ends_with("/sub"),
+            "cwd ignored: {out}"
+        );
+        let (out, _) = run_shell_status_in(&dir, "", "pwd", true, 10).unwrap();
+        let root = std::fs::canonicalize(&dir).unwrap();
+        assert!(out.contains(&root.display().to_string()), "default cwd changed: {out}");
+        for bad in ["../outside", "missing", "a.txt", "/etc"] {
+            let err = run_shell_status_in(&dir, bad, "pwd", true, 10).unwrap_err();
+            assert!(err.to_string().contains("cwd"), "bad cwd {bad:?} unnamed: {err}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

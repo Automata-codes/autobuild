@@ -6243,6 +6243,21 @@
       "cost_usd": 0,
       "commit": "76d9e0f",
       "features": "per-instance official eval timeout: optional eval_timeout_sec in instances data (validated at load: exact int 1..86400, named refusal, bool rejected) overrides global --eval-timeout for F2P/P2P runs and is recorded per result (Harbor per-task verifier timeout analog); 4 new InstanceEvalTimeoutTests; fresh-project build (geohash CLI)"
+    },
+    {
+      "cycle": 441,
+      "date": "2026-12-09",
+      "project": "Morse code translator CLI morse.py + tests from scratch",
+      "checker": "agent suite green (29 tests) plus hidden independent ITU-table oracle: SOS/HELLO WORLD vectors, full A-Z0-9+punctuation charset encode-exact, decode known sequences, 60 randomized round-trips both directions, irregular whitespace and separator collapsing, unsupported-char and unknown-token errors with exact messages, empty inputs, arg errors",
+      "result": "pass",
+      "perf_ms": 33079,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 28226,
+      "completion_tokens": 8802,
+      "cost_usd": 0,
+      "commit": "305e750",
+      "features": "run_shell gains optional jailed cwd: workspace-relative subdirectory resolved through the sandbox jail and validated as an existing directory before spawn (escapes/missing/files refused by name), replacing cd-prefix string hacks that fail silently far from the cause; typed/allowlisted on agent and MCP surfaces, schema-documented, root default unchanged; fresh-project build (Morse translator)"
     }
   ]
 }

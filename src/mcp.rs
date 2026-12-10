@@ -313,7 +313,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
         "autobuild_grep" => &["pattern", "limit"],
-        "autobuild_run" => &["command"],
+        "autobuild_run" => &["command", "cwd"],
         _ => &[],
     };
     if !allowed.is_empty() {
@@ -504,11 +504,18 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "command",
                 "{\"command\":\"cargo test\"}",
             )?;
+            let cwd = typed_string_arg(
+                args,
+                "autobuild_run",
+                "cwd",
+                "{\"command\":\"cargo test\",\"cwd\":\"crates/foo\"}",
+            )?
+            .unwrap_or_default();
             // Nonzero exit (or signal/timeout kill) is a failed
             // tool call on this surface: surface it as Err so the
             // result carries isError=true, text (with the
             // [exit N] footer) preserved either way.
-            match crate::tools::run_shell_status(ws, &command, true, cfg.shell_timeout) {
+            match crate::tools::run_shell_status_in(ws, &cwd, &command, true, cfg.shell_timeout) {
                 Ok((text, Some(0))) => Ok(text),
                 Ok((text, _)) => Err(text),
                 Err(e) => Err(e.to_string()),
