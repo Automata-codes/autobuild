@@ -247,6 +247,37 @@ def repeat_consistency_by_agent(records):
     return stats
 
 
+def aggregate_results(data):
+    """Recompute summary aggregates from per-task results (the
+    source of truth) instead of trusting stored summary fields:
+    a stale/hand-edited summary must not outvote the records.
+    Rounding mirrors run_bench.py (pass_rate 3dp, means 1dp),
+    so honest files reproduce their stored values exactly.
+    The summary fallback applies only when results is absent
+    (legacy files); an explicitly empty results list means
+    zero tasks ran and aggregates to zero, never the summary."""
+    results = data.get("results")
+    if results is not None:
+        passed = sum(1 for r in results if r.get("pass"))
+        total = len(results)
+        return {
+            "passed": passed,
+            "total": total,
+            "pass_rate": round(passed / total, 3) if total else 0,
+            "mean_seconds": round(sum(r.get("seconds", 0) for r in results) / total, 1) if total else 0.0,
+            "mean_tool_calls": round(sum(r.get("tool_calls", 0) for r in results) / total, 1) if total else 0.0,
+            "total_tool_errors": sum(r.get("tool_errors", 0) for r in results),
+        }
+    return {
+        "passed": data.get("passed", 0),
+        "total": data.get("total", 0),
+        "pass_rate": data.get("pass_rate", 0),
+        "mean_seconds": data.get("mean_seconds", 0),
+        "mean_tool_calls": data.get("mean_tool_calls", 0),
+        "total_tool_errors": data.get("total_tool_errors", 0),
+    }
+
+
 def main():
     rows, detail = [], {}
     for label, fname in CONFIGS:
@@ -259,26 +290,7 @@ def main():
         # Rounding mirrors run_bench.py (pass_rate 3dp, means 1dp),
         # so honest files reproduce their stored values exactly.
         results = data.get("results") or []
-        if results:
-            passed = sum(1 for r in results if r.get("pass"))
-            total = len(results)
-            agg = {
-                "passed": passed,
-                "total": total,
-                "pass_rate": round(passed / total, 3) if total else 0,
-                "mean_seconds": round(sum(r.get("seconds", 0) for r in results) / total, 1),
-                "mean_tool_calls": round(sum(r.get("tool_calls", 0) for r in results) / total, 1),
-                "total_tool_errors": sum(r.get("tool_errors", 0) for r in results),
-            }
-        else:
-            agg = {
-                "passed": data.get("passed", 0),
-                "total": data.get("total", 0),
-                "pass_rate": data.get("pass_rate", 0),
-                "mean_seconds": data.get("mean_seconds", 0),
-                "mean_tool_calls": data.get("mean_tool_calls", 0),
-                "total_tool_errors": data.get("total_tool_errors", 0),
-            }
+        agg = aggregate_results(data)
         rows.append({
             "config": label,
             "provider": data.get("provider"),

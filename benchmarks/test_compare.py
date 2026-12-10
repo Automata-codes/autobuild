@@ -96,6 +96,39 @@ class Trial1ByAgentTests(unittest.TestCase):
         self.assertEqual(stats["autobuild"], [1, 0, 1])
 
 
+class AggregateResultsTests(unittest.TestCase):
+    def test_empty_results_do_not_fall_back_to_summary(self):
+        # Recompute-from-records policy: an explicitly empty
+        # results list is the source of truth (zero tasks ran),
+        # not a license to trust stored summary fields.
+        agg = compare.aggregate_results(
+            {"results": [], "passed": 9, "total": 9, "pass_rate": 1.0}
+        )
+        self.assertEqual(agg["passed"], 0)
+        self.assertEqual(agg["total"], 0)
+        self.assertEqual(agg["pass_rate"], 0)
+
+    def test_absent_results_fall_back_to_summary(self):
+        agg = compare.aggregate_results(
+            {"passed": 3, "total": 4, "pass_rate": 0.75,
+             "mean_seconds": 1.5, "mean_tool_calls": 2.5, "total_tool_errors": 7}
+        )
+        self.assertEqual(agg["passed"], 3)
+        self.assertEqual(agg["total"], 4)
+        self.assertEqual(agg["total_tool_errors"], 7)
+
+    def test_nonempty_results_recompute_ignoring_summary(self):
+        agg = compare.aggregate_results(
+            {"results": [{"pass": True, "seconds": 2.0, "tool_calls": 3, "tool_errors": 1},
+                         {"pass": False, "seconds": 4.0, "tool_calls": 5, "tool_errors": 2}],
+             "passed": 99, "total": 99}
+        )
+        self.assertEqual(agg["passed"], 1)
+        self.assertEqual(agg["total"], 2)
+        self.assertEqual(agg["pass_rate"], 0.5)
+        self.assertEqual(agg["mean_seconds"], 3.0)
+
+
 class RecordFieldValidationTests(unittest.TestCase):
     """Newer record fields (patch text cycle 431, reasoning
     tokens 428, per-test verdicts 402, eval timeout 440) must be
