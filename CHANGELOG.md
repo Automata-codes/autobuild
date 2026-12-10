@@ -10982,6 +10982,37 @@
   byte-identical by sha256, independent
   spec matrix with fresh values).
   Scorecard: 552/561 projects.
+- `grep` gains exclude-glob filter: mapped
+  from GNU grep(1) (man7.org, fetched cycle
+  556) — `--exclude=GLOB` skips files whose
+  base name matches the glob (verified
+  locally). Agent and MCP grep now accept
+  `exclude` (default none) and the direct
+  grammar a leading `exclude=<glob>` token:
+  name-matching files are not searched,
+  disclosed by their own marker, with
+  fixed precedence (include first, then
+  exclude) where GNU lets rule order flip
+  the outcome — deterministic beats
+  order-sensitive; empty/unterminated
+  patterns refuse by name where GNU
+  silently matches nothing. Schema property
+  and `/tools` syntax updated. Tests
+  `grep_exclude_option`,
+  `grep_tool_exclude_argument`,
+  `grep_exclude_tool`, and
+  `direct_grep_exclude_token` RED->GREEN.
+  Suites: 474 default / 507 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 561
+  recorded: strict JSON formatter CLI from
+  scratch (tools 5, errors 0, tok
+  42424+14210, cached 22212) — PASS vs a
+  hidden oracle checker (agent suite 67
+  green; byte-exact output across modes on
+  hand documents and 60 randomized values,
+  error taxonomy exact).
+  Scorecard: 553/562 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

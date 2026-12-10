@@ -8043,6 +8043,21 @@
       "cost_usd": 0,
       "commit": "84d8a98",
       "features": "grep gains include-glob filter: optional include (default none) on agent+MCP grep plus include=<glob> leading token on the direct grammar, searching only files whose NAME matches the glob (the GNU --include basename sense, verified locally: *.rs reaches nested files while sub/*.rs matches nothing; case-sensitive, *=any run, ?=one char, [seq] classes with ranges and ! negation via a small DP matcher in tools.rs); excluded files are disclosed by a [skipped N file(s) not matching include pattern ...] marker and are not searched (so files_without_match never lists them); empty or unterminated-class patterns refuse by name at the seam instead of GNU silent no-match. Schema property and /tools syntax updated. Tests grep_include_option, grep_tool_include_argument, grep_include_tool, direct_grep_include_token RED->GREEN; fresh-project multi-module repair (shop package diagnosed and fixed without touching tests - sha256 verified)"
+    },
+    {
+      "cycle": 561,
+      "date": "2026-12-10",
+      "project": "Strict JSON formatter CLI jsonfmt.py + tests from scratch",
+      "checker": "agent suite green (67 tests) plus hidden oracle checker: strict-loads oracle (parse_constant/parse_float finite checks, duplicate-key hook) matched byte-exact output across default/--indent 0..8/--minify/--sort-keys modes on hand documents and 60 randomized values (unicode, big ints, floats); error taxonomy exact (json vs duplicate key vs document vs file vs indent), argument-shape errors exit 2 before indent validation",
+      "result": "pass",
+      "perf_ms": 49388,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 42424,
+      "completion_tokens": 14210,
+      "cost_usd": 0,
+      "commit": "6ee9d9a",
+      "features": "grep gains exclude-glob filter: optional exclude (default none) on agent+MCP grep plus exclude=<glob> leading token on the direct grammar, skipping files whose NAME matches the glob (the GNU --exclude basename sense, verified locally), applied after include with fixed precedence (include first, then exclude - GNU lets rule order flip the outcome, and silently treats empty/unterminated globs as match-nothing; both deliberate differences refuse by name here instead); exclusions disclosed by their own marker, excluded files never searched. Schema property and /tools syntax updated. Tests grep_exclude_option, grep_tool_exclude_argument, grep_exclude_tool, direct_grep_exclude_token RED->GREEN; fresh-project build (strict JSON formatter CLI)"
     }
   ]
 }
