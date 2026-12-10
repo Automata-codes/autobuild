@@ -6123,6 +6123,21 @@
       "cost_usd": 0,
       "commit": "3406f6d",
       "features": "shell readback excerpts decisive middle lines: bounded 1MiB scan window at the start of the omitted region through the shared decisive_middle_segment (now pub(crate)), ~2K char excerpt inserted between head/tail with omitted count subtracting excerpt bytes; new test shell_readback_excerpts_decisive_middle_lines; fresh-project build (README from code)"
+    },
+    {
+      "cycle": 433,
+      "date": "2026-12-09",
+      "project": "JSONL log analyzer CLI logagg.py + tests from scratch",
+      "checker": "agent suite green (101 tests) plus hidden oracle: basic/filtered aggregation exact JSON, slowest tie ordering, 30 randomized logs x random filter combos matched exactly, every malformed class with exact line numbers (13 classes), flag error classes, dash-named file via --; two checker-side bugs corrected openly first (single-digit fractional ts rejected by the spec-mandated fromisoformat on this Python; script path relative to wrong cwd)",
+      "result": "pass",
+      "perf_ms": 212811,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 84833,
+      "completion_tokens": 66158,
+      "cost_usd": 0,
+      "commit": "df883f1",
+      "features": "lessons injection collapses duplicate reflections: identical kind+task+detail lines (differing only by [secs] stamp) fold to first occurrence with honest (xN) count at injection time on both excerpt paths, file stays append-only, no-duplicate text passes through byte-identical (NOTES.md char counts preserved); new test lessons_excerpt_collapses_duplicate_reflections; fresh-project build (JSONL log analyzer)"
     }
   ]
 }

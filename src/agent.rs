@@ -2346,13 +2346,64 @@ pub(crate) fn first_unchecked_checklist_item(text: &str) -> Option<String> {
     None
 }
 
+/// Collapse repeated lesson lines at injection time (the file
+/// itself stays append-only): identical kind+task+detail
+/// reflections differing only by their `[secs]` stamp fold to
+/// the first occurrence with an honest `(×N)` count, so a
+/// failure repeated every run cannot flood the bounded excerpt
+/// and crowd out diverse reflections. Non-lesson lines (freeform
+/// notes, window fragments, markers) pass through untouched.
+fn dedup_lesson_lines(text: &str) -> String {
+    fn lesson_key(line: &str) -> Option<&str> {
+        let rest = line.strip_prefix("- [")?;
+        let end = rest.find(']')?;
+        let (digits, after) = rest.split_at(end);
+        if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+            return None;
+        }
+        after.strip_prefix("] ")
+    }
+    let mut out: Vec<String> = Vec::new();
+    let mut seen: Vec<(String, usize, usize)> = Vec::new();
+    for line in text.lines() {
+        match lesson_key(line) {
+            Some(key) => {
+                if let Some(entry) = seen.iter_mut().find(|e| e.0 == key) {
+                    entry.1 += 1;
+                } else {
+                    seen.push((key.to_string(), 1, out.len()));
+                    out.push(line.to_string());
+                }
+            }
+            None => out.push(line.to_string()),
+        }
+    }
+    if seen.iter().all(|(_, count, _)| *count == 1) {
+        // Nothing collapsed: byte-identical passthrough (the
+        // NOTES.md excerpt shares this path and doctor counts
+        // its characters exactly, trailing newline included).
+        return text.to_string();
+    }
+    for (_key, count, idx) in seen {
+        if count > 1 {
+            out[idx] = format!("{} (×{})", out[idx], count);
+        }
+    }
+    out.join("\n")
+}
+
 fn lessons_excerpt_from_trimmed(t: &str) -> Option<String> {
     // A leading BOM is not whitespace (trim() keeps it) and
     // would land verbatim at the head of the injected excerpt.
     let t = t.strip_prefix('\u{feff}').unwrap_or(t);
     if t.is_empty() {
-        None
-    } else if t.chars().count() <= 6000 {
+        return None;
+    }
+    // Dedup before sizing: the elision marker below then counts
+    // characters of the text actually presented.
+    let deduped = dedup_lesson_lines(t);
+    let t = deduped.as_str();
+    if t.chars().count() <= 6000 {
         Some(t.to_string())
     } else {
         let total = t.chars().count();
@@ -2461,6 +2512,11 @@ pub fn load_lessons_excerpt(
     // slurping the file, but the byte size is known from
     // metadata: state it instead of a bare marker or a
     // guessed char count (provider error-body precedent).
+    // Duplicate reflections collapse within each window (the
+    // marker still describes the source windows); duplicates
+    // split across the head/tail boundary pass through.
+    let head = dedup_lesson_lines(&head);
+    let tail = dedup_lesson_lines(&tail);
     Some(format!(
         "{head}\n…[middle truncated: showing 2000-char head + 4000-char tail of {len}-byte file]…\n{tail}"
     ))
@@ -4433,6 +4489,34 @@ mod tests {
             got.starts_with("LESSON-ALPHA"),
             "BOM leaked into excerpt head: {got:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lessons_excerpt_collapses_duplicate_reflections() {
+        // Repeated identical failures (same kind+task+detail,
+        // differing only by the [secs] stamp) flooded the bounded
+        // excerpt with copies, crowding out diverse reflections.
+        // Injection collapses them to the first line with an
+        // honest (×N) count; the file itself stays append-only.
+        let dir = std::env::temp_dir().join(format!("ab-lessonsdup-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let body = "- [100] direct_failed: fix parser (Not edited: pattern absent)\n\
+                    - [200] direct_failed: fix parser (Not edited: pattern absent)\n\
+                    - [300] completed: other task (ok)\n\
+                    - [400] direct_failed: fix parser (Not edited: pattern absent)\n\
+                    freeform note line\n\
+                    freeform note line\n";
+        std::fs::write(dir.join(".autobuild").join("lessons.md"), body).unwrap();
+        let got = load_lessons_excerpt(&dir, ".autobuild/lessons.md", true).expect("lessons lost");
+        assert_eq!(got.matches("direct_failed: fix parser").count(), 1, "{got}");
+        assert!(got.contains("(×3)"), "duplicate count unmarked: {got}");
+        assert!(got.contains("completed: other task"), "distinct lesson lost: {got}");
+        // Freeform (non-lesson) lines are never deduped.
+        assert_eq!(got.matches("freeform note line").count(), 2, "{got}");
+        // Append-only file untouched by injection dedup.
+        let raw = std::fs::read_to_string(dir.join(".autobuild").join("lessons.md")).unwrap();
+        assert_eq!(raw.matches("direct_failed: fix parser").count(), 3);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

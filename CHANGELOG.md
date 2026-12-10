@@ -7395,6 +7395,36 @@
   signatures, flags, edge cases; agent suite
   9 green; three checker-side bugs corrected
   openly first). Scorecard: 425/433 projects.
+- Lessons injection collapses duplicate
+  reflections: mapped from Reflexion
+  (arXiv:2303.11366, fetched this cycle) —
+  agents maintain reflective text in an
+  episodic buffer to improve later trials.
+  Identical failures repeated every run
+  appended kind+task+detail lines differing
+  only by timestamp, flooding the bounded
+  6,000-char excerpt with copies and crowding
+  out diverse reflections. Injection now
+  folds duplicates to the first occurrence
+  with an honest (×N) count on both excerpt
+  paths; the file stays append-only, and
+  duplicate-free text passes through
+  byte-identical (NOTES.md excerpt char
+  counts preserved — an early version's
+  lines() join broke three doctor/splash
+  tests and was fixed with the passthrough).
+  Test `lessons_excerpt_collapses_duplicate_reflections`
+  RED->GREEN. Suites: 320 default / 348 http
+  green (one transient http failure observed
+  once, not reproduced in two reruns); release
+  http build ok; mock bench with oracles OK
+  then 0/2. Dogfood cycle 433 recorded: JSONL
+  log analyzer CLI from scratch (tools 8,
+  errors 0, tok 84833+66158, cached 54164) —
+  PASS vs a hidden oracle (randomized logs and
+  filter combos matched exactly; agent suite
+  101 green; two checker-side bugs corrected
+  openly first). Scorecard: 426/434 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
