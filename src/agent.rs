@@ -667,7 +667,7 @@ impl<'a> Agent<'a> {
             // the direct surface, cycles 531/537). Anything
             // else stops flag parsing, so dash-led needles
             // (e.g. "-insulated") stay literal.
-            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, extra_patterns) = {
+            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, mut extra_patterns, pattern_files) = {
                 let mut s = needle.as_str();
                 let mut ci = false;
                 let mut ctx = 0usize;
@@ -686,6 +686,7 @@ impl<'a> Agent<'a> {
                 let mut byte_offset = false;
                 let mut exclude_dir: Option<String> = None;
                 let mut extra_patterns: Vec<String> = Vec::new();
+                let mut pattern_files: Vec<String> = Vec::new();
                 let mut ctx_before = 0usize;
                 let mut ctx_after = 0usize;
                 loop {
@@ -705,6 +706,24 @@ impl<'a> Agent<'a> {
                             t[2..].chars().take_while(|c| !c.is_whitespace()).collect();
                         if !tok.is_empty() {
                             extra_patterns.push(tok.clone());
+                            s = &t[2 + tok.len()..];
+                            continue;
+                        }
+                    }
+                    // -f <file> / -f<file> pattern files (cycle
+                    // 568): loaded after parsing, in order.
+                    if let Some(r) = t.strip_prefix("-f ") {
+                        let tok: String =
+                            r.chars().take_while(|c| !c.is_whitespace()).collect();
+                        pattern_files.push(tok.clone());
+                        s = &r[tok.len()..];
+                        continue;
+                    }
+                    if t.len() > 2 && t.starts_with("-f") {
+                        let tok: String =
+                            t[2..].chars().take_while(|c| !c.is_whitespace()).collect();
+                        if !tok.is_empty() && !tok.starts_with('-') {
+                            pattern_files.push(tok.clone());
                             s = &t[2 + tok.len()..];
                             continue;
                         }
@@ -935,17 +954,37 @@ impl<'a> Agent<'a> {
                     s = t;
                     break;
                 }
-                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, extra_patterns)
+                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, extra_patterns, pattern_files)
             };
             plan.push(match &scope_path {
                 Some(p) => format!("Search {p} text for {needle:?} (read-only)"),
                 None => format!("Search workspace text for {needle:?} (read-only)"),
             });
             tool_calls = 1;
+            // Pattern files (cycle 568) load against the
+            // workspace root (not the search scope), appended
+            // after any -e extras; a load failure fails the
+            // search by name via the resolved_root error arm.
+            let pattern_load_err: Option<String> = {
+                let mut err = None;
+                for pf in &pattern_files {
+                    match load_pattern_file(ws, pf) {
+                        Ok(mut ls) => extra_patterns.append(&mut ls),
+                        Err(e) => {
+                            err = Some(e);
+                            break;
+                        }
+                    }
+                }
+                err
+            };
             let resolved_root: Result<std::path::PathBuf, crate::sandbox::ToolError> =
-                match &scope_path {
-                    None => Ok(ws.to_path_buf()),
-                    Some(p) => tools::resolve_dir_in_workspace(ws, Some(p)),
+                match &pattern_load_err {
+                    Some(e) => Err(crate::sandbox::ToolError::Denied(e.clone())),
+                    None => match &scope_path {
+                        None => Ok(ws.to_path_buf()),
+                        Some(p) => tools::resolve_dir_in_workspace(ws, Some(p)),
+                    },
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
@@ -2411,7 +2450,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
             };
@@ -2832,13 +2871,22 @@ impl<'a> Agent<'a> {
                         "exists_only",
                         "{\"pattern\":\"needle\",\"exists_only\":true}",
                     )?;
-                    let patterns = string_list_arg(
+                    let mut patterns = string_list_arg(
                         args,
                         "grep",
                         "patterns",
                         "{\"pattern\":\"TODO\",\"patterns\":[\"FIXME\"]}",
                     )?
                     .unwrap_or_default();
+                    let pattern_file = typed_string_arg(
+                        args,
+                        "grep",
+                        "pattern_file",
+                        "{\"pattern\":\"TODO\",\"pattern_file\":\"patterns.txt\"}",
+                    )?;
+                    if let Some(pf) = &pattern_file {
+                        patterns.extend(load_pattern_file(ws, pf)?);
+                    }
                     let include = typed_string_arg(
                         args,
                         "grep",
@@ -5053,6 +5101,42 @@ pub(crate) fn string_list_arg(
         }
         return Err(err());
     }
+}
+
+/// Load grep patterns from a jailed workspace file (cycle
+/// 568; the -f sense): bounded 1MiB probe read, strict about
+/// truncation and replacement-char (invalid UTF-8) content.
+/// Lines split on '\n' with trailing '\r' stripped; the final
+/// empty segment after a trailing newline is dropped, while
+/// interior blank lines survive as empty patterns for the
+/// core's by-name refusal. An empty file yields no patterns.
+pub(crate) fn load_pattern_file(
+    ws: &std::path::Path,
+    rel: &str,
+) -> Result<Vec<String>, String> {
+    let (text, _raw, truncated) = crate::tools::read_file_probe(ws, rel, 1_048_576)
+        .map_err(|e| format!("grep refused: pattern file {rel:?}: {e}"))?;
+    if truncated {
+        return Err(format!(
+            "grep refused: pattern file {rel:?} exceeds 1MiB"
+        ));
+    }
+    if text.contains('\u{FFFD}') {
+        return Err(format!(
+            "grep refused: pattern file {rel:?} is not valid UTF-8"
+        ));
+    }
+    if text.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut lines: Vec<String> = text
+        .split('\n')
+        .map(|l| l.strip_suffix('\r').unwrap_or(l).to_string())
+        .collect();
+    if text.ends_with('\n') {
+        lines.pop();
+    }
+    Ok(lines)
 }
 
 /// Required string argument: absent -> the actionable
@@ -9921,6 +10005,57 @@ mod tests {
     }
 
     #[test]
+    fn grep_tool_pattern_file_argument() {
+        // Pattern-file grep (cycle 568): patterns loaded
+        // from a jailed workspace file OR with the primary
+        // (the -f sense); load failures refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-greppfagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "TODO one\nFIXME two\nplain\n").unwrap();
+        std::fs::write(dir.join("pats.txt"), "FIXME\nTODO\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"ABSENT","pattern_file":"pats.txt"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains(":1: TODO one"), "file-pattern TODO missing:\n{out}");
+        assert!(out.contains(":2: FIXME two"), "file-pattern FIXME missing:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"ABSENT","pattern_file":"nope.txt"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("pattern file"), "missing pattern file unnamed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"ABSENT","pattern_file":"../outside.txt"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("pattern file"), "escaping pattern file unnamed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"ABSENT","pattern_file":5}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: pattern_file"), "wrong-type pattern_file not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn grep_tool_multi_pattern_argument() {
         // Multi-pattern grep (cycle 567): additional
         // patterns OR with the primary (the -e sense);
@@ -12229,6 +12364,39 @@ mod tests {
         assert!(
             r.summary.starts_with("List failed:") && r.summary.contains("invalid depth"),
             "malformed depth not refused by name:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grep_pattern_file_flag() {
+        // Direct-grammar -f parity (cycle 568): leading
+        // -f <file> tokens load extra patterns from a
+        // workspace file; a missing file fails by name.
+        let dir = std::env::temp_dir().join(format!("ab-grepdirectpf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "TODO one\nFIXME two\nplain\n").unwrap();
+        std::fs::write(dir.join("pats.txt"), "FIXME\nTODO\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep -f pats.txt ABSENT", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains(":1: TODO one"), "direct -f TODO missing:\n{out}");
+        assert!(out.contains(":2: FIXME two"), "direct -f FIXME missing:\n{out}");
+        let r = agent.run("grep -fpats.txt ABSENT", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains(":2: FIXME two"), "direct attached -f missing:\n{out}");
+        let r = agent.run("grep -f nope.txt TODO", true);
+        assert!(
+            r.summary.contains("Search failed") && r.summary.contains("pattern file"),
+            "direct -f missing-file summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

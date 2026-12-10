@@ -11234,6 +11234,45 @@
   60 randomized valid documents and 150
   mutations).
   Scorecard: 559/568 projects.
+- `grep` gains pattern-file loading: mapped
+  from GNU grep(1)'s `-f` (man7.org, fetched
+  cycle 556; local probe confirmed one
+  pattern per line, an empty line matching
+  everything, and an empty file matching
+  nothing — the empty-line semantics we
+  deliberately refuse instead of silently
+  matching all lines). Agent and MCP grep
+  now accept `pattern_file` (a shared
+  `load_pattern_file` helper: jailed
+  resolution against the workspace root,
+  bounded 1MiB probe read with truncation
+  refusal, invalid-UTF-8 refusal via
+  replacement-char detection, CRLF-tolerant
+  splitting with interior blank lines refused
+  by the core validation) and the direct
+  grammar repeated leading `-f <file>` /
+  `-f<file>` tokens (loaded in order against
+  the workspace root, appended after `-e`
+  extras; load failures fail the search by
+  name). File patterns append after the
+  `patterns` array under the same 16-total
+  cap. Schema property, description, and
+  `/tools` syntax updated. Tests
+  `grep_tool_pattern_file_argument`,
+  `grep_pattern_file_tool`, and
+  `direct_grep_pattern_file_flag`
+  RED->GREEN. Suites: 501 default / 534
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 568 recorded: HTTP fetch CLI from
+  scratch (tools 6, errors 0, tok
+  52638+26975, cached 36396) — PASS vs a
+  hidden checker (agent suite 22 green;
+  status/body/headers/url exact across
+  redirects, timeouts, binary bodies and
+  the URL-validation matrix against an
+  independent local fixture server).
+  Scorecard: 560/569 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
