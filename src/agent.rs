@@ -4670,7 +4670,12 @@ mod tests {
         );
         assert_eq!(r.tool_calls, 1);
         let r2 = agent.run("run echo grammar-ok", true);
-        assert_eq!(r2.tool_output.as_deref(), Some("grammar-ok\n"), "echo via direct run");
+        // Shell output carries its [exit N] footer (cycle 410).
+        assert_eq!(
+            r2.tool_output.as_deref(),
+            Some("grammar-ok\n[exit 0]\n"),
+            "echo via direct run"
+        );
         let r3 = agent.run("run the test suite and fix the failures", true);
         assert!(
             !r3.plan.iter().any(|p| p == "Run shell command (opt-in only)"),

@@ -448,8 +448,15 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                     "{\"command\":\"cargo test\"}",
                 )
             })?;
-            crate::tools::run_shell(ws, &command, true, cfg.shell_timeout)
-                .map_err(|e| e.to_string())
+            // Nonzero exit (or signal/timeout kill) is a failed
+            // tool call on this surface: surface it as Err so the
+            // result carries isError=true, text (with the
+            // [exit N] footer) preserved either way.
+            match crate::tools::run_shell_status(ws, &command, true, cfg.shell_timeout) {
+                Ok((text, Some(0))) => Ok(text),
+                Ok((text, _)) => Err(text),
+                Err(e) => Err(e.to_string()),
+            }
         }
         other => Err(format!("unknown tool: {other}")),
     }
@@ -1223,6 +1230,27 @@ mod tests {
         assert!(r.contains("missing arg: path"), "{r}");
         assert!(r.contains("autobuild_write requires: path, content"), "{r}");
         assert!(r.contains("e.g."), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn shell_nonzero_exit_is_tool_error_with_footer() {
+        // A shell command exiting nonzero is a failed tool call
+        // on the MCP surface: isError must be true (not a plain
+        // success result), and the text carries the exit footer.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-shellrc-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        cfg.allow_shell = true;
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_run","arguments":{"command":"printf hi; exit 3"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("[exit 3]"), "{r}");
+        assert!(r.contains("hi"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -5778,6 +5778,21 @@
       "cost_usd": 0,
       "commit": "efa3057",
       "features": "BM25 term-frequency saturation with line-length normalization in pre-retrieval scoring (k1=1.2, b=0.75 over candidate-pool mean line length): repeated bounded occurrences help with diminishing returns instead of counting once; test relevant_context_repeated_token_outranks_single; fresh-project build (mini search CLI)"
+    },
+    {
+      "cycle": 410,
+      "date": "2026-12-09",
+      "project": "Subprocess runner CLI (runcheck.py) with exit-code footers + tests",
+      "checker": "agent suite green (9 tests) plus hidden black-box probes: stdout-then-stderr block ordering, exit 3 propagation, quiet failure footer-only output, SIGTERM footer + rc143, non-UTF-8 byte passthrough, spaced args unsplit, not-found 127 exact stderr, usage/help exit codes",
+      "result": "pass",
+      "perf_ms": 13938,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 17212,
+      "completion_tokens": 4616,
+      "cost_usd": 0,
+      "commit": "7946bab",
+      "features": "shell tool output carries an [exit N] footer (signal/timeout forms stated) so quiet failures are visible to the model, and MCP autobuild_run maps nonzero exits to isError=true with output preserved; tests shell_output_carries_exit_code + shell_nonzero_exit_is_tool_error_with_footer (+ direct-run pin updated); fresh-project build (runcheck CLI)"
     }
   ]
 }

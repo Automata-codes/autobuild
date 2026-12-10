@@ -6778,6 +6778,32 @@
   independent oracle (40 randomized corpora
   matched to 4dp, ties, ignored entry classes).
   Scorecard: 403/410 projects.
+- Shell results carry their exit code: mapped
+  from the writing-effective-tools guidance
+  (anthropic.com/engineering/writing-tools-for-agents,
+  fetched this cycle) — return meaningful,
+  high-signal context and steer with clear
+  outcome signals. Model-facing shell output
+  deliberately hid the exit status, so a quiet
+  failure (`false`, a failing grep) read as an
+  empty success; on the MCP surface a nonzero
+  command even returned isError=false. Shell
+  output now ends with an `[exit N]` footer
+  (signal/timeout forms stated), and MCP
+  `autobuild_run` maps nonzero exits to
+  isError=true with output preserved. Tests
+  `shell_output_carries_exit_code` and
+  `shell_nonzero_exit_is_tool_error_with_footer`
+  (direct-run pin updated). Suites 307
+  default / 333 http green (zero warnings);
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 410
+  recorded: subprocess runner CLI from
+  scratch (tools 5, errors 0, tok
+  17212+4616, cached 9796) — PASS vs hidden
+  probes (exit propagation, signal footer,
+  binary passthrough, not-found 127).
+  Scorecard: 404/411 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

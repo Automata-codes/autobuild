@@ -809,10 +809,11 @@ pub fn run_shell(
 }
 
 /// Like `run_shell`, but also returns the process exit code (`None`
-/// if terminated by signal or killed on timeout). The verification
-/// gate needs the code: model-facing shell output deliberately
-/// hides failure status so the model reads the output, but a
-/// programmatic gate must not.
+/// if terminated by signal or killed on timeout). The returned
+/// text carries an `[exit N]` footer (cycle 410): the exit code
+/// is the highest-signal line of a shell result, especially for
+/// quiet failures with no output. Programmatic gates (verify)
+/// still use the tuple's code.
 pub fn run_shell_status(
     workspace: &Path,
     command: &str,
@@ -894,6 +895,14 @@ pub fn run_shell_status(
     }
     if timed_out {
         s.push_str(&format!("\n[timed out after {timeout_secs}s; process killed]\n"));
+    } else {
+        if !s.is_empty() && !s.ends_with('\n') {
+            s.push('\n');
+        }
+        match code {
+            Some(c) => s.push_str(&format!("[exit {c}]\n")),
+            None => s.push_str("[exit: killed by signal]\n"),
+        }
     }
     Ok((s, code))
 }
@@ -1244,6 +1253,28 @@ mod tests {
         assert!(out.starts_with('H'), "head lost:\n{}", &out[..200.min(out.len())]);
         assert!(out.contains("bytes omitted"), "no omission marker");
         assert!(out.contains("TTT"), "tail lost");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn shell_output_carries_exit_code() {
+        // The exit code is the highest-signal line of a shell
+        // result, especially when output is empty (`false`,
+        // a quiet failing grep) or truncated. Model-facing
+        // output must carry it as a footer; the tuple returned
+        // to programmatic gates is unchanged.
+        let dir = std::env::temp_dir().join(format!("ab-shellexit-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (out, code) = run_shell_status(&dir, "printf hi; exit 3", true, 10).unwrap();
+        assert_eq!(code, Some(3));
+        assert!(out.contains("hi"), "output lost:\n{out}");
+        assert!(out.contains("[exit 3]"), "exit footer missing:\n{out}");
+        let (out, code) = run_shell_status(&dir, "false", true, 10).unwrap();
+        assert_eq!(code, Some(1));
+        assert!(out.contains("[exit 1]"), "quiet failure has no verdict:\n{out}");
+        let (out, code) = run_shell_status(&dir, "true", true, 10).unwrap();
+        assert_eq!(code, Some(0));
+        assert!(out.contains("[exit 0]"), "success footer missing:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
