@@ -754,23 +754,50 @@ impl<'a> Agent<'a> {
                 None => ("Edit syntax: edit <path>: <find> => <repl>".to_string(), None),
             }
         } else if let Some(rest) = read_rest {
-            // Optional trailing line=<n> window (cycle 539):
-            // the last whitespace token may carry the start
-            // line; a malformed one fails by name instead of
-            // being silently swallowed into the path guess.
+            // Optional trailing line=<n> / offset=<n> window
+            // (cycles 539/551): trailing tokens carry the start
+            // position; malformed values fail by name instead
+            // of being silently swallowed into the path guess,
+            // and line+offset together refuse like the tool.
             let mut full = rest.trim();
             let mut line_no: Option<usize> = None;
+            let mut offset_no: Option<usize> = None;
             let mut line_err: Option<String> = None;
-            if let Some((head, last)) = full.rsplit_once(char::is_whitespace) {
+            loop {
+                let (head, last) = match full.rsplit_once(char::is_whitespace) {
+                    Some((h, l)) => (h.trim(), l),
+                    None => break,
+                };
                 if let Some(v) = last.strip_prefix("line=") {
-                    if !v.is_empty() && v.len() <= 9 && v.chars().all(|c| c.is_ascii_digit()) {
-                        line_no = Some(v.parse::<usize>().unwrap_or(1).max(1));
-                        full = head.trim();
-                    } else {
-                        line_err =
-                            Some(format!("invalid line value {v:?} (expected line=<number>)"));
+                    if line_err.is_none() {
+                        if !v.is_empty() && v.len() <= 9 && v.chars().all(|c| c.is_ascii_digit()) {
+                            line_no = Some(v.parse::<usize>().unwrap_or(1).max(1));
+                        } else {
+                            line_err =
+                                Some(format!("invalid line value {v:?} (expected line=<number>)"));
+                        }
                     }
+                    full = head;
+                    continue;
                 }
+                if let Some(v) = last.strip_prefix("offset=") {
+                    if line_err.is_none() {
+                        if !v.is_empty() && v.len() <= 9 && v.chars().all(|c| c.is_ascii_digit())
+                        {
+                            offset_no = Some(v.parse::<usize>().unwrap_or(0));
+                        } else {
+                            line_err = Some(format!(
+                                "invalid offset value {v:?} (expected offset=<number>)"
+                            ));
+                        }
+                    }
+                    full = head;
+                    continue;
+                }
+                break;
+            }
+            if line_no.is_some() && offset_no.is_some() && line_err.is_none() {
+                line_err = Some("read takes offset or line, not both".to_string());
             }
             if let Some(e) = line_err {
                 (format!("Read failed: {e}"), None)
@@ -816,6 +843,29 @@ impl<'a> Agent<'a> {
                                 format!("Read {target} from line {ln} ({shown} bytes shown)."),
                                 Some(body),
                             )
+                        }
+                        Err(e) => (format!("Read failed: {e}"), None),
+                    }
+                } else if let Some(off) = offset_no {
+                    plan.push(format!("Read {target} (bounded, inside workspace)"));
+                    tool_calls = 1;
+                    match tools::read_range_capped(ws, &target, off, 16_384) {
+                        Ok((text, has_more)) => {
+                            let shown = text.len();
+                            let body = if has_more {
+                                format!(
+                                    "{}\n{}",
+                                    text,
+                                    tools::read_page_marker(text.chars().count(), off)
+                                )
+                            } else if text.is_empty() && off > 0 {
+                                tools::read_page_eof_marker(off)
+                            } else if text.is_empty() {
+                                tools::read_empty_file_marker()
+                            } else {
+                                text
+                            };
+                            (format!("Read {target} ({shown} bytes shown)."), Some(body))
                         }
                         Err(e) => (format!("Read failed: {e}"), None),
                     }
@@ -10064,6 +10114,48 @@ mod tests {
         assert!(
             out.contains("file is empty"),
             "empty read must be explicit:\n{out:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_read_offset_token() {
+        // Direct-grammar offset window (cycle 551): trailing
+        // offset=<n> pages by characters like the read_file
+        // tool; offset+line together refuse by name;
+        // malformed values fail by name.
+        let dir = std::env::temp_dir().join(format!("ab-directreadoff-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "0123456789abcdef\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("read a.txt offset=10", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("abcdef"), "offset window missed:\n{out}");
+        assert!(!out.contains("0123"), "offset window leaked head:\n{out}");
+        let r = agent.run("read a.txt offset=9999", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(
+            out.contains("no characters at offset=9999"),
+            "past-end offset marker missing:\n{out}"
+        );
+        let r = agent.run("read a.txt offset=x", true);
+        assert!(
+            r.summary.starts_with("Read failed:") && r.summary.contains("invalid offset"),
+            "malformed offset not refused by name:\n{}",
+            r.summary
+        );
+        let r = agent.run("read a.txt line=2 offset=5", true);
+        assert!(
+            r.summary.starts_with("Read failed:") && r.summary.contains("offset or line"),
+            "offset+line combo not refused by name:\n{}",
+            r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

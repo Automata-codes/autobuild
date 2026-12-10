@@ -7893,6 +7893,21 @@
       "cost_usd": 0,
       "commit": "21a0970",
       "features": "blocked-cause wording made cause-neutral for undo surfaces: doctor undo segment and splash undo line said (journal unreadable) even when blocked() was true via symlink/non-regular causes (over-specified after cycle 547 widened the predicate); both now say (journal unavailable), matching the predicate exactly. Test blocked_undo_labels_are_cause_neutral RED->GREEN (symlinked-journal fixture); fresh-project build (gitignore matcher CLI)"
+    },
+    {
+      "cycle": 551,
+      "date": "2026-12-10",
+      "project": "LEB128 varint codec CLI leb128.py (unsigned+signed) + tests from scratch",
+      "checker": "agent suite green (19 tests) plus hidden oracle checker: manual LEB128/zigzag oracle matched exact hex on canonical vectors (0/1/127/128/300/624485/u64max, signed zigzag boundaries incl. i64 extremes), canonicality rejections via re-encode equality (overlong 8000/ff00, 11-byte, u64-overflow forms), 140 randomized u64/i64 values in all four directions and 80 mutated hex strings",
+      "result": "pass",
+      "perf_ms": 65980,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 38712,
+      "completion_tokens": 14036,
+      "cost_usd": 0,
+      "commit": "033b071",
+      "features": "direct read grammar gains offset=<n> paging: trailing offset=/line= tokens are both parsed (any order), offset+line together refuse by name mirroring the tool contract, malformed values fail by name, offset reads use read_range_capped with the shared page/EOF/empty markers; /tools syntax reads read <path> [offset=<n>|line=<n>]. Test direct_read_offset_token RED->GREEN; fresh-project build (LEB128 codec CLI)"
     }
   ]
 }

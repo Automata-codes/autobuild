@@ -10625,6 +10625,34 @@
   agent uniform 2 accepted either with
   the note recorded, second recurrence).
   Scorecard: 542/551 projects.
+- Direct read grammar gains `offset=<n>`:
+  mapped from the same file-viewer paging
+  guidance as cycles 536/539 (fetched
+  agent-interface paper: windowed
+  navigation is the primitive). The direct
+  `read` could jump by line (539) but had
+  no character paging — its truncation
+  guidance pointed at the tool for
+  continuation. Trailing `offset=<n>` and
+  `line=<n>` tokens now parse together in
+  any order (both present refuses by name,
+  mirroring the tool's offset-or-line
+  contract; malformed values fail by name
+  instead of being swallowed into the path
+  guess), offset reads go through
+  `read_range_capped` with the shared
+  page/EOF/empty markers, and `/tools`
+  syntax reads `read <path>
+  [offset=<n>|line=<n>]`. Test
+  `direct_read_offset_token` RED->GREEN.
+  Suites: 434 default / 467 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 551
+  recorded: LEB128 varint codec CLI from
+  scratch (tools 5, errors 0, tok
+  38712+14036, cached 20792) — PASS vs a
+  hidden oracle checker (agent suite 19
+  green). Scorecard: 543/552 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

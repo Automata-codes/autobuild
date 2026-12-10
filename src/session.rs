@@ -228,7 +228,7 @@ fn tools_syntax_line() -> String {
     let syntax = |name: &str| -> String {
         match name {
             "list_files" => "list [path] [depth=<n>] (read)".to_string(),
-            "read_file" => "read <path> [line=N]".to_string(),
+            "read_file" => "read <path> [offset=<n>|line=<n>]".to_string(),
             "write_file" => "write <path>: <text> --yes".to_string(),
             "append_file" => "append <path>: <text> --yes".to_string(),
             "edit_file" => "edit <path>: a => b --yes".to_string(),
@@ -1268,7 +1268,7 @@ mod tests {
         let line = tools_syntax_line();
         for frag in [
             "list [path] [depth=<n>] (read)",
-            "read <path> [line=N]",
+            "read <path> [offset=<n>|line=<n>]",
             "write <path>: <text> --yes",
             "append <path>: <text> --yes",
             "edit <path>: a => b --yes",
