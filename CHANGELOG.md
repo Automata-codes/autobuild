@@ -9399,6 +9399,29 @@
   PASS vs a hidden Fraction oracle checker
   (agent suite 22 green). Scorecard: 501/509
   projects.
+- Undo reports skipped restores by name:
+  mapped from checkpointing guidance
+  (primary provider docs, fetched this
+  cycle) — restores warn "restored, but
+  skipped N files" for paths they cannot
+  restore. Autobuild's undo silently
+  dropped failed restores from the restored
+  list, and an all-failed frame read as
+  "nothing to undo". New
+  `undo_last_turn_report` returns
+  (restored, skipped) with the legacy
+  `undo_last_turn` delegating; REPL `/undo`
+  and counted `/undo N` print the skipped
+  warning (names clipped at 200 chars).
+  Test `undo_report_names_skipped_restores`
+  RED->GREEN. Suites: 377 default / 410 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 509
+  recorded: Rust Caesar-cipher CLI from
+  scratch (tools 9, errors 0, tok
+  78590+38310, cached 50068) — PASS vs a
+  hidden oracle checker (cargo test 15
+  green). Scorecard: 502/510 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -202,9 +202,18 @@ impl<'a> Agent<'a> {
     /// when the journal is empty. Shell-command changes are not
     /// journaled (checkpoint parity: use version control).
     pub fn undo_last_turn(&mut self) -> Option<Vec<String>> {
+        self.undo_last_turn_report().map(|(restored, _skipped)| restored)
+    }
+
+    /// Like `undo_last_turn`, but also returns the paths whose
+    /// restore FAILED (skipped), so callers can warn instead of
+    /// silently dropping them (checkpoint restore parity:
+    /// "restored, but skipped N files").
+    pub fn undo_last_turn_report(&mut self) -> Option<(Vec<String>, Vec<String>)> {
         let frame = self.undo_stack.pop()?;
         append_undo_journal_line(&self.cfg.workspace, "{\"pop\":true}");
         let mut restored: Vec<String> = Vec::new();
+        let mut skipped: Vec<String> = Vec::new();
         for (rel, snap) in frame {
             let done = match &snap {
                 Some(bytes) => tools::restore_bytes(&self.cfg.workspace, &rel, bytes).is_ok(),
@@ -215,9 +224,11 @@ impl<'a> Agent<'a> {
             };
             if done {
                 restored.push(rel);
+            } else {
+                skipped.push(rel);
             }
         }
-        Some(restored)
+        Some((restored, skipped))
     }
 
     /// Resume across processes: seed in-memory history from turns
@@ -5382,6 +5393,49 @@ mod tests {
         );
         assert!(agent3.undo_last_turn().is_none(), "undone frame resurrected after restart");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn undo_report_names_skipped_restores() {
+        // Checkpoint parity (restore warnings): a restore that
+        // fails (target made read-only after the edit) must be
+        // reported as skipped by name, not silently dropped
+        // from the restored list - otherwise /undo claims
+        // "nothing to undo" for a frame that existed.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let dir = std::env::temp_dir().join(format!("ab-undoskip-{}", std::process::id()));
+            std::fs::create_dir_all(&dir).unwrap();
+            std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+            let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+            let provider = SequencedProvider {
+                replies: std::cell::RefCell::new(std::collections::VecDeque::from([
+                    edit_reply("hello", "world"),
+                    crate::provider::AssistantReply::text("Done."),
+                ])),
+                seen: seen.clone(),
+            };
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+            agent.run("change a.txt", true);
+            assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "world\n");
+            std::fs::set_permissions(dir.join("a.txt"), std::fs::Permissions::from_mode(0o444))
+                .unwrap();
+            let (restored, skipped) =
+                agent.undo_last_turn_report().expect("frame must exist");
+            std::fs::set_permissions(dir.join("a.txt"), std::fs::Permissions::from_mode(0o644))
+                .unwrap();
+            assert!(restored.is_empty(), "read-only target must not restore: {restored:?}");
+            assert_eq!(skipped, vec!["a.txt".to_string()]);
+            assert_eq!(
+                std::fs::read_to_string(dir.join("a.txt")).unwrap(),
+                "world\n",
+                "skipped restore must leave file untouched"
+            );
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 
     #[test]

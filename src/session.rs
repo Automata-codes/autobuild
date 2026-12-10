@@ -453,15 +453,31 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                 // removed). Shell-command changes are not
                 // journaled — nothing to restore is reported
                 // honestly instead of a silent no-op.
-                match agent.undo_last_turn() {
-                    Some(restored) if !restored.is_empty() => {
+                match agent.undo_last_turn_report() {
+                    Some((restored, skipped)) => {
                         for path in &restored {
                             if writeln!(out, "  undo: restored {path}").is_err() {
                                 return;
                             }
                         }
+                        if !skipped.is_empty() {
+                            let names = clip_display_line(&skipped.join(", "), 200);
+                            if writeln!(
+                                out,
+                                "  undo: restored the turn, but skipped {} file(s): {names}",
+                                skipped.len()
+                            )
+                            .is_err()
+                            {
+                                return;
+                            }
+                        } else if restored.is_empty() {
+                            if writeln!(out, "  undo: nothing to undo").is_err() {
+                                return;
+                            }
+                        }
                     }
-                    _ => {
+                    None => {
                         if writeln!(out, "  undo: nothing to undo").is_err() {
                             return;
                         }
@@ -507,17 +523,31 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                     }
                     Some(n) => {
                         let mut any = false;
+                        let mut skipped_all: Vec<String> = Vec::new();
                         for _ in 0..n {
-                            match agent.undo_last_turn() {
-                                Some(restored) => {
+                            match agent.undo_last_turn_report() {
+                                Some((restored, skipped)) => {
                                     any = true;
                                     for path in &restored {
                                         if writeln!(out, "  undo: restored {path}").is_err() {
                                             return;
                                         }
                                     }
+                                    skipped_all.extend(skipped);
                                 }
                                 None => break,
+                            }
+                        }
+                        if !skipped_all.is_empty() {
+                            let names = clip_display_line(&skipped_all.join(", "), 200);
+                            if writeln!(
+                                out,
+                                "  undo: restored, but skipped {} file(s): {names}",
+                                skipped_all.len()
+                            )
+                            .is_err()
+                            {
+                                return;
                             }
                         }
                         if !any && writeln!(out, "  undo: nothing to undo").is_err() {

@@ -7263,6 +7263,21 @@
       "cost_usd": 0,
       "commit": "e3c3c1a",
       "features": "OpenRouter sticky session_id: http payload now sends a stable per-process session_id (autobuild-<pid>-<nanos hex>, OnceLock) only when the endpoint host parses to exactly openrouter.ai, pinning multi-turn requests to one upstream provider for prefix-cache warmth per provider caching docs; lookalike/userinfo hosts and all other endpoints keep the historical payload byte-identical (pinned by capture test); new test openrouter_session_id_is_host_gated_and_stable; fresh-project build (temperature converter)"
+    },
+    {
+      "cycle": 509,
+      "date": "2026-12-10",
+      "project": "Rust Caesar-cipher CLI caesar (Cargo project) + unit/integration tests from scratch",
+      "checker": "cargo test green (15 tests) plus hidden oracle checker: independent Python Caesar oracle matched exact output on handcrafted shifts (0/1/13/25/negatives/multiples of 26/+/-1000000) and 60 randomized texts/shifts with decode round-trips, case and non-letter passthrough, shift rejection classes, arg errors and -- separator; huge digit-string shifts accepted without overflow",
+      "result": "pass",
+      "perf_ms": 106675,
+      "tools": 9,
+      "tool_errors": 0,
+      "prompt_tokens": 78590,
+      "completion_tokens": 38310,
+      "cost_usd": 0,
+      "commit": "605a57a",
+      "features": "undo reports skipped restores by name: new undo_last_turn_report returns (restored, skipped) with legacy undo_last_turn delegating; REPL /undo and counted /undo N print a restored-the-turn-but-skipped-N-files warning (names clipped at 200) instead of silently dropping failures or claiming nothing to undo; new test undo_report_names_skipped_restores (read-only target); fresh-project build (rust caesar CLI)"
     }
   ]
 }
