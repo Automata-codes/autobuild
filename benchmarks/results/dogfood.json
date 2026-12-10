@@ -7008,6 +7008,21 @@
       "cost_usd": 0,
       "commit": "2c0588a",
       "features": "oversized decisive-line window anchors by tier: marker search for the kept window now returns the earliest strong-token occurrence (plural/ed/ing-aware) and only falls back to weak tokens when no strong marker exists, so a todolist mention early in a long line cannot pull the window away from the real ERROR marker deep in the same line; decisive_contains_token/strong_marker refactored to position-returning helpers shared by tier, outcome line, and segment picking; new test compaction_oversized_line_windows_at_strong_marker_not_weak; fresh-project build (morse translator)"
+    },
+    {
+      "cycle": 492,
+      "date": "2026-12-10",
+      "project": "Seeded dice-notation roller CLI dice.py + tests from scratch",
+      "checker": "agent suite green (31 tests) plus hidden oracle checker: independent random.Random oracle matched on handcrafted expressions and 60 randomized seeded expressions, boundaries (1d2, huge seeds), unseeded shape/range invariants, every grammar/seed/arg error class",
+      "result": "pass",
+      "perf_ms": 161443,
+      "tools": 18,
+      "tool_errors": 2,
+      "prompt_tokens": 228441,
+      "completion_tokens": 38608,
+      "cost_usd": 0,
+      "commit": "a851b1e",
+      "features": "decisive sub-tier ranking: strong-token markers (error/fail/exception/traceback/denied with token boundaries) now rank above panic/assert substring signals, which rank above weak markers, in both decisive-segment picking and verify outcome-line selection (tiers 3/2/1); decisive_marker_pos mirrors the sub-tier order for oversized-line windows; assertions added to compaction_decisive_segment_prioritizes_strong_signals and verify_outcome_line_prefers_strong_over_benign_mentions; fresh-project build (dice roller, 2 genuine tool errors recorded)"
     }
   ]
 }

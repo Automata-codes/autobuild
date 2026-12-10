@@ -2319,18 +2319,19 @@ fn decisive_strong_marker(l: &str, tok: &str) -> bool {
     decisive_strong_marker_pos(l, tok).is_some()
 }
 
-/// Decisive-signal tier for a line: 2 = strong (real failure),
-/// 1 = weak (standalone todo/fixme/unresolved marker), 0 = none.
-/// Shared by decisive-segment picking and verify outcome-line
+/// Decisive-signal tier for a line: 3 = strong token (real
+/// failure), 2 = panic/assert substring signal, 1 = weak
+/// (standalone todo/fixme/unresolved marker), 0 = none. Shared
+/// by decisive-segment picking and verify outcome-line
 /// selection so both surfaces rank signals identically.
 pub(crate) fn decisive_marker_tier(line: &str) -> u8 {
     let l = line.to_lowercase();
     if ["error", "fail", "exception", "traceback", "denied"]
         .iter()
         .any(|t| decisive_strong_marker(&l, t))
-        || l.contains("panic")
-        || l.contains("assert")
     {
+        3
+    } else if l.contains("panic") || l.contains("assert") {
         2
     } else if l.contains("unresolved")
         || decisive_contains_token(&l, "todo")
@@ -2352,14 +2353,16 @@ pub(crate) fn decisive_marker_pos(line: &str) -> Option<usize> {
     let strong = ["error", "fail", "exception", "traceback", "denied"]
         .iter()
         .filter_map(|t| decisive_strong_marker_pos(&l, t))
-        .chain(
-            ["panic", "assert"]
-                .iter()
-                .filter_map(|t| l.find(t).map(|b| l[..b].chars().count())),
-        )
         .min();
     if strong.is_some() {
         return strong;
+    }
+    let sub_strong = ["panic", "assert"]
+        .iter()
+        .filter_map(|t| l.find(t).map(|b| l[..b].chars().count()))
+        .min();
+    if sub_strong.is_some() {
+        return sub_strong;
     }
     let weak = l
         .find("unresolved")
@@ -2391,7 +2394,7 @@ pub(crate) fn decisive_middle_segment(s: &str, budget: usize, count: usize) -> O
     let mut picked: Vec<String> = Vec::new();
     let mut picked_chars = 0usize;
     let mut seg_len = 0usize;
-    for want in [2u8, 1u8] {
+    for want in [3u8, 2u8, 1u8] {
         let mut start = 0usize;
         for chunk in s.split_inclusive('\n') {
             let chunk_len = chunk.chars().count();
@@ -3151,7 +3154,7 @@ fn verify_outcome_line(output: &str) -> String {
     // mention earlier: the outcome line feeds transcripts, the
     // cached-failure signature, and lesson detail, so a benign
     // "failsafe mode engaged" preamble must not mask FAILED.
-    for want in [2u8, 1u8] {
+    for want in [3u8, 2u8, 1u8] {
         for line in output.lines() {
             if decisive_marker_tier(line) == want {
                 return first_line(line);
@@ -6762,6 +6765,20 @@ mod tests {
             "strong decisive line crowded out by weak markers:\n{out}"
         );
         assert!(out.contains("[compacted:"), "elision unquantified:\n{out}");
+        // Sub-tier: panic/assert substrings rank below strong
+        // tokens, so benign "assertions enabled" lines early in
+        // the middle cannot crowd out a real ERROR line either.
+        let mut s2 = "filler line\n".repeat(15);
+        for i in 0..10 {
+            s2.push_str(&format!("assertions enabled {i}\n"));
+        }
+        s2.push_str("ERROR: real failure here\n");
+        s2.push_str(&"tail filler\n".repeat(30));
+        let out2 = compact_head_tail(&s2, 240);
+        assert!(
+            out2.contains("ERROR: real failure here"),
+            "strong-token line crowded out by assert substrings:\n{out2}"
+        );
     }
 
     #[test]
@@ -7325,6 +7342,10 @@ mod tests {
         assert_eq!(verify_outcome_line(out), "test parser ... FAILED");
         let weak_only = "running tests\ntodolist reviewed\nTODO: actual marker\n";
         assert_eq!(verify_outcome_line(weak_only), "TODO: actual marker");
+        // Sub-tier: assert/panic substrings rank below strong
+        // tokens, so a benign preamble mention cannot mask FAILED.
+        let sub_tier = "assertions enabled for parser\ntest parser ... FAILED\n";
+        assert_eq!(verify_outcome_line(sub_tier), "test parser ... FAILED");
     }
 
     #[test]

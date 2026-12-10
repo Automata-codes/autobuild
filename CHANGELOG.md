@@ -8962,6 +8962,32 @@
   hidden oracle checker (agent suite 44
   green; one oracle table typo corrected and
   rerun). Scorecard: 484/492 projects.
+- Decisive sub-tiers rank panic/assert last:
+  mapped from compaction guidance (primary
+  compaction docs, fetched this cycle) —
+  summaries must retain what later turns
+  need. Within the strong tier,
+  `panic`/`assert` matched as substrings, so
+  benign preamble lines ("assertions
+  enabled") ranked beside real `ERROR:`
+  token lines and could mask them in both
+  segment picking and verify outcome
+  selection. Tiers are now 3 (strong token)
+  > 2 (panic/assert substring) > 1 (weak),
+  and `decisive_marker_pos` mirrors that
+  order for oversized-line windows.
+  Assertions added to
+  `compaction_decisive_segment_prioritizes_strong_signals`
+  and `verify_outcome_line_prefers_strong_over_benign_mentions`
+  RED->GREEN. Suites: 366 default / 399 http
+  green (unchanged counts); release http
+  build ok; mock bench with oracles OK then
+  0/2. Dogfood cycle 492 recorded: seeded
+  dice-notation roller CLI from scratch
+  (tools 18, errors 2, tok 228441+38608,
+  cached 121372) — PASS vs a hidden oracle
+  checker (agent suite 31 green).
+  Scorecard: 485/493 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
