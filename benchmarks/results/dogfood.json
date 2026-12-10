@@ -6333,6 +6333,21 @@
       "cost_usd": 0,
       "commit": "b152f0c",
       "features": "edit refuses invalid UTF-8 actionably: read_to_string decode failure now maps to a named Denied refusal (convert with iconv via run_shell, or rewrite wholesale with write_file) instead of an opaque io error, file untouched; valid UTF-8 incl NUL bytes still edits byte-exactly; new test edit_refuses_invalid_utf8_actionably; fresh-project build (expense splitter)"
+    },
+    {
+      "cycle": 447,
+      "date": "2026-12-09",
+      "project": "Duration parser/formatter CLI dur.py + tests from scratch",
+      "checker": "agent suite green (23 tests) plus hidden Decimal oracle: single/multi-component sums in any order with repeats, fractional components and exact ms outputs (1500ms->1.5, 1ms->0.001), canonical format decomposition, 80 randomized expressions matched exactly, sub-millisecond and malformed classes refused as invalid value: duration, bad format inputs, arg errors",
+      "result": "pass",
+      "perf_ms": 85910,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 50582,
+      "completion_tokens": 14600,
+      "cost_usd": 0,
+      "commit": "88a33f9",
+      "features": "retrieval filename-field bonus (BM25F-style): salient tokens appearing term-bounded in a file path add weight*2 flat bonus to that file's content hits, so identical lines in parse_value.rs outrank other.rs; new test relevant_context_filename_match_outranks; fresh-project build (duration CLI)"
     }
   ]
 }

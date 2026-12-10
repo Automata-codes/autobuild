@@ -7780,6 +7780,29 @@
   hidden Fraction oracle (60 randomized
   splits; agent suite green). Scorecard:
   439/447 projects.
+- Retrieval filename-field bonus: mapped
+  from BM25 literature (Okapi BM25 reference,
+  fetched this cycle) — BM25F extends BM25 to
+  multiple weighted fields with per-field
+  importance. Our retrieval scored line
+  content only: identical lines in
+  parse_value.rs and other.rs tied, and the
+  alphabetical tie-break won. Salient tokens
+  appearing term-bounded in a file's path now
+  add a flat weight*2 bonus to that file's
+  hits (same channel as the definition bonus),
+  so the file named for the search target
+  outranks identical content elsewhere. Test
+  `relevant_context_filename_match_outranks`
+  RED->GREEN. Suites: 331 default / 359 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 447
+  recorded: duration parser/formatter CLI from
+  scratch (tools 7, errors 0, tok
+  50582+14600, cached 38700) — PASS vs a hidden
+  Decimal oracle (80 randomized expressions;
+  agent suite 23 green). Scorecard: 440/448
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

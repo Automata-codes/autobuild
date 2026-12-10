@@ -1949,6 +1949,22 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
         }
         let text = String::from_utf8_lossy(&bytes);
         docs_scanned += 1;
+        // BM25F-style filename field: a salient token appearing
+        // in the file's path (term-bounded, dots are boundaries
+        // so `parser` matches parser.rs and src/parser/) is
+        // weighted evidence on top of content, flat like the
+        // definition bonus (weight*2 per matching token).
+        let path_str = path.display().to_string();
+        let path_bonus: Vec<usize> = tokens
+            .iter()
+            .map(|tok| {
+                if token_occurrences(&path_str, tok) > 0 {
+                    weight(tok) * 2
+                } else {
+                    0
+                }
+            })
+            .collect();
         let mut seen_in_file: Vec<bool> = vec![false; tokens.len()];
         for (idx, line) in text.lines().enumerate() {
             if !tokens.iter().any(|t| token_matches(line, t)) {
@@ -1964,7 +1980,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
                 // token; definition-shaped lines may use the
                 // remaining budget up to 40, so a definition after
                 // a mention flood still enters the pool.
-                let bonus = definition_bonus(line, tok);
+                let bonus = definition_bonus(line, tok) + path_bonus[ti];
                 let cap = if bonus > 0 { 40 } else { 32 };
                 if per_token[ti] >= cap {
                     continue;
@@ -7557,6 +7573,28 @@ mod tests {
         assert!(
             repeated < single,
             "saturated tf should outrank single occurrence:\n{ctx}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevant_context_filename_match_outranks() {
+        // BM25F-style field weighting: the filename is a field,
+        // and a file NAMED for the salient token is stronger
+        // evidence than identical content in an unrelated file.
+        // Both lines are byte-identical apart from the path, so
+        // without the field bonus the alphabetical tie-break
+        // puts other.rs first.
+        let dir = std::env::temp_dir().join(format!("ab-relfname-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("parse_value.rs"), "result = parse_value(x)\n").unwrap();
+        std::fs::write(dir.join("other.rs"), "result = parse_value(x)\n").unwrap();
+        let ctx = relevant_context(&dir, "fix the parse_value bug");
+        let named = ctx.find("parse_value.rs").expect("named-file line missing");
+        let other = ctx.find("other.rs").expect("other-file line missing");
+        assert!(
+            named < other,
+            "filename match should outrank identical content:\n{ctx}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
