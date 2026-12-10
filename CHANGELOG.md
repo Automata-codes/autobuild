@@ -6804,6 +6804,33 @@
   probes (exit propagation, signal footer,
   binary passthrough, not-found 127).
   Scorecard: 404/411 projects.
+- Direct shell runs report honest outcomes:
+  mapped from the frontier agents/errors
+  guidance (frontier provider docs, fetched
+  this cycle) — inspect structured errors and
+  check completed actions before retrying; a
+  completed-looking response must not hide a
+  failed operation. The direct `run` grammar
+  summarized every outcome as "Command
+  finished." and recorded no failure lesson,
+  even on nonzero exits (the cycle-410
+  footer's summary-level twin). It now uses
+  the status-returning shell call:
+  "Command finished." only on exit 0,
+  otherwise "Command failed (exit N).",
+  timed-out, or killed-by-signal — and such
+  runs record a `direct_failed` lesson.
+  Test extended in
+  `direct_run_accepts_common_commands_but_not_sentences`.
+  Suites unchanged: 307 default / 333 http
+  green; mock bench with oracles OK then 0/2.
+  Dogfood cycle 411 recorded: manifest task
+  runner CLI from scratch (tools 8, errors 0,
+  tok 45959+14329, cached 30880) — PASS vs
+  hidden probes (stop vs keep-going side
+  effects, exit propagation, signal footer,
+  whole-manifest prevalidation).
+  Scorecard: 405/412 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

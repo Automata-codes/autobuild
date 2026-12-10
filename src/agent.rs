@@ -480,8 +480,17 @@ impl<'a> Agent<'a> {
         } else if let Some(rest) = run_rest {
             plan.push("Run shell command (opt-in only)".into());
             tool_calls = 1;
-            match tools::run_shell(ws, rest.trim(), self.cfg.allow_shell, self.cfg.shell_timeout) {
-                Ok(out) => ("Command finished.".into(), Some(out)),
+            match tools::run_shell_status(ws, rest.trim(), self.cfg.allow_shell, self.cfg.shell_timeout)
+            {
+                Ok((out, Some(0))) => ("Command finished.".into(), Some(out)),
+                Ok((out, Some(c))) => (format!("Command failed (exit {c})."), Some(out)),
+                Ok((out, None)) => {
+                    if out.contains("timed out after") {
+                        ("Command timed out.".into(), Some(out))
+                    } else {
+                        ("Command failed (killed by signal).".into(), Some(out))
+                    }
+                }
                 Err(e) => (format!("Shell blocked: {e}"), None),
             }
         } else {
@@ -508,6 +517,8 @@ impl<'a> Agent<'a> {
             "Write syntax:",
             "Not appended:",
             "Append syntax:",
+            "Command failed",
+            "Command timed out.",
         ]
         .iter()
         .any(|p| summary.starts_with(p));
@@ -4653,9 +4664,12 @@ mod tests {
         // reach the model loop, not a shell badly parsing English.
         let dir = std::env::temp_dir().join(format!("ab-rungrammar-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
         let mut cfg = Config::default();
         cfg.workspace = dir.clone();
         cfg.allow_shell = true;
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        cfg.lessons_trusted = true;
         let mut agent = Agent::with_provider(
             Box::new(crate::provider::MockProvider {
                 model: "t".to_string(),
@@ -4675,6 +4689,27 @@ mod tests {
             r2.tool_output.as_deref(),
             Some("grammar-ok\n[exit 0]\n"),
             "echo via direct run"
+        );
+        assert_eq!(r2.summary, "Command finished.");
+        // A nonzero direct run must not summarize as finished:
+        // the outcome (exit code) belongs in the summary, and
+        // the failure belongs in episodic memory.
+        let r2b = agent.run("run python3 -c \"import sys; sys.exit(3)\"", true);
+        assert!(
+            r2b.summary.starts_with("Command failed (exit 3)"),
+            "nonzero direct run misreported: {}",
+            r2b.summary
+        );
+        assert!(
+            r2b.tool_output.as_deref().unwrap_or("").contains("[exit 3]"),
+            "exit footer lost: {:?}",
+            r2b.tool_output
+        );
+        let lessons =
+            std::fs::read_to_string(dir.join(".autobuild/lessons.md")).unwrap_or_default();
+        assert!(
+            lessons.contains("direct_failed") && lessons.contains("exit 3"),
+            "nonzero direct run not recorded as failure:\n{lessons}"
         );
         let r3 = agent.run("run the test suite and fix the failures", true);
         assert!(

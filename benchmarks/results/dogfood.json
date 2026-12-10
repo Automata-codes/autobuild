@@ -5793,6 +5793,21 @@
       "cost_usd": 0,
       "commit": "7946bab",
       "features": "shell tool output carries an [exit N] footer (signal/timeout forms stated) so quiet failures are visible to the model, and MCP autobuild_run maps nonzero exits to isError=true with output preserved; tests shell_output_carries_exit_code + shell_nonzero_exit_is_tool_error_with_footer (+ direct-run pin updated); fresh-project build (runcheck CLI)"
+    },
+    {
+      "cycle": 411,
+      "date": "2026-12-09",
+      "project": "Manifest task-runner CLI (taskrun.py + tests) from scratch",
+      "checker": "agent suite green (37 tests) plus hidden black-box probes: stop-on-first-failure vs --keep-going via side-effect files, exit-code propagation (3/7/127), SIGTERM footer + rc143, stdout/stderr pass-through in manifest cwd, whole-manifest prevalidation with exact line numbers and nothing run, missing/non-UTF-8 errors",
+      "result": "pass",
+      "perf_ms": 45975,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 45959,
+      "completion_tokens": 14329,
+      "cost_usd": 0,
+      "commit": "4a7961f",
+      "features": "direct run grammar reports honest outcomes: summaries are Command finished. only on exit 0, else Command failed (exit N)./timed out/killed-by-signal, and nonzero direct runs record a direct_failed lesson with the exit code; test extended in direct_run_accepts_common_commands_but_not_sentences; fresh-project build (task runner CLI)"
     }
   ]
 }
