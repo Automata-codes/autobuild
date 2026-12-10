@@ -452,23 +452,54 @@ impl<'a> Agent<'a> {
                 }
             }
         } else if let Some(rest) = grep_rest {
-            let needle = rest.trim().to_string();
-            plan.push(format!("Search workspace text for {needle:?} (read-only)"));
-            tool_calls = 1;
-            match tools::grep_capped(ws, &needle, 50) {
-                Ok((hits, truncated)) => {
-                    let n = tools::real_hit_count(&hits);
-                    let body = if hits.is_empty() {
-                        "(no matches)".to_string()
-                    } else if truncated {
-                        format!("{}\n{}", tools::cap_marker(n + 1, 50, "matches"), hits.join("\n"))
+            // Scoped form: `grep <needle> in <path>` where the
+            // suffix after the last " in " is a single path-like
+            // token (or an existing in-workspace directory).
+            // Anything else keeps the whole rest as the needle.
+            let (needle, scope_path) = match rest.rfind(" in ") {
+                Some(idx) => {
+                    let (prefix, suffix_with_in) = rest.split_at(idx);
+                    let suffix = suffix_with_in[4..].trim();
+                    if !prefix.trim().is_empty()
+                        && !suffix.is_empty()
+                        && !suffix.contains(char::is_whitespace)
+                        && (looks_like_path(suffix)
+                            || tools::resolve_dir_in_workspace(ws, Some(suffix)).is_ok())
+                    {
+                        (prefix.trim().to_string(), Some(suffix.to_string()))
                     } else {
-                        hits.join("\n")
-                    };
-                    plan.push(format!("Report {n} match(es)"));
-                    (format!("Found {n} match(es) for {needle:?}."), Some(body))
+                        (rest.trim().to_string(), None)
+                    }
                 }
+                None => (rest.trim().to_string(), None),
+            };
+            plan.push(match &scope_path {
+                Some(p) => format!("Search {p} text for {needle:?} (read-only)"),
+                None => format!("Search workspace text for {needle:?} (read-only)"),
+            });
+            tool_calls = 1;
+            let resolved_root: Result<std::path::PathBuf, crate::sandbox::ToolError> =
+                match &scope_path {
+                    None => Ok(ws.to_path_buf()),
+                    Some(p) => tools::resolve_dir_in_workspace(ws, Some(p)),
+                };
+            match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
+                Ok(root) => match tools::grep_capped(&root, &needle, 50) {
+                    Ok((hits, truncated)) => {
+                        let n = tools::real_hit_count(&hits);
+                        let body = if hits.is_empty() {
+                            "(no matches)".to_string()
+                        } else if truncated {
+                            format!("{}\n{}", tools::cap_marker(n + 1, 50, "matches"), hits.join("\n"))
+                        } else {
+                            hits.join("\n")
+                        };
+                        plan.push(format!("Report {n} match(es)"));
+                        (format!("Found {n} match(es) for {needle:?}."), Some(body))
+                    }
+                    Err(e) => (format!("Search failed: {e}"), None),
+                },
             }
         } else if let Some(rest) = edit_rest {
             match parse_edit(rest) {
@@ -7955,6 +7986,51 @@ mod tests {
         assert!(
             texts.iter().any(|t| t == "mutated"),
             "read after mutating verify served stale cache: {texts:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grep_with_path_scopes_search() {
+        // Direct-grammar parity with the grep path argument:
+        // `grep <needle> in <path>` (path-like single-token suffix)
+        // searches just that subtree without a model round-trip;
+        // bad scopes fail by name instead of searching nowhere.
+        let dir = std::env::temp_dir().join(format!("ab-grepdirect-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("pkg/sub")).unwrap();
+        std::fs::create_dir_all(dir.join("other")).unwrap();
+        std::fs::write(dir.join("pkg/sub/a.txt"), "needle in sub\n").unwrap();
+        std::fs::write(dir.join("other/b.txt"), "needle in other\n").unwrap();
+        std::fs::write(dir.join("root.txt"), "needle at root\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep needle in pkg/sub", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("a.txt"), "scoped direct grep lost hit:\n{out}");
+        assert!(!out.contains("b.txt"), "direct grep not scoped:\n{out}");
+        assert!(!out.contains("root.txt"), "direct grep not scoped:\n{out}");
+        assert!(
+            r.summary.contains("Found 1 match(es) for \"needle\""),
+            "scoped summary missing:\n{}",
+            r.summary
+        );
+        let r = agent.run("grep needle in no/such", true);
+        assert!(
+            r.summary.starts_with("Search failed:") && r.summary.contains("not a directory"),
+            "missing scope not refused by name:\n{}",
+            r.summary
+        );
+        let r = agent.run("grep needle in ../outside", true);
+        assert!(
+            r.summary.starts_with("Search failed:") && r.summary.contains("outside workspace"),
+            "escape scope not refused by name:\n{}",
+            r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

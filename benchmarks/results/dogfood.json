@@ -6678,6 +6678,21 @@
       "cost_usd": 0,
       "commit": "b4cf182",
       "features": "direct-list path parity: typed list/ls <path> (single path-like token) now scopes the direct listing to that jailed subdirectory with Directory-scoped summary and named List failed: refusals (missing/file/escape) recorded as lessons, mirroring list_files path on model/MCP surfaces while natural-language requests still fall through to the model; new test direct_list_with_path_scopes_listing; fresh-project build (Rust wordfreq)"
+    },
+    {
+      "cycle": 470,
+      "date": "2026-12-10",
+      "project": "CSV column-statistics CLI csvstat.py + tests from scratch",
+      "checker": "agent suite green (24 tests) plus hidden Fraction oracle: exact mixed-table stats, half-up mean ties, decimal normalization, quoted comma/newline cells, 30 randomized tables matched exactly, header/row/file/arg error classes; first checker run had a harness argv-wrapping bug, corrected and rerun in full",
+      "result": "pass",
+      "perf_ms": 68849,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 58359,
+      "completion_tokens": 19528,
+      "cost_usd": 0,
+      "commit": "f218649",
+      "features": "direct grep path parity: typed grep <needle> in <path> (path-like or existing-directory suffix after the last in) now scopes the direct search to that jailed subtree with named Search failed: refusals for missing/file/escape scopes, mirroring grep path on model/MCP surfaces while unscoped and phrase needles keep working; new test direct_grep_with_path_scopes_search; fresh-project build (csvstat)"
     }
   ]
 }

@@ -8386,6 +8386,36 @@
   hidden checker (agent suite 45 green; one
   checker-harness argv bug corrected and
   rerun). Scorecard: 462/470 projects.
+- Direct `grep <needle> in <path>` scopes
+  the search: mapped from tool-interface
+  guidance (primary MCP tools docs, fetched
+  this cycle) — tools are model-controlled
+  via declared schemas, servers must
+  validate inputs, and execution errors
+  should be actionable so callers can
+  self-correct. The model/MCP `grep` gained
+  a narrowing `path`, but the typed direct
+  grammar searched the whole workspace for
+  the entire rest string. Now a trailing
+  ` in <path>` (single path-like token or
+  existing in-workspace directory after the
+  last ` in `) scopes the direct search to
+  that jailed subtree with the plan line
+  naming the scope; missing/file/escape
+  scopes fail by name as `Search failed:`,
+  and unscoped/phrase needles behave as
+  before. Test
+  `direct_grep_with_path_scopes_search`
+  RED->GREEN. Suites: 352 default / 381 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 470
+  recorded: CSV column-statistics CLI from
+  scratch (tools 8, errors 0, tok
+  58359+19528, cached 44704) — PASS vs a
+  hidden Fraction oracle (agent suite 24
+  green; one checker-harness argv bug
+  corrected and rerun). Scorecard: 463/471
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
