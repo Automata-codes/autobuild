@@ -7278,6 +7278,21 @@
       "cost_usd": 0,
       "commit": "605a57a",
       "features": "undo reports skipped restores by name: new undo_last_turn_report returns (restored, skipped) with legacy undo_last_turn delegating; REPL /undo and counted /undo N print a restored-the-turn-but-skipped-N-files warning (names clipped at 200) instead of silently dropping failures or claiming nothing to undo; new test undo_report_names_skipped_restores (read-only target); fresh-project build (rust caesar CLI)"
+    },
+    {
+      "cycle": 510,
+      "date": "2026-12-10",
+      "project": "Exact-decimal grade calculator CLI grade.py + tests from scratch",
+      "checker": "agent suite green (33 tests) plus hidden oracle checker: independent Fraction/Decimal oracle matched exact percent/letter on handcrafted and 80 randomized pairs, half-up ties and band boundaries decided on rounded percent, validation order (earned syntax, possible syntax, ranges), syntax/range rejections, arg errors",
+      "result": "pass",
+      "perf_ms": 56862,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 41821,
+      "completion_tokens": 13358,
+      "cost_usd": 0,
+      "commit": "23c5ee6",
+      "features": "effectively-empty checkers refuse at startup by name: checker_effectively_empty AST-parses check.py and treats empty/whitespace/comment-only/docstring-only files as empty (all exit 0 vacuously - whitespace/comment forms slipped past the old size==0 check and would pass every agent); unparseable files keep old fail-at-checker behavior; new CheckerEmptinessTests (4 tests), bench unit tests 47->51 green; fresh-project build (grade calculator)"
     }
   ]
 }

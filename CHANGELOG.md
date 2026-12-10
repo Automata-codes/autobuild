@@ -9422,6 +9422,30 @@
   78590+38310, cached 50068) — PASS vs a
   hidden oracle checker (cargo test 15
   green). Scorecard: 502/510 projects.
+- Effectively-empty checkers refuse at
+  startup: mapped from task-format guidance
+  (primary task-framework docs, fetched
+  this cycle) — a task is instruction +
+  environment + test script, and the test
+  script must actually test. Startup already
+  refused zero-byte check.py, but a
+  whitespace/comment-only or docstring-only
+  checker (size > 0) exits 0 in Python and
+  would pass every agent vacuously.
+  `checker_effectively_empty` AST-parses the
+  checker and refuses those forms by name at
+  startup; unparseable files keep the old
+  fail-at-checker-stage behavior. New
+  `CheckerEmptinessTests` RED->GREEN; bench
+  unit tests 47 -> 51 green. Rust suites:
+  377 default / 410 http green; mock bench
+  with oracles OK then 0/2. Dogfood cycle 510
+  recorded: exact-decimal grade calculator
+  CLI from scratch (tools 6, errors 0, tok
+  41821+13358, cached 32684) — PASS vs a
+  hidden Fraction oracle checker (agent
+  suite 33 green). Scorecard: 503/511
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -21,6 +21,41 @@ run_bench = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(run_bench)
 
 
+class CheckerEmptinessTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="bench-checker-empty-"))
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _check(self, text):
+        p = self.tmp / "check.py"
+        p.write_text(text, encoding="utf-8")
+        return run_bench.checker_effectively_empty(p)
+
+    def test_whitespace_and_comment_only_are_empty(self):
+        # Size > 0 but no executable code: exits 0 vacuously, so
+        # every agent would PASS. The startup size==0 check alone
+        # misses these forms.
+        self.assertTrue(self._check(""))
+        self.assertTrue(self._check("\n\n   \n\t\n"))
+        self.assertTrue(self._check("# just a comment\n# another\n"))
+
+    def test_docstring_only_is_empty(self):
+        self.assertTrue(self._check('"""only documentation"""\n'))
+
+    def test_real_checker_is_not_empty(self):
+        self.assertFalse(self._check("assert False\n"))
+        self.assertFalse(self._check("import sys\nsys.exit(1)\n"))
+        self.assertFalse(self._check('"""doc"""\nassert True\n'))
+
+    def test_unparseable_is_not_empty(self):
+        # Syntax errors keep the old behavior (checker stage
+        # fails the task); only provably code-free files refuse
+        # at startup.
+        self.assertFalse(self._check("def broken(:\n"))
+
+
 class VerifyOracleTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="bench-oracle-test-"))

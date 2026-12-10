@@ -14,6 +14,7 @@ Usage:
   python3 benchmarks/run_bench.py --provider mock --tasks fix-average add-slugify
 """
 import argparse
+import ast
 import json
 import os
 import re
@@ -249,6 +250,28 @@ def load_task_limits(task_id: str, task_dir: Path) -> dict:
                 f"task {task_id}: limits.json {key} must be an integer in {lo}..{hi}"
             )
     return data
+
+
+def checker_effectively_empty(path: Path) -> bool:
+    """True when a checker has no executable code: empty,
+    whitespace/comment-only, or docstring-only files all exit 0
+    in Python, so every agent would vacuously PASS (the old
+    size==0 startup check missed the latter two forms).
+    Unparseable files return False: they fail noisily at the
+    checker stage under the old behavior, not vacuously."""
+    try:
+        tree = ast.parse(path.read_text(encoding="utf-8"))
+    except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
+        return False
+    body = list(tree.body)
+    if (
+        body
+        and isinstance(body[0], ast.Expr)
+        and isinstance(body[0].value, ast.Constant)
+        and isinstance(body[0].value.value, str)
+    ):
+        body = body[1:]
+    return not body
 
 
 def verify_oracle(task_id: str, task_dir: Path, timeout: int = 120) -> bool:
@@ -579,7 +602,7 @@ def main() -> int:
         with open(TASKS_DIR / t / "prompt.txt", "rb") as f:
             if not f.read(MAX_PROMPT_BYTES + 1).strip():
                 empty.append(f"{t}/prompt.txt")
-        if (TASKS_DIR / t / "check.py").stat().st_size == 0:
+        if checker_effectively_empty(TASKS_DIR / t / "check.py"):
             empty.append(f"{t}/check.py")
     if empty:
         raise SystemExit(f"task file(s) empty: {empty}")
