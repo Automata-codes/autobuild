@@ -405,8 +405,10 @@ impl<'a> Agent<'a> {
         let mut list_mtime_err: Option<String> = None;
         let mut list_empty_only: Option<bool> = None;
         let mut list_empty_err: Option<String> = None;
+        let mut list_exec_only: Option<bool> = None;
+        let mut list_exec_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..16 {
+        for _ in 0..18 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -682,6 +684,34 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_exec_only.is_none() && list_exec_err.is_none() {
+                if last == "executable_only" {
+                    list_exec_only = Some(true);
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    continue;
+                }
+                if let Some(v) = last.strip_prefix("executable_only=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    match v {
+                        "true" => list_exec_only = Some(true),
+                        "false" => list_exec_only = Some(false),
+                        _ => {
+                            list_exec_err = Some(format!(
+                                "invalid executable_only value {v:?} (expected executable_only=true or executable_only=false)"
+                            ));
+                        }
+                    }
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -723,6 +753,8 @@ impl<'a> Agent<'a> {
             || list_mtime_err.is_some()
             || list_empty_only.is_some()
             || list_empty_err.is_some()
+            || list_exec_only.is_some()
+            || list_exec_err.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -833,6 +865,8 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_empty_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_exec_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else {
                     match &list_path_rest {
                         None => Ok(ws.to_path_buf()),
@@ -841,9 +875,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false)) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false)) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -911,6 +945,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_empty_marker(empty_skipped)
+                        ));
+                    }
+                    if exec_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_exec_marker(exec_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -2802,7 +2842,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -2926,6 +2966,12 @@ impl<'a> Agent<'a> {
                         "empty_only",
                         "{\"empty_only\":true}",
                     )?;
+                    let executable_only = invalid_bool_arg(
+                        args,
+                        "list_files",
+                        "executable_only",
+                        "{\"executable_only\":true}",
+                    )?;
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let depth_opt = if let Some(d) = depth {
@@ -2935,7 +2981,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -2952,6 +2998,7 @@ impl<'a> Agent<'a> {
                             min_mtime,
                             max_mtime,
                             empty_only,
+                            executable_only,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -3015,6 +3062,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_empty_marker(empty_skipped)
+                        ));
+                    }
+                    if exec_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_exec_marker(exec_skipped)
                         ));
                     }
                     Ok(body)
@@ -10433,6 +10486,42 @@ mod tests {
     }
 
     #[test]
+    fn list_files_exec_argument() {
+        // Executable listing (cycle 583): executable_only
+        // keeps entries with any execute bit (directories
+        // count) with disclosure; wrong-typed values refuse.
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ab-listexecagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("run.sh"), "x").unwrap();
+        std::fs::set_permissions(dir.join("run.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(dir.join("plain.txt"), "x").unwrap();
+        std::fs::set_permissions(dir.join("plain.txt"), std::fs::Permissions::from_mode(0o644)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"executable_only":true}"#), true, &mut cache);
+        assert!(out.contains("run.sh"), "executable_only kept missing:\n{out}");
+        assert!(out.lines().any(|l| l.ends_with("sub/")), "executable dir missing:\n{out}");
+        assert!(!out.contains("plain.txt"), "executable_only leaked plain:\n{out}");
+        assert!(out.contains("executable filter"), "exec exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"executable_only":"yes"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: executable_only"), "wrong-type executable_only not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_reverse_argument() {
         // Reverse-order listing (cycle 571): reverse=true
         // flips the sorted order for any sort key (the ls -r
@@ -13455,6 +13544,41 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("empty_only"),
             "direct empty_only=x summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_exec_token() {
+        // Direct-grammar executable parity for list (cycle
+        // 583): trailing bare executable_only scopes to
+        // entries with any execute bit; malformed values
+        // fail by name.
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ab-listdirectexec-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("run.sh"), "x").unwrap();
+        std::fs::set_permissions(dir.join("run.sh"), std::fs::Permissions::from_mode(0o755)).unwrap();
+        std::fs::write(dir.join("plain.txt"), "x").unwrap();
+        std::fs::set_permissions(dir.join("plain.txt"), std::fs::Permissions::from_mode(0o644)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list executable_only", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("run.sh"), "direct executable_only kept missing:\n{out}");
+        assert!(!out.contains("plain.txt"), "direct executable_only leaked plain:\n{out}");
+        assert!(out.contains("executable filter"), "direct exec exclusion undisclosed:\n{out}");
+        let r = agent.run("list executable_only=x", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("executable_only"),
+            "direct executable_only=x summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

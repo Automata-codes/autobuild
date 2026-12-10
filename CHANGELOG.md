@@ -11724,6 +11724,34 @@
   output incl. 120 randomized CIDRs, all
   33 prefixes, 150 mutations).
   Scorecard: 573/583 projects.
+- `list_files` gains executable filter:
+  mapped from `find -perm /111` (verified
+  locally). Agent and MCP list now accept
+  `executable_only` and the direct grammar a
+  bare or `=true|false` trailing token (any
+  order with the existing list tokens;
+  malformed values fail by name):
+  non-executable entries are skipped after
+  the empty filter with a twelfth exact
+  count in `list_files_capped_filtered` and
+  a shared `list_exec_marker` disclosure.
+  Executability is any execute bit in the
+  entry's own `symlink_metadata` mode
+  (directories count; symlinks report their
+  own mode like `stat`). Schema property,
+  description, and `/tools` syntax updated.
+  Tests `list_exec_option`,
+  `list_files_exec_argument`, `list_exec_tool`,
+  and `direct_list_exec_token` RED->GREEN.
+  Suites: 548 default / 581 http green;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 583 recorded:
+  MD5 checksums CLI from scratch (tools 7,
+  errors 0, tok 75061+17146, cached 51360)
+  — PASS vs a hidden oracle checker (agent
+  suite 38 green; exact output incl. 60
+  randomized check scenarios).
+  Scorecard: 574/584 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

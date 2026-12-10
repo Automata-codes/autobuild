@@ -8373,6 +8373,21 @@
       "cost_usd": 0,
       "commit": "39054c9",
       "features": "list_files gains empty filter: optional empty_only (the find -empty sense) on agent+MCP list plus bare/=true/=false trailing token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after the mtime range with an eleventh exact count in list_files_capped_filtered and a shared list_empty_marker disclosure; emptiness is zero-byte regular files and entry-less directories via symlink_metadata (symlinks never followed, never empty). Schema property, description, and /tools syntax updated. Tests list_empty_option, list_files_empty_argument, list_empty_tool, direct_list_empty_token RED->GREEN. Suites now 544 default / 577 http green; release http build ok; mock oracles OK then 0/2. Dogfood: IPv4 subnet calculator (tools 6, errors 0, tok 53939+17576, cached 39096, reasoning 12324) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 583,
+      "date": "2026-12-10",
+      "project": "MD5 checksums CLI checksums.py (hash/check modes) + tests from scratch",
+      "checker": "agent suite green (38 tests) plus hidden oracle checker: independent hashlib oracle matched exact hash output on known vectors, binary contents and 30 randomized files; check mode matched stdout/stderr/exit codes on OK/FAILED/missing/malformed/CRLF/blank-line/leading-space-name cases and 60 randomized mixed scenarios with listfile-relative resolution from a different cwd; two checker construction bugs (call signature, relative script path under changed cwd) corrected with reruns",
+      "result": "pass",
+      "perf_ms": 78253,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 75061,
+      "completion_tokens": 17146,
+      "cost_usd": 0,
+      "commit": "5f3ca7f",
+      "features": "list_files gains executable filter: optional executable_only (the find -perm /111 sense) on agent+MCP list plus bare/=true/=false trailing token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after the empty filter with a twelfth exact count in list_files_capped_filtered and a shared list_exec_marker disclosure; executability is any execute bit in the entry own symlink_metadata mode (directories count, symlinks report their own mode like stat). Schema property, description, and /tools syntax updated. Tests list_exec_option, list_files_exec_argument, list_exec_tool, direct_list_exec_token RED->GREEN. Suites now 548 default / 581 http green; release http build ok; mock oracles OK then 0/2. Dogfood: MD5 checksums CLI (tools 7, errors 0, tok 75061+17146, cached 51360, reasoning 9955) PASS vs hidden oracle"
     }
   ]
 }
