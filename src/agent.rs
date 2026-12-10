@@ -1908,7 +1908,7 @@ fn compact_undo_journal(ws: &Path) {
     }
 }
 
-fn load_undo_frames(ws: &Path) -> Vec<Vec<(String, Option<Vec<u8>>)>> {
+pub(crate) fn load_undo_frames(ws: &Path) -> Vec<Vec<(String, Option<Vec<u8>>)>> {
     use std::io::{Read as _, Seek as _, SeekFrom};
     if undo_journal_blocked(ws) {
         return Vec::new();

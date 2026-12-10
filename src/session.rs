@@ -282,6 +282,23 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
             return;
         }
     }
+    // Undo-journal state (doctor parity): a persisted journal
+    // means the previous process's last turn can still be
+    // rewound — say so at startup, presence-only.
+    let undo_depth = crate::agent::load_undo_frames(&cfg.workspace).len();
+    if undo_depth > 0
+        && writeln!(
+            out,
+            "  {}",
+            theme::paint(
+                theme::TEXT_FAINT,
+                &format!("undo: {undo_depth} turn(s) undoable — /undo restores the last turn's edits")
+            )
+        )
+        .is_err()
+    {
+        return;
+    }
     let mut agent = Agent::new(cfg);
     // Resume: turns persisted by earlier processes re-enter history
     // (bounded to the last 6) instead of starting with amnesia.
@@ -917,8 +934,18 @@ pub fn doctor(cfg: &Config) -> String {
     } else {
         String::new()
     };
+    // Undo-journal state (presence-only, like notes/sessions):
+    // a persisted journal means the last turn can still be
+    // rewound after a restart — recovery state should be
+    // visible before it is needed. Bounded tail load.
+    let undo_depth = crate::agent::load_undo_frames(&cfg.workspace).len();
+    let undo_suffix = if undo_depth > 0 {
+        format!(" undo={undo_depth} turn(s) undoable (/undo)")
+    } else {
+        String::new()
+    };
     format!(
-        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}",
+        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}",
         workspace_display_for(&cfg.workspace),
         provider,
         model_display_for(&cfg.model),
@@ -1211,6 +1238,28 @@ mod tests {
     }
 
     #[test]
+    fn splash_shows_undo_state() {
+        // Startup parity with doctor: a persisted undo journal
+        // is announced on the splash so the operator knows the
+        // last turn can still be rewound after a restart.
+        let dir = std::env::temp_dir().join(format!("ab-splashundo-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        std::fs::write(
+            dir.join(".autobuild/undo.jsonl"),
+            "{\"path\":\"a.txt\",\"exists\":true,\"data_b64\":\"aGVsbG8K\"}\n{\"frame\":true}\n",
+        )
+        .unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut input = std::io::Cursor::new(b"/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("undo: 1 turn(s) undoable"), "undo state unmarked:\n{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn splash_shows_notes_state() {
         // Doctor (342) and the resume plan (343) state the
         // notes/checklist state; the REPL splash - the third
@@ -1480,6 +1529,27 @@ mod tests {
         let line = doctor(&cfg);
         assert!(line.contains("sessions=blocked"), "blocked store unmarked: {line}");
         assert!(!line.contains("sessions=0"), "blocked store mislabeled as empty: {line}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn doctor_shows_undo_state() {
+        // Recovery state must be visible before it is needed:
+        // a persisted undo journal shows its depth in doctor
+        // (presence-only segment, like notes/sessions); absent
+        // journal stays silent (the norm).
+        let dir = std::env::temp_dir().join(format!("ab-doctorundo-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        assert!(!doctor(&cfg).contains("undo="), "phantom undo segment");
+        std::fs::write(
+            dir.join(".autobuild/undo.jsonl"),
+            "{\"path\":\"a.txt\",\"exists\":true,\"data_b64\":\"aGVsbG8K\"}\n{\"frame\":true}\n",
+        )
+        .unwrap();
+        let line = doctor(&cfg);
+        assert!(line.contains("undo=1"), "undo depth unmarked: {line}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

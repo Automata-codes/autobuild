@@ -8071,6 +8071,29 @@
   hidden flood-fill oracle (50 randomized
   grids; agent suite 65 green). Scorecard:
   450/458 projects.
+- Doctor/splash surface undo depth: mapped
+  from context-window guidance (provider
+  context-window docs, fetched this cycle)
+  — what survives and what state exists
+  should be visible at startup (/context
+  parity). The persisted undo journal
+  (cycle 456) was invisible until /undo was
+  typed: doctor now appends a presence-only
+  undo=N segment and the splash prints an
+  undo line when a journal exists (bounded
+  tail load, absent journal silent like
+  notes/sessions). Tests
+  `doctor_shows_undo_state` +
+  `splash_shows_undo_state` RED->GREEN.
+  Suites: 341 default / 369 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 458
+  recorded: invoice calculator CLI from
+  scratch (tools 7, errors 0, tok
+  63686+28090, cached 49068) — PASS vs a
+  hidden Fraction oracle (60 randomized
+  invoices; agent suite 46 green). Scorecard:
+  451/459 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

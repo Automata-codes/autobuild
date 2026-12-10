@@ -6498,6 +6498,21 @@
       "cost_usd": 0,
       "commit": "3fa4240",
       "features": "undo journal compacts past its 16MiB cap: appending a frame past the cap rewrites the journal from tail-loaded live frames only (atomic temp+rename, best-effort), so the on-disk journal stays bounded in long-lived workspaces while replay semantics are unchanged; small journals untouched; new test undo_journal_compacts_past_cap; fresh-project build (grid analyzer)"
+    },
+    {
+      "cycle": 458,
+      "date": "2026-12-09",
+      "project": "Invoice calculator CLI invoice.py + tests from scratch",
+      "checker": "agent suite green (46 tests) plus hidden Fraction oracle: discount/tax/both pipelines exact incl half-cent boundary rounding up/down at both stages, zero-price and full-discount edges, empty items, 60 randomized invoices matched exactly, every schema and flag error class with exact messages",
+      "result": "pass",
+      "perf_ms": 94189,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 63686,
+      "completion_tokens": 28090,
+      "cost_usd": 0,
+      "commit": "4841d25",
+      "features": "doctor and splash surface undo depth: presence-only undo=N segment in doctor and an undo splash line when a persisted journal exists, so recovery state is visible before it is needed (bounded tail load, absent journal silent); new tests doctor_shows_undo_state + splash_shows_undo_state; fresh-project build (invoice calculator)"
     }
   ]
 }
