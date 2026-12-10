@@ -255,8 +255,11 @@ def verify_oracle(task_id: str, task_dir: Path, timeout: int = 120) -> bool:
     """Run a task's oracle.py in a scratch copy of its input and
     require check.py to pass there (Terminal-Bench-style task
     integrity: a checker no reference solution passes would
-    otherwise surface only as agent failures). Raises SystemExit
-    naming the task on any failure; the scratch dir is removed.
+    otherwise surface only as agent failures). Also requires the
+    checker to FAIL on a pristine copy of the input (negative
+    control): a verifier that passes untouched cannot tell a
+    solution from doing nothing. Raises SystemExit naming the
+    task on any failure; scratch dirs are removed.
     """
     oracle = task_dir / "oracle.py"
     if not oracle.is_file():
@@ -277,6 +280,37 @@ def verify_oracle(task_id: str, task_dir: Path, timeout: int = 120) -> bool:
         # compile-heavy tasks at cohort startup.
         limits = load_task_limits(task_id, task_dir)
         oracle_timeout = limits.get("timeout_sec", timeout)
+        checker_timeout = limits.get("checker_timeout_sec", 660)
+        # Negative control (evaluator integrity): the checker must
+        # REJECT the untouched input in a pristine scratch copy.
+        # A verifier that passes with no solution applied cannot
+        # distinguish agent work from doing nothing, and would
+        # otherwise inflate every score for the task. A timeout on
+        # the pristine copy counts as rejection here; the positive
+        # oracle control below still refuses a checker that only
+        # ever times out.
+        neg = Path(tempfile.mkdtemp(prefix=f"autobuild-oracle-neg-{task_id}-"))
+        try:
+            nsrc = task_dir / "input"
+            if nsrc.is_dir():
+                shutil.copytree(nsrc, neg, dirs_exist_ok=True)
+            neg_env = dict(os.environ)
+            neg_env["PYTHONPATH"] = str(neg) + os.pathsep + neg_env.get("PYTHONPATH", "")
+            try:
+                nrc, _nout = run_group(
+                    isolated_checker_cmd(task_dir / "check.py", neg),
+                    timeout=checker_timeout, cwd=neg, env=neg_env,
+                )
+            except subprocess.TimeoutExpired:
+                nrc = "timeout"
+            if nrc == 0:
+                raise SystemExit(
+                    f"task {task_id}: checker passes on unmodified input "
+                    f"(negative control failed): a verifier must reject "
+                    f"the untouched input before the oracle run is meaningful"
+                )
+        finally:
+            shutil.rmtree(neg, ignore_errors=True)
         try:
             rc, out = run_group(
                 [sys.executable, str(oracle)], timeout=oracle_timeout, cwd=work, env=env
@@ -287,7 +321,6 @@ def verify_oracle(task_id: str, task_dir: Path, timeout: int = 120) -> bool:
             raise SystemExit(
                 f"task {task_id}: oracle failed (rc={rc}): {redact(out.strip())[-500:]}"
             )
-        checker_timeout = limits.get("checker_timeout_sec", 660)
         try:
             crc, cout = run_group(
                 isolated_checker_cmd(task_dir / "check.py", work),

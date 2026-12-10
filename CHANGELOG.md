@@ -8270,6 +8270,38 @@
   39260+19166, cached 30648) — PASS vs a
   hidden exact-HTML checker (agent suite 30
   green). Scorecard: 458/466 projects.
+- Bench oracles gain a negative control:
+  mapped from task-verifier integrity
+  guidance (primary task-format docs,
+  fetched this cycle) — a task is an
+  instruction plus a verifier test script
+  plus a reference solution, and the
+  verifier defines completion. Our
+  `--verify-oracles` proved a checker
+  ACCEPTS the reference solution but never
+  that it REJECTS the untouched input, so a
+  trivially-passing checker would verify
+  cleanly and inflate every agent score.
+  `verify_oracle` now first runs the checker
+  on a pristine scratch copy of the input
+  and refuses by name when it passes there
+  (a timeout there counts as rejection; the
+  positive oracle control still refuses
+  always-timeout checkers). All 9 real tasks
+  were verified to reject pristine input and
+  accept their oracle. Test
+  `test_checker_passing_on_unmodified_input_refused`
+  RED->GREEN (one fixture checker that only
+  tested import isolation was strengthened to
+  assert the solution state). Suites: 348
+  default / 377 http green; bench unit tests
+  41 green; mock bench with oracles OK then
+  0/2. Dogfood cycle 466 recorded: log
+  analysis CLI from scratch (tools 7,
+  errors 0, tok 58895+19491, cached 48928)
+  — PASS vs a hidden oracle checker (agent
+  suite 26 green). Scorecard: 459/467
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

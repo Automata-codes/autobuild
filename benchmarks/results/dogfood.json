@@ -6618,6 +6618,21 @@
       "cost_usd": 0,
       "commit": "75d6c57",
       "features": "lessons dedup freshness: repeated reflections now fold to the most recent occurrence (keeping the honest xN count) instead of the first, so a recently-recurred failure survives head+tail excerpting in the tail instead of being elided with its first copy; duplicate-free text remains byte-identical; new test lessons_dedup_keeps_most_recent_occurrence; fresh-project build (static-site generator)"
+    },
+    {
+      "cycle": 466,
+      "date": "2026-12-10",
+      "project": "Log analysis CLI logstats.py + tests from scratch",
+      "checker": "agent suite green (26 tests) plus hidden oracle checker: exact counts/first_error/hourly buckets/longest-message tie-breaking/unique messages, 40 randomized valid logs matched exactly, CRLF and blank-line handling, unicode character lengths, every malformed-line class (bad widths, invalid calendar dates, bad levels, missing fields, tabs, leading spaces), file and arg errors",
+      "result": "pass",
+      "perf_ms": 61212,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 58895,
+      "completion_tokens": 19491,
+      "cost_usd": 0,
+      "commit": "ebbaa65",
+      "features": "bench oracle negative control: verify_oracle now also requires the checker to reject a pristine copy of the task input before the oracle run, so a verifier that passes untouched (cannot distinguish a solution from doing nothing) is refused by name at cohort startup; all 9 real tasks verified to reject pristine input and accept their oracle; new test test_checker_passing_on_unmodified_input_refused plus one fixture checker strengthened to assert the solution state; fresh-project build (log analyzer)"
     }
   ]
 }

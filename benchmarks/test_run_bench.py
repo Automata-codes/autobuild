@@ -111,9 +111,11 @@ class VerifyOracleTests(unittest.TestCase):
         )
         (self.task / "check.py").write_text(
             "import csv\n"
+            "from pathlib import Path\n"
             "from good import value\n"
             "assert value() == 42\n"
             "assert list(csv.reader(['a,b'])) == [['a', 'b']]\n"
+            "assert Path('a.txt').read_text() == 'fixed\\n'\n"
             "print('PASS')\n",
             encoding="utf-8",
         )
@@ -122,6 +124,23 @@ class VerifyOracleTests(unittest.TestCase):
             encoding="utf-8",
         )
         self.assertTrue(run_bench.verify_oracle("demo", self.task, timeout=30))
+
+    def test_checker_passing_on_unmodified_input_refused(self):
+        # Negative control: a checker that also passes on the
+        # untouched input does not discriminate a solution from
+        # doing nothing, so oracle verification must refuse it by
+        # name even though the oracle run itself would pass.
+        (self.task / "check.py").write_text(
+            "print('PASS')\n", encoding="utf-8"
+        )
+        (self.task / "oracle.py").write_text(
+            "from pathlib import Path\nPath('a.txt').write_text('fixed\\n')\n",
+            encoding="utf-8",
+        )
+        with self.assertRaises(SystemExit) as cm:
+            run_bench.verify_oracle("demo", self.task, timeout=30)
+        self.assertIn("unmodified", str(cm.exception))
+        self.assertIn("demo", str(cm.exception))
 
     def test_wrong_oracle_fails_checker(self):
         (self.task / "oracle.py").write_text(
