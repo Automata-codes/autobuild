@@ -7938,6 +7938,21 @@
       "cost_usd": 0,
       "commit": "3a131ec",
       "features": "grep gains asymmetric context: optional context_before/context_after (default 0, clamped 0..=10) on agent+MCP grep plus -B<n>/-A<n> tokens on the direct grammar, bounding each side independently (the fetched manual -B/-A senses completing cycle 537 symmetric -C); symmetric context combined with either side refuses by name at the tools seam (mirrors offset/line), files_only refuses with any context style; schema properties + /tools syntax updated. Tests grep_asymmetric_context_option, grep_tool_asymmetric_context_argument, grep_asymmetric_context_tool, direct_grep_asymmetric_context_flags RED->GREEN; fresh-project build (ELF header parser)"
+    },
+    {
+      "cycle": 554,
+      "date": "2026-12-10",
+      "project": "vCard parser CLI vcard.py + tests from scratch",
+      "checker": "agent suite green (51 tests) plus hidden oracle checker: independent unfolding/unescape parser matched exact single-line JSON on hand documents (folding space/tab, CRLF, all escapes, N missing/extra components, parameters, case-insensitivity, unterminated-card drop, invalid UTF-8) and 100 randomized documents; file/argument error classes exact",
+      "result": "pass",
+      "perf_ms": 145794,
+      "tools": 13,
+      "tool_errors": 0,
+      "prompt_tokens": 153978,
+      "completion_tokens": 21528,
+      "cost_usd": 0,
+      "commit": "fe457c7",
+      "features": "grep gains count-only mode: optional count_only (default false) on agent+MCP grep plus -c on the direct grammar, printing per-file selected-line counts (path:count) instead of match lines (the fetched grep manual -c sense); the global cap counts files, max_per_file caps the shown count (the -m/-c composition) with per-file suppression disclosed by its marker and never marking global truncation, and files_only/context combinations refuse by name at the tools seam. Schema property and /tools syntax updated. Tests grep_count_only_option, grep_tool_count_only_argument, grep_count_only_tool, direct_grep_count_flag RED->GREEN; fresh-project build (vCard parser CLI; hidden-checker call-signature typo corrected with rerun, agent correct)"
     }
   ]
 }

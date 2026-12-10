@@ -10723,6 +10723,37 @@
   bug corrected with rerun, real
   `/bin/ls` classified identically).
   Scorecard: 545/554 projects.
+- `grep` gains count-only mode: mapped
+  from the primary grep manual (fetched
+  cycle 538) — `-c` prints per-file
+  matching-line counts instead of the
+  matching lines. Agent and MCP grep now
+  accept `count_only` (default false) and
+  the direct grammar `-c` token: one
+  `path:count` line per file with at least
+  one selected line, the global cap
+  counting files, `max_per_file` capping
+  the shown count (the `-m`/`-c`
+  composition) with per-file suppression
+  disclosed by its marker and never
+  marking global truncation, and
+  `files_only`/`context` combinations
+  refusing by name at the tools seam.
+  Schema property and `/tools` syntax
+  updated. Tests `grep_count_only_option`,
+  `grep_tool_count_only_argument`,
+  `grep_count_only_tool`, and
+  `direct_grep_count_flag` RED->GREEN.
+  Suites: 446 default / 479 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 554
+  recorded: vCard parser CLI from scratch
+  (tools 13, errors 0, tok 153978+21528,
+  cached 132068) — PASS vs a hidden
+  oracle checker (agent suite 51 green;
+  checker call-signature typo corrected
+  with rerun, agent correct).
+  Scorecard: 546/555 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
