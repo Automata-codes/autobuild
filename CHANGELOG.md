@@ -8679,6 +8679,29 @@
   suite 51 green; several checker fixture
   bugs corrected across reruns, agent correct
   per spec). Scorecard: 473/481 projects.
+- Bare test ids resolve completely: mapped
+  from test-discovery guidance (primary
+  pytest docs, fetched this cycle) — files
+  named `test_*.py` or `*_test.py`, node ids
+  `file::Class::method`. Our official
+  runner's bare-id resolver only matched
+  module-level `def` in `test_*.py` files,
+  so class methods, async defs, and
+  `*_test.py` files fell back to bare names
+  pytest cannot collect (false unresolved).
+  Resolution now covers async defs, methods
+  via indentation-tracked class context,
+  both filename patterns, and deterministic
+  sorted candidate order. Tests
+  `ResolveBareIdsTests` RED->GREEN. Suites:
+  358 default / 391 http green (unchanged);
+  bench unit tests 44 green; mock bench with
+  oracles OK then 0/2. Dogfood cycle 481
+  recorded: library lending CLI from scratch
+  (tools 6, errors 0, tok 81233+37661, cached
+  58168) — PASS vs a hidden checker (agent
+  suite 34 green). Scorecard: 474/482
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

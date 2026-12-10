@@ -8,6 +8,7 @@ an all-skipped pytest run exits 0 without resolving anything.
 
 import importlib.util
 import json
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -100,6 +101,65 @@ class JunitStatusTests(unittest.TestCase):
                 ["tests/test_x.py::TestA::test_bad"], st
             )
         )
+
+
+class ResolveBareIdsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="bare-id-test-"))
+        (self.tmp / "tests").mkdir()
+        (self.tmp / "tests" / "test_mod.py").write_text(
+            "def bare_a():\n    pass\n\nasync def bare_async():\n    pass\n",
+            encoding="utf-8",
+        )
+        (self.tmp / "tests" / "test_cls.py").write_text(
+            "class TestThing:\n"
+            "    def bare_b(self):\n"
+            "        pass\n\n"
+            "class Other:\n"
+            "    async def bare_b2(self):\n"
+            "        pass\n",
+            encoding="utf-8",
+        )
+        (self.tmp / "tests" / "mod_test.py").write_text(
+            "def bare_c():\n    pass\n", encoding="utf-8"
+        )
+        (self.tmp / "other").mkdir()
+        (self.tmp / "other" / "nonertest.py").write_text(
+            "def bare_d():\n    pass\n", encoding="utf-8"
+        )
+        (self.tmp / "a_dup_test.py").write_text(
+            "def bare_dup():\n    pass\n", encoding="utf-8"
+        )
+        (self.tmp / "tests" / "test_dup.py").write_text(
+            "def bare_dup():\n    pass\n", encoding="utf-8"
+        )
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_resolves_module_async_method_and_suffix_files(self):
+        out = run_official.resolve_bare_ids(
+            self.tmp,
+            ["bare_a", "bare_async", "bare_b", "bare_b2", "bare_c", "bare_d", "missing"],
+        )
+        self.assertEqual(
+            out,
+            [
+                "tests/test_mod.py::bare_a",
+                "tests/test_mod.py::bare_async",
+                "tests/test_cls.py::TestThing::bare_b",
+                "tests/test_cls.py::Other::bare_b2",
+                "tests/mod_test.py::bare_c",
+                "bare_d",
+                "missing",
+            ],
+        )
+
+    def test_duplicate_def_resolves_deterministically(self):
+        out = run_official.resolve_bare_ids(self.tmp, ["bare_dup"])
+        self.assertEqual(out, ["a_dup_test.py::bare_dup"])
 
 
 DJANGO_OUT = """\

@@ -6843,6 +6843,21 @@
       "cost_usd": 0,
       "commit": "c9f9686",
       "features": "official evaluator parses namespaced JUnit: testcase lookup now matches by local tag name, so default-namespace reports produce per-test verdicts instead of silently falling back to suite exit codes (all-skipped/xfail runs resolving nothing); new test test_namespaced_junit_statuses_parse; fresh-project build (phone normalizer)"
+    },
+    {
+      "cycle": 481,
+      "date": "2026-12-10",
+      "project": "Library lending CLI library.py + tests from scratch",
+      "checker": "agent suite green (34 tests) plus hidden checker: multi-invocation add/borrow/return/list/loans workflows with fixed --now dates, due-date month boundaries, overdue due-date boundary, earliest-loan return selection, copy accounting, corrupt-state variants (wrong due, over-loaned, returned-before-borrowed, duplicate titles), default db path, atomic-save cleanliness",
+      "result": "pass",
+      "perf_ms": 125784,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 81233,
+      "completion_tokens": 37661,
+      "cost_usd": 0,
+      "commit": "4c7b203",
+      "features": "official bare-id resolution completeness: pytest discovery now includes *_test.py candidates, async defs resolve, class methods resolve to file::Class::method node ids via indentation-tracked class context, and candidate order is deterministic (sorted walk); new ResolveBareIdsTests; fresh-project build (library lending CLI)"
     }
   ]
 }

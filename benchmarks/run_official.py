@@ -513,14 +513,42 @@ def _test_file_candidates(repo: Path):
     out = []
     seen = 0
     for root, dirs, files in os.walk(repo):
-        dirs[:] = [d for d in dirs if d != "venv"]
+        dirs[:] = sorted(d for d in dirs if d != "venv")
         seen += len(dirs) + len(files)
         if seen > MAX_WALK_ENTRIES:
             break
         for name in files:
-            if name.startswith("test_") and name.endswith(".py"):
+            if name.endswith(".py") and (
+                name.startswith("test_") or name.endswith("_test.py")
+            ):
                 out.append(Path(root) / name)
-    return out
+    return sorted(out, key=str)
+
+
+def _find_bare_def(text, tid):
+    """Locate a bare test id in one file's text.
+
+    Returns "" for a module-level def, a "::"-joined enclosing
+    class path for a method def, or None when absent. Async
+    defs count. Class context is tracked by indentation so a
+    method resolves to its pytest node id (file::Class::name).
+    """
+    pat = re.escape(tid)
+    if re.search(rf"^(?:async\s+)?def\s+{pat}\b", text, re.M):
+        return ""
+    stack = []
+    for line in text.splitlines():
+        cm = re.match(r"^(\s*)class\s+(\w+)", line)
+        if cm:
+            indent = len(cm.group(1))
+            stack = [s for s in stack if s[0] < indent]
+            stack.append((indent, cm.group(2)))
+            continue
+        dm = re.match(r"^(\s+)(?:async\s+)?def\s+(\w+)\b", line)
+        if dm and dm.group(2) == tid:
+            indent = len(dm.group(1))
+            return "::".join(name for ind, name in stack if ind < indent)
+    return None
 
 
 def resolve_bare_ids(repo: Path, ids):
@@ -543,8 +571,10 @@ def resolve_bare_ids(repo: Path, ids):
             except OSError:
                 continue
             text = raw[:MAX_TEST_FILE_BYTES].decode("utf-8", errors="ignore")
-            if re.search(rf"^def {re.escape(tid)}\b", text, re.M):
-                found = f"{path.relative_to(repo)}::{tid}"
+            qual = _find_bare_def(text, tid)
+            if qual is not None:
+                rel = path.relative_to(repo)
+                found = f"{rel}::{qual}::{tid}" if qual else f"{rel}::{tid}"
                 break
         out.append(found or tid)
     return out
