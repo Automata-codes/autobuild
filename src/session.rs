@@ -307,7 +307,7 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
             "  {}",
             theme::paint(
                 theme::TEXT_FAINT,
-                "undo: blocked (journal unreadable) — /undo disabled"
+                "undo: blocked (journal unavailable) — /undo disabled"
             )
         )
         .is_err()
@@ -1078,7 +1078,7 @@ fn doctor_with_usage(
     let undo_suffix = if undo_depth > 0 {
         format!(" undo={undo_depth} turn(s) undoable (/undo)")
     } else if crate::agent::undo_journal_blocked(&cfg.workspace) {
-        " undo: blocked (journal unreadable) (/undo)".to_string()
+        " undo: blocked (journal unavailable) (/undo)".to_string()
     } else {
         String::new()
     };
@@ -1849,6 +1849,46 @@ mod tests {
         .unwrap();
         let line = doctor(&cfg);
         assert!(line.contains("undo=1"), "undo depth unmarked: {line}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn blocked_undo_labels_are_cause_neutral() {
+        // Blocked-cause wording honesty (cycle 550): a
+        // SYMLINKED journal is blocked()/true but not
+        // "unreadable" - doctor and splash must not claim
+        // unreadable for symlink causes (cycle 547 labels
+        // over-specified the cause).
+        let dir = std::env::temp_dir().join(format!("ab-undoblockword-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        std::fs::write(
+            dir.join("real.jsonl"),
+            "{\"path\":\"a.txt\",\"exists\":true,\"data_b64\":\"aGVsbG8K\"}\n{\"frame\":true}\n",
+        )
+        .unwrap();
+        std::os::unix::fs::symlink(
+            dir.join("real.jsonl"),
+            dir.join(".autobuild/undo.jsonl"),
+        )
+        .unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let line = doctor(&cfg);
+        assert!(line.contains("undo: blocked"), "symlinked journal unmarked: {line}");
+        assert!(
+            !line.contains("journal unreadable"),
+            "doctor claims unreadable for a symlink cause: {line}"
+        );
+        let mut input = std::io::Cursor::new(b"/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("undo: blocked"), "splash unmarked:\n{text}");
+        assert!(
+            !text.contains("journal unreadable"),
+            "splash claims unreadable for a symlink cause:\n{text}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

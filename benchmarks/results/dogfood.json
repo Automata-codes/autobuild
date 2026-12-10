@@ -7878,6 +7878,21 @@
       "cost_usd": 0,
       "commit": "c9fa4e8",
       "features": "blocked-cause wording completed for cycles 544/547: splash session-store label, REPL /traces refusal, and CLI traces refusal now say blocked (symlinked, non-regular, or unreadable path) instead of claiming only symlink/non-regular causes block, matching the widened blocked() predicates; stale comments updated to match. Test splash_marks_unreadable_session_store RED->GREEN; fresh-project build (HTTP-date CLI)"
+    },
+    {
+      "cycle": 550,
+      "date": "2026-12-10",
+      "project": "Gitignore-style matcher CLI gitignore.py + tests from scratch",
+      "checker": "agent suite green (57 tests) plus hidden oracle checker: independent preprocessor/glob/decider matched exact ignored/matched_pattern/matched_index on the manual examples (hello.*, doc/frotz anchoring, foo/* segment bounds, the /* + !/foo + /foo/* + !/foo/bar exclusion example, *.html/!foo.html), parent-directory stickiness (foo/ + !foo/bar.txt stays ignored), ** zero-segment cases, classes/escapes/trailing-space rules, and 120 randomized ignore files x paths. Adjudication: prompt pinned usage exit 2 but left invalid-value exit codes unpinned (second recurrence of the cycle-546 ambiguity); agent used uniform 2 - accepted either code for invalid-value classes with this note, messages exact",
+      "result": "pass",
+      "perf_ms": 762407,
+      "tools": 9,
+      "tool_errors": 0,
+      "prompt_tokens": 153066,
+      "completion_tokens": 227009,
+      "cost_usd": 0,
+      "commit": "21a0970",
+      "features": "blocked-cause wording made cause-neutral for undo surfaces: doctor undo segment and splash undo line said (journal unreadable) even when blocked() was true via symlink/non-regular causes (over-specified after cycle 547 widened the predicate); both now say (journal unavailable), matching the predicate exactly. Test blocked_undo_labels_are_cause_neutral RED->GREEN (symlinked-journal fixture); fresh-project build (gitignore matcher CLI)"
     }
   ]
 }

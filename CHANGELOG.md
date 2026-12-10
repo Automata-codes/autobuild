@@ -10598,6 +10598,33 @@
   cached 42540) — PASS vs a hidden oracle
   checker (agent suite 33 green).
   Scorecard: 541/550 projects.
+- Blocked-cause wording made cause-neutral
+  for undo surfaces: mapped from the
+  preceding cycle's wording fix — cycle
+  547's doctor/splash undo labels said
+  "(journal unreadable)" even when
+  `blocked()` was true via a symlinked or
+  non-regular journal, over-specifying the
+  cause the predicate actually covers.
+  Both now say "(journal unavailable)",
+  matching the predicate exactly (the
+  unreadable-cause test from 547 still
+  passes: blocked text unchanged in kind).
+  Test `blocked_undo_labels_are_cause_neutral`
+  RED->GREEN (symlinked-journal fixture
+  asserting no "unreadable" claim on either
+  surface). Suites: 433 default / 466 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle
+  550 recorded: gitignore-style matcher
+  CLI from scratch (tools 9, errors 0,
+  tok 153066+227009, cached 124432) —
+  PASS vs a hidden oracle checker (agent
+  suite 57 green; prompt again left
+  invalid-value exit codes unpinned —
+  agent uniform 2 accepted either with
+  the note recorded, second recurrence).
+  Scorecard: 542/551 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
