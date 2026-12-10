@@ -7560,6 +7560,36 @@
   type categories, randomized pairs; two
   checker harness bugs corrected openly).
   Scorecard: 431/439 projects.
+- Aggressive compaction resurfaces truncated
+  recent reads: mapped from prefix-change
+  guidance (frontier keep-prefix-unchanged
+  guide, fetched this cycle) — custom
+  compaction should place compacted material
+  at the END of context, and reasoning items
+  after a prefix change may be dropped.
+  Cycle 430 resurfaced reads only on the
+  deep-drop path; standalone aggressive
+  compaction (the <=8-message and tail<=task
+  deep paths funnel here) truncated every
+  tool result over 160 chars with no survivor,
+  losing just-read files. It now collects
+  the last five read_file results over the
+  truncation threshold before cutting and
+  appends one shared bounded survivor at the
+  end — guarded to never stack on repeat
+  calls and never downgrade the deep path's
+  fresher survivor. Test
+  `aggressive_compaction_resurfaces_truncated_reads`
+  RED->GREEN (one length pin updated). Suites:
+  324 default / 352 http green; release http
+  build ok; mock bench with oracles OK then
+  0/2. Dogfood cycle 439 recorded: mini
+  template engine CLI from scratch (tools 9,
+  errors 0, tok 71898+24571, cached 45344) —
+  PASS vs a hidden renderer oracle (truthiness
+  table, nested loops/shadowing, malformed
+  classes; agent suite 84 green). Scorecard:
+  432/440 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

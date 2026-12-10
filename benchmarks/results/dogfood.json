@@ -6213,6 +6213,21 @@
       "cost_usd": 0,
       "commit": "145f833",
       "features": "direct-grammar verify parity: exploratory direct run commands (cat/ls/grep/head class, same classifier as the loop) no longer arm the verify gate, substantive direct runs still do; new test direct_exploratory_run_does_not_arm_verify; fresh-project build (JSON diff CLI)"
+    },
+    {
+      "cycle": 439,
+      "date": "2026-12-09",
+      "project": "Mini template engine CLI minitempl.py + tests from scratch",
+      "checker": "agent suite green (84 tests) plus hidden independent renderer oracle: substitution (nested dicts/list indices/bool/null/number rendering), if-else truthiness table, for loops with loop.index and nested shadowing, undefined/container/non-list errors with exact path messages, 10 malformed-template classes, file-level errors in each position incl non-object and invalid contexts, arg errors; no added trailing newline",
+      "result": "pass",
+      "perf_ms": 98951,
+      "tools": 9,
+      "tool_errors": 0,
+      "prompt_tokens": 71898,
+      "completion_tokens": 24571,
+      "cost_usd": 0,
+      "commit": "f861cea",
+      "features": "aggressive compaction resurfaces truncated recent reads: standalone aggressive path now collects last-five read_file results over the 160-char truncation threshold before cutting and appends one bounded survivor at the END of context (shared recent_reads_block helper with the deep path, guarded never to stack or downgrade an existing survivor); new test aggressive_compaction_resurfaces_truncated_reads; fresh-project build (template engine)"
     }
   ]
 }

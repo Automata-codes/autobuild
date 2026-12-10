@@ -2109,6 +2109,17 @@ fn is_exploratory_shell(cmd: &str) -> bool {
 /// to 160 chars and shrink the initial context message (keep its head
 /// and the Task suffix). Structure/pairing is preserved for providers.
 fn aggressive_compact(messages: &mut Vec<Message>) {
+    // Recent reads about to be truncated past usefulness resurface
+    // in one survivor at the END of context (append-only compacted
+    // material; prefix guidance). Collected before truncation,
+    // only when no survivor exists yet — the deep path refreshes
+    // its own survivor and calls us right after, so a present
+    // survivor means hands off (never stack, never downgrade).
+    let survivor_block = if has_recent_reads_survivor(messages) {
+        None
+    } else {
+        recent_reads_block(messages, 160)
+    };
     for m in messages.iter_mut() {
         if m.role == "tool" && m.content.chars().count() > 160 {
             m.content = compact_head_tail(&m.content, 160);
@@ -2138,6 +2149,51 @@ fn aggressive_compact(messages: &mut Vec<Message>) {
             }
         }
     }
+    if let Some(block) = survivor_block {
+        messages.push(Message::system(block));
+    }
+}
+
+/// Survivor prefix for resurfaced recent reads (shared by the
+/// deep-drop and aggressive-only compaction paths so both speak
+/// one marker and never stack duplicates).
+const RECENT_READS_SURVIVOR_PREFIX: &str =
+    "Recently read files resurfacing after compaction (re-read for exact lines before editing):";
+
+fn has_recent_reads_survivor(messages: &[Message]) -> bool {
+    messages
+        .iter()
+        .any(|m| m.role == "system" && m.content.starts_with(RECENT_READS_SURVIVOR_PREFIX))
+}
+
+/// Bounded survivor block for the most recent successful read_file
+/// results longer than `min_chars`: last five, deduped, each
+/// head+tail clipped to 1,200 chars. None when nothing qualifies.
+fn recent_reads_block(messages: &[Message], min_chars: usize) -> Option<String> {
+    let mut recent: Vec<String> = Vec::new();
+    for m in messages.iter().rev() {
+        if recent.len() >= 5 {
+            break;
+        }
+        if m.role == "tool"
+            && m.tool_name.as_deref() == Some("read_file")
+            && !m.content.starts_with("ERROR")
+            && m.content.chars().count() > min_chars
+            && !recent.contains(&m.content)
+        {
+            recent.push(m.content.clone());
+        }
+    }
+    if recent.is_empty() {
+        return None;
+    }
+    recent.reverse();
+    let mut block = String::from(RECENT_READS_SURVIVOR_PREFIX);
+    for content in &recent {
+        block.push_str("\n---\n");
+        block.push_str(&compact_head_tail(content, 1200));
+    }
+    Some(block)
 }
 
 /// Deep compaction for repeated empty replies: keep everything
@@ -2174,22 +2230,10 @@ fn deep_compact(messages: &mut Vec<Message>) {
     // the last five successful read_file results BEFORE dropping,
     // and resurface them in one bounded system message after the
     // retained tail. A previous survivor is replaced, not stacked.
-    const SURVIVOR_PREFIX: &str = "Recently read files resurfacing after compaction (re-read for exact lines before editing):";
-    let is_survivor = |m: &Message| m.role == "system" && m.content.starts_with(SURVIVOR_PREFIX);
-    let mut recent: Vec<String> = Vec::new();
-    for m in messages.iter().rev() {
-        if recent.len() >= 5 {
-            break;
-        }
-        if m.role == "tool"
-            && m.tool_name.as_deref() == Some("read_file")
-            && !m.content.starts_with("ERROR")
-            && !recent.contains(&m.content)
-        {
-            recent.push(m.content.clone());
-        }
-    }
-    recent.reverse();
+    let is_survivor = |m: &Message| {
+        m.role == "system" && m.content.starts_with(RECENT_READS_SURVIVOR_PREFIX)
+    };
+    let survivor_block = recent_reads_block(messages, 0);
     let original_len = messages.len();
     let mut kept: Vec<Message> = messages[..=task_idx]
         .iter()
@@ -2218,12 +2262,7 @@ fn deep_compact(messages: &mut Vec<Message>) {
         )));
     }
     kept.extend(tail);
-    if !recent.is_empty() {
-        let mut block = String::from(SURVIVOR_PREFIX);
-        for content in &recent {
-            block.push_str("\n---\n");
-            block.push_str(&compact_head_tail(content, 1200));
-        }
+    if let Some(block) = survivor_block {
         kept.push(Message::system(block));
     }
     *messages = kept;
@@ -6782,11 +6821,54 @@ mod tests {
             Message::tool("z".repeat(5_000), "c1", "read_file"),
         ];
         aggressive_compact(&mut msgs);
-        assert_eq!(msgs.len(), 3);
+        // 3 originals + 1 recent-reads survivor appended at the end.
+        assert_eq!(msgs.len(), 4);
         assert!(msgs[1].content.contains("Task: fix it"));
         assert!(msgs[1].content.contains("[context compacted:"));
         assert!(msgs[1].content.contains("chars elided]"));
         assert!(msgs[2].content.chars().count() <= 200, "{}", msgs[2].content.len());
+    }
+
+    #[test]
+    fn aggressive_compaction_resurfaces_truncated_reads() {
+        // Standalone aggressive compaction (the len<=8 and
+        // tail<=task+1 deep paths funnel here) truncated every
+        // tool result over 160 chars with no survivor, losing
+        // just-read files entirely. Guidance: place compacted
+        // material at the END of context — resurface the most
+        // recent truncated reads in one bounded survivor system
+        // message, appended last, never stacked on repeat calls.
+        let mut msgs = vec![
+            Message::system("s"),
+            Message::user("Task: x"),
+            Message::assistant("calling"),
+            Message::tool(
+                format!("READHEAD {} READTAIL", "z".repeat(5_000)),
+                "c1",
+                "read_file",
+            ),
+        ];
+        msgs[2].tool_calls = vec![crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "read_file".to_string(),
+            arguments: "{}".to_string(),
+        }];
+        aggressive_compact(&mut msgs);
+        assert!(msgs[3].content.chars().count() <= 200, "tool result not truncated");
+        let survivors: Vec<&Message> = msgs
+            .iter()
+            .filter(|m| m.content.contains("resurfacing after compaction"))
+            .collect();
+        assert_eq!(survivors.len(), 1, "roles: {:?}", msgs.iter().map(|m| m.role.clone()).collect::<Vec<_>>());
+        assert_eq!(msgs.last().unwrap().role, "system", "survivor must sit at the end");
+        assert!(survivors[0].content.contains("READHEAD"), "head lost");
+        assert!(survivors[0].content.contains("READTAIL"), "tail lost");
+        aggressive_compact(&mut msgs);
+        let n = msgs
+            .iter()
+            .filter(|m| m.content.contains("resurfacing after compaction"))
+            .count();
+        assert_eq!(n, 1, "survivor stacked on repeat aggressive compaction");
     }
 
     #[test]
