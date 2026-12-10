@@ -49,6 +49,11 @@ pub struct Agent<'a> {
     /// first). Lets retention expiry clear history_from_disk
     /// exactly when the last seeded pair ages out.
     seeded_count: usize,
+    /// Retained seeded pairs at seed time (never decremented by
+    /// retention expiry, unlike seeded_count): with usage_turns
+    /// this gives the true session turn count for status surfaces,
+    /// where history.len() freezes at the 6-pair retention cap.
+    seeded_total: usize,
     /// Store entries beyond the resume window that were not
     /// loaded (exact count, or lower bound when the counting
     /// scan was capped) - surfaced in the resume label so the
@@ -99,6 +104,7 @@ impl<'a> Agent<'a> {
             history: Vec::new(),
             history_from_disk: false,
             seeded_count: 0,
+            seeded_total: 0,
             resume_omitted: (0, false),
             undo_stack: load_undo_frames(&cfg.workspace),
             usage_totals: (0, 0, 0, 0, 0.0),
@@ -113,6 +119,7 @@ impl<'a> Agent<'a> {
             history: Vec::new(),
             history_from_disk: false,
             seeded_count: 0,
+            seeded_total: 0,
             resume_omitted: (0, false),
             undo_stack: load_undo_frames(&cfg.workspace),
             usage_totals: (0, 0, 0, 0, 0.0),
@@ -124,6 +131,7 @@ impl<'a> Agent<'a> {
         self.history.clear();
         self.history_from_disk = false;
         self.seeded_count = 0;
+        self.seeded_total = 0;
         self.resume_omitted = (0, false);
         self.undo_stack.clear();
         self.usage_totals = (0, 0, 0, 0, 0.0);
@@ -151,6 +159,13 @@ impl<'a> Agent<'a> {
     /// Number of run() turns this Agent has served (for /usage).
     pub fn usage_turns(&self) -> usize {
         self.usage_turns
+    }
+
+    /// True session turn count: retained seeded pairs plus every
+    /// run() turn served. Unlike history.len() this does not
+    /// freeze at the 6-pair retention cap (status-bar surfaces).
+    pub fn session_turns(&self) -> usize {
+        self.seeded_total.saturating_add(self.usage_turns)
     }
 
     /// Push one turn's undo frame (depth-capped: oldest dropped)
@@ -255,6 +270,7 @@ impl<'a> Agent<'a> {
         let skip = pairs.len().saturating_sub(6);
         self.history = pairs.into_iter().skip(skip).collect();
         self.seeded_count = self.history.len();
+        self.seeded_total = self.history.len();
         self.history_from_disk = !self.history.is_empty();
         self.history.len()
     }

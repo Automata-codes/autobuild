@@ -325,7 +325,7 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
             tui::frame(
                 "AUTOBUILD — Automata",
                 &format!("splash above · type below\n{}", splash_tools_line()),
-                &tui::status_bar(&cfg.provider, &cfg.model, agent.history.len()),
+                &tui::status_bar(&cfg.provider, &cfg.model, agent.session_turns()),
                 width,
             )
         )
@@ -586,20 +586,32 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                 if render_turn_to(out, &clean, &result).is_err() {
                     return;
                 }
-                if tui_mode
-                    && writeln!(
+                if tui_mode {
+                    let (p, c, _cached, _reasoning, cost) = agent.usage_totals();
+                    let usage = if agent.usage_turns() > 0 {
+                        Some((p, c, cost))
+                    } else {
+                        None
+                    };
+                    if writeln!(
                         out,
                         "{}",
                         tui::frame(
                             "AUTOBUILD",
                             &result.summary,
-                            &tui::status_bar(&cfg.provider, &cfg.model, agent.history.len()),
+                            &tui::status_bar_with_usage(
+                                &cfg.provider,
+                                &cfg.model,
+                                agent.session_turns(),
+                                usage,
+                            ),
                             72,
                         )
                     )
                     .is_err()
-                {
-                    return;
+                    {
+                        return;
+                    }
                 }
             }
         }
@@ -1502,6 +1514,29 @@ mod tests {
         let text = String::from_utf8_lossy(&out).into_owned();
         assert!(text.contains("usage=1 turn(s)"), "doctor usage segment missing:\n{text}");
         assert!(text.contains("tok 0+0"), "doctor usage tokens unmarked:\n{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn tui_status_bar_counts_true_session_turns_and_usage() {
+        // Status-line parity: the TUI status bar is the persistent
+        // at-a-glance surface, so it must show the true session
+        // turn count (not the 6-pair retained-history length,
+        // which freezes) plus accumulated token/cost totals.
+        let dir = std::env::temp_dir().join(format!("ab-tuiusage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.model = "m1".to_string();
+        let mut input = std::io::Cursor::new(
+            "read a.txt\n".repeat(8) + "/exit\n",
+        );
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, true);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("turns 8"), "status bar froze at retained-history length:\n{text}");
+        assert!(text.contains("tok 0+0 $0.0000"), "status bar lacks usage:\n{text}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

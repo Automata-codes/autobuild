@@ -8468,6 +8468,34 @@
   42754+21786, cached 20164) — PASS vs a
   hidden oracle checker (agent suite 37
   green). Scorecard: 465/473 projects.
+- TUI status bar shows true turns + usage:
+  mapped from status-line guidance (primary
+  status-line docs, fetched this cycle) —
+  the status bar is the persistent
+  at-a-glance surface for session cost and
+  context. Ours showed `turns` from
+  retained-history length, which freezes at
+  the 6-pair retention cap, and no token or
+  cost segment at all. Both TUI call sites
+  now pass `agent.session_turns()` (new
+  `seeded_total` field: retained seeded
+  pairs + run() turns, reset by clear())
+  instead of `history.len()`, and the
+  post-turn frame appends accumulated
+  `tok P+C $X` via `status_bar_with_usage`
+  (segment-free at the splash). Tests
+  `tui_status_bar_counts_true_session_turns_and_usage`
+  + `status_bar_with_usage_appends_tokens_and_cost`
+  RED->GREEN. Suites: 355 default / 384 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 473
+  recorded: unified-diff CLI with hand-written
+  LCS DP from scratch (tools 6, errors 0, tok
+  42619+27833, cached 33580) — PASS vs a
+  hidden oracle checker (agent suite 36
+  green; one checker fixture encoding bug
+  corrected and rerun). Scorecard: 466/474
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

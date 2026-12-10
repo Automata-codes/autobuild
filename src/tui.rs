@@ -123,6 +123,18 @@ pub fn frame(title: &str, body: &str, status: &str, width: usize) -> String {
 }
 
 pub fn status_bar(provider: &str, model: &str, turns: usize) -> String {
+    status_bar_with_usage(provider, model, turns, None)
+}
+
+/// Status bar with an accumulated-usage segment (prompt+completion
+/// tokens and cost) appended when the caller has session totals —
+/// the persistent at-a-glance cost surface, mirroring /usage.
+pub fn status_bar_with_usage(
+    provider: &str,
+    model: &str,
+    turns: usize,
+    usage: Option<(u64, u64, f64)>,
+) -> String {
     // Doctor parity (cycles 121/270-272): blank models render
     // "(empty)", blank providers "(default)" (factory http),
     // and unknown provider names are marked instead of a blank
@@ -138,7 +150,11 @@ pub fn status_bar(provider: &str, model: &str, turns: usize) -> String {
             format!("{provider} (unknown)")
         }
     };
-    format!("autobuild · {shown} · {model} · turns {turns}")
+    let base = format!("autobuild · {shown} · {model} · turns {turns}");
+    match usage {
+        Some((p, c, cost)) => format!("{base} · tok {p}+{c} ${cost:.4}"),
+        None => base,
+    }
 }
 
 #[cfg(test)]
@@ -252,6 +268,18 @@ mod tests {
     #[test]
     fn status_bar_contents() {
         assert_eq!(status_bar("mock", "m1", 2), "autobuild · mock · m1 · turns 2");
+    }
+
+    #[test]
+    fn status_bar_with_usage_appends_tokens_and_cost() {
+        assert_eq!(
+            status_bar_with_usage("http", "m1", 8, Some((150, 15, 0.35))),
+            "autobuild · http · m1 · turns 8 · tok 150+15 $0.3500"
+        );
+        assert_eq!(
+            status_bar_with_usage("http", "m1", 8, None),
+            status_bar("http", "m1", 8)
+        );
     }
 
     #[test]

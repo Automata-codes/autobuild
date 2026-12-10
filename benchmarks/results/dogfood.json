@@ -6723,6 +6723,21 @@
       "cost_usd": 0,
       "commit": "142d967",
       "features": "doctor session-usage segment: REPL /doctor now appends accumulated turns/tokens/cost (usage=N turn(s) tok P+C ($X) (/usage)) through an internal doctor_with_usage variant, presence-only before the first turn, so health checks show spend state without a separate /usage call; public doctor() unchanged; new test slash_doctor_shows_session_usage; fresh-project build (task scheduler)"
+    },
+    {
+      "cycle": 473,
+      "date": "2026-12-10",
+      "project": "Unified-diff CLI diff.py with hand-written LCS DP + tests from scratch",
+      "checker": "agent suite green (36 tests) plus hidden oracle checker: independent suffix-DP walk matched exactly on handcrafted cases and 80 randomized line sequences, CRLF normalization, trailing-empty-line representation, 2000x2000 boundary allowed and 2001x2000 refused, error precedence old-before-new; first checker run misrepresented a trailing empty line (ambiguous encoding, agent correct per spec), corrected and rerun in full",
+      "result": "pass",
+      "perf_ms": 78364,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 42619,
+      "completion_tokens": 27833,
+      "cost_usd": 0,
+      "commit": "295205a",
+      "features": "TUI status-bar truth: status_bar_with_usage appends accumulated tok P+C and cost, and both TUI call sites now pass agent.session_turns() (seeded retained pairs + run() turns, new seeded_total field reset by clear()) instead of history.len(), which froze at the 6-pair retention cap; splash stays segment-free before the first turn; new tests tui_status_bar_counts_true_session_turns_and_usage + status_bar_with_usage_appends_tokens_and_cost; fresh-project build (unified diff CLI)"
     }
   ]
 }
