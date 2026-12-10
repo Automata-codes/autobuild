@@ -7443,6 +7443,21 @@
       "cost_usd": 0,
       "commit": "4cf21af",
       "features": "recent-reads survivor dedupes by file and names paths: recent_reads_block correlates tool results to their read_file call via tool_call_id (path_by_id from assistant calls), keeps only the most recent result per normalized file path (two pages of one file no longer waste two of five slots), headers each entry with --- <path> like the edited-files survivor, and falls back to content dedupe for unmapped results; existing survivor-refresh test updated to the named-header separator; new test recent_reads_survivor_dedupes_by_file_and_names_paths; fresh-project build (sudoku validator)"
+    },
+    {
+      "cycle": 521,
+      "date": "2026-12-10",
+      "project": "Ten-pin bowling scorer CLI bowling.py + tests from scratch",
+      "checker": "agent suite green (24 tests) plus hidden oracle checker: independent notation->pins parser and classic scoring matched exact cumulative/total on handcrafted games (perfect 300, all-spares 150, gutter, 10th-frame strike/spare shapes incl X9/ and X-X) and 80 generated legal games; incomplete/extra/over-sum/digit-spare rejections verified; first checker run had an invalid handcrafted case, corrected and rerun",
+      "result": "pass",
+      "perf_ms": 90735,
+      "tools": 10,
+      "tool_errors": 0,
+      "prompt_tokens": 79989,
+      "completion_tokens": 26165,
+      "cost_usd": 0,
+      "commit": "98572e4",
+      "features": "read-only MCP tools explicitly non-destructive/idempotent: autobuild_list/read/grep annotations now carry destructiveHint:false and idempotentHint:true instead of omitting them (spec defaults destructive=true/idempotent=false would make clients prompt-confirm read-only calls); counts in tools_list_carries_behavior_annotations updated (destructive:false x3, idempotent x4 incl write); fresh-project build (bowling scorer)"
     }
   ]
 }

@@ -9701,6 +9701,29 @@
   PASS vs a hidden oracle checker (agent
   suite 23 green). Scorecard: 512/521
   projects.
+- Read-only tools say non-destructive:
+  mapped from the MCP tools specification
+  (primary protocol docs, fetched this
+  cycle) — annotations drive client
+  confirmation UX, and omitted hints take
+  spec defaults (destructive=true,
+  idempotent=false). The read-only tools
+  (list/read/grep) omitted both, so clients
+  could prompt-confirm read-only calls as
+  destructive. They now carry
+  `destructiveHint:false` and
+  `idempotentHint:true` explicitly; counts
+  in `tools_list_carries_behavior_annotations`
+  updated RED->GREEN. Suites: 381 default /
+  414 http green (unchanged counts); release
+  http build ok; mock bench with oracles OK
+  then 0/2. Dogfood cycle 521 recorded:
+  ten-pin bowling scorer CLI from scratch
+  (tools 10, errors 0, tok 79989+26165,
+  cached 68104) — PASS vs a hidden oracle
+  checker (agent suite 24 green; one invalid
+  handcrafted checker case corrected and
+  rerun). Scorecard: 513/522 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

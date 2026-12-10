@@ -209,15 +209,17 @@ fn tools_list_json() -> String {
         };
         // Behavior annotations (MCP ToolAnnotations hints):
         // faithfully describe each tool's effects so clients can
-        // drive confirmation UX. Reads are read-only and closed-
-        // world (workspace jail); write is destructive but
-        // idempotent; edit is destructive, not idempotent (a
-        // repeated find no longer matches); shell is destructive
-        // and open-world. Defaults omitted where they already
-        // say the right thing.
+        // drive confirmation UX. Reads are read-only, explicitly
+        // non-destructive and idempotent (omitted hints take
+        // spec defaults destructive=true/idempotent=false,
+        // which would prompt-confirm read-only calls); write is
+        // destructive but idempotent; edit/append destructive,
+        // not idempotent (a repeated edit's find no longer
+        // matches; append adds again); shell is destructive,
+        // not idempotent, and open-world.
         let annotations = match mcp_name {
             "autobuild_list" | "autobuild_read" | "autobuild_grep" => {
-                "{\"readOnlyHint\":true,\"openWorldHint\":false}"
+                "{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}"
             }
             "autobuild_write" => {
                 "{\"destructiveHint\":true,\"idempotentHint\":true,\"openWorldHint\":false}"
@@ -1169,9 +1171,14 @@ mod tests {
         let r = handle_line(r#"{"id":12,"method":"tools/list"}"#).unwrap();
         assert_eq!(r.matches("\"readOnlyHint\":true").count(), 3, "{r}");
         assert_eq!(r.matches("\"destructiveHint\":true").count(), 4, "{r}");
-        assert_eq!(r.matches("\"idempotentHint\":true").count(), 1, "{r}");
+        assert_eq!(r.matches("\"idempotentHint\":true").count(), 4, "{r}");
         assert_eq!(r.matches("\"openWorldHint\":false").count(), 6, "{r}");
         assert_eq!(r.matches("\"openWorldHint\":true").count(), 1, "{r}");
+        // Reads must explicitly say non-destructive + idempotent:
+        // omitted hints take spec defaults (destructive=true,
+        // idempotent=false), which would make clients prompt for
+        // confirmation on read-only calls.
+        assert_eq!(r.matches("\"destructiveHint\":false").count(), 3, "{r}");
     }
 
     #[test]
