@@ -7012,6 +7012,31 @@
   Retry-After capping; one checker fixture
   collision corrected). Scorecard:
   411/419 projects.
+- Insufficient-credits 402 fails fast: mapped
+  from OpenRouter's error documentation
+  (openrouter.ai/docs/api-reference/errors,
+  fetched this cycle) — errors carry a numeric
+  code with HTTP status equal to it, 402 means
+  insufficient credits, and a 402 with a
+  Retry-After header is the transient
+  in-flight-budget case that should wait and
+  retry explicitly. Our default endpoint is
+  OpenRouter-shaped, but retry_delay_ms fell
+  through to the transient arm for 402,
+  retrying credits-exhausted responses twice.
+  402 now fails fast unless Retry-After is
+  present (then the capped header delay, like
+  429). Test extended in
+  `retry_policy_fails_fast_on_deterministic_and_backs_off_on_429`.
+  Suites unchanged: 316 default / 343 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 419
+  recorded: attempt-aware retry-policy CLI
+  from scratch (tools 7, errors 0, tok
+  51565+12278, cached 43424) — PASS vs a hidden
+  oracle (402 header matrix, billing codes,
+  attempt boundaries; agent suite 47 green).
+  Scorecard: 412/420 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

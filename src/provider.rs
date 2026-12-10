@@ -227,8 +227,10 @@ pub fn sanitize_tool_arguments(args: &str) -> String {
 /// `attempt` is the 0-based index of the attempt that just failed.
 /// Returns the delay before the next attempt, or `None` to fail
 /// fast. Deterministic client errors (400/401/403/404/422) never
-/// succeed on retry; 429 honors Retry-After (capped at 30s) with
-/// 2s/8s exponential fallback; transient 5xx/transport uses
+/// succeed on retry; 402 (insufficient credits) likewise fails
+/// fast unless a Retry-After header marks the transient
+/// in-flight-budget case; 429 honors Retry-After (capped at 30s)
+/// with 2s/8s exponential fallback; transient 5xx/transport uses
 /// 1s/4s. `status=None` means a transport-level failure.
 pub fn retry_delay_ms(
     status: Option<u16>,
@@ -240,6 +242,10 @@ pub fn retry_delay_ms(
     }
     match status {
         Some(400 | 401 | 403 | 404 | 422) => None,
+        Some(402) => match retry_after_secs {
+            Some(s) => Some(s.saturating_mul(1000).min(30_000)),
+            None => None,
+        },
         Some(429) => Some(match retry_after_secs {
             Some(s) => s.saturating_mul(1000).min(30_000),
             None => [2_000, 8_000][attempt],
@@ -2129,6 +2135,14 @@ mod tests {
         // saturate into the same cap, not overflow s*1000
         // (debug panic / wrapped release delay).
         assert_eq!(retry_delay_ms(Some(429), 0, Some(u64::MAX)), Some(30_000));
+        // Insufficient-credits 402 (OpenRouter numeric error
+        // shape): retrying cannot restore credits, so fail fast
+        // — unless a Retry-After header marks the transient
+        // in-flight-budget case, which waits out the header.
+        assert_eq!(retry_delay_ms(Some(402), 0, None), None);
+        assert_eq!(retry_delay_ms(Some(402), 0, Some(7)), Some(7_000));
+        assert_eq!(retry_delay_ms(Some(402), 0, Some(120)), Some(30_000));
+        assert_eq!(retry_delay_ms(Some(402), 2, Some(7)), None);
         // Transient server/transport failures: gentler exponential backoff.
         assert_eq!(retry_delay_ms(Some(500), 0, None), Some(1_000));
         assert_eq!(retry_delay_ms(Some(503), 1, None), Some(4_000));

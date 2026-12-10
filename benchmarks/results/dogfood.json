@@ -5913,6 +5913,21 @@
       "cost_usd": 0,
       "commit": "19d7ae9",
       "features": "billing/spend/quota 429s fail fast: non_retryable_429_code inspects the error body code/type so credit/spend/usage-limit responses are not retried (rate-limit 429s still back off with Retry-After); test billing_429_fails_fast_without_retrying (live loopback server, exactly 1 request); fresh-project build (retry classifier CLI)"
+    },
+    {
+      "cycle": 419,
+      "date": "2026-12-09",
+      "project": "Attempt-aware retry-policy CLI backoff.py + tests from scratch",
+      "checker": "agent suite green (47 tests) plus hidden oracle: 402 with/without Retry-After and capping, all six billing 429 codes, 429 backoff at attempts 0/1/2, transient/deterministic classes, transport null, malformed-line classes with exact numbers",
+      "result": "pass",
+      "perf_ms": 50025,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 51565,
+      "completion_tokens": 12278,
+      "cost_usd": 0,
+      "commit": "b0e77eb",
+      "features": "insufficient-credits 402 fails fast (OpenRouter numeric error shape): retry_delay_ms returns None for 402 unless a Retry-After header marks the transient in-flight-budget case, which waits the capped header; test extended in retry_policy_fails_fast_on_deterministic_and_backs_off_on_429; fresh-project build (retry-policy CLI)"
     }
   ]
 }
