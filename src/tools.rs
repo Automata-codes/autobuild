@@ -1364,6 +1364,11 @@ pub fn run_shell_status_in(
             "shell is disabled — set AUTOBUILD_ALLOW_SHELL=1 or .autobuild/config allow_shell=true".into(),
         ));
     }
+    if command.trim().is_empty() {
+        return Err(ToolError::Denied(
+            "empty shell command (nothing to run; give a command, e.g. \"cargo test\")".into(),
+        ));
+    }
     let cwd_dir = resolve_shell_cwd(workspace, cwd_rel)?;
     let timeout_secs = timeout_secs.max(1);
     // Output goes to temp files, not pipes: on timeout we kill sh
@@ -2056,6 +2061,23 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[test]
+    fn run_shell_rejects_empty_command() {
+        // Empty/whitespace commands exited 0 vacuously: false
+        // ground truth that counted as shell progress and
+        // armed the verify gate (the no-op family of cycles
+        // 532/534). Refuse by name at the tools seam.
+        let dir = std::env::temp_dir().join(format!("ab-sel-lempty-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for cmd in ["", "   ", "\t"] {
+            let err = run_shell_status(&dir, cmd, true, 10).unwrap_err().to_string();
+            assert!(err.contains("empty shell command"), "unnamed refusal for {cmd:?}: {err}");
+        }
+        let (out, code) = run_shell_status(&dir, "true", true, 10).unwrap();
+        assert_eq!(code, Some(0), "real command broke: {out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn run_shell_timeout_kills_grandchildren() {
         // Timeout killed only `sh`; grandchildren (background

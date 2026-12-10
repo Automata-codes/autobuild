@@ -7743,6 +7743,21 @@
       "cost_usd": 0,
       "commit": "0dc2ddf",
       "features": "list_files gains shallow mode: optional recursive arg (default true; presence-aware strict bool via argument_keys+invalid_bool_arg) on agent+MCP list via new tools::list_files_shallow (single-level read_dir, pruned names excluded, exact-cap truncation, unreadable count, same sorted display contract); schema property + description updated. Tests list_files_shallow_top_level_only, list_files_recursive_argument, list_recursive_tool RED->GREEN; direct list grammar unchanged (recursive); fresh-project build (UUID CLI)"
+    },
+    {
+      "cycle": 541,
+      "date": "2026-12-10",
+      "project": "Roman numeral converter CLI roman.py + tests from scratch",
+      "checker": "agent suite green (17 tests) plus hidden oracle checker: independent table oracle matched exact encode output on landmarks and every-97th value 1..3999, strict canonical decode (greedy consume + re-encode equality) on valid forms and 270 mutated/invalid strings (IIII/IC/VX/IXIX/MMMM/lowercase/unicode), round-trips, and arg errors",
+      "result": "pass",
+      "perf_ms": 99283,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 61009,
+      "completion_tokens": 13901,
+      "cost_usd": 0,
+      "commit": "db77948",
+      "features": "empty shell commands refused at the tools seam: run_shell_status_in rejects empty/whitespace-only commands by name before any spawn, closing the last vacuous-success path in the no-op family (cycles 532/534 refused no-op edit/write/append; an empty shell command exited 0, counted as progress, and armed the verify gate). Covers agent+MCP+direct run and makes a whitespace verify command fail closed. Audit hypotheses checked and disproved: transient-status retry gaps (catch-all branch already retries 408/409/425/5xx). Tests run_shell_rejects_empty_command, run_shell_empty_command_refused, run_empty_command_tool_error RED->GREEN; fresh-project build (roman numeral CLI)"
     }
   ]
 }

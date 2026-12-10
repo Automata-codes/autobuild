@@ -1682,6 +1682,25 @@ mod tests {
     }
 
     #[test]
+    fn run_empty_command_tool_error() {
+        // MCP parity: an empty run command is a tool error by
+        // name, never a vacuous success (cycle 541).
+        let dir = std::env::temp_dir().join(format!("ab-mcp-runcmdempty-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        cfg.allow_shell = true;
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_run","arguments":{"command":""}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("empty shell command"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn invalid_bool_arg_is_tool_error() {
         let dir = std::env::temp_dir().join(format!("ab-mcp-badboolarg-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();

@@ -10304,6 +10304,38 @@
   algorithm; checker variant-range bug
   also corrected, agent correct both
   times). Scorecard: 532/541 projects.
+- Empty shell commands refused: mapped
+  from the same guardrail principle as
+  cycles 532/534 (fetched agent-interface
+  paper: invalid actions are discarded
+  with feedback, never reported as
+  success). An empty or whitespace-only
+  shell command exited 0 vacuously —
+  counted as shell progress, reset
+  identical-failure counters, and armed
+  the verify gate, the last vacuous-
+  success path in the no-op family.
+  `run_shell_status_in` now refuses it by
+  name before any spawn, covering agent
+  dispatch, MCP run, the direct `run`
+  grammar, and making a whitespace verify
+  command fail closed instead of passing.
+  (Audit hypothesis checked and disproved
+  this cycle: retry gaps for transient
+  statuses — the catch-all branch already
+  retries 408/409/425/5xx.) Tests
+  `run_shell_rejects_empty_command`,
+  `run_shell_empty_command_refused`, and
+  `run_empty_command_tool_error`
+  RED->GREEN. Suites: 408 default / 441
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 541 recorded: Roman numeral
+  converter CLI from scratch (tools 8,
+  errors 0, tok 61009+13901, cached
+  51092) — PASS vs a hidden oracle checker
+  (agent suite 17 green). Scorecard:
+  533/542 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

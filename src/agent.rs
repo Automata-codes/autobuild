@@ -8786,6 +8786,32 @@ mod tests {
     }
 
     #[test]
+    fn run_shell_empty_command_refused() {
+        // Empty shell command (cycle 541): refused by name at
+        // the tools seam instead of a vacuous exit-0 success.
+        let dir = std::env::temp_dir().join(format!("ab-shellEmptyCmd-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.allow_shell = true;
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "run_shell".to_string(),
+            arguments: r#"{"command":"  "}"#.to_string(),
+        };
+        let out = agent.execute_tool(&call, true, &mut cache);
+        assert!(out.contains("empty shell command"), "empty command not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_recursive_argument() {
         // Shallow listing (cycle 540): recursive=false lists
         // only the immediate level (one navigation step
