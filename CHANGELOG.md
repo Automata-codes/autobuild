@@ -8810,6 +8810,37 @@
   23980) — PASS vs a hidden oracle checker
   (agent suite 87 green). Scorecard: 478/486
   projects.
+- Strong decisive markers need token
+  boundaries: mapped from context-editing
+  guidance (primary context-editing docs,
+  fetched this cycle) — curation must spend
+  finite context on high-signal content.
+  The strong tier from cycle 484 matched
+  substrings, so benign lines like
+  "failsafe mode engaged" (contains `fail`)
+  early in the elided middle could fill the
+  segment cap and crowd out a real ERROR
+  line later. `error`/`fail`/`exception`/
+  `traceback`/`denied` now require token
+  boundaries (non-letter before; non-letter,
+  plural `s`, or `ed`/`ing` ending after —
+  so `FAILED` and `errors:` count but
+  `failsafe`/`errorless` do not), while
+  `panic`/`assert` stay substring-based so
+  `panicked` and `AssertionError` lines
+  still count. The first cut regressed the
+  shell-readback decisive excerpt (`FAILED`
+  verb form), caught by its existing test
+  and fixed via the `ed`/`ing` allowances.
+  Test `compaction_strong_markers_require_token_boundaries`
+  RED->GREEN. Suites: 363 default / 396 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 486
+  recorded: hex-dump formatter CLI from
+  scratch (tools 6, errors 0, tok
+  36304+14091, cached 29484) — PASS vs a
+  hidden oracle checker (agent suite 28
+  green). Scorecard: 479/487 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

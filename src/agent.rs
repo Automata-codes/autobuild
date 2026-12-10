@@ -2289,11 +2289,62 @@ pub(crate) fn decisive_middle_segment(s: &str, budget: usize, count: usize) -> O
         }
         false
     }
+    fn strong_marker(l: &str, tok: &str) -> bool {
+        // Token-boundary match with a trailing plural 's' or
+        // verb ending ('ed'/'ing') allowed ("errors:"/"FAILED"
+        // count, "errorless"/"failsafe" do not):
+        // "failsafe"/"terror" mentions must not claim the strong
+        // tier. panic/assert stay substring-based below so
+        // "panicked" and "AssertionError" lines still count.
+        let mut from = 0usize;
+        while let Some(rel) = l[from..].find(tok) {
+            let start = from + rel;
+            let end = start + tok.len();
+            let before_ok = l[..start]
+                .chars()
+                .last()
+                .map(|c| !c.is_ascii_alphabetic())
+                .unwrap_or(true);
+            let after: Vec<char> = l[end..].chars().take(4).collect();
+            let after_ok = if after.is_empty() {
+                true
+            } else if !after[0].is_ascii_alphabetic() {
+                true
+            } else if after[0] == 's'
+                && (after.len() == 1 || !after[1].is_ascii_alphabetic())
+            {
+                true
+            } else if after.len() >= 2
+                && after[0] == 'e'
+                && after[1] == 'd'
+                && (after.len() == 2 || !after[2].is_ascii_alphabetic())
+            {
+                // FAILED / errored verb forms are real signals.
+                true
+            } else if after.len() >= 3
+                && after[0] == 'i'
+                && after[1] == 'n'
+                && after[2] == 'g'
+                && (after.len() == 3 || !after[3].is_ascii_alphabetic())
+            {
+                true
+            } else {
+                false
+            };
+            if before_ok && after_ok {
+                return true;
+            }
+            from = start + 1;
+        }
+        false
+    }
     fn tier(line: &str) -> u8 {
         let l = line.to_lowercase();
-        if ["error", "fail", "panic", "exception", "traceback", "assert", "denied"]
+        if ["error", "fail", "exception", "traceback", "denied"]
             .iter()
-            .any(|t| l.contains(t))
+            .any(|t| strong_marker(&l, t))
+            || l.contains("panic")
+            || l.contains("assert")
         {
             2
         } else if l.contains("unresolved")
@@ -6683,6 +6734,40 @@ mod tests {
         assert!(
             out2.contains("TODO: fix the thing"),
             "standalone weak marker lost:\n{out2}"
+        );
+    }
+
+    #[test]
+    fn compaction_strong_markers_require_token_boundaries() {
+        // Strong tier has the same substring flaw in mirror image:
+        // "failsafe" contains "fail", "assertive" contains
+        // "assert" — benign lines early in the middle fill the
+        // segment cap and crowd out a real ERROR line later.
+        // Strong markers must stand as tokens (a trailing plural
+        // 's' still counts: "errors:" is a real signal).
+        let mut s = "filler line\n".repeat(15);
+        for i in 0..10 {
+            s.push_str(&format!("failsafe mode engaged {i}\n"));
+        }
+        s.push_str("ERROR: real failure here\n");
+        s.push_str(&"tail filler\n".repeat(30));
+        let out = compact_head_tail(&s, 240);
+        assert!(
+            out.contains("ERROR: real failure here"),
+            "strong line crowded out by failsafe false positives:\n{out}"
+        );
+        assert!(
+            !out.contains("failsafe mode"),
+            "benign failsafe lines entered decisive segment:\n{out}"
+        );
+        // Plural strong markers still count.
+        let mut s2 = "filler line\n".repeat(15);
+        s2.push_str("errors: three problems found\n");
+        s2.push_str(&"tail filler\n".repeat(30));
+        let out2 = compact_head_tail(&s2, 240);
+        assert!(
+            out2.contains("errors: three problems found"),
+            "plural strong marker lost:\n{out2}"
         );
     }
 

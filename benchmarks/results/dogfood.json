@@ -6918,6 +6918,21 @@
       "cost_usd": 0,
       "commit": "e4ea430",
       "features": "weak decisive markers require token boundaries: todo/fixme in decisive-segment picking must stand as tokens (non-letter neighbors) instead of substrings inside words like todolist, so false-positive weak lines cannot spend segment budget when no strong signal exists; standalone TODO markers still earn the segment; new test compaction_weak_markers_require_token_boundaries (an early methodology fixture was corrected to todolist after discovering methodology contains no todo substring); fresh-project build (ISBN CLI)"
+    },
+    {
+      "cycle": 486,
+      "date": "2026-12-10",
+      "project": "Hex-dump formatter CLI hexdump.py + tests from scratch",
+      "checker": "agent suite green (28 tests) plus hidden oracle checker: independent formatter matched exactly on empty/short/exact-width/multi-line inputs, all 256 byte values with ASCII boundaries, widths 1/2/7/16/64 with final-line padding, 50 randomized binary inputs, width/file/arg error classes",
+      "result": "pass",
+      "perf_ms": 41162,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 36304,
+      "completion_tokens": 14091,
+      "cost_usd": 0,
+      "commit": "1461afa",
+      "features": "strong decisive markers require token boundaries: error/fail/exception/traceback/denied in decisive-segment picking must stand as tokens (non-letter before, non-letter or plural-s/ed/ing ending after) so failsafe/errorless-style false positives cannot crowd out real failures, while panic/assert stay substring-based so panicked/AssertionError lines still count; regression caught by shell_readback_excerpts_decisive_middle_lines (FAILED verb form) and fixed via ed/ing allowances; new test compaction_strong_markers_require_token_boundaries; fresh-project build (hexdump)"
     }
   ]
 }
