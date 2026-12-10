@@ -12105,6 +12105,31 @@
   randomized round-trips and 230
   mutated strings).
   Scorecard: 586/596 projects.
+- Bench headlines count degraded runs:
+  `run_bench` and `run_official`
+  `build_summary` gain
+  `reasoning_dropped_runs`, and their
+  headline lines append
+  `· reasoning dropped in N run(s)` only
+  when N>0 (silent otherwise, cycle-595
+  parity for the published comparison).
+  Tests
+  `test_summary_counts_reasoning_dropped_runs` /
+  `test_headline_counts_reasoning_dropped_runs`
+  RED->GREEN (stdout-captured headline +
+  summary JSON assertions in both
+  runners); bench unit suite 84 tests OK;
+  mock bench summary carries
+  `reasoning_dropped_runs=0` with the
+  unchanged headline. Dogfood cycle 596
+  recorded: IPv6 canonicalizer CLI from
+  scratch (tools 7, errors 0, tok
+  68965+13018, cached 57504) — PASS vs a
+  hidden oracle checker (agent suite 12
+  green; exact output incl. 150
+  randomized valid addresses and 150
+  mutations).
+  Scorecard: 587/597 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -8568,6 +8568,21 @@
       "cost_usd": 0,
       "commit": "4b67966",
       "features": "Published comparison discloses degraded runs (cycle 595): trial1_by_agent gains a fourth dropped count over deduped trial-1 records, the headline appends reasoning dropped in X/Y trial-1 run(s) (field recorded since cycle 594) only when >0 (silent on all historical records; regeneration byte-identical), and reasoning_dropped is bool-validated in compare records+results loaders and merge_official (fail-clean parity with patch_truncated). Tests: headline disclosure RED->GREEN, bad-field entries in both validator suites, four existing trial1 shape assertions updated to the 4-element contract. Bench unit suite 82 tests OK. Dogfood: percent-encoding CLI (tools 5, errors 0, tok 43810+12431, cached 33720, reasoning 7194) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 596,
+      "date": "2026-12-10",
+      "project": "IPv6 canonicalizer ip6.py (RFC 5952) + tests from scratch",
+      "checker": "agent suite green (12 tests) plus hidden oracle checker: independent parser/formatter oracle matched exact canonical output on hand cases (longest-run/tie-break/single-zero rules, loopback, all-zeros), 150 randomized valid addresses in full/compressed/padded renderings, and 150 mutated strings with oracle-decided validity (double compression, dotted-quad tail, zone ids, group-count bounds)",
+      "result": "pass",
+      "perf_ms": 64392,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 68965,
+      "completion_tokens": 13018,
+      "cost_usd": 0,
+      "commit": "ffb67c2",
+      "features": "Bench headlines count degraded runs (cycle 596): run_bench and run_official build_summary gain reasoning_dropped_runs, and their headline lines append reasoning dropped in N run(s) only when >0 (silent otherwise, cycle-595 parity). Tests test_summary_counts_reasoning_dropped_runs / test_headline_counts_reasoning_dropped_runs RED->GREEN (stdout-captured headline + summary JSON assertions in both runners); bench unit suite 84 tests OK; mock bench summary carries reasoning_dropped_runs=0 with unchanged headline. Dogfood: IPv6 canonicalizer (tools 7, errors 0, tok 68965+13018, cached 57504, reasoning 7228) PASS vs hidden oracle"
     }
   ]
 }

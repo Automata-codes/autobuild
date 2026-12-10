@@ -911,6 +911,7 @@ def main():
             "total_seconds": round(sum(r.get("agent_seconds", 0) for r in records), 1),
             "total_tokens": sum(r.get("prompt_tokens", 0) + r.get("completion_tokens", 0) for r in records),
             "total_cost_usd": round(sum(r.get("cost_usd", 0.0) for r in records), 6),
+            "reasoning_dropped_runs": sum(1 for r in records if r.get("reasoning_dropped")),
             "records": records,
         }
 
@@ -980,9 +981,11 @@ def main():
     write_atomic(out, json.dumps(summary, indent=2))
     lo, hi = wilson(summary['resolved'], summary['instances'])
     rate = summary['resolved'] / summary['instances'] if summary['instances'] else 0.0
+    dropped_suffix = (f" · reasoning dropped in {summary['reasoning_dropped_runs']} run(s)"
+                      if summary["reasoning_dropped_runs"] else "")
     print(f"\nresolved {summary['resolved']}/{summary['instances']} ({rate:.0%}; "
           f"95% Wilson CI {lo:.0%}-{hi:.0%}) · "
-          f"tokens {summary['total_tokens']} · cost ${summary['total_cost_usd']} · -> {out}")
+          f"tokens {summary['total_tokens']} · cost ${summary['total_cost_usd']}{dropped_suffix} · -> {out}")
     # --strict parity with run_bench: scripts/CI gating on a
     # cohort must not need to parse the JSON to learn it failed.
     return 1 if (args.strict and summary['resolved'] < summary['instances']) else 0

@@ -737,6 +737,7 @@ def main() -> int:
             "mean_tool_calls": round(sum(r.get("tool_calls", 0) for r in results) / len(results), 1) if results else 0,
             "total_tool_errors": sum(r.get("tool_errors", 0) for r in results),
             "total_tokens": sum(r.get("prompt_tokens", 0) + r.get("completion_tokens", 0) for r in results),
+            "reasoning_dropped_runs": sum(1 for r in results if r.get("reasoning_dropped")),
             "total_cost_usd": round(sum(r.get("cost_usd", 0.0) for r in results), 6),
             "max_turns": args.max_turns,
             "results": results,
@@ -810,9 +811,11 @@ def main() -> int:
     passed = summary["passed"]
     write_atomic(out, json.dumps(summary, indent=2))
     lo, hi = wilson(passed, len(results))
+    dropped_suffix = (f" · reasoning dropped in {summary['reasoning_dropped_runs']} run(s)"
+                      if summary["reasoning_dropped_runs"] else "")
     print(f"\npass@1 {passed}/{len(results)} ({summary['pass_rate']:.0%}; "
           f"95% Wilson CI {lo:.0%}-{hi:.0%}) · "
-          f"mean {summary['mean_seconds']}s · results: {out}")
+          f"mean {summary['mean_seconds']}s{dropped_suffix} · results: {out}")
     for r in results:
         if not r["pass"]:
             print(f"\n--- FAIL {r['task']} checker ---\n{strip_controls(r['checker'])}")

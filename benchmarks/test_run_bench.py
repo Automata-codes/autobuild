@@ -483,6 +483,33 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(len(set(threads)), 1)
 
+    def test_summary_counts_reasoning_dropped_runs(self):
+        # Degraded-run visibility in the local headline
+        # (cycle 596): the summary counts dropped runs and
+        # the pass@1 line names them when > 0.
+        import contextlib
+        import io
+        from unittest import mock
+
+        def fake_run_task(tid, args):
+            return {
+                "task": tid, "pass": True, "seconds": 0.0,
+                "tool_calls": 1, "prompt_tokens": 1, "completion_tokens": 1,
+                "cost_usd": 0.0, "tool_errors": 0,
+                "reasoning_dropped": tid == "add-slugify",
+                "checker": "", "agent_tail": "", "workspace": "",
+            }
+
+        buf = io.StringIO()
+        with mock.patch.object(run_bench, "run_task", fake_run_task):
+            with mock.patch.object(run_bench.sys, "argv", self._argv()):
+                with contextlib.redirect_stdout(buf):
+                    rc = run_bench.main()
+        self.assertEqual(rc, 0)
+        self.assertIn("reasoning dropped in 1 run(s)", buf.getvalue())
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(data["reasoning_dropped_runs"], 1)
+
 
 class PerfParseTests(unittest.TestCase):
     def test_reasoning_captured_after_cached_segment(self):

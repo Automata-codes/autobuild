@@ -471,6 +471,30 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(len(set(threads)), 1)
 
+    def test_headline_counts_reasoning_dropped_runs(self):
+        # Degraded-run visibility in the official headline
+        # (cycle 596): summary counts dropped runs and the
+        # resolved line names them when > 0.
+        import contextlib
+        import io
+
+        def fake(inst, args):
+            return {
+                "instance_id": inst["instance_id"], "agent": args.agent,
+                "trial": args.trial, "status": "resolved", "resolved": True,
+                "agent_seconds": 0.0, "tool_calls": 1, "prompt_tokens": 1,
+                "completion_tokens": 1, "cost_usd": 0.0,
+                "reasoning_dropped": inst["instance_id"] == "demo-b",
+            }
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = self._run_main(self._argv("--jobs", "1"), fake)
+        self.assertEqual(rc, 0)
+        self.assertIn("reasoning dropped in 1 run(s)", buf.getvalue())
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(data["reasoning_dropped_runs"], 1)
+
 
 class PerfMetricsTests(unittest.TestCase):
     def test_reasoning_captured_after_cached_segment(self):
