@@ -8755,6 +8755,32 @@
   hidden oracle checker (agent suite 42
   green; one checker expectation corrected).
   Scorecard: 476/484 projects.
+- Decisive compaction segment prioritizes
+  strong signals: mapped from compaction
+  guidance (primary compaction docs, fetched
+  this cycle) — compaction must preserve
+  the critical details a later turn needs.
+  Our decisive-middle segment filled its
+  small cap in line order, so weak markers
+  (todo/fixme/unresolved, which also fire
+  inside unrelated words) early in the
+  elided middle could crowd out a real
+  ERROR line later in the middle. Picking is
+  now tiered: strong signals
+  (error/fail/panic/exception/traceback/
+  assert/denied) claim the cap first, weak
+  markers fill what remains — for every
+  `compact_head_tail` consumer, including
+  shell readback excerpts. Test
+  `compaction_decisive_segment_prioritizes_strong_signals`
+  RED->GREEN. Suites: 361 default / 394 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 484
+  recorded: hand-written Base64 codec CLI
+  from scratch (tools 8, errors 0, tok
+  64863+23699, cached 39572) — PASS vs a
+  hidden checker (agent suite 33 green).
+  Scorecard: 477/485 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

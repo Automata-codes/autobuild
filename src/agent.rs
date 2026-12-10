@@ -2262,34 +2262,53 @@ pub(crate) fn decisive_middle_segment(s: &str, budget: usize, count: usize) -> O
     let cap = budget / 4;
     let head_end = budget / 2;
     let tail_start = count - (budget - head_end);
-    let decisive = is_decisive_line;
+    // Tiered picking: strong signals (error/fail/panic/...) claim
+    // the segment cap before weak markers (todo/fixme/unresolved
+    // mentions, which also fire inside unrelated words), so a
+    // flood of weak markers early in the middle cannot crowd out
+    // the one real failure line later in the middle.
+    fn tier(line: &str) -> u8 {
+        let l = line.to_lowercase();
+        if ["error", "fail", "panic", "exception", "traceback", "assert", "denied"]
+            .iter()
+            .any(|t| l.contains(t))
+        {
+            2
+        } else if ["unresolved", "todo", "fixme"].iter().any(|t| l.contains(t)) {
+            1
+        } else {
+            0
+        }
+    }
     let mut picked: Vec<String> = Vec::new();
     let mut picked_chars = 0usize;
     let mut seg_len = 0usize;
-    let mut start = 0usize;
-    for chunk in s.split_inclusive('\n') {
-        let chunk_len = chunk.chars().count();
-        let line = chunk.trim_end_matches(['\n', '\r']);
-        let in_middle = start >= head_end && start + chunk_len <= tail_start;
-        if in_middle && decisive(line) {
-            let line_len = line.chars().count();
-            if picked.is_empty() && line_len > cap {
-                // One oversized decisive line: keep its prefix
-                // (the error kind usually leads the line).
-                let seg: String = line.chars().take(cap).collect();
-                return Some((seg, cap));
+    for want in [2u8, 1u8] {
+        let mut start = 0usize;
+        for chunk in s.split_inclusive('\n') {
+            let chunk_len = chunk.chars().count();
+            let line = chunk.trim_end_matches(['\n', '\r']);
+            let in_middle = start >= head_end && start + chunk_len <= tail_start;
+            if in_middle && tier(line) == want {
+                let line_len = line.chars().count();
+                if picked.is_empty() && line_len > cap {
+                    // One oversized decisive line: keep its prefix
+                    // (the error kind usually leads the line).
+                    let seg: String = line.chars().take(cap).collect();
+                    return Some((seg, cap));
+                }
+                let add = if picked.is_empty() { line_len } else { line_len + 1 };
+                if seg_len + add > cap {
+                    break;
+                }
+                seg_len += add;
+                picked_chars += line_len;
+                picked.push(line.to_string());
             }
-            let add = if picked.is_empty() { line_len } else { line_len + 1 };
-            if seg_len + add > cap {
+            start += chunk_len;
+            if start >= tail_start {
                 break;
             }
-            seg_len += add;
-            picked_chars += line_len;
-            picked.push(line.to_string());
-        }
-        start += chunk_len;
-        if start >= tail_start {
-            break;
         }
     }
     if picked.is_empty() {
@@ -6588,6 +6607,27 @@ mod tests {
             "compaction over budget: {}",
             out.chars().count()
         );
+    }
+
+    #[test]
+    fn compaction_decisive_segment_prioritizes_strong_signals() {
+        // The decisive segment cap (budget/4) is filled in line
+        // order, so weak markers (todo/fixme mentions, even inside
+        // words like "methodology") early in the middle crowd out
+        // a real ERROR line later in the middle. Strong signals
+        // (error/fail/panic/...) must win the segment first.
+        let mut s = "filler line\n".repeat(15);
+        for i in 0..10 {
+            s.push_str(&format!("todo item {i} methodology note\n"));
+        }
+        s.push_str("ERROR: real failure here\n");
+        s.push_str(&"tail filler\n".repeat(30));
+        let out = compact_head_tail(&s, 240);
+        assert!(
+            out.contains("ERROR: real failure here"),
+            "strong decisive line crowded out by weak markers:\n{out}"
+        );
+        assert!(out.contains("[compacted:"), "elision unquantified:\n{out}");
     }
 
     #[test]

@@ -6888,6 +6888,21 @@
       "cost_usd": 0,
       "commit": "c8f6523",
       "features": "retrieval long-line windowing: pre-retrieval relevant-context hits now window around the first salient task token matching the line (anchor-stable across per-token scoring so hit dedup still merges), instead of head-clipping at 500 chars and hiding the salient term past the cap; same quantified elision accounting as grep; new test relevant_context_windows_long_lines_around_salient_token; fresh-project build (style checker)"
+    },
+    {
+      "cycle": 484,
+      "date": "2026-12-10",
+      "project": "Hand-written Base64 codec CLI b64.py + tests from scratch",
+      "checker": "agent suite green (33 tests) plus hidden checker vs stdlib oracle: RFC vectors and all-byte-values, 43 randomized binary round-trips via file/stdin, whitespace-wrapped decode, every rejection class incl. nonzero pad bits, missing/directory errors, usage errors, source import scan (no base64/binascii import)",
+      "result": "pass",
+      "perf_ms": 136310,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 64863,
+      "completion_tokens": 23699,
+      "cost_usd": 0,
+      "commit": "a08ebd2",
+      "features": "compaction decisive-segment tiering: strong signals (error/fail/panic/exception/traceback/assert/denied) claim the decisive segment cap before weak markers (unresolved/todo/fixme), so a flood of weak mentions early in the elided middle cannot crowd out a real failure line later in the middle; applies to every compact_head_tail consumer incl. shell readback excerpts; new test compaction_decisive_segment_prioritizes_strong_signals; fresh-project build (base64 codec)"
     }
   ]
 }
