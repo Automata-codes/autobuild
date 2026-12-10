@@ -6153,6 +6153,21 @@
       "cost_usd": 0,
       "commit": "bca4c32",
       "features": "oracle verification honors per-task limits: verify_oracle run uses limits.json timeout_sec (caller timeout only as fallback) and checker timeout message now names its seconds; 3 new tests (limit caps, limit extends, message contents); fresh-project build (sync planner)"
+    },
+    {
+      "cycle": 435,
+      "date": "2026-12-09",
+      "project": "Cron next-fire calculator CLI cronnext.py + tests from scratch",
+      "checker": "agent suite green (93 tests) plus hidden brute-force oracle: every-minute/steps/lists/ranges, dom-dow OR vs single-restriction semantics, Sunday=0, 31st month skipping, leap-day 2024 and next-cycle, strict-after-start exclusion, year boundary, 20 randomized expressions matched minute-for-minute, every error class with exact field-named messages",
+      "result": "pass",
+      "perf_ms": 64210,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 69374,
+      "completion_tokens": 17389,
+      "cost_usd": 0,
+      "commit": "90cff23",
+      "features": "grep zero-hit regex hint: regex-shaped needles (alternation/wildcard/class escapes/anchors/inline flags) with zero literal hits now return an actionable [hint:] marker naming the literal contract and the run_shell grep -E remedy; suppressed exactly by any literal hit; real_hit_count excludes hints; new test grep_regex_shaped_zero_hits_gets_hint; fresh-project build (cron calculator)"
     }
   ]
 }

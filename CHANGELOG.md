@@ -7453,6 +7453,33 @@
   tree pairs; agent suite 23 green; one bogus
   checker assertion corrected openly).
   Scorecard: 427/435 projects.
+- Grep zero-hit regex hint: mapped from
+  function-calling best practices (frontier
+  function-calling guide, fetched this cycle)
+  — clear descriptions, examples/edge cases
+  that rectify recurring failures, and least
+  astonishment. Our grep description already
+  says literal-not-regex, but a regex-shaped
+  pattern ("foo|bar", "^ERROR") with zero
+  literal hits returned a bare no-matches,
+  inviting the false conclusion that the text
+  is absent. Zero-hit regex-shaped queries now
+  carry an actionable [hint:] marker naming
+  the literal contract and the run_shell
+  grep -E remedy; any literal hit suppresses
+  it exactly, plain absent needles never get
+  it, and real_hit_count excludes it. Test
+  `grep_regex_shaped_zero_hits_gets_hint`
+  RED->GREEN. Suites: 321 default / 349 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 435
+  recorded: cron next-fire calculator from
+  scratch (tools 8, errors 0, tok
+  69374+17389, cached 54688) — PASS vs a
+  brute-force minute oracle (dom/dow OR
+  semantics, leap days, randomized
+  expressions; agent suite 93 green).
+  Scorecard: 428/436 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -533,7 +533,20 @@ pub fn cap_marker(count: usize, cap: usize, what: &str) -> String {
 /// accounting markers (callers use this for counts/cap checks so
 /// a marker line never inflates the reported match count).
 pub fn real_hit_count(lines: &[String]) -> usize {
-    lines.iter().filter(|l| !l.starts_with("[skipped ")).count()
+    lines
+        .iter()
+        .filter(|l| !l.starts_with("[skipped ") && !l.starts_with("[hint: "))
+        .count()
+}
+
+/// Does this needle look like a regular expression rather than a
+/// literal substring (alternation, wildcard runs, class escapes,
+/// anchors, inline flags)? Used only to add an actionable hint
+/// when a regex-shaped literal search finds nothing.
+fn looks_regex_shaped(needle: &str) -> bool {
+    ["|", ".*", "\\d", "\\w", "\\s", "\\b", "\\.", "(?", "^", "$"]
+        .iter()
+        .any(|p| needle.contains(p))
 }
 
 /// Workspace text search: `path:line: content`, bounded. Files
@@ -663,6 +676,17 @@ pub fn grep_capped(
                 ));
             }
         }
+    }
+    // Zero-hit regex-shaped query: the literal search found
+    // nothing, but the pattern reads like a regex the caller
+    // expected to match. Say so with the remedy instead of a
+    // bare no-matches (least-surprise results). Fires only on
+    // zero real hits; a literal hit suppresses it exactly.
+    if hits.is_empty() && looks_regex_shaped(needle) {
+        hits.push(
+            "[hint: this pattern looks like a regular expression, but grep searches for a literal substring: try a plain substring, or use run_shell with grep -E for regex search]"
+                .to_string(),
+        );
     }
     if skipped_large > 0 {
         hits.push(format!(
@@ -1414,6 +1438,35 @@ mod tests {
         );
         assert!(long_hit.contains("needle") && long_hit.contains("(+99507 chars)"), "{long_hit}");
         assert_eq!(hits[1].trim_end(), format!("{}:2: short needle", dir.join("long.txt").display()));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grep_regex_shaped_zero_hits_gets_hint() {
+        // Least-surprise results: the description says literal,
+        // but a regex-shaped pattern ("foo|bar", "^ERROR") with
+        // zero literal hits returned a bare no-matches, sending
+        // the model off to conclude the text is absent. Zero-hit
+        // regex-shaped queries get an actionable [hint:] marker;
+        // a literal hit or a plain absent needle never does.
+        let dir = std::env::temp_dir().join(format!("ab-grephint-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "foo\nbar\nplain absent needle here\n").unwrap();
+        let hits = grep(&dir, "foo|bar", 50).unwrap();
+        assert_eq!(real_hit_count(&hits), 0, "{hits:?}");
+        assert!(
+            hits.iter().any(|h| h.starts_with("[hint:") && h.contains("literal")),
+            "regex-shaped zero-hit lacks hint: {hits:?}"
+        );
+        // Literal hit present: the hint must not fire.
+        std::fs::write(dir.join("b.txt"), "a|b literal\n").unwrap();
+        let hits = grep(&dir, "a|b", 50).unwrap();
+        assert_eq!(real_hit_count(&hits), 1, "{hits:?}");
+        assert!(!hits.iter().any(|h| h.starts_with("[hint:")), "spurious hint: {hits:?}");
+        // Plain absent needle: no hint.
+        let hits = grep(&dir, "zzzabsent", 50).unwrap();
+        assert_eq!(real_hit_count(&hits), 0, "{hits:?}");
+        assert!(!hits.iter().any(|h| h.starts_with("[hint:")), "spurious hint: {hits:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
