@@ -5568,6 +5568,21 @@
       "cost_usd": 0,
       "commit": "79bb339",
       "features": "brand sweep restored to SWEEP CLEAN: CHANGELOG product copy reworded from upstream vendor/tool names and domains to frontier provider/frontier CLI (24 doc URLs genericized, possessives/names normalized); honest attribution stays in excluded docs/benchmarks; fresh-project build (HTTP JSON API)"
+    },
+    {
+      "cycle": 396,
+      "date": "2026-12-09",
+      "project": "CSV aggregation CLI (csvagg.py, stdlib) from scratch",
+      "checker": "independent Decimal oracle: hand cases for count/sum/avg/min/max incl avg half-up ties both signs, quoted comma/quote groups, Unicode sort, blank-line physical numbering, 120 randomized writer-generated tables matched exactly (parsed CSV output), malformed classes with exact lines, bad agg/arg counts",
+      "result": "pass",
+      "perf_ms": 58150,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 38089,
+      "completion_tokens": 21177,
+      "cost_usd": 0,
+      "commit": "c0baa5a",
+      "features": "research-only MCP lifecycle/logging audit (no product change): initialization is client-initiated (SHOULD NOT send non-ping requests before initialize response) and the server never sends server-initiated requests or log notifications, so undeclared logging honestly answers method-not-found; fresh-project build (CSV aggregation)"
     }
   ]
 }

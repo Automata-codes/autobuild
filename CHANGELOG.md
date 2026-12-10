@@ -6402,6 +6402,32 @@
   normalize to the health route (unspecified
   in the prompt, noted, not counted).
   Scorecard: 389/396 projects.
+- Research-only lifecycle/logging audit (no
+  product change): mapped from the MCP
+  lifecycle spec
+  (modelcontextprotocol.io/specification/2025-06-18/basic/lifecycle)
+  and logging utility
+  (modelcontextprotocol.io/specification/2025-06-18/server/utilities/logging),
+  both fetched this cycle — initialization is
+  client-initiated, clients SHOULD NOT send
+  non-ping requests before the initialize
+  response, and servers MUST declare logging
+  only if they emit log notifications.
+  Autobuild never sends server-initiated
+  requests or log notifications and does not
+  declare logging, so `logging/setLevel`
+  honestly answers method-not-found; there is
+  no MUST-level gap to implement. Dogfood
+  cycle 396 recorded: CSV aggregation CLI
+  from scratch (tools 5, errors 0, tok
+  38089+21177, cached 10680) — PASS vs an
+  independent Decimal oracle (120 randomized
+  tables matched exactly, avg half-up ties,
+  quoted/Unicode groups, exact malformed
+  line numbers). Suites 296 default / 322
+  http green (zero warnings); release http
+  build ok; mock bench 0/2 documented; sweep
+  clean. Scorecard: 390/397 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
