@@ -11510,6 +11510,36 @@
   lexicographic ties and 70 randomized
   graphs).
   Scorecard: 567/576 projects.
+- `run_bench` gains parallel cohort
+  execution: mapped from the classic
+  `make -j`/`xargs -P` lesson (verified
+  locally: two 2s sleeps take 4.0s
+  sequentially, 2.0s at -P2). `--jobs N`
+  (bounded 1..32 at parse time, default 1 =
+  the historical sequential loop unchanged)
+  runs independent per-task subprocess work
+  on a thread pool with the existing
+  per-task exception isolation, incremental
+  persistence after each completion on the
+  main thread, final results re-sorted into
+  task order so the summary shape is
+  identical, and KeyboardInterrupt cancelling
+  pending futures. `--jobs` with `--regrade`
+  refuses by name in the incoherent-flag
+  family. Tests `JobsTests` (range refusals,
+  regrade combination, parallel order/thread
+  use with an elapsed bound, jobs=1 on the
+  calling thread) RED->GREEN; bench unit
+  suite 69 tests OK and a real `--jobs 3`
+  mock cohort verified ordered results.
+  Dogfood cycle 576 recorded: Pomodoro
+  timer CLI from scratch (tools 5, errors
+  0, tok 50338+21291, cached 38072) — PASS
+  vs a hidden oracle checker (agent suite
+  35 green; exact stdout/state over 25
+  randomized command sequences, corrupt-state
+  refusals leave files untouched).
+  Scorecard: 568/577 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

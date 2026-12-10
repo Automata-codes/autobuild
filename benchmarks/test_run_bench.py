@@ -389,5 +389,100 @@ class RegradeTests(unittest.TestCase):
             run_bench.regrade_results(path)
 
 
+class JobsTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="bench-jobs-"))
+        # A stub executable so startup validation passes without
+        # a real agent build; run_task is patched out below.
+        self.binary = self.tmp / "autobuild-stub"
+        self.binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        self.binary.chmod(0o755)
+        self.out = self.tmp / "out.json"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _argv(self, *extra):
+        return [
+            "run_bench.py", "--binary", str(self.binary),
+            "--provider", "mock", "--out", str(self.out),
+            "--tasks", "fix-average", "add-slugify", "csv-totals",
+            *extra,
+        ]
+
+    def test_jobs_rejects_out_of_range(self):
+        from unittest import mock
+
+        for bad in ["0", "33", "x", "-1"]:
+            argv = self._argv("--jobs", bad)
+            with mock.patch.object(run_bench.sys, "argv", argv):
+                with self.assertRaises(SystemExit):
+                    run_bench.main()
+
+    def test_jobs_with_regrade_refused_by_name(self):
+        from unittest import mock
+
+        argv = ["run_bench.py", "--regrade", str(self.tmp / "r.json"),
+                "--jobs", "4"]
+        with mock.patch.object(run_bench.sys, "argv", argv):
+            with self.assertRaises(SystemExit) as cm:
+                run_bench.main()
+        self.assertIn("--jobs", str(cm.exception))
+
+    def test_jobs_parallel_preserves_order_and_uses_threads(self):
+        import threading
+        import time
+        from unittest import mock
+
+        delays = {"fix-average": 0.30, "add-slugify": 0.20, "csv-totals": 0.10}
+        threads = []
+
+        def fake_run_task(tid, args):
+            threads.append(threading.current_thread().name)
+            time.sleep(delays[tid])
+            return {
+                "task": tid, "pass": True, "seconds": delays[tid],
+                "tool_calls": 1, "prompt_tokens": 1, "completion_tokens": 1,
+                "cost_usd": 0.0, "tool_errors": 0, "checker": "",
+                "agent_tail": "", "workspace": "",
+            }
+
+        start = time.monotonic()
+        with mock.patch.object(run_bench, "run_task", fake_run_task):
+            with mock.patch.object(run_bench.sys, "argv", self._argv("--jobs", "3")):
+                rc = run_bench.main()
+        elapsed = time.monotonic() - start
+        self.assertEqual(rc, 0)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(
+            [r["task"] for r in data["results"]],
+            ["fix-average", "add-slugify", "csv-totals"],
+        )
+        self.assertEqual(data["passed"], 3)
+        self.assertGreater(len(set(threads)), 1)
+        self.assertLess(elapsed, 0.55)
+
+    def test_jobs_one_runs_on_calling_thread(self):
+        import threading
+        from unittest import mock
+
+        threads = []
+
+        def fake_run_task(tid, args):
+            threads.append(threading.current_thread().name)
+            return {
+                "task": tid, "pass": True, "seconds": 0.0,
+                "tool_calls": 1, "prompt_tokens": 1, "completion_tokens": 1,
+                "cost_usd": 0.0, "tool_errors": 0, "checker": "",
+                "agent_tail": "", "workspace": "",
+            }
+
+        with mock.patch.object(run_bench, "run_task", fake_run_task):
+            with mock.patch.object(run_bench.sys, "argv", self._argv("--jobs", "1")):
+                rc = run_bench.main()
+        self.assertEqual(rc, 0)
+        self.assertEqual(len(set(threads)), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

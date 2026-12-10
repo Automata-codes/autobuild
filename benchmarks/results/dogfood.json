@@ -8268,6 +8268,21 @@
       "cost_usd": 0,
       "commit": "f4d5b5a",
       "features": "stat_file gains a metadata tool: new jailed stat seam (symlink_metadata-based type/size/mtime/mode, streaming line counts only for regular files up to 16MiB non-binary in the first 8KiB, symlinks never followed) exposed as agent tool, MCP tool (title, read-only annotations, KNOWN_TOOLS gate, allowlist, counts updated), provider ToolDef, session syntax/splash/doctor parity surfaces (tools=8), and direct stat grammar with sentence fall-through; exec-format output is shared via format_stat. Tests stat_file_metadata, stat_file_argument, stat_tool, direct_stat_token RED->GREEN; fresh-project build (weighted shortest-path CLI with lexicographic tie-breaking)"
+    },
+    {
+      "cycle": 576,
+      "date": "2026-12-10",
+      "project": "Pomodoro timer CLI pomodoro.py (state machine) + tests from scratch",
+      "checker": "agent suite green (35 tests) plus hidden oracle checker: independent state-machine oracle matched exact stdout/state-file contents over hand sequences (boundary transitions at now==ends_at, four-session long break, far-future cascade, reset) and 25 randomized command sequences with monotonic --now; corrupt-state variants (15 shapes x all commands) and error-leaves-file-untouched checks exact",
+      "result": "pass",
+      "perf_ms": 135527,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 50338,
+      "completion_tokens": 21291,
+      "cost_usd": 0,
+      "commit": "68d7c0e",
+      "features": "run_bench gains parallel cohort execution: --jobs N (bounded 1..32 via argparse type, default 1 = the historical sequential path byte-identical) runs independent per-task subprocess work on a thread pool with per-task exception isolation preserved, incremental persistence after each completion under the main thread, final results re-sorted into task order so the summary file shape is unchanged, and KeyboardInterrupt cancelling pending futures without waiting; --jobs with --regrade refuses by name in the existing incoherent-flag family. Tests JobsTests (range refusals, regrade combination, parallel order/thread use with elapsed bound, jobs=1 calling-thread) RED->GREEN; bench unit suite 69 tests OK and a real --jobs 3 mock cohort verified ordered results; fresh-project build (Pomodoro state-machine CLI)"
     }
   ]
 }

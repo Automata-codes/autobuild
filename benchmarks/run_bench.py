@@ -126,6 +126,20 @@ def _positive_int(s):
     return v
 
 
+def _jobs_int(s):
+    """argparse type: --jobs worker count, bounded so a typo
+    cannot spawn an unbounded thread storm (cycle 576)."""
+    try:
+        v = int(s)
+    except ValueError:
+        raise argparse.ArgumentTypeError(
+            f"must be an integer in 1..32, got {s!r}") from None
+    if not (1 <= v <= 32):
+        raise argparse.ArgumentTypeError(
+            f"must be an integer in 1..32, got {s!r}")
+    return v
+
+
 def wilson(k: int, n: int, z: float = 1.96):
     """95% Wilson score interval for a binomial pass rate.
     Same formula as compare.py / record_dogfood.py so every
@@ -534,6 +548,8 @@ def main() -> int:
                     help="agent turn budget (1 = loop ablation baseline)")
     ap.add_argument("--out", default=str(ROOT / "benchmarks/results/latest.json"))
     ap.add_argument("--strict", action="store_true", help="exit 1 unless all pass")
+    ap.add_argument("--jobs", type=_jobs_int, default=1,
+                    help="run up to N tasks in parallel (default 1 = sequential; results are written in task order)")
     ap.add_argument("--verify-oracles", action="store_true",
                     help="run each task's oracle.py in a scratch workspace and require its checker to pass before any agent runs")
     ap.add_argument("--regrade", default=None, metavar="PATH",
@@ -557,6 +573,11 @@ def main() -> int:
             "--tasks cannot combine with --regrade "
             "(regrade covers every record in the results file; "
             "scope with --tasks in a normal run)"
+        )
+    if args.jobs != 1 and args.regrade:
+        raise SystemExit(
+            "--jobs cannot combine with --regrade "
+            "(regrade reruns checkers sequentially in file order)"
         )
     if args.regrade:
         outcomes = regrade_results(args.regrade)
@@ -725,9 +746,10 @@ def main() -> int:
             print(f"oracle {tid} OK", flush=True)
 
     print(f"{'TASK':<22} {'RESULT':<8} {'SECS':>6}")
-    for tid in task_ids:
+
+    def run_one(tid):
         try:
-            r = run_task(tid, args)
+            return run_task(tid, args)
         except Exception as e:
             # Per-task isolation (cf. official runner): an
             # unexpected failure (missing binary, copytree or
@@ -735,7 +757,7 @@ def main() -> int:
             # cohort continue - the summary writes only at the
             # end, so an uncaught exception would lose every
             # earlier task's result.
-            r = {
+            return {
                 "task": tid,
                 "pass": False,
                 "seconds": 0.0,
@@ -749,12 +771,38 @@ def main() -> int:
                 "agent_tail": "",
                 "workspace": "",
             }
+
+    def record(r):
         results.append(r)
-        print(f"{tid:<22} {'PASS' if r['pass'] else 'FAIL':<8} {r['seconds']:>6}", flush=True)
+        print(f"{r['task']:<22} {'PASS' if r['pass'] else 'FAIL':<8} {r['seconds']:>6}", flush=True)
         # Incremental persistence: a hard kill/interrupt mid-cohort
         # keeps every completed task's result (the summary used
         # to exist only in memory until the final write).
         write_atomic(out, json.dumps(build_summary(), indent=2))
+
+    if args.jobs > 1:
+        # Parallel cohort (cycle 576): tasks are independent
+        # (per-task temp workspaces, subprocess-bound work), so
+        # a thread pool overlaps them safely. Results persist
+        # as they complete and are re-sorted into task order
+        # for the final summary, keeping the output file
+        # identical in shape to a sequential run.
+        from concurrent.futures import ThreadPoolExecutor, as_completed
+
+        order = {tid: i for i, tid in enumerate(task_ids)}
+        executor = ThreadPoolExecutor(max_workers=args.jobs)
+        try:
+            futs = {executor.submit(run_one, tid): tid for tid in task_ids}
+            for fut in as_completed(futs):
+                record(fut.result())
+        except KeyboardInterrupt:
+            executor.shutdown(wait=False, cancel_futures=True)
+            raise
+        executor.shutdown(wait=True)
+        results.sort(key=lambda r: order[r["task"]])
+    else:
+        for tid in task_ids:
+            record(run_one(tid))
 
     summary = build_summary()
     passed = summary["passed"]
