@@ -6932,6 +6932,34 @@
   boundaries, corrupt-state refusal with file
   untouched; agent suite 34 green).
   Scorecard: 409/416 projects.
+- Wrong-type string arguments are invalid, not
+  missing-or-empty: mapped from the JSON
+  Schema string reference
+  (json-schema.org/understanding-json-schema/reference/string,
+  fetched this cycle) — data 42 is simply not
+  compliant with type string. Present-but-
+  non-string values were misreported as
+  missing (`path: 123`) or, worse, silently
+  defaulted: numeric `content` wrote an empty
+  file and numeric `replace` deleted matched
+  text. Presence-aware `typed_string_arg` /
+  `required_string_arg` helpers now distinguish
+  absent (missing-arg error) from present-but-
+  wrong-type (invalid-arg error with example),
+  wired into path/content/find/replace/command
+  on both surfaces (grep's alias chain is
+  agent-side only and unchanged). Tests
+  `wrong_type_string_arg_is_invalid_not_missing_or_empty`
+  + MCP twin. Suites 315 default / 341 http
+  green (zero warnings); release http build
+  ok; mock bench with oracles OK then 0/2.
+  Dogfood cycle 416 recorded: typed config
+  CLI from scratch (tools 8, errors 0, tok
+  56659+17308, cached 46740) — PASS vs hidden
+  probes (per-type strictness with state
+  unchanged, canonicalization, corrupt-state
+  refusal; agent suite 32 green).
+  Scorecard: 410/417 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

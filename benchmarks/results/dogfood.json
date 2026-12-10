@@ -5868,6 +5868,21 @@
       "cost_usd": 0,
       "commit": "5ba47cb",
       "features": "invalid boolean tool arguments are actionable errors: presence-aware invalid_bool_arg (bool_token refactor) wired into edit_file/autobuild_edit replace_all on both surfaces, so malformed booleans no longer silently read as false; tests invalid_bool_arg_is_error_not_false + MCP twin; fresh-project build (feature-flag CLI)"
+    },
+    {
+      "cycle": 416,
+      "date": "2026-12-09",
+      "project": "Typed config CLI typedcfg.py + tests from scratch",
+      "checker": "agent suite green (32 tests) plus hidden black-box probes: set/get/list round-trips for string/int/bool across processes, int canonicalization (007,-0), strict per-type rejection with state unchanged, key boundaries, absent-key errors, corrupt-state variants (float/null/array/object values, bad keys) refused for every command with file untouched",
+      "result": "pass",
+      "perf_ms": 80914,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 56659,
+      "completion_tokens": 17308,
+      "cost_usd": 0,
+      "commit": "0029bad",
+      "features": "wrong-type string arguments are invalid, not missing-or-empty: typed_string_arg/required_string_arg presence-aware helpers wired into path/content/find/replace/command on agent + MCP surfaces (numeric content no longer writes empty files, present replaces no longer silently delete); grep aliases retained agent-side; tests wrong_type_string_arg_is_invalid_not_missing_or_empty + MCP twin; fresh-project build (typed config CLI)"
     }
   ]
 }

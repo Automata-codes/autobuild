@@ -300,8 +300,8 @@ const KNOWN_TOOLS: [&str; 7] = [
 /// privilege per MCP security guidance for local servers).
 fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<String, String> {
     use crate::agent::{
-        arg_string, invalid_bool_arg, invalid_u64_arg, missing_arg, unknown_arg,
-        unknown_argument,
+        invalid_bool_arg, invalid_u64_arg, required_string_arg, typed_string_arg,
+        unknown_arg, unknown_argument,
     };
     let ws = &cfg.workspace;
     // Closed-schema enforcement (cycle 413), mirroring the agent
@@ -342,9 +342,13 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             Ok(body)
         }
         "autobuild_read" => {
-            let path = arg_string(args, "path").ok_or_else(|| {
-                missing_arg("autobuild_read", "path", "path", "{\"path\":\"a.txt\"}")
-            })?;
+            let path = required_string_arg(
+                args,
+                "autobuild_read",
+                "path",
+                "path",
+                "{\"path\":\"a.txt\"}",
+            )?;
             let offset = invalid_u64_arg(
                 args,
                 "autobuild_read",
@@ -370,9 +374,13 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 .map_err(|e| e.to_string())
         }
         "autobuild_grep" => {
-            let pattern = arg_string(args, "pattern").ok_or_else(|| {
-                missing_arg("autobuild_grep", "pattern", "pattern", "{\"pattern\":\"needle\"}")
-            })?;
+            let pattern = required_string_arg(
+                args,
+                "autobuild_grep",
+                "pattern",
+                "pattern",
+                "{\"pattern\":\"needle\"}",
+            )?;
             let limit = crate::tools::grep_effective_limit(
                 invalid_u64_arg(
                     args,
@@ -401,22 +409,20 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                         .to_string(),
                 );
             }
-            let path = arg_string(args, "path").ok_or_else(|| {
-                missing_arg(
-                    "autobuild_write",
-                    "path",
-                    "path, content",
-                    "{\"path\":\"a.txt\",\"content\":\"...\"}",
-                )
-            })?;
-            let content = arg_string(args, "content").ok_or_else(|| {
-                missing_arg(
-                    "autobuild_write",
-                    "content",
-                    "path, content",
-                    "{\"path\":\"a.txt\",\"content\":\"...\"}",
-                )
-            })?;
+            let path = required_string_arg(
+                args,
+                "autobuild_write",
+                "path",
+                "path, content",
+                "{\"path\":\"a.txt\",\"content\":\"...\"}",
+            )?;
+            let content = required_string_arg(
+                args,
+                "autobuild_write",
+                "content",
+                "path, content",
+                "{\"path\":\"a.txt\",\"content\":\"...\"}",
+            )?;
             crate::tools::write_file(ws, &path, &content, true)
                 .map(|p| format!("wrote {}", p.display()))
                 .map_err(|e| e.to_string())
@@ -428,22 +434,20 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                         .to_string(),
                 );
             }
-            let path = arg_string(args, "path").ok_or_else(|| {
-                missing_arg(
-                    "autobuild_append",
-                    "path",
-                    "path, content",
-                    "{\"path\":\"a.txt\",\"content\":\"...\"}",
-                )
-            })?;
-            let content = arg_string(args, "content").ok_or_else(|| {
-                missing_arg(
-                    "autobuild_append",
-                    "content",
-                    "path, content",
-                    "{\"path\":\"a.txt\",\"content\":\"...\"}",
-                )
-            })?;
+            let path = required_string_arg(
+                args,
+                "autobuild_append",
+                "path",
+                "path, content",
+                "{\"path\":\"a.txt\",\"content\":\"...\"}",
+            )?;
+            let content = required_string_arg(
+                args,
+                "autobuild_append",
+                "content",
+                "path, content",
+                "{\"path\":\"a.txt\",\"content\":\"...\"}",
+            )?;
             crate::tools::append_file(ws, &path, &content, true)
                 .map(|p| format!("appended {}", p.display()))
                 .map_err(|e| e.to_string())
@@ -455,23 +459,27 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                         .to_string(),
                 );
             }
-            let path = arg_string(args, "path").ok_or_else(|| {
-                missing_arg(
-                    "autobuild_edit",
-                    "path",
-                    "path, find, replace",
-                    "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\"}",
-                )
-            })?;
-            let find = arg_string(args, "find").ok_or_else(|| {
-                missing_arg(
-                    "autobuild_edit",
-                    "find",
-                    "path, find, replace",
-                    "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\"}",
-                )
-            })?;
-            let replace = arg_string(args, "replace").unwrap_or_default();
+            let path = required_string_arg(
+                args,
+                "autobuild_edit",
+                "path",
+                "path, find, replace",
+                "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\"}",
+            )?;
+            let find = required_string_arg(
+                args,
+                "autobuild_edit",
+                "find",
+                "path, find, replace",
+                "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\"}",
+            )?;
+            let replace = typed_string_arg(
+                args,
+                "autobuild_edit",
+                "replace",
+                "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\"}",
+            )?
+            .unwrap_or_default();
             let replace_all = invalid_bool_arg(
                 args,
                 "autobuild_edit",
@@ -489,14 +497,13 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                         .to_string(),
                 );
             }
-            let command = arg_string(args, "command").ok_or_else(|| {
-                missing_arg(
-                    "autobuild_run",
-                    "command",
-                    "command",
-                    "{\"command\":\"cargo test\"}",
-                )
-            })?;
+            let command = required_string_arg(
+                args,
+                "autobuild_run",
+                "command",
+                "command",
+                "{\"command\":\"cargo test\"}",
+            )?;
             // Nonzero exit (or signal/timeout kill) is a failed
             // tool call on this surface: surface it as Err so the
             // result carries isError=true, text (with the
@@ -1361,6 +1368,24 @@ mod tests {
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("invalid arg: replace_all"), "{r}");
         assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "x x\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wrong_type_string_arg_is_invalid_not_missing() {
+        let dir = std::env::temp_dir().join(format!("ab-mcp-badstrarg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_read","arguments":{"path":123}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("invalid arg: path"), "{r}");
+        assert!(!r.contains("missing arg: path"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

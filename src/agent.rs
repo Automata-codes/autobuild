@@ -1337,9 +1337,13 @@ impl<'a> Agent<'a> {
                     Ok(body)
                 }
                 "read_file" => {
-                    let path = arg_string(args, "path").ok_or_else(|| {
-                        missing_arg("read_file", "path", "path", "{\"path\":\"a.txt\"}")
-                    })?;
+                    let path = required_string_arg(
+                        args,
+                        "read_file",
+                        "path",
+                        "path",
+                        "{\"path\":\"a.txt\"}",
+                    )?;
                     let offset = invalid_u64_arg(
                         args,
                         "read_file",
@@ -1380,53 +1384,67 @@ impl<'a> Agent<'a> {
                     Ok(text)
                 }
                 "write_file" => {
-                    let path = arg_string(args, "path").ok_or_else(|| {
-                        missing_arg(
-                            "write_file",
-                            "path",
-                            "path, content",
-                            "{\"path\":\"a.txt\",\"content\":\"...\"}",
-                        )
-                    })?;
-                    let content = arg_string(args, "content").unwrap_or_default();
+                    let path = required_string_arg(
+                        args,
+                        "write_file",
+                        "path",
+                        "path, content",
+                        "{\"path\":\"a.txt\",\"content\":\"...\"}",
+                    )?;
+                    let content = typed_string_arg(
+                        args,
+                        "write_file",
+                        "content",
+                        "{\"path\":\"a.txt\",\"content\":\"...\"}",
+                    )?
+                    .unwrap_or_default();
                     let p = tools::write_file(ws, &path, &content, approved)
                         .map_err(|e| e.to_string())?;
                     cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&path))));
                     Ok(format!("wrote {} ({} bytes)", p.display(), content.len()))
                 }
                 "append_file" => {
-                    let path = arg_string(args, "path").ok_or_else(|| {
-                        missing_arg(
-                            "append_file",
-                            "path",
-                            "path, content",
-                            "{\"path\":\"a.txt\",\"content\":\"...\"}",
-                        )
-                    })?;
-                    let content = arg_string(args, "content").unwrap_or_default();
+                    let path = required_string_arg(
+                        args,
+                        "append_file",
+                        "path",
+                        "path, content",
+                        "{\"path\":\"a.txt\",\"content\":\"...\"}",
+                    )?;
+                    let content = typed_string_arg(
+                        args,
+                        "append_file",
+                        "content",
+                        "{\"path\":\"a.txt\",\"content\":\"...\"}",
+                    )?
+                    .unwrap_or_default();
                     let p = tools::append_file(ws, &path, &content, approved)
                         .map_err(|e| e.to_string())?;
                     cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&path))));
                     Ok(format!("appended {} ({} bytes)", p.display(), content.len()))
                 }
                 "edit_file" => {
-                    let path = arg_string(args, "path").ok_or_else(|| {
-                        missing_arg(
-                            "edit_file",
-                            "path",
-                            "path, find, replace",
-                            "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\"}",
-                        )
-                    })?;
-                    let find = arg_string(args, "find").ok_or_else(|| {
-                        missing_arg(
-                            "edit_file",
-                            "find",
-                            "path, find, replace",
-                            "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\"}",
-                        )
-                    })?;
-                    let repl = arg_string(args, "replace").unwrap_or_default();
+                    let path = required_string_arg(
+                        args,
+                        "edit_file",
+                        "path",
+                        "path, find, replace",
+                        "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\"}",
+                    )?;
+                    let find = required_string_arg(
+                        args,
+                        "edit_file",
+                        "find",
+                        "path, find, replace",
+                        "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\"}",
+                    )?;
+                    let repl = typed_string_arg(
+                        args,
+                        "edit_file",
+                        "replace",
+                        "{\"path\":\"a.txt\",\"find\":\"old\",\"replace\":\"new\"}",
+                    )?
+                    .unwrap_or_default();
                     let replace_all = invalid_bool_arg(
                         args,
                         "edit_file",
@@ -1469,9 +1487,13 @@ impl<'a> Agent<'a> {
                         .map_err(|e| e.to_string())
                 }
                 "run_shell" => {
-                    let command = arg_string(args, "command").ok_or_else(|| {
-                        missing_arg("run_shell", "command", "command", "{\"command\":\"cargo test\"}")
-                    })?;
+                    let command = required_string_arg(
+                        args,
+                        "run_shell",
+                        "command",
+                        "command",
+                        "{\"command\":\"cargo test\"}",
+                    )?;
                     let out = tools::run_shell(
                         ws,
                         &command,
@@ -2559,6 +2581,43 @@ pub(crate) fn invalid_bool_arg(
     } else {
         Ok(false)
     }
+}
+
+/// Optional string argument with presence-aware type validation:
+/// absent -> Ok(None); present string -> Ok(Some); present but
+/// non-string (number/bool/object/null) -> Err naming the tool,
+/// argument, and an example. Without presence, wrong-type values
+/// silently became missing-argument errors or empty defaults
+/// (a numeric `content` wrote an empty file).
+pub(crate) fn typed_string_arg(
+    args: &str,
+    tool: &str,
+    key: &str,
+    example: &str,
+) -> Result<Option<String>, String> {
+    if argument_keys(args).iter().any(|k| k == key) {
+        match arg_string(args, key) {
+            Some(v) => Ok(Some(v)),
+            None => Err(format!(
+                "invalid arg: {key} ({tool} {key} must be a string; e.g. {example})"
+            )),
+        }
+    } else {
+        Ok(None)
+    }
+}
+
+/// Required string argument: absent -> the actionable
+/// missing-arg error; present-but-wrong-type -> invalid-arg.
+pub(crate) fn required_string_arg(
+    args: &str,
+    tool: &str,
+    key: &str,
+    required: &str,
+    example: &str,
+) -> Result<String, String> {
+    typed_string_arg(args, tool, key, example)?
+        .ok_or_else(|| missing_arg(tool, key, required, example))
 }
 
 fn value_start(json: &str, key: &str) -> Option<usize> {
@@ -3716,6 +3775,56 @@ mod tests {
                     && m.content.contains("edit_file")
             }),
             "invalid replace_all not surfaced: {:?}",
+            all.iter().filter(|m| m.role == "tool").map(|m| &m.content).collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wrong_type_string_arg_is_invalid_not_missing_or_empty() {
+        // Present-but-wrong-type strings: content:123 silently
+        // wrote an empty file via unwrap_or_default; path:123
+        // reported "missing" though the key was present. Typed
+        // presence distinguishes invalid from absent.
+        let dir = std::env::temp_dir().join(format!("ab-badstrarg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let bad_call = crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![crate::provider::ToolCall {
+                id: "w1".to_string(),
+                name: "write_file".to_string(),
+                arguments: r#"{"path":"a.txt","content":123}"#.to_string(),
+            }],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            cost_usd: 0.0,
+            finish_reason: None,
+        };
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                bad_call,
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let _ = agent.run("write a file", true);
+        assert!(
+            !dir.join("a.txt").exists(),
+            "wrong-type content still wrote a file"
+        );
+        let all = seen.lock().unwrap();
+        assert!(
+            all.iter().any(|m| {
+                m.role == "tool"
+                    && m.content.contains("invalid arg: content")
+                    && m.content.contains("write_file")
+            }),
+            "invalid content type not surfaced: {:?}",
             all.iter().filter(|m| m.role == "tool").map(|m| &m.content).collect::<Vec<_>>()
         );
         let _ = std::fs::remove_dir_all(&dir);
