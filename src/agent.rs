@@ -3822,6 +3822,20 @@ fn append_lesson(
     };
     let clean_task = truncate(&scrub(&task.replace('\n', " ")), 120);
     let detail = scrub(detail);
+    // Bound detail at the sink too (task already is): call
+    // sites truncate today, but one long detail must not bloat
+    // every future excerpt. Single-line quantified marker
+    // (truncate()'s newline form would split the lesson line).
+    let detail_chars = detail.chars().count();
+    let detail = if detail_chars > 320 {
+        format!(
+            "{}…(+{} chars)",
+            detail.chars().take(320).collect::<String>(),
+            detail_chars - 320
+        )
+    } else {
+        detail
+    };
     let line = format!("- [{secs}] {kind}: {clean_task} ({detail})\n");
     if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
         // Torn-tail repair (session-store precedent, cycle 442):
@@ -8977,6 +8991,38 @@ mod tests {
         append_lesson(&dir, "regular.md", true, "completed", "task2", "detail", None);
         let all = std::fs::read_to_string(dir.join("regular.md")).unwrap();
         assert!(all.contains("LESSON-ALPHA") && all.contains("task2"), "{all}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn append_lesson_bounds_detail_at_sink() {
+        // The task field is truncated at the sink (120 chars)
+        // but detail was unbounded: call sites happen to
+        // truncate, the sink itself did not - one long detail
+        // could bloat every future excerpt. Bound it at the
+        // sink with a quantified single-line marker.
+        let dir = std::env::temp_dir().join(format!("ab-lessondetail-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        append_lesson(
+            &dir,
+            "lessons.md",
+            true,
+            "completed",
+            "task",
+            &"x".repeat(5000),
+            None,
+        );
+        let all = std::fs::read_to_string(dir.join("lessons.md")).unwrap();
+        let line = all.lines().next().unwrap_or("");
+        assert!(
+            line.chars().count() <= 420,
+            "lesson line unbounded: {} chars",
+            line.chars().count()
+        );
+        assert!(
+            line.contains("(+") && line.contains("chars)"),
+            "elision unquantified: {line}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

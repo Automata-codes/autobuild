@@ -9773,6 +9773,30 @@
   PASS vs a hidden oracle checker (agent
   suite 21 green). Scorecard: 515/524
   projects.
+- Lesson detail bounded at the sink:
+  mapped from memory guidance (primary
+  provider docs, fetched this cycle) —
+  memory loaded every session must stay
+  concise; index writes near the limit get
+  reminders because past-limit content is
+  dropped on load. `append_lesson`
+  truncated the task field at the sink
+  (120 chars) but left detail unbounded —
+  call sites happen to truncate, the sink
+  itself did not, so one long detail could
+  bloat every future excerpt. Detail is now
+  capped at 320 chars at the sink (after
+  key-scrubbing) with a quantified
+  single-line marker. Test
+  `append_lesson_bounds_detail_at_sink`
+  RED->GREEN. Suites: 383 default / 416 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 524
+  recorded: hexdump formatter CLI from
+  scratch (tools 7, errors 0, tok
+  44355+8903, cached 29228) — PASS vs a
+  hidden oracle checker (agent suite 18
+  green). Scorecard: 516/525 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
