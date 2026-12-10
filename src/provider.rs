@@ -331,6 +331,18 @@ pub fn parse_retry_after(value: &str, now_epoch_secs: u64) -> Option<u64> {
                 if yy >= 50 { 1900 + yy } else { 2000 + yy },
                 rest.get(10..18)?,
             )
+        } else if s.len() == 24 && s.as_bytes()[3] == b' ' && s.as_bytes()[7] == b' '
+            && s.as_bytes()[10] == b' ' && s.as_bytes()[19] == b' '
+            && s.get(0..3)?.chars().all(|c| c.is_ascii_alphabetic())
+        {
+            // asctime: "Sun Nov  6 08:51:07 1994" (day field is
+            // space-padded to width 2, no comma/GMT suffix).
+            (
+                s.get(8..10)?.trim().parse::<u64>().ok()?,
+                month_num(s.get(4..7)?)?,
+                s.get(20..24)?.parse::<i64>().ok()?,
+                s.get(11..19)?,
+            )
         } else {
             return None;
         };
@@ -2976,6 +2988,12 @@ mod tests {
         assert_eq!(parse_retry_after("Sunday, 06-Nov-94 08:51:07 GMT", now), Some(90));
         assert_eq!(parse_retry_after("Sun, 06 Nov 1994 08:49:37 GMT", now), Some(0));
         assert_eq!(parse_retry_after("Sun, 06 Nov 1994 08:48:37 GMT", now), Some(0));
+        // asctime format (the third RFC 9110 HTTP-date form):
+        // "Sun Nov  6 08:51:07 1994" - day space-padded, no GMT.
+        assert_eq!(parse_retry_after("Sun Nov  6 08:51:07 1994", now), Some(90));
+        assert_eq!(parse_retry_after("Sat Nov 16 08:49:37 1994", now), Some(864000));
+        assert_eq!(parse_retry_after("Sun Foo  6 08:51:07 1994", now), None);
+        assert_eq!(parse_retry_after("Sun Nov  6 08:51:07 94", now), None);
         assert_eq!(parse_retry_after("soon", now), None);
         assert_eq!(parse_retry_after("", now), None);
         assert_eq!(parse_retry_after("-5", now), None);

@@ -9620,6 +9620,34 @@
   suite 31 green; one checker pool bug
   corrected and rerun). Scorecard: 510/518
   projects.
+- Retry-After parses asctime dates: mapped
+  from provider error guidance (primary
+  provider docs, fetched this cycle) —
+  follow Retry-After when present, with
+  exponential backoff only as fallback.
+  `parse_retry_after` handled delay-seconds,
+  fractional seconds, IMF-fixdate and
+  RFC 850 dates, but not the third RFC 9110
+  HTTP-date form (asctime: `Sun Nov  6
+  08:51:07 1994`, space-padded day, no GMT
+  suffix): such headers silently fell back
+  to 2s/8s exponential, often retrying far
+  earlier than the server asked. The parser
+  now handles asctime with separator,
+  weekday, month, and exact-length
+  validation. Assertions extended in
+  `retry_after_parses_seconds_fraction_and_http_dates`
+  RED->GREEN (one expected value corrected
+  during development: Nov 16 is +864000s
+  from the test's Nov 6 "now"). Suites: 380
+  default / 413 http green (unchanged
+  counts); release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 518
+  recorded: run-length codec CLI from
+  scratch (tools 6, errors 0, tok
+  38340+12280, cached 29484) — PASS vs a
+  hidden oracle checker (agent suite 32
+  green). Scorecard: 511/519 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

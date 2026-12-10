@@ -7398,6 +7398,21 @@
       "cost_usd": 0,
       "commit": "b18a3c3",
       "features": "effectively-empty oracles refuse by name: verify_oracle now refuses an oracle.py with no executable code (whitespace/comment/docstring-only, via checker_effectively_empty) with a named SystemExit before the negative control, instead of surfacing misleadingly as oracle solution failed its checker after burning a checker run; new test test_effectively_empty_oracle_refused_by_name; bench unit tests 54->55 green; fresh-project build (mastermind CLI)"
+    },
+    {
+      "cycle": 518,
+      "date": "2026-12-10",
+      "project": "Run-length codec CLI rle.py + tests from scratch",
+      "checker": "agent suite green (32 tests) plus hidden oracle checker: independent RLE oracle matched exact encode/decode on handcrafted cases (empty, digits/hash/spaces/unicode in text, multi-digit counts) and 60 randomized round-trips; every decode rejection class incl leading zeros, count range, total-expansion cap (exactly-at-cap accepted, over-cap refused), arg errors verified",
+      "result": "pass",
+      "perf_ms": 45302,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 38340,
+      "completion_tokens": 12280,
+      "cost_usd": 0,
+      "commit": "f332a10",
+      "features": "Retry-After parses the asctime HTTP-date form: parse_retry_after now handles the third RFC 9110 date format (Sun Nov  6 08:51:07 1994, space-padded day, no GMT suffix) in addition to IMF-fixdate and RFC 850, with separator/weekday/digit validation and invalid month/two-digit-year forms refused; previously such headers silently fell back to 2s/8s exponential (retrying far earlier than the server asked); assertions extended in retry_after_parses_seconds_fraction_and_http_dates; fresh-project build (rle codec)"
     }
   ]
 }
