@@ -7148,6 +7148,32 @@
   timeout bound, symlink/directory refusal,
   paging/marker exactness; agent suite 40
   green). Scorecard: 416/424 projects.
+- Remaining redundant elapsed assertions
+  removed: mapped from Rust's Instant
+  documentation (doc.rust-lang.org/std/time/struct.Instant.html,
+  fetched this cycle) — instants are not
+  guaranteed steady, ticks may dilate, so
+  wall-clock bounds are inherently approximate
+  pins. Two heuristic bounds remained after
+  cycles 422-423: a 500ms retrieval-saturation
+  bound (now pinned by the quantified
+  saturation marker, which only appears on an
+  actual early stop) and a 10s bounded-read
+  bound (now pinned by the too-large error
+  after cap+1 bytes). Promptness-specific
+  bounds (the 15s drip-feed readback guard,
+  shell timeout tests) are retained where
+  elapsed time is the behavior under test.
+  Suites unchanged: 316 default / 344 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 424
+  recorded: extractive summarizer CLI from
+  scratch (tools 6, errors 0, tok
+  45714+27706, cached 36780) — PASS vs a
+  hidden Fraction-exact oracle (40 randomized
+  texts matched, tie-breaking, tokenless
+  sentences; agent suite 32 green).
+  Scorecard: 417/425 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

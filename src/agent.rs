@@ -6752,13 +6752,14 @@ mod tests {
         for i in 0..400 {
             std::fs::write(dir.join(format!("f{i:03}.txt")), &filler).unwrap();
         }
-        let started = std::time::Instant::now();
         let ctx = relevant_context(&dir, "fix zeta_token bug");
-        let elapsed = started.elapsed();
         assert!(ctx.contains("a_token.py"), "token hit lost:\n{ctx}");
+        // Structural pin (cycle 424): the quantified saturation
+        // marker only appears when the scan actually stopped
+        // early — no wall-clock assertion needed.
         assert!(
-            elapsed < std::time::Duration::from_millis(500),
-            "retrieval scanned past saturation: {elapsed:?}"
+            ctx.contains("search stopped at token candidate caps"),
+            "saturation stop not disclosed:\n{ctx}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

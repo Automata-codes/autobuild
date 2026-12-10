@@ -2011,10 +2011,11 @@ mod tests {
         // Over-cap body: clear error, promptly.
         let port = serve_once(vec![b'x'; 65_536]);
         let resp = ureq::get(&format!("http://127.0.0.1:{port}/x")).call().unwrap();
-        let started = std::time::Instant::now();
+        // No wall-clock assertion (cycle 424): the too-large
+        // error after cap+1 bytes is the pin — an unbounded read
+        // would succeed on this 64KiB body instead of erroring.
         let err = read_bounded_response(resp, 1024).unwrap_err();
         assert!(err.contains("too large"), "oversize error opaque: {err}");
-        assert!(started.elapsed() < std::time::Duration::from_secs(10), "bounded read blocked");
         // Under-cap body: unchanged.
         let port = serve_once(b"hello bounded world".to_vec());
         let resp = ureq::get(&format!("http://127.0.0.1:{port}/x")).call().unwrap();
