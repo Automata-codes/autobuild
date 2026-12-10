@@ -10790,6 +10790,48 @@
   bug corrected with rerun, agent
   correct).
   Scorecard: 547/556 projects.
+- `grep` gains files-without-match mode:
+  mapped from GNU grep(1) (man7.org) —
+  `-L, --files-without-match` prints "the
+  name of each input file from which no
+  output would normally have been printed"
+  (verified locally: empty files listed;
+  `-Lv` lists all-matching files). Agent
+  and MCP grep now accept
+  `files_without_match` (default false) and
+  the direct grammar `-L` token: actually
+  searched files with no selected lines
+  are listed by path, so files missing a
+  needle (no license header, no TODO) can
+  be found directly — something
+  `invert`+`files_only` cannot express.
+  The cap counts files (probed past the
+  cap); skipped large/binary/symlinked/
+  unreadable files are never listed
+  (unsearched is not matched-nothing) and
+  stay disclosed by skip markers;
+  `files_only`/`count_only`/
+  `only_matching`/`invert`/`context`/
+  `max_per_file` combinations refuse by
+  name at the tools seam. Schema property
+  and `/tools` syntax updated. Tests
+  `grep_files_without_match_option`,
+  `grep_tool_files_without_match_argument`,
+  `grep_files_without_match_tool`, and
+  `direct_grep_files_without_match_flag`
+  RED->GREEN (first GREEN attempt caught
+  matched files falling through to normal
+  emission — fixed). Suites: 454 default /
+  487 http green; release http build ok;
+  mock bench with oracles OK then 0/2.
+  Dogfood cycle 556 recorded: CSV
+  profiler CLI from scratch (tools 12,
+  errors 0, tok 105746+27822, cached
+  72572) — PASS vs a hidden oracle checker
+  (agent suite 36 green; checker
+  delimiter-expectation bug corrected with
+  rerun, agent correct).
+  Scorecard: 548/557 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

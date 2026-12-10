@@ -7968,6 +7968,21 @@
       "cost_usd": 0,
       "commit": "9019dd8",
       "features": "grep gains only-matching mode: optional only_matching (default false) on agent+MCP grep plus -o on the direct grammar, printing only the matching part of each selected line with one occurrence per output line in original case (the FreeBSD grep(1) -o sense, verified against local GNU grep); limit and max_per_file count occurrences with collection bounded at max(room, per-file cap)+1 so both cap flags stay exact, word/CI compose (matched text keeps source case), and files_only/count_only/context/invert combinations refuse by name at the tools seam. Schema property and /tools syntax updated. Tests grep_only_matching_option, grep_tool_only_matching_argument, grep_only_matching_tool, direct_grep_only_matching_flag RED->GREEN; fresh-project build (HTTP JSON API server; hidden-checker latin-1 body encoding bug corrected with rerun, agent correct)"
+    },
+    {
+      "cycle": 556,
+      "date": "2026-12-10",
+      "project": "CSV profiler CLI csvstat.py + tests from scratch",
+      "checker": "agent suite green (36 tests) plus hidden oracle checker: independent inference/stats implementation matched exact JSON (types, distinct/missing, min/max, means within 1e-12) on hand documents (typed table, header-only, all-missing, inf/nan/underscore exclusions, signed/exponent numbers, quoted delimiter/newlines, CRLF, unicode) and 60 randomized csv.writer documents across four delimiters; document/file/delimiter/argument error classes exact",
+      "result": "pass",
+      "perf_ms": 96828,
+      "tools": 12,
+      "tool_errors": 0,
+      "prompt_tokens": 105746,
+      "completion_tokens": 27822,
+      "cost_usd": 0,
+      "commit": "6552186",
+      "features": "grep gains files-without-match mode: optional files_without_match (default false) on agent+MCP grep plus -L on the direct grammar, listing actually-searched files with no selected lines (the GNU grep(1) -L sense: names from which no output would normally have been printed) so missing-needle files can be found directly - something invert+files_only cannot express; cap counts files (probed past the cap); skipped large/binary/symlinked/unreadable files are never listed (unsearched is not matched-nothing) and stay disclosed by skip markers; files_only/count_only/only_matching/invert/context/max_per_file combinations refuse by name at the tools seam. Schema property and /tools syntax updated. Tests grep_files_without_match_option, grep_tool_files_without_match_argument, grep_files_without_match_tool, direct_grep_files_without_match_flag RED->GREEN (first GREEN attempt caught matched files falling through to normal emission - fixed); fresh-project build (CSV profiler CLI; hidden-checker delimiter expectation bug corrected with rerun, agent correct)"
     }
   ]
 }
