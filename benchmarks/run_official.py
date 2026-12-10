@@ -271,12 +271,29 @@ def load_instances(path) -> list:
             raise SystemExit(f"{path}: instance {i} 'repo' must be an owner/name slug, got {inst['repo']!r}")
         if not re.fullmatch(r"[0-9a-fA-F]{7,64}", inst["base_commit"]):
             raise SystemExit(f"{path}: instance {i} 'base_commit' must be a hex commit id, got {inst['base_commit']!r}")
+        # Optional per-instance verifier timeout (Harbor-style
+        # per-task verifier.timeout_sec): heavy suites (Django
+        # full-label runs) legitimately exceed the global
+        # --eval-timeout default. Validated here, named, so a
+        # malformed value refuses the cohort up front instead of
+        # behaving as a mid-run timeout. type() is int excludes
+        # bool (JSON true is not a timeout).
+        if "eval_timeout_sec" in inst:
+            v = inst["eval_timeout_sec"]
+            if type(v) is not int or not (1 <= v <= 86400):
+                raise SystemExit(f"{path}: instance {i} 'eval_timeout_sec' must be an integer in 1..86400")
         # Duplicate ids would run the same instance twice in one
         # cohort (wasted runs, duplicate record keys downstream).
         if inst["instance_id"] in seen_ids:
             raise SystemExit(f"{path}: duplicate instance_id {inst['instance_id']!r} at index {i}")
         seen_ids.add(inst["instance_id"])
     return data
+
+
+def instance_eval_timeout(inst, default):
+    """Per-instance verifier timeout when the data declares one
+    (validated at load), else the cohort-wide --eval-timeout."""
+    return inst.get("eval_timeout_sec", default)
 
 
 def run(cmd, cwd=None, env=None, timeout=600, pass_key=False):
@@ -676,12 +693,14 @@ def run_instance(inst, args) -> dict:
                     pass
             return rc, redact(out)[-2000:], all_passed
 
-        f2p_rc, f2p_tail, f2p_passed = pytest(inst["FAIL_TO_PASS"], timeout=args.eval_timeout)
+        eval_timeout = instance_eval_timeout(inst, args.eval_timeout)
+        rec["eval_timeout_sec"] = eval_timeout
+        f2p_rc, f2p_tail, f2p_passed = pytest(inst["FAIL_TO_PASS"], timeout=eval_timeout)
         rec["f2p_rc"] = f2p_rc
         rec["f2p_all_passed"] = f2p_passed
         p2p_sample = (inst.get("PASS_TO_PASS") or [])[:10]
         if p2p_sample:
-            p2p_rc, p2p_tail, p2p_passed = pytest(p2p_sample, timeout=args.eval_timeout)
+            p2p_rc, p2p_tail, p2p_passed = pytest(p2p_sample, timeout=eval_timeout)
         else:
             p2p_rc, p2p_tail, p2p_passed = 0, "(none sampled)", True
         rec["p2p_sampled"] = len(p2p_sample)

@@ -7,6 +7,7 @@ an all-skipped pytest run exits 0 without resolving anything.
 """
 
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -143,6 +144,52 @@ class BoundedPatchTests(unittest.TestCase):
             else:
                 os.environ["AUTOBUILD_API_KEY"] = old
         self.assertNotIn("test-key-value", text)
+
+
+class InstanceEvalTimeoutTests(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="bench-inst-timeout-"))
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def load(self, **extra):
+        inst = {
+            "instance_id": "demo-1",
+            "repo": "owner/name",
+            "base_commit": "0123abc",
+            "problem_statement": "fix it",
+            "test_patch": "diff",
+            "FAIL_TO_PASS": ["t1"],
+            "PASS_TO_PASS": [],
+        }
+        inst.update(extra)
+        path = self.tmp / "instances.json"
+        path.write_text(json.dumps([inst]), encoding="utf-8")
+        return run_official.load_instances(path)
+
+    def test_valid_eval_timeout_loads_and_applies(self):
+        inst = self.load(eval_timeout_sec=1800)[0]
+        self.assertEqual(run_official.instance_eval_timeout(inst, 900), 1800)
+
+    def test_boundary_values_load(self):
+        for v in (1, 86400):
+            inst = self.load(eval_timeout_sec=v)[0]
+            self.assertEqual(run_official.instance_eval_timeout(inst, 900), v)
+
+    def test_absent_uses_default(self):
+        inst = self.load()[0]
+        self.assertEqual(run_official.instance_eval_timeout(inst, 900), 900)
+
+    def test_invalid_eval_timeout_refused_by_name(self):
+        for v in (0, -5, 1.5, True, "900", 86401, None):
+            with self.assertRaises(SystemExit) as cm:
+                self.load(eval_timeout_sec=v)
+            self.assertIn("eval_timeout_sec", str(cm.exception), repr(v))
 
 
 if __name__ == "__main__":

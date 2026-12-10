@@ -6228,6 +6228,21 @@
       "cost_usd": 0,
       "commit": "f861cea",
       "features": "aggressive compaction resurfaces truncated recent reads: standalone aggressive path now collects last-five read_file results over the 160-char truncation threshold before cutting and appends one bounded survivor at the END of context (shared recent_reads_block helper with the deep path, guarded never to stack or downgrade an existing survivor); new test aggressive_compaction_resurfaces_truncated_reads; fresh-project build (template engine)"
+    },
+    {
+      "cycle": 440,
+      "date": "2026-12-09",
+      "project": "Geohash encoder/decoder CLI geohash.py + tests from scratch",
+      "checker": "agent suite green (22 tests) plus hidden exact-rational oracle: worked example and known vectors exact, pole/edge coordinates at precisions 1 and 12, 120 randomized coordinates encode-exact vs Fraction oracle, 40 random hashes decode centers within 1e-9 at exact 10-decimal format plus center re-encode containment, all lat/lon/precision/hash error classes; one checker miscount corrected openly (a 12-char hash is valid, agent right to accept)",
+      "result": "pass",
+      "perf_ms": 108527,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 46481,
+      "completion_tokens": 22287,
+      "cost_usd": 0,
+      "commit": "76d9e0f",
+      "features": "per-instance official eval timeout: optional eval_timeout_sec in instances data (validated at load: exact int 1..86400, named refusal, bool rejected) overrides global --eval-timeout for F2P/P2P runs and is recorded per result (Harbor per-task verifier timeout analog); 4 new InstanceEvalTimeoutTests; fresh-project build (geohash CLI)"
     }
   ]
 }

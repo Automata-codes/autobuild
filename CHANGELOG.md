@@ -7590,6 +7590,30 @@
   table, nested loops/shadowing, malformed
   classes; agent suite 84 green). Scorecard:
   432/440 projects.
+- Per-instance official eval timeout: mapped
+  from Harbor task configuration (docs fetched
+  this cycle) — verifier.timeout_sec is
+  per-task (default 600) because suites vary
+  wildly in runtime. Our official runner had
+  only the global --eval-timeout (900s), so a
+  heavy Django label set could false-timeout
+  mid-verdict. Instances may now declare
+  eval_timeout_sec, validated at load (exact
+  int 1..86400, bool rejected, named refusal)
+  and applied to both F2P and P2P-sample runs,
+  recorded per result as eval_timeout_sec;
+  absent means the global default, unchanged.
+  Tests: 4 new InstanceEvalTimeoutTests
+  RED->GREEN; bench suites 30 green. Rust
+  suites unchanged: 324 default / 352 http
+  green; mock bench with oracles OK then 0/2.
+  Dogfood cycle 440 recorded: geohash
+  encoder/decoder CLI from scratch (tools 8,
+  errors 0, tok 46481+22287, cached 37036) —
+  PASS vs an exact-rational oracle (120
+  randomized coordinates; agent suite 22
+  green; one checker miscount corrected
+  openly). Scorecard: 433/441 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
