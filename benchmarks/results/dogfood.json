@@ -7953,6 +7953,21 @@
       "cost_usd": 0,
       "commit": "fe457c7",
       "features": "grep gains count-only mode: optional count_only (default false) on agent+MCP grep plus -c on the direct grammar, printing per-file selected-line counts (path:count) instead of match lines (the fetched grep manual -c sense); the global cap counts files, max_per_file caps the shown count (the -m/-c composition) with per-file suppression disclosed by its marker and never marking global truncation, and files_only/context combinations refuse by name at the tools seam. Schema property and /tools syntax updated. Tests grep_count_only_option, grep_tool_count_only_argument, grep_count_only_tool, direct_grep_count_flag RED->GREEN; fresh-project build (vCard parser CLI; hidden-checker call-signature typo corrected with rerun, agent correct)"
+    },
+    {
+      "cycle": 555,
+      "date": "2026-12-10",
+      "project": "HTTP JSON items API server items_api.py + tests from scratch",
+      "checker": "agent suite green (32 tests) plus hidden live checker: subprocess server on ephemeral port passed the full matrix (validation precedence json/body/name/qty incl. bool/float/string qty and 0/1000000 boundaries, create/get/list/delete flows, id non-reuse, ordering, unicode round-trip, 404 for unknown/non-numeric/trailing-slash paths and wrong methods, CLI arg/port errors)",
+      "result": "pass",
+      "perf_ms": 69571,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 64011,
+      "completion_tokens": 19610,
+      "cost_usd": 0,
+      "commit": "9019dd8",
+      "features": "grep gains only-matching mode: optional only_matching (default false) on agent+MCP grep plus -o on the direct grammar, printing only the matching part of each selected line with one occurrence per output line in original case (the FreeBSD grep(1) -o sense, verified against local GNU grep); limit and max_per_file count occurrences with collection bounded at max(room, per-file cap)+1 so both cap flags stay exact, word/CI compose (matched text keeps source case), and files_only/count_only/context/invert combinations refuse by name at the tools seam. Schema property and /tools syntax updated. Tests grep_only_matching_option, grep_tool_only_matching_argument, grep_only_matching_tool, direct_grep_only_matching_flag RED->GREEN; fresh-project build (HTTP JSON API server; hidden-checker latin-1 body encoding bug corrected with rerun, agent correct)"
     }
   ]
 }

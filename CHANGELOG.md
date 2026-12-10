@@ -10754,6 +10754,42 @@
   checker call-signature typo corrected
   with rerun, agent correct).
   Scorecard: 546/555 projects.
+- `grep` gains only-matching mode: mapped
+  from FreeBSD grep(1) (`-o`,
+  `--only-matching`: "Prints only the
+  matching part of the lines") and
+  verified against local GNU grep (-o
+  prints each match on its own line, -i
+  preserves source case, -w filters
+  occurrences). Agent and MCP grep now
+  accept `only_matching` (default false)
+  and the direct grammar `-o` token: one
+  occurrence per output line in original
+  case, with the global limit and
+  `max_per_file` counting occurrences
+  (collection bounded at max(room,
+  per-file cap)+1 so both cap flags stay
+  exact), `word`/`case_insensitive`
+  composing, and
+  `files_only`/`count_only`/`context`/
+  `invert` combinations refusing by name
+  at the tools seam. Schema property and
+  `/tools` syntax updated. Tests
+  `grep_only_matching_option`,
+  `grep_tool_only_matching_argument`,
+  `grep_only_matching_tool`, and
+  `direct_grep_only_matching_flag`
+  RED->GREEN. Suites: 450 default / 483
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 555 recorded: HTTP JSON items API
+  server from scratch (tools 8, errors 0,
+  tok 64011+19610, cached 52000) — PASS
+  vs a hidden live checker (agent suite
+  32 green; checker latin-1 body-encoding
+  bug corrected with rerun, agent
+  correct).
+  Scorecard: 547/556 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

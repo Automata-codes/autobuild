@@ -597,7 +597,7 @@ impl<'a> Agent<'a> {
             // the direct surface, cycles 531/537). Anything
             // else stops flag parsing, so dash-led needles
             // (e.g. "-insulated") stay literal.
-            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only) = {
+            let (needle, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching) = {
                 let mut s = needle.as_str();
                 let mut ci = false;
                 let mut ctx = 0usize;
@@ -606,6 +606,7 @@ impl<'a> Agent<'a> {
                 let mut files_only = false;
                 let mut mpf = 0usize;
                 let mut count_only = false;
+                let mut only_matching = false;
                 let mut ctx_before = 0usize;
                 let mut ctx_after = 0usize;
                 loop {
@@ -657,6 +658,16 @@ impl<'a> Agent<'a> {
                     }
                     if t == "-c" {
                         count_only = true;
+                        s = "";
+                        break;
+                    }
+                    if let Some(r) = t.strip_prefix("-o ") {
+                        only_matching = true;
+                        s = r;
+                        continue;
+                    }
+                    if t == "-o" {
+                        only_matching = true;
                         s = "";
                         break;
                     }
@@ -755,7 +766,7 @@ impl<'a> Agent<'a> {
                     s = t;
                     break;
                 }
-                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only)
+                (s.trim().to_string(), ci, ctx, word, invert, files_only, mpf, ctx_before, ctx_after, count_only, only_matching)
             };
             plan.push(match &scope_path {
                 Some(p) => format!("Search {p} text for {needle:?} (read-only)"),
@@ -769,9 +780,11 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("Search failed: {e}"), None),
-                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only) {
+                Ok(root) => match tools::grep_capped(&root, &needle, 50, case_insensitive, context, word, invert, files_only, max_per_file, ctx_before, ctx_after, count_only, only_matching) {
                     Ok((hits, truncated, n)) => {
-                        let unit = if count_only {
+                        let unit = if only_matching {
+                            "matching part(s)"
+                        } else if count_only {
                             "file(s) counted"
                         } else if files_only {
                             "file(s)"
@@ -787,7 +800,7 @@ impl<'a> Agent<'a> {
                                 "(no matches)".to_string()
                             }
                         } else if truncated {
-                            let what = if files_only || count_only { "files" } else { "matches" };
+                            let what = if files_only || count_only { "files" } else if only_matching { "matching parts" } else { "matches" };
                             format!("{}\n{}", tools::cap_marker(n + 1, 50, what), hits.join("\n"))
                         } else {
                             hits.join("\n")
@@ -2207,7 +2220,7 @@ impl<'a> Agent<'a> {
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
-                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 _ => &[],
             };
@@ -2549,6 +2562,12 @@ impl<'a> Agent<'a> {
                         "count_only",
                         "{\"pattern\":\"needle\",\"count_only\":true}",
                     )?;
+                    let only_matching = invalid_bool_arg(
+                        args,
+                        "grep",
+                        "only_matching",
+                        "{\"pattern\":\"needle\",\"only_matching\":true}",
+                    )?;
                     let max_per_file = tools::grep_max_per_file_effective(invalid_u64_arg(
                         args,
                         "grep",
@@ -2569,7 +2588,7 @@ impl<'a> Agent<'a> {
                     )?);
                     let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only)
+                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching)
                         .map(|(h, truncated, n)| {
                             let what = if files_only || count_only {
                                 "files"
@@ -9306,6 +9325,66 @@ mod tests {
     }
 
     #[test]
+    fn grep_tool_only_matching_argument() {
+        // Only-matching grep (cycle 555): each occurrence is
+        // emitted as path:line: plus the matched text alone
+        // (original case preserved); word filtering applies;
+        // files_only/count_only/invert combos refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-grepomagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "aa bb aa\nAA aa\n").unwrap();
+        std::fs::write(dir.join("c.txt"), "cat scatter cat\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "grep".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"aa","only_matching":true}"#),
+            true,
+            &mut cache,
+        );
+        assert_eq!(out.matches("a.txt:1: aa").count(), 2, "both occurrences missing:\n{out}");
+        assert!(out.contains("a.txt:2: aa"), "end occurrence missing:\n{out}");
+        assert!(!out.contains("bb"), "line content leaked:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"aa","only_matching":true,"case_insensitive":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("a.txt:2: AA"), "CI original case lost:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"cat","only_matching":true,"word":true}"#),
+            true,
+            &mut cache,
+        );
+        assert_eq!(out.matches("c.txt:1: cat").count(), 2, "word occurrences missing:\n{out}");
+        assert!(!out.contains("scatter"), "word filter leaked:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"aa","only_matching":true,"files_only":true}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("only_matching"), "files_only combo refusal unnamed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"pattern":"aa","only_matching":"yes"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: only_matching"), "malformed only_matching not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn grep_tool_count_only_argument() {
         // Count-only grep (cycle 554): per-file selected-line
         // counts instead of lines (the -c sense); max_per_file
@@ -10976,6 +11055,34 @@ mod tests {
         assert!(
             r.summary.starts_with("List failed:") && r.summary.contains("invalid depth"),
             "malformed depth not refused by name:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_grep_only_matching_flag() {
+        // Direct-grammar -o parity (cycle 555): leading -o
+        // token prints each matching part on its own line and
+        // the summary counts matching parts.
+        let dir = std::env::temp_dir().join(format!("ab-grepdirectom-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "aa bb aa\nplain\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("grep -o aa", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert_eq!(out.matches("a.txt:1: aa").count(), 2, "direct -o parts missing:\n{out}");
+        assert!(!out.contains("bb"), "direct -o leaked line:\n{out}");
+        assert!(
+            r.summary.contains("matching part"),
+            "direct -o summary uncounted:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
