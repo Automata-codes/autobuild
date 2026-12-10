@@ -654,10 +654,20 @@ impl<'a> Agent<'a> {
             // count the deferral keys on, in the plan line
             // operators see at session start.
             if notes_unchecked > 0 {
+                // Name the next unchecked item too (long-running
+                // harness guidance: a fresh session picks the
+                // highest-priority remaining feature first).
+                let next = first_unchecked_checklist_item(&notes).unwrap_or_default();
+                let next_part = if next.is_empty() {
+                    "next: (empty item)".to_string()
+                } else {
+                    format!("next: {}", truncate(&next, 80))
+                };
                 plan.push(format!(
-                    "Progress notes resumed: NOTES.md ({} chars, {} unchecked)",
+                    "Progress notes resumed: NOTES.md ({} chars, {} unchecked, {})",
                     notes.chars().count(),
-                    notes_unchecked
+                    notes_unchecked,
+                    next_part
                 ));
             } else {
                 plan.push(format!(
@@ -2028,6 +2038,19 @@ pub(crate) fn unchecked_checklist_items(text: &str) -> usize {
     text.lines()
         .filter(|l| l.trim_start().starts_with("- [ ]"))
         .count()
+}
+
+/// Text of the first unchecked checklist item (the next feature
+/// a fresh session should pick up), trimmed. Shared by the
+/// resume plan line and doctor's notes segment so both surfaces
+/// name the same next item.
+pub(crate) fn first_unchecked_checklist_item(text: &str) -> Option<String> {
+    for line in text.lines() {
+        if let Some(rest) = line.trim_start().strip_prefix("- [ ]") {
+            return Some(rest.trim().to_string());
+        }
+    }
+    None
 }
 
 fn lessons_excerpt_from_trimmed(t: &str) -> Option<String> {
@@ -3982,6 +4005,11 @@ mod tests {
         assert!(
             resumed[0].contains("2 unchecked"),
             "resume plan lacks unchecked count: {}",
+            resumed[0]
+        );
+        assert!(
+            resumed[0].contains("next: a"),
+            "resume plan lacks next unchecked item: {}",
             resumed[0]
         );
         let r = run_once("# NOTES\n\n- [x] a\n");

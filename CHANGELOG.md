@@ -6646,6 +6646,37 @@
   grammar boundaries, bool/non-finite settings
   values, CLI error classes; agent suite 63
   green). Scorecard: 398/405 projects.
+- Resume surfaces name the next unchecked item:
+  mapped from Harbor multi-step tasks
+  (docs.harborframework.com/tasks/multi-step)
+  and the effective long-running-agent harness
+  guidance (anthropic.com/engineering/effective-harnesses-for-long-running-agents),
+  both fetched this cycle — steps interleave
+  verification and must continue across
+  sessions; a coding agent starts by reading
+  progress/feature state, choosing the
+  highest-priority unfinished feature, and
+  making incremental progress. Autobuild's
+  resume plan and doctor/splash notes segments
+  stated only the unchecked count. They now
+  also name the first unchecked item (bounded
+  and control-stripped in doctor) via a shared
+  `first_unchecked_checklist_item` helper.
+  Tests extended:
+  `resume_plan_states_unchecked_count`,
+  `doctor_notes_suffix_counts_unchecked_items`.
+  Suites unchanged: 302 default / 328 http
+  green (zero warnings); mock bench with
+  --verify-oracles prints both oracle OK
+  lines then documented 0/2. Dogfood cycle
+  405 recorded: expense ledger CLI from
+  scratch (tools 7, errors 0, tok
+  61217+20108, cached 50976) — PASS vs hidden
+  black-box scenarios (id non-reuse, exact
+  cents totals, validation boundaries,
+  corrupt-data refusal; trailing-dot amount
+  form is grammar-ambiguous and not counted).
+  Scorecard: 399/406 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

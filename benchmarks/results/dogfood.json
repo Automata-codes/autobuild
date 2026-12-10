@@ -5703,6 +5703,21 @@
       "cost_usd": 0,
       "commit": "66341fc",
       "features": "every local bench task now ships an oracle.py: csv-totals, duration-parser, multifile-bugfix, project-scaffold, readme-from-code, rust-bugfix, terminal-fix-script added (reference solutions run in scratch workspaces by --verify-oracles); all 9 oracle OK lines live in a full mock cohort run; fresh-project build (cfgcheck validator)"
+    },
+    {
+      "cycle": 405,
+      "date": "2026-12-09",
+      "project": "Expense ledger CLI (ledger.py + tests) from scratch",
+      "checker": "agent suite green (46 tests) plus hidden black-box scenarios: sequential ids never reused, exact Decimal totals (0.10+0.20, category filters, large sums), amount/category validation boundaries, delete errors, corrupt/empty/non-UTF-8/directory data refusal; trailing-dot amount 5. rejected by agent (grammar ambiguity, not counted)",
+      "result": "pass",
+      "perf_ms": 80798,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 61217,
+      "completion_tokens": 20108,
+      "cost_usd": 0,
+      "commit": "37c78da",
+      "features": "next unchecked NOTES item named on resume surfaces: first_unchecked_checklist_item shared by agent resume plan line and doctor/splash notes suffix (bounded, control-stripped), so a fresh session sees which feature is next, not only the count; tests extended (resume_plan_states_unchecked_count, doctor_notes_suffix_counts_unchecked_items); fresh-project build (ledger CLI)"
     }
   ]
 }

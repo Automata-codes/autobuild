@@ -676,8 +676,18 @@ fn notes_suffix_for(workspace: &std::path::Path) -> String {
             // finish gate keys on, counted on the same excerpt.
             let unchecked = crate::agent::unchecked_checklist_items(&ex);
             if unchecked > 0 {
+                // Name the next unchecked item (parity with the
+                // resume plan line): the count alone does not say
+                // which feature a fresh session should pick up.
+                let next =
+                    crate::agent::first_unchecked_checklist_item(&ex).unwrap_or_default();
+                let next_shown = if next.is_empty() {
+                    "(empty item)".to_string()
+                } else {
+                    clip_display_line(&next, 60)
+                };
                 format!(
-                    " notes: NOTES.md ({} chars loaded, {unchecked} unchecked)",
+                    " notes: NOTES.md ({} chars loaded, {unchecked} unchecked) next: {next_shown}",
                     ex.chars().count()
                 )
             } else {
@@ -1470,11 +1480,15 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let mut cfg = Config::default();
         cfg.workspace = dir.clone();
-        let content = "# NOTES\n\n- [ ] a\n- [ ] b\n- [x] c\n";
+        let content = "# NOTES\n\n- [ ] alpha behavior\n- [ ] beta behavior\n- [x] c\n";
         std::fs::write(dir.join("NOTES.md"), content).unwrap();
         let line = doctor(&cfg);
         let want = format!("({} chars loaded, 2 unchecked)", content.chars().count());
         assert!(line.contains(&want), "unchecked count unmarked (want {want}): {line}");
+        assert!(
+            line.contains("next: alpha behavior"),
+            "next unchecked item unmarked: {line}"
+        );
         let content = "# NOTES\n\n- [x] a\n- [x] b\n";
         std::fs::write(dir.join("NOTES.md"), content).unwrap();
         let line = doctor(&cfg);
