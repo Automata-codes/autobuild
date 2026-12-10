@@ -6588,6 +6588,21 @@
       "cost_usd": 0,
       "commit": "53e129a",
       "features": "provider completion-limit adaptation: when an endpoint deterministically rejects max_tokens by name (HTTP 400, or embedded 200-body error code 400), resend once with max_completion_tokens instead of failing the turn, preserving reasoning flag and updated length-retry payload; historical payload unchanged for endpoints that accept max_tokens; new local-server test max_tokens_rejection_retries_with_max_completion_tokens; fresh-project build (HTTP items API) with corrected checker assertion noted"
+    },
+    {
+      "cycle": 464,
+      "date": "2026-12-10",
+      "project": "Multi-file bugfix: ledger money/report/cli in a synthetic repo",
+      "checker": "agent suite green (26 tests, baseline was 8 tests with 6 failures) plus hidden checker: exact parse_cents grammar table (valid/invalid/non-string), summarize ordering/ties/zero/negative totals and non-mutation, CLI valid-file oracle with blank lines and grouped amounts, header/row violations, file/UTF-8/malformed-CSV errors, arg counts",
+      "result": "pass",
+      "perf_ms": 91878,
+      "tools": 21,
+      "tool_errors": 0,
+      "prompt_tokens": 174581,
+      "completion_tokens": 24222,
+      "cost_usd": 0,
+      "commit": "634e869",
+      "features": "proactive reads-survivor freshness: on every truncating proactive turn the pre-cut recent-reads block now replaces (never stacks) any existing survivor at the end of context, so it tracks the most recently accessed files instead of freezing at the first survivor; non-truncating turns untouched and a survivor stays when no read qualifies; new loop-level test proactive_compaction_refreshes_reads_survivor verified RED under the old logic and GREEN after; fresh-project-style bugfix build in /tmp/ab-fix464"
     }
   ]
 }

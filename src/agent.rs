@@ -968,16 +968,15 @@ impl<'a> Agent<'a> {
             // Proactive compaction hand-back (read-or-edited
             // parity with the aggressive/deep paths): collect
             // about-to-be-truncated reads BEFORE cutting, and
-            // only when this call actually truncates — otherwise
-            // survivors stay untouched (no per-turn churn).
-            let proactive_reads = if has_recent_reads_survivor(&messages) {
-                None
-            } else {
-                recent_reads_block(&messages, 240)
-            };
+            // refresh the survivor only when this call actually
+            // truncates — replacing (never stacking) so it always
+            // tracks the most recent reads. Non-truncating turns
+            // leave survivors untouched (no per-turn churn); when
+            // no read qualifies, any existing survivor stays.
+            let proactive_reads = recent_reads_block(&messages, 240);
             if compact_messages(&mut messages) {
                 if let Some(block) = proactive_reads {
-                    messages.push(Message::system(block));
+                    replace_recent_reads_survivor(&mut messages, block);
                 }
                 push_edited_survivor(&mut messages, &self.cfg.workspace);
             }
@@ -2642,6 +2641,16 @@ fn has_recent_reads_survivor(messages: &[Message]) -> bool {
     messages
         .iter()
         .any(|m| m.role == "system" && m.content.starts_with(RECENT_READS_SURVIVOR_PREFIX))
+}
+
+/// Replace any previous reads survivor with `block` at the END
+/// of context (freshness: the survivor must track the most
+/// recent reads, never freeze at the first one). Never stacks.
+fn replace_recent_reads_survivor(messages: &mut Vec<Message>, block: String) {
+    messages.retain(|m| {
+        !(m.role == "system" && m.content.starts_with(RECENT_READS_SURVIVOR_PREFIX))
+    });
+    messages.push(Message::system(block));
 }
 
 /// Bounded survivor block for the most recent successful read_file
@@ -4740,6 +4749,83 @@ mod tests {
         assert_eq!(agent.undo_depth(), 1);
         let _ = agent.undo_last_turn();
         assert_eq!(agent.undo_depth(), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn proactive_compaction_refreshes_reads_survivor() {
+        // Compaction freshness: guidance is to continue with the
+        // most recently accessed files. The proactive path used to
+        // push a reads survivor only when none existed, so the
+        // first survivor froze in place while later reads were
+        // truncated with no hand-back. Each truncating turn must
+        // replace the survivor with the pre-cut recent reads.
+        let dir = std::env::temp_dir().join(format!("ab-profresh-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let big1 = format!("{}\nFIRSTMARKER\n", "x".repeat(600));
+        let big2 = format!("{}\nSECONDMARKER\n", "y".repeat(600));
+        std::fs::write(dir.join("big1.txt"), &big1).unwrap();
+        std::fs::write(dir.join("big2.txt"), &big2).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        fn read_reply(id: &str, path: &str) -> crate::provider::AssistantReply {
+            crate::provider::AssistantReply {
+                content: String::new(),
+                tool_calls: vec![crate::provider::ToolCall {
+                    id: id.to_string(),
+                    name: "read_file".to_string(),
+                    arguments: format!(r#"{{"path":"{path}"}}"#),
+                }],
+                prompt_tokens: 0,
+                completion_tokens: 0,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+                cost_usd: 0.0,
+                finish_reason: None,
+            }
+        }
+        let mut replies: Vec<crate::provider::AssistantReply> = Vec::new();
+        for i in 0..7 {
+            replies.push(read_reply(&format!("a{i}"), "big1.txt"));
+        }
+        // A successful edit between phases resets the read-only
+        // exploration budget (8 calls), letting phase 2 read again.
+        replies.push(edit_reply("hello", "world"));
+        for i in 0..8 {
+            replies.push(read_reply(&format!("b{i}"), "big2.txt"));
+        }
+        replies.push(crate::provider::AssistantReply::text("Done."));
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = LastSeenSequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies)),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        agent.run("study both big files", true);
+        let final_msgs = seen.lock().unwrap().clone();
+        let survivors: Vec<&Message> = final_msgs
+            .iter()
+            .filter(|m| {
+                m.role == "system" && m.content.starts_with(RECENT_READS_SURVIVOR_PREFIX)
+            })
+            .collect();
+        assert_eq!(survivors.len(), 1, "expected exactly one reads survivor: {survivors:?}");
+        assert!(
+            survivors[0].content.contains("SECONDMARKER"),
+            "reads survivor is stale (newer read missing): {}",
+            survivors[0].content
+        );
+        let last_entry = survivors[0]
+            .content
+            .rsplit("\n---\n")
+            .next()
+            .unwrap_or("");
+        assert!(
+            last_entry.contains("SECONDMARKER") && !last_entry.contains("FIRSTMARKER"),
+            "reads survivor's most recent entry is stale: {}",
+            survivors[0].content
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -8215,6 +8215,35 @@
   green; one contradictory checker assertion
   corrected and rerun). Scorecard: 456/464
   projects.
+- Proactive reads survivor stays fresh:
+  mapped from context-engineering guidance
+  (engineering post, fetched this cycle) —
+  compaction should continue with compressed
+  context plus the five most recently
+  accessed files. Our proactive path pushed
+  a reads survivor only when none existed,
+  so in a long healthy run the first
+  survivor froze in place while newer reads
+  truncated silently (only the deep path
+  refreshed). Now every truncating proactive
+  turn replaces the survivor with the
+  pre-cut recent-reads block at the end of
+  context (never stacked; untouched on
+  non-truncating turns; kept when no read
+  qualifies), mirroring the edited-files
+  survivor. Test
+  `proactive_compaction_refreshes_reads_survivor`
+  RED under the old logic -> GREEN (final
+  context's most recent survivor entry tracks
+  the newer file). Suites: 347 default / 376
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 464 recorded: multi-file ledger
+  bugfix in a synthetic repo (tools 21,
+  errors 0, tok 174581+24222, cached 60468)
+  — PASS vs a hidden checker (baseline 6/8
+  tests failing; agent suite 26 green).
+  Scorecard: 457/465 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
