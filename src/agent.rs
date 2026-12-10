@@ -2566,9 +2566,16 @@ fn compact_messages(messages: &mut Vec<Message>) -> bool {
     }
     let mut truncated_any = false;
     for &i in &tool_idx[..tool_idx.len() - 6] {
-        if messages[i].content.chars().count() > 240 {
-            messages[i].content = compact_head_tail(&messages[i].content, 240);
-            truncated_any = true;
+        let orig = messages[i].content.chars().count();
+        if orig > 240 {
+            // Clearing must shrink context: near the budget the
+            // elision marker overhead can make the compacted
+            // form larger than the original result.
+            let cand = compact_head_tail(&messages[i].content, 240);
+            if cand.chars().count() < orig {
+                messages[i].content = cand;
+                truncated_any = true;
+            }
         }
     }
     truncated_any
@@ -4372,6 +4379,39 @@ mod tests {
             "recovery read must not be refused: {tools:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn proactive_compaction_never_grows_a_tool_result() {
+        // Tool-result clearing must shrink context: a result
+        // just over the 240-char budget gains ~30 chars of
+        // marker overhead, so compact_head_tail output can be
+        // LARGER than the original. Compaction keeps the
+        // candidate only when it actually shrinks the message.
+        let mut msgs: Vec<Message> = vec![Message::user("task")];
+        msgs.push(Message::tool("x".repeat(250), "c0", "read_file"));
+        for i in 1..9 {
+            msgs.push(Message::tool(format!("result {i}"), &format!("c{i}"), "read_file"));
+        }
+        let changed = compact_messages(&mut msgs);
+        let first = &msgs[1].content;
+        assert!(
+            first.chars().count() <= 250,
+            "compaction grew a tool result: {} chars (changed={changed})",
+            first.chars().count()
+        );
+        // A large old result still shrinks (clearing still fires).
+        let mut msgs: Vec<Message> = vec![Message::user("task")];
+        msgs.push(Message::tool("y".repeat(5000), "c0", "read_file"));
+        for i in 1..9 {
+            msgs.push(Message::tool(format!("result {i}"), &format!("c{i}"), "read_file"));
+        }
+        assert!(compact_messages(&mut msgs), "large result must still compact");
+        assert!(
+            msgs[1].content.chars().count() < 5000,
+            "large result not shrunk: {}",
+            msgs[1].content.chars().count()
+        );
     }
 
     #[test]

@@ -7158,6 +7158,21 @@
       "cost_usd": 0,
       "commit": "f5b2f47",
       "features": "official headline discloses repeat-trial consistency: compare.py gains repeat_consistency_by_agent (deduped last-wins per trial; per agent instances with >1 trial, all-pass and any-pass counts, raw counts since trials/instance vary) appended to each headline line in comparison.md (real data: autobuild all-pass 11/32 any-pass 19/32, codex 7/32 and 28/32; trial-1 rates unchanged 58/176 vs 58/175); regenerated comparison.md (2-line diff); new tests in Trial1ByAgentTests; bench unit tests 45->47 green; fresh-project build (README from code)"
+    },
+    {
+      "cycle": 502,
+      "date": "2026-12-10",
+      "project": "JSON path extraction CLI pathget.py + tests from scratch",
+      "checker": "agent suite green (57 tests) plus hidden oracle checker: independent tokenizer oracle matched handcrafted paths (nested, root index, negative indexes, quoted dotted keys, unicode, scalars, sorted containers) and randomized document/path walks; all syntax/missing/type-mismatch rejections and file/json/arg errors verified; two checker fixture bugs corrected and rerun (wrong nested fixture for a.b key; space-in-quoted-key ambiguity excluded) - agent correct",
+      "result": "pass",
+      "perf_ms": 95702,
+      "tools": 10,
+      "tool_errors": 0,
+      "prompt_tokens": 81330,
+      "completion_tokens": 23986,
+      "cost_usd": 0,
+      "commit": "92d950d",
+      "features": "proactive compaction never grows a tool result: compact_messages keeps the compact_head_tail candidate only when it is strictly smaller than the original (>240-char gate), so marker overhead near the budget cannot expand context instead of clearing it; large results still compact; new test proactive_compaction_never_grows_a_tool_result; fresh-project build (json path CLI)"
     }
   ]
 }

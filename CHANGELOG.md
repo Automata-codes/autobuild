@@ -9222,6 +9222,31 @@
   cached 24760) — PASS vs a hidden checker
   (source hash unchanged, all fenced examples
   executed). Scorecard: 494/502 projects.
+- Compaction never grows a result: mapped
+  from context-editing guidance (primary
+  provider docs, fetched this cycle) —
+  tool-result clearing replaces old results
+  with placeholders to free context, and a
+  minimum-clearing threshold keeps edits
+  worthwhile. Autobuild's proactive
+  compaction compacted any older result
+  over 240 chars to a 240 budget, but the
+  quantified elision marker adds ~30 chars,
+  so a 250-char result came out larger than
+  the original — clearing that grows
+  context. `compact_messages` now keeps the
+  candidate only when strictly smaller;
+  large results still compact. Test
+  `proactive_compaction_never_grows_a_tool_result`
+  RED->GREEN. Suites: 373 default / 406 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 502
+  recorded: JSON path extraction CLI from
+  scratch (tools 10, errors 0, tok
+  81330+23986, cached 40072) — PASS vs a
+  hidden oracle checker (agent suite 57
+  green; two checker fixture bugs corrected
+  and rerun). Scorecard: 495/503 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
