@@ -1505,7 +1505,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["limit"],
+                "list_files" => &["path", "limit"],
                 "read_file" => &["path", "offset", "limit"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
@@ -1526,7 +1526,16 @@ impl<'a> Agent<'a> {
                         "limit",
                         "{\"limit\":50}",
                     )?);
-                    let (f, truncated, unreadable_dirs) = tools::list_files_capped(ws, limit);
+                    let root_rel = typed_string_arg(
+                        args,
+                        "list_files",
+                        "path",
+                        "{\"path\":\"src\"}",
+                    )?;
+                    let list_root = tools::resolve_list_root(ws, root_rel.as_deref())
+                        .map_err(|e| e.to_string())?;
+                    let (f, truncated, unreadable_dirs) =
+                        tools::list_files_capped(&list_root, limit);
                     let mut body = f.join("\n");
                     if truncated {
                         body = format!("{}\n{body}", tools::cap_marker(f.len(), limit, "entries"));
@@ -7073,6 +7082,55 @@ mod tests {
             out.contains("[truncated: showing first 3"),
             "marker must state effective limit 3:\n{out}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_tool_honors_path_argument() {
+        // Narrowing steering parity: the listing's own skip marker
+        // advises narrowing the listing, but list_files had no path
+        // argument to narrow WITH. An optional workspace-relative
+        // directory path now roots the walk (jailed, must exist as a
+        // directory); escapes and files are refused by name.
+        let dir = std::env::temp_dir().join(format!("ab-listpath-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("src/sub")).unwrap();
+        std::fs::create_dir_all(dir.join("other")).unwrap();
+        std::fs::write(dir.join("src/one.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("src/sub/two.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("other/top.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("root.txt"), "x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"path":"src"}"#), true, &mut cache);
+        assert!(out.contains("one.rs"), "src/one.rs missing:\n{out}");
+        assert!(out.contains("two.rs"), "src/sub/two.rs missing:\n{out}");
+        assert!(!out.contains("top.txt"), "listing not narrowed to src:\n{out}");
+        assert!(!out.contains("root.txt"), "listing not narrowed to src:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"path":"src/sub"}"#), true, &mut cache);
+        assert!(out.contains("two.rs"), "src/sub/two.rs missing:\n{out}");
+        assert!(!out.contains("one.rs"), "listing not narrowed to src/sub:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"path":"../outside"}"#), true, &mut cache);
+        assert!(out.contains("outside workspace"), "escape not refused by name:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"path":"root.txt"}"#), true, &mut cache);
+        assert!(out.contains("not a directory"), "file path not refused by name:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"path":123}"#), true, &mut cache);
+        assert!(out.contains("must be a string"), "wrong-type path not refused:\n{out}");
+        // The closed schema must advertise the argument it accepts.
+        let defs = crate::provider::tool_definitions();
+        let list = defs.iter().find(|d| d.name == "list_files").expect("list_files def");
+        assert!(list.parameters.contains("\"path\""), "schema lacks path: {}", list.parameters);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -308,7 +308,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["limit"],
+        "autobuild_list" => &["path", "limit"],
         "autobuild_read" => &["path", "offset", "limit"],
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
@@ -329,7 +329,11 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "limit",
                 "{\"limit\":50}",
             )?);
-            let (f, truncated, unreadable_dirs) = crate::tools::list_files_capped(ws, limit);
+            let root_rel = typed_string_arg(args, "autobuild_list", "path", "{\"path\":\"src\"}")?;
+            let list_root = crate::tools::resolve_list_root(ws, root_rel.as_deref())
+                .map_err(|e| e.to_string())?;
+            let (f, truncated, unreadable_dirs) =
+                crate::tools::list_files_capped(&list_root, limit);
             let mut body = f.join("\n");
             if truncated {
                 body = format!("{}\n{body}", crate::tools::cap_marker(f.len(), limit, "entries"));

@@ -107,8 +107,8 @@ pub fn tool_definitions() -> Vec<ToolDef> {
     vec![
         ToolDef {
             name: "list_files",
-            description: "List files in the workspace (read-only). Call first when exploring an unfamiliar repo. Output is sorted; paths are workspace-relative and directories end with '/'. When the listing hits its cap or a directory is unreadable, an inline [skipped ...] marker says so — raise limit or narrow the path instead of assuming completeness. Build/VCS directories (target, .git, __pycache__, .autobuild) are not listed.",
-            parameters: r#"{"type":"object","properties":{"limit":{"type":"integer","description":"Max entries to return (default 200; 0 = max 1000)"}},"required":[],"additionalProperties":false}"#,
+            description: "List files in the workspace (read-only). Call first when exploring an unfamiliar repo. Output is sorted; paths are workspace-relative and directories end with '/'. Pass path to list only that workspace-relative subdirectory (default: whole workspace) — narrow large trees with path instead of raising limit. When the listing hits its cap or a directory is unreadable, an inline [skipped ...] marker says so — do not assume completeness. Build/VCS directories (target, .git, __pycache__, .autobuild) are not listed.",
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative subdirectory to list (default: workspace root); must be an existing directory inside the workspace"},"limit":{"type":"integer","description":"Max entries to return (default 200; 0 = max 1000)"}},"required":[],"additionalProperties":false}"#,
         },
         ToolDef {
             name: "read_file",

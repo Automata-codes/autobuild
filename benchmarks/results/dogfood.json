@@ -6633,6 +6633,21 @@
       "cost_usd": 0,
       "commit": "ebbaa65",
       "features": "bench oracle negative control: verify_oracle now also requires the checker to reject a pristine copy of the task input before the oracle run, so a verifier that passes untouched (cannot distinguish a solution from doing nothing) is refused by name at cohort startup; all 9 real tasks verified to reject pristine input and accept their oracle; new test test_checker_passing_on_unmodified_input_refused plus one fixture checker strengthened to assert the solution state; fresh-project build (log analyzer)"
+    },
+    {
+      "cycle": 467,
+      "date": "2026-12-10",
+      "project": "README.md generated from existing calc/textutil/cli codebase",
+      "checker": "hidden checker: all three code-file SHA-256 hashes unchanged, README >1500 chars (5835), required modules/functions/signatures/mandated verified examples/error behavior present, forbidden invented flags/APIs/license/test-suite claims absent",
+      "result": "pass",
+      "perf_ms": 40488,
+      "tools": 12,
+      "tool_errors": 0,
+      "prompt_tokens": 59559,
+      "completion_tokens": 8598,
+      "cost_usd": 0,
+      "commit": "5058060",
+      "features": "list_files path narrowing: optional jailed workspace-relative directory argument on agent and MCP list surfaces (shared resolve_list_root helper; escapes, files, and wrong-type values refused by name), so the listing skip-marker advice to narrow the listing can actually be followed; closed schemas and tool description updated; new test list_tool_honors_path_argument; fresh-project build (README from code, code files untouched)"
     }
   ]
 }

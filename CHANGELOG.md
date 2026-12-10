@@ -8302,6 +8302,33 @@
   — PASS vs a hidden oracle checker (agent
   suite 26 green). Scorecard: 459/467
   projects.
+- list_files can narrow by path: mapped
+  from tool-design guidance (engineering
+  post, fetched this cycle) — tools should
+  offer pagination/filtering/range selection
+  and steer agents with actionable
+  instructions. Our listing's skip marker
+  and description both advised narrowing
+  the listing, but `list_files` had no path
+  argument to narrow with. It now accepts an
+  optional workspace-relative directory
+  `path` on both the agent and MCP surfaces
+  (shared `resolve_list_root` helper):
+  escapes, files, missing dirs, and
+  wrong-type values are refused by name,
+  listing the workspace root remains the
+  default, and the closed schema plus tool
+  description advertise the argument.
+  Test `list_tool_honors_path_argument`
+  RED->GREEN. Suites: 349 default / 378 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 467
+  recorded: README generated from an existing
+  codebase (tools 12, errors 0, tok
+  59559+8598, cached 28168) — PASS vs a hidden
+  checker (code hashes unchanged, mandated
+  examples exact, no invented features).
+  Scorecard: 460/468 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

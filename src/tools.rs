@@ -11,6 +11,26 @@ pub fn list_files(workspace: &Path, max: usize) -> Result<Vec<String>, ToolError
     Ok(list_files_capped(workspace, max).0)
 }
 
+/// Resolve the root a listing should walk: the workspace itself
+/// when no path is given, else the jailed workspace-relative
+/// subdirectory. Shared by the agent and MCP list surfaces so
+/// both narrow identically; a missing/non-directory path is
+/// refused by name instead of silently listing the root.
+pub fn resolve_list_root(workspace: &Path, rel: Option<&str>) -> Result<PathBuf, ToolError> {
+    match rel {
+        None => Ok(workspace.to_path_buf()),
+        Some(p) => {
+            let resolved = resolve_inside(workspace, p)?;
+            if !resolved.is_dir() {
+                return Err(ToolError::Denied(format!(
+                    "list_files path is not a directory: {p}"
+                )));
+            }
+            Ok(resolved)
+        }
+    }
+}
+
 /// Like `list_files`, but also reports whether the walk stopped
 /// at the entry cap with entries undiscovered. Callers mark
 /// truncation from this flag (exact), not from `len >= cap`
