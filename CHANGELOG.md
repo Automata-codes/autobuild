@@ -11787,6 +11787,45 @@
   green; exact output incl. 150 randomized
   cases with huge/negative shifts).
   Scorecard: 575/585 projects.
+- `list_files` gains hardlink-count
+  filter: mapped from `find -links`
+  (verified locally). Agent and MCP list
+  now accept `min_links` and the direct
+  grammar a trailing `min_links=<n>`
+  token (any order with the existing
+  list tokens; malformed values fail by
+  name): entries below the bound are
+  skipped after the executable filter
+  with a thirteenth exact count in
+  `list_files_capped_filtered` and a
+  shared `list_links_marker` disclosure.
+  Link count comes from the entry's own
+  `symlink_metadata` (directories are
+  typically >= 2). Schema property,
+  description, and `/tools` syntax
+  updated. Tests `list_links_option`,
+  `list_files_links_argument`,
+  `list_links_tool`, and
+  `direct_list_links_token` RED->GREEN;
+  the 13-tuple return exceeds the std
+  `Debug` arity (12), so ten test
+  `unwrap_err` sites moved to
+  `err().expect(...)`. Suites: 552
+  default / 586 http green (one
+  transient http failure on the first
+  full run, green targeted and on full
+  rerun); release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 585
+  recorded: HOTP CLI from scratch
+  (tools 8, errors 0, tok 76233+15132,
+  cached 54932) — PASS vs a hidden
+  oracle checker (agent suite 20 green;
+  computed codes incl. 80 randomized
+  cases; the prompt's RFC vectors for
+  counters 3/4 were transposed and the
+  agent correctly followed the
+  algorithm instead).
+  Scorecard: 576/586 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

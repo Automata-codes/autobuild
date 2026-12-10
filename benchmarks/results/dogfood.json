@@ -8403,6 +8403,21 @@
       "cost_usd": 0,
       "commit": "7a515fc",
       "features": "Provider reasoning drop is now sticky across turns: HttpProvider gains a drop_reasoning AtomicBool; once a reasoning-sent reply returns empty (length-exhausted, the existing per-call retry case, or a silent stop with reasoning tokens spent), later chat() calls on the same provider omit the reasoning request entirely instead of re-burning ~32k reasoning tokens per trapped turn (cycles 577/578 logs: ~197k reasoning tokens per aborted attempt). max_tokens headroom behavior unchanged; non-reasoning models untouched. Test reasoning_drop_is_sticky_across_turns RED->GREEN (both triggers, payload-capture assertions across two chat() calls on one provider; all 30 HttpProvider literals updated for the new field). Suites now 548 default / 582 http green; release http build ok; mock oracles OK then 0/2. Research: OpenRouter Parameters docs (max_tokens covers reasoning+visible output; length+empty-content failure mode). Dogfood: Caesar cipher CLI (tools 7, errors 0, tok 64411+20463, cached 53664, reasoning 15453) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 585,
+      "date": "2026-12-10",
+      "project": "HOTP CLI hotp.py (RFC 4226) + tests from scratch",
+      "checker": "agent suite green (20 tests) plus hidden oracle checker: independent hmac/hashlib oracle matched computed codes on all ten RFC 4226 counters, case-variant hex, leading-zero counters, counters up to 2^64-1, 80 randomized secret/counter cases, and invalid secret/counter forms with secret-first ordering; honestly noted: the prompt listed RFC vectors for counters 3/4 transposed (338140/969429) - the agent computed 969429/338314 from the specified algorithm per RFC 4226 Appendix D and flagged the prompt error, checker oracle computed rather than trusting literals",
+      "result": "pass",
+      "perf_ms": 68939,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 76233,
+      "completion_tokens": 15132,
+      "cost_usd": 0,
+      "commit": "3fbfa7f",
+      "features": "list_files gains hardlink-count filter: optional min_links (the find -links sense) on agent+MCP list plus trailing min_links=<n> token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after the executable filter with a thirteenth exact count in list_files_capped_filtered and a shared list_links_marker disclosure; link count from the entry own symlink_metadata (directories typically >=2). Schema property, description, and /tools syntax updated. Tests list_links_option, list_files_links_argument, list_links_tool, direct_list_links_token RED->GREEN; the 13-tuple return exceeds the std Debug arity (12), so ten test unwrap_err sites moved to err().expect. Suites now 552 default / 586 http green (one transient http failure on first full run, green targeted and on full rerun); release http build ok; mock oracles OK then 0/2. Dogfood: HOTP CLI (tools 8, errors 0, tok 76233+15132, cached 54932, reasoning 9652) PASS vs hidden oracle"
     }
   ]
 }
