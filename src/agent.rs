@@ -3184,7 +3184,28 @@ fn replace_recent_reads_survivor(messages: &mut Vec<Message>, block: String) {
 /// results longer than `min_chars`: last five, deduped, each
 /// head+tail clipped to 1,200 chars. None when nothing qualifies.
 fn recent_reads_block(messages: &[Message], min_chars: usize) -> Option<String> {
-    let mut recent: Vec<String> = Vec::new();
+    // Correlate tool results back to the file each read_file
+    // call named (via the assistant tool_call id): dedupe by
+    // FILE (most recent result per file wins), not by content,
+    // so two pages of one file cannot waste two survivor
+    // slots, and header each resurfaced entry with its path
+    // like the edited-files survivor. Unmapped results (no
+    // surviving call record) fall back to content dedupe.
+    let mut path_by_id: HashMap<String, String> = HashMap::new();
+    for m in messages {
+        for call in &m.tool_calls {
+            if call.name == "read_file" && !call.id.is_empty() {
+                if let Some(p) = arg_string(&call.arguments, "path") {
+                    let p = normalize_cache_path(&p).to_string();
+                    if !p.is_empty() {
+                        path_by_id.insert(call.id.clone(), p);
+                    }
+                }
+            }
+        }
+    }
+    let mut recent: Vec<(Option<String>, String)> = Vec::new();
+    let mut seen_keys: Vec<String> = Vec::new();
     for m in messages.iter().rev() {
         if recent.len() >= 5 {
             break;
@@ -3193,9 +3214,18 @@ fn recent_reads_block(messages: &[Message], min_chars: usize) -> Option<String> 
             && m.tool_name.as_deref() == Some("read_file")
             && !m.content.starts_with("ERROR")
             && m.content.chars().count() > min_chars
-            && !recent.contains(&m.content)
         {
-            recent.push(m.content.clone());
+            let path = m
+                .tool_call_id
+                .as_deref()
+                .and_then(|id| path_by_id.get(id))
+                .cloned();
+            let key = path.clone().unwrap_or_else(|| m.content.clone());
+            if seen_keys.contains(&key) {
+                continue;
+            }
+            seen_keys.push(key);
+            recent.push((path, m.content.clone()));
         }
     }
     if recent.is_empty() {
@@ -3203,8 +3233,11 @@ fn recent_reads_block(messages: &[Message], min_chars: usize) -> Option<String> 
     }
     recent.reverse();
     let mut block = String::from(RECENT_READS_SURVIVOR_PREFIX);
-    for content in &recent {
-        block.push_str("\n---\n");
+    for (path, content) in &recent {
+        match path {
+            Some(p) => block.push_str(&format!("\n--- {p}\n")),
+            None => block.push_str("\n---\n"),
+        }
         block.push_str(&compact_head_tail(content, 1200));
     }
     Some(block)
@@ -5699,7 +5732,7 @@ mod tests {
         );
         let last_entry = survivors[0]
             .content
-            .rsplit("\n---\n")
+            .rsplit("\n--- ")
             .next()
             .unwrap_or("");
         assert!(
@@ -9834,6 +9867,41 @@ mod tests {
         assert!(!surv.content.contains("BEE-CONTENT"), "stale b.txt resurfaced");
         assert!(surv.content.contains("could not be resurfaced"), "skip uncounted: {}", surv.content);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn recent_reads_survivor_dedupes_by_file_and_names_paths() {
+        // Compaction guidance: resurfaced files come back by
+        // name (text or path reference). The reads survivor
+        // deduped by CONTENT and carried no filenames: two
+        // pages of one file wasted two of five slots, and the
+        // model could not tell which file resurfaced text came
+        // from. Dedupe by the file the tool call read (most
+        // recent result per file wins) and header each entry
+        // with its path, like the edited-files survivor.
+        let mut msgs: Vec<Message> = vec![Message::system("s"), Message::user("Task: x")];
+        let add_read = |msgs: &mut Vec<Message>, id: &str, path: &str, body: &str| {
+            let mut a = Message::assistant("calling");
+            a.tool_calls = vec![crate::provider::ToolCall {
+                id: id.to_string(),
+                name: "read_file".to_string(),
+                arguments: format!(r#"{{"path":"{path}"}}"#),
+            }];
+            msgs.push(a);
+            msgs.push(Message::tool(body.to_string(), id, "read_file"));
+        };
+        add_read(&mut msgs, "r1", "a.txt", &format!("PAGEONE {}", "x".repeat(300)));
+        add_read(&mut msgs, "r2", "b.txt", &format!("BEE {}", "y".repeat(300)));
+        add_read(&mut msgs, "r3", "a.txt", &format!("PAGETWO {}", "z".repeat(300)));
+        let block = recent_reads_block(&msgs, 240).expect("survivor expected");
+        assert!(block.contains("PAGETWO"), "newest a.txt page missing:\n{block}");
+        assert!(
+            !block.contains("PAGEONE"),
+            "superseded a.txt page kept the slot instead:\n{block}"
+        );
+        assert!(block.contains("BEE"), "b.txt read missing:\n{block}");
+        assert!(block.contains("--- a.txt"), "a.txt not named:\n{block}");
+        assert!(block.contains("--- b.txt"), "b.txt not named:\n{block}");
     }
 
     #[test]

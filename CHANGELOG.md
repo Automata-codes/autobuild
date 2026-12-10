@@ -9674,6 +9674,33 @@
   `invalid value: card` — sole deviation,
   recorded honestly. Scorecard: 511/520
   projects.
+- Reads survivor dedupes by file, named:
+  mapped from context-window guidance
+  (primary provider docs, fetched this
+  cycle) — after compaction the most recent
+  files come back by name, as text or path
+  reference. Autobuild's reads survivor
+  deduped by content and carried no
+  filenames: two pages of one file wasted
+  two of five slots, and resurfaced text was
+  unattributed. `recent_reads_block` now
+  correlates results to their `read_file`
+  call via tool_call_id, keeps only the most
+  recent result per normalized path, and
+  headers each entry `--- <path>` like the
+  edited-files survivor (unmapped results
+  keep content dedupe). Test
+  `recent_reads_survivor_dedupes_by_file_and_names_paths`
+  RED->GREEN (survivor-refresh test updated
+  to the named-header separator). Suites:
+  381 default / 414 http green; release http
+  build ok; mock bench with oracles OK then
+  0/2. Dogfood cycle 520 recorded: Sudoku
+  validator CLI from scratch (tools 5,
+  errors 0, tok 30037+11628, cached 16184) —
+  PASS vs a hidden oracle checker (agent
+  suite 23 green). Scorecard: 512/521
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
