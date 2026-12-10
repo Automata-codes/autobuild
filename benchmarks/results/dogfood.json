@@ -6708,6 +6708,21 @@
       "cost_usd": 0,
       "commit": "5584125",
       "features": "bare-directory direct listing: list/ls <path> now also scopes when the single-token rest names an existing in-workspace directory (list src), not only slash/dot-bearing paths, while non-directory bare words still fall through to the model loop; new assertions in direct_list_with_path_scopes_listing; fresh-project build (expense tracker package + CLI)"
+    },
+    {
+      "cycle": 472,
+      "date": "2026-12-10",
+      "project": "Focus-block task scheduler CLI scheduler.py + tests from scratch",
+      "checker": "agent suite green (37 tests) plus hidden oracle checker: independent greedy implementation matched on handcrafted cases (ordering ties, exact fills, spillover breaks, day-end unscheduled, smaller-after-larger retry, day-truncated capacity) and 60 randomized inputs, plus every schema/file/arg error class",
+      "result": "pass",
+      "perf_ms": 72683,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 42754,
+      "completion_tokens": 21786,
+      "cost_usd": 0,
+      "commit": "142d967",
+      "features": "doctor session-usage segment: REPL /doctor now appends accumulated turns/tokens/cost (usage=N turn(s) tok P+C ($X) (/usage)) through an internal doctor_with_usage variant, presence-only before the first turn, so health checks show spend state without a separate /usage call; public doctor() unchanged; new test slash_doctor_shows_session_usage; fresh-project build (task scheduler)"
     }
   ]
 }

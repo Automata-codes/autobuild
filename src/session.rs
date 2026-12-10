@@ -438,7 +438,12 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                 }
             }
             "/doctor" => {
-                if writeln!(out, "  {}", doctor(cfg)).is_err() {
+                let (p, c, _cached, _reasoning, cost) = agent.usage_totals();
+                let line = doctor_with_usage(
+                    cfg,
+                    Some((agent.usage_turns(), p, c, cost)),
+                );
+                if writeln!(out, "  {line}").is_err() {
                     return;
                 }
             }
@@ -851,6 +856,17 @@ fn endpoint_display_for(endpoint: &str, dialed: bool) -> String {
 }
 
 pub fn doctor(cfg: &Config) -> String {
+    doctor_with_usage(cfg, None)
+}
+
+/// Doctor line with an optional session-usage segment (turns,
+/// prompt+completion tokens, cost) for the REPL dispatch, which
+/// owns the accumulating Agent. Presence-only like undo=: no
+/// segment before the first turn.
+fn doctor_with_usage(
+    cfg: &Config,
+    usage: Option<(usize, u64, u64, f64)>,
+) -> String {
     let api_key = cfg.api_key();
     let has_key = api_key.is_some();
     let key_sendable = api_key
@@ -1002,8 +1018,14 @@ pub fn doctor(cfg: &Config) -> String {
     } else {
         String::new()
     };
+    let usage_suffix = match usage {
+        Some((turns, p, c, cost)) if turns > 0 => {
+            format!(" usage={turns} turn(s) tok {p}+{c} (${cost:.4}) (/usage)")
+        }
+        _ => String::new(),
+    };
     format!(
-        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}",
+        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}",
         workspace_display_for(&cfg.workspace),
         provider,
         model_display_for(&cfg.model),
@@ -1454,6 +1476,32 @@ mod tests {
         assert!(text.contains("usage: 1 turn(s)"), "usage line missing:\n{text}");
         assert!(text.contains("tok 0+0"), "zero-token totals unmarked:\n{text}");
         assert!(text.contains("cached 0"), "{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn slash_doctor_shows_session_usage() {
+        // Doctor is the status surface operators check first: once
+        // the session has spent tokens, its line carries the same
+        // accumulated totals /usage reports (presence-only, like
+        // undo=). Before any turn the segment stays absent.
+        let dir = std::env::temp_dir().join(format!("ab-slashdocusage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut input = std::io::Cursor::new(b"/doctor\n/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(!text.contains("usage="), "phantom usage segment before any turn:\n{text}");
+        let mut input =
+            std::io::Cursor::new(b"read a.txt\n/doctor\n/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("usage=1 turn(s)"), "doctor usage segment missing:\n{text}");
+        assert!(text.contains("tok 0+0"), "doctor usage tokens unmarked:\n{text}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

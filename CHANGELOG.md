@@ -8443,6 +8443,31 @@
   checker-harness argument-order bug
   corrected and rerun). Scorecard: 464/472
   projects.
+- Doctor shows session usage: mapped from
+  cost-transparency guidance (primary
+  cost-management docs; session totals are
+  a first-class status surface). `/usage`
+  existed, but `/doctor` — the line
+  operators check for provider/model/gate
+  health — carried no spend state, forcing
+  a second command. The REPL doctor now
+  appends `usage=N turn(s) tok P+C ($X)
+  (/usage)` from the Agent's accumulated
+  totals via an internal
+  `doctor_with_usage` variant (public
+  `doctor()` unchanged for other callers);
+  the segment is presence-only like undo=
+  (absent before the first turn, so a fresh
+  session's doctor line is unchanged).
+  Test `slash_doctor_shows_session_usage`
+  RED->GREEN. Suites: 353 default / 382 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 472
+  recorded: focus-block task scheduler CLI
+  from scratch (tools 5, errors 0, tok
+  42754+21786, cached 20164) — PASS vs a
+  hidden oracle checker (agent suite 37
+  green). Scorecard: 465/473 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
