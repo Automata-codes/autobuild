@@ -7198,6 +7198,31 @@
   zero-wins/null fall-through, cost rounding,
   malformed classes; agent suite 34 green).
   Scorecard: 418/426 projects.
+- Prompt/completion accounting covers alternate
+  spellings: mapped from the Ollama API docs
+  (raw.githubusercontent.com/ollama/ollama/main/docs/api.md,
+  fetched this cycle) — final responses carry
+  prompt_eval_count and eval_count, and
+  prompt_eval_cached_count for cache reads,
+  while Responses-style bodies use
+  input_tokens/output_tokens. Our parser read
+  only prompt_tokens/completion_tokens, so
+  those shapes accounted as zero tokens.
+  Fallbacks now chain canonical -> input/output
+  -> eval counts (canonical keys keep
+  precedence), and prompt_eval_cached_count
+  joins the cached chain. Test extended in
+  `parse_chat_response_usage_accepts_string_and_float_encodings`.
+  Suites unchanged: 316 default / 344 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 426
+  recorded: token-cost estimator CLI from
+  scratch (tools 6, errors 0, tok
+  49550+20305, cached 30648) — PASS vs a
+  hidden Decimal oracle (cached-split pricing,
+  half-up ties, flag/error classes; agent
+  suite 55 green). Scorecard:
+  419/427 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

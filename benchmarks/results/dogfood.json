@@ -6018,6 +6018,21 @@
       "cost_usd": 0,
       "commit": "5075a23",
       "features": "cached-token accounting covers alternate provider shapes: prompt_cache_hit_tokens (DeepSeek-style) and input_tokens_details.cached_tokens (Responses-style) added to the extraction chain; test extended in parse_chat_response_usage_accepts_string_and_float_encodings; fresh-project build (usage aggregator)"
+    },
+    {
+      "cycle": 426,
+      "date": "2026-12-09",
+      "project": "Token-cost estimator CLI tokencost.py + tests from scratch",
+      "checker": "agent suite green (55 tests) plus hidden Decimal oracle: cached-token split pricing, half-up 6dp ties (0.5/1.5 microdollars), large-token exactness, defaults and flag forms/repeats, cached>prompt rejection, invalid token/rate forms with exact messages (leading-dash token ambiguity corrected in checker: unknown argument without --, invalid value after --)",
+      "result": "pass",
+      "perf_ms": 71386,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 49550,
+      "completion_tokens": 20305,
+      "cost_usd": 0,
+      "commit": "12e23a7",
+      "features": "prompt/completion token accounting covers alternate spellings: input_tokens/output_tokens (Responses-style) and prompt_eval_count/eval_count (Ollama-style) fallbacks behind canonical keys, plus prompt_eval_cached_count in the cached chain; test extended in parse_chat_response_usage_accepts_string_and_float_encodings; fresh-project build (token-cost CLI)"
     }
   ]
 }

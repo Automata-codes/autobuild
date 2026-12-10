@@ -452,6 +452,7 @@ fn cached_tokens_from_usage(usage: &serde_json::Value) -> u64 {
         .or_else(|| usage_u64_opt(&usage["cache_read_input_tokens"]))
         .or_else(|| usage_u64_opt(&usage["prompt_cache_hit_tokens"]))
         .or_else(|| usage_u64_opt(&usage["input_tokens_details"]["cached_tokens"]))
+        .or_else(|| usage_u64_opt(&usage["prompt_eval_cached_count"]))
         .unwrap_or(0)
 }
 
@@ -544,8 +545,16 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
     Ok(AssistantReply {
         content,
         tool_calls: calls,
-        prompt_tokens: usage_u64_opt(&value["usage"]["prompt_tokens"]).unwrap_or(0),
-        completion_tokens: usage_u64_opt(&value["usage"]["completion_tokens"]).unwrap_or(0),
+        // Canonical chat-completions keys first, then the
+        // Responses/Ollama spellings behind them.
+        prompt_tokens: usage_u64_opt(&value["usage"]["prompt_tokens"])
+            .or_else(|| usage_u64_opt(&value["usage"]["input_tokens"]))
+            .or_else(|| usage_u64_opt(&value["usage"]["prompt_eval_count"]))
+            .unwrap_or(0),
+        completion_tokens: usage_u64_opt(&value["usage"]["completion_tokens"])
+            .or_else(|| usage_u64_opt(&value["usage"]["output_tokens"]))
+            .or_else(|| usage_u64_opt(&value["usage"]["eval_count"]))
+            .unwrap_or(0),
         cached_tokens: cached_tokens_from_usage(&value["usage"]),
         cost_usd: usage_f64(&value["usage"]["cost"]),
         finish_reason: value["choices"][0]["finish_reason"]
@@ -2159,6 +2168,24 @@ mod tests {
         })
         .to_string();
         assert_eq!(parse_chat_response(&body3).unwrap().cached_tokens, 9);
+        // Alternate prompt/completion spellings (Responses-style
+        // input/output tokens, Ollama-style eval counts) with
+        // canonical keys taking precedence when both appear.
+        let body4 = serde_json::json!({
+            "choices": [{"message": {"content": "hi", "tool_calls": []}}],
+            "usage": {
+                "input_tokens": 11,
+                "output_tokens": 7,
+                "prompt_eval_count": 99,
+                "eval_count": 88,
+                "prompt_eval_cached_count": 3
+            }
+        })
+        .to_string();
+        let r4 = parse_chat_response(&body4).unwrap();
+        assert_eq!(r4.prompt_tokens, 11, "input_tokens fallback lost");
+        assert_eq!(r4.completion_tokens, 7, "output_tokens fallback lost");
+        assert_eq!(r4.cached_tokens, 3, "prompt_eval_cached_count lost");
     }
 
     #[cfg(feature = "http")]
