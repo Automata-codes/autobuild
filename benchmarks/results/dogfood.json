@@ -6108,6 +6108,21 @@
       "cost_usd": 0,
       "commit": "98ef959",
       "features": "official records now carry bounded patch text: bounded_patch stores key-redacted patch capped at 256KiB with UTF-8-boundary-safe cut + patch_truncated flag alongside patch_bytes, so verdicts stay reproducible after --prune-work; 5 new tests (small/empty/oversize/multibyte-boundary/redaction); fresh-project build (terminal diagnosis)"
+    },
+    {
+      "cycle": 432,
+      "date": "2026-12-09",
+      "project": "README/docs generated from code for textkit package",
+      "checker": "agent suite green (9 tests incl. its own test_docs) plus hidden checker: exact inspect.signature strings for all 4 exports present, every --help long flag documented, edge-case behaviors documented (non-ASCII drop, punctuation-only slug, truncate ValueError + exit code 1), hallucinated-name traps absent, CLI spot checks match reality, all $-examples in README re-run true (3 checked); three checker-side bugs corrected openly first (version needle not in spec, exit-code wording literalness, stdin text passed as argv)",
+      "result": "pass",
+      "perf_ms": 40689,
+      "tools": 9,
+      "tool_errors": 0,
+      "prompt_tokens": 38873,
+      "completion_tokens": 8642,
+      "cost_usd": 0,
+      "commit": "3406f6d",
+      "features": "shell readback excerpts decisive middle lines: bounded 1MiB scan window at the start of the omitted region through the shared decisive_middle_segment (now pub(crate)), ~2K char excerpt inserted between head/tail with omitted count subtracting excerpt bytes; new test shell_readback_excerpts_decisive_middle_lines; fresh-project build (README from code)"
     }
   ]
 }

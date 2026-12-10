@@ -7367,6 +7367,34 @@
   rounding; agent suite 8 green; one checker
   launch bug corrected first). Scorecard:
   424/432 projects.
+- Shell readback excerpts decisive middle
+  lines: mapped from code-execution/MCP
+  efficiency guidance (provider engineering
+  post on code execution with MCP, fetched
+  this cycle) — intermediate tool results
+  should be filtered before they reach the
+  model, because every token costs attention.
+  Our shell readback kept 16KiB head + 16KiB
+  tail and elided everything between, so a
+  failure line buried mid-stream (pytest
+  FAILURES sections, compiler errors) vanished.
+  The readback now scans a bounded 1MiB
+  window at the start of the omitted region
+  through the shared decisive-line segmenter
+  (now pub(crate)) and excerpts up to ~2K
+  chars of decisive lines between head and
+  tail, with the omitted-bytes count
+  subtracting the excerpt. Test
+  `shell_readback_excerpts_decisive_middle_lines`
+  RED->GREEN. Suites: 319 default / 347 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 432
+  recorded: README generated from code
+  (tools 9, errors 0, tok 38873+8642, cached
+  14764) — PASS vs a hidden checker (exact
+  signatures, flags, edge cases; agent suite
+  9 green; three checker-side bugs corrected
+  openly first). Scorecard: 425/433 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

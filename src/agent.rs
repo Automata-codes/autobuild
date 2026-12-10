@@ -1620,7 +1620,7 @@ fn normalize_cache_path(path: &str) -> &str {
 
 /// Lines that carry the outcome of a run/output (errors,
 /// failures, unresolved items) rather than preamble/filler.
-fn is_decisive_line(line: &str) -> bool {
+pub(crate) fn is_decisive_line(line: &str) -> bool {
     let l = line.to_lowercase();
     ["error", "fail", "panic", "exception", "traceback", "unresolved", "todo", "fixme", "assert", "denied"]
         .iter()
@@ -1632,7 +1632,7 @@ fn is_decisive_line(line: &str) -> bool {
 /// head+tail halves alone can drop the one line that matters
 /// while keeping redundant filler from both ends. Returns the
 /// segment text and how many original chars it represents.
-fn decisive_middle_segment(s: &str, budget: usize, count: usize) -> Option<(String, usize)> {
+pub(crate) fn decisive_middle_segment(s: &str, budget: usize, count: usize) -> Option<(String, usize)> {
     if budget < 40 {
         return None;
     }

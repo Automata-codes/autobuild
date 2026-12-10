@@ -721,7 +721,9 @@ fn create_exclusive_temp(dir: &Path, stem: &str) -> Result<(PathBuf, std::fs::Fi
 
 /// Bounded readback of a shell capture file: at most 16 KiB head
 /// + 16 KiB tail (decisive failure lines live at the end), with
-/// an explicit omission marker in between. Whole-stream readback
+/// an explicit omission marker in between and a bounded excerpt
+/// of decisive lines from the start of the omitted region when
+/// present. Whole-stream readback
 /// let a verbose command (test logs, `yes`) flood memory — and,
 /// via the verify gate, the next provider prompt verbatim.
 fn read_bounded_capture(path: &Path) -> String {
@@ -747,12 +749,39 @@ fn read_bounded_capture(path: &Path) -> String {
     if f.read_exact(&mut tail).is_err() {
         return String::from_utf8_lossy(&head).to_string();
     }
-    format!(
-        "{}[... {} bytes omitted ...]\n{}",
-        String::from_utf8_lossy(&head),
-        len - KEEP * 2,
-        String::from_utf8_lossy(&tail)
-    )
+    // Decisive excerpt from the omitted region: failure lines
+    // (pytest FAILURES, compiler errors) often sit mid-stream,
+    // lost between head and tail. Scan a bounded window at the
+    // start of the omitted region with the shared decisive-line
+    // segmenter and excerpt at most ~2K chars of them, so the
+    // model sees the failure without the whole stream. The
+    // omitted count subtracts the excerpted bytes.
+    let excerpt: Option<String> = (|| {
+        f.seek(SeekFrom::Start(KEEP)).ok()?;
+        let mut window = Vec::new();
+        let mut limited = f.by_ref().take(1024 * 1024);
+        limited.read_to_end(&mut window).ok()?;
+        let text = String::from_utf8_lossy(&window).into_owned();
+        let count = text.chars().count();
+        crate::agent::decisive_middle_segment(&text, 8192, count).map(|(seg, _)| seg)
+    })();
+    let head_s = String::from_utf8_lossy(&head).into_owned();
+    let tail_s = String::from_utf8_lossy(&tail).into_owned();
+    match excerpt {
+        Some(seg) if !seg.is_empty() => {
+            let omitted = (len - KEEP * 2).saturating_sub(seg.len() as u64);
+            format!(
+                "{}[... {} bytes omitted; decisive lines excerpted from the omitted region follow ...]\n{}\n{}",
+                head_s, omitted, seg, tail_s
+            )
+        }
+        _ => format!(
+            "{}[... {} bytes omitted ...]\n{}",
+            head_s,
+            len - KEEP * 2,
+            tail_s
+        ),
+    }
 }
 
 /// Build the shell Command for `run_shell_status`. Children
@@ -1245,6 +1274,35 @@ mod tests {
         assert!(out.starts_with('H'), "head lost:\n{}", &out[..200.min(out.len())]);
         assert!(out.contains("bytes omitted"), "no omission marker");
         assert!(out.contains("TTT"), "tail lost");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn shell_readback_excerpts_decisive_middle_lines() {
+        // Token-efficient results (guidance: filter before the
+        // result reaches the model): a failure line buried in the
+        // elided middle (pytest FAILURES sections sit mid-stream)
+        // must be excerpted into the bounded readback instead of
+        // vanishing between head and tail.
+        let dir = std::env::temp_dir().join(format!("ab-shellmid-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (out, code) = run_shell_status(
+            &dir,
+            "python3 -c \"print('H'*40000); print('FAILED test_middle_marker_6789'); print('M'*100000); print('T'*40000)\"",
+            true,
+            30,
+        )
+        .unwrap();
+        assert_eq!(code, Some(0));
+        assert!(
+            out.contains("FAILED test_middle_marker_6789"),
+            "decisive middle line lost:\n{}",
+            &out[..400.min(out.len())]
+        );
+        assert!(out.contains("bytes omitted"), "no omission marker");
+        assert!(out.starts_with('H'), "head lost");
+        assert!(out.contains("TTT"), "tail lost");
+        assert!(out.len() < 40_000, "readback unbounded: {} bytes", out.len());
         let _ = std::fs::remove_dir_all(&dir);
     }
 
