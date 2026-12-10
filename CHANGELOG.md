@@ -9547,6 +9547,30 @@
   44192) — PASS vs a hidden Counter oracle
   checker (agent suite 24 green).
   Scorecard: 507/515 projects.
+- Verification reminder survives a late
+  first edit: mapped from deliberate
+  problem-solving guidance (primary
+  arXiv:2305.10601, fetched this cycle) —
+  scheduled steering must fire when its
+  precondition first holds, not only on one
+  exact turn. The scaled reminder (cycle
+  504) gated on turn equality, so a first
+  mutation landing after the scheduled turn
+  lost the reminder entirely. It now fires
+  once at the first turn at/after
+  min(12, max_turns/2) with a mutation,
+  outside the final-verification window.
+  Scenario extended in
+  `budget_and_final_phase_nudges_fire_once`
+  RED->GREEN. Suites: 379 default / 412 http
+  green (unchanged counts); release http
+  build ok; mock bench with oracles OK then
+  0/2. Dogfood cycle 515 recorded:
+  tic-tac-toe CLI from scratch (tools 5,
+  errors 0, tok 31929+11999, cached 23736) —
+  PASS vs a hidden board oracle checker
+  (agent suite 32 green). Scorecard: 508/516
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

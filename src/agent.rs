@@ -1119,6 +1119,7 @@ impl<'a> Agent<'a> {
         let mut aborted_empty = false;
         let mut aborted_filtered = false;
         let mut budget_nudged = false;
+        let mut verification_reminded = false;
         let mut final_nudged = false;
         let mut last_mutation_turn: Option<usize> = None;
         let mut finish_nudged = false;
@@ -1146,11 +1147,17 @@ impl<'a> Agent<'a> {
             // min(12, max_turns/2) so it fires mid-run at any
             // budget, but never inside the final-verification
             // window above (which carries the same message).
+            // Cycle 515: eligibility is "first turn at/after the
+            // scheduled point with a mutation" - turn equality
+            // lost the reminder entirely when the first edit
+            // landed after that turn.
             let reminder_turn = 12.min(self.cfg.max_turns / 2);
-            if turn_idx == reminder_turn
+            if !verification_reminded
+                && turn_idx >= reminder_turn
                 && turn_idx + 3 < self.cfg.max_turns
                 && (mutations > 0 || shell_mutations > 0)
             {
+                verification_reminded = true;
                 messages.push(Message::system(
                     "Verification reminder: stop exploring. Run the existing test \
                      file(s) most relevant to the files you changed (grep tests for \
@@ -7826,6 +7833,20 @@ mod tests {
             count(&msgs, "Verification reminder"),
             1,
             "mid-run verification reminder must fire once under a 10-turn budget"
+        );
+        // Missed-window case: first mutation lands AFTER the
+        // reminder turn (long exploration, then edit). The
+        // equality gate would lose the reminder entirely; it
+        // must fire at the first later turn with a mutation.
+        let mut d: Vec<crate::provider::AssistantReply> =
+            (0..13).map(|_| read_reply()).collect();
+        d.push(edit_reply("hello", "goodbye"));
+        d.push(crate::provider::AssistantReply::text("Done."));
+        let (msgs, _plan) = run_scenario(50, d);
+        assert_eq!(
+            count(&msgs, "Verification reminder"),
+            1,
+            "reminder lost when first mutation lands after reminder turn"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

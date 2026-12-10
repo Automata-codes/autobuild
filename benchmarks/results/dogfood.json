@@ -7353,6 +7353,21 @@
       "cost_usd": 0,
       "commit": "63333b7",
       "features": "salient-token cap raised 6->12: relevant_context now queries up to a dozen prompt identifiers instead of dropping every precise token after the sixth (the late-token loss the cap-4 fix targeted, moved to 6); single-pass scan and 3000-char output budget bound the cost; new test relevant_context_queries_tokens_beyond_the_sixth (8-token prompt, definition of 8th token retrieved); fresh-project build (anagram solver)"
+    },
+    {
+      "cycle": 515,
+      "date": "2026-12-10",
+      "project": "Deterministic tic-tac-toe CLI tictactoe.py + tests from scratch",
+      "checker": "agent suite green (32 tests) plus hidden oracle checker: independent board oracle matched exact JSON on handcrafted cases (row/column/diagonal X wins, O win, draw, playing, terminal truncation with extra moves ignored) and 80 randomized legal sequences; occupied-cell and syntax rejections, arg errors and -- separator verified",
+      "result": "pass",
+      "perf_ms": 57985,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 31929,
+      "completion_tokens": 11999,
+      "cost_usd": 0,
+      "commit": "557e17d",
+      "features": "verification reminder fires at first eligible turn: scheduled at min(12, max_turns/2) but now gated by a fired flag (>= scheduled turn, mutations>0, outside final window) instead of turn equality, so first mutations landing after the scheduled turn no longer lose the reminder entirely; scenario extended in budget_and_final_phase_nudges_fire_once (50-turn late-first-edit case); fresh-project build (tic-tac-toe CLI)"
     }
   ]
 }
