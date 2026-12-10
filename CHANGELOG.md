@@ -11610,6 +11610,29 @@
   probe proved the provider healthy — and
   replaced by this build).
   Scorecard: 569/579 projects.
+- `stat_file` line counts uncapped: the
+  former 16MiB gate removed so line counting
+  streams the whole file in bounded memory
+  at any size (the `wc -l` sense; verified
+  locally on an 18MB file counted at
+  9,000,000 lines). Binary detection
+  unchanged (NUL in the first 8KiB yields
+  undisclosed lines); schema description
+  updated to match. Test
+  `stat_lines_counted_beyond_16mib`
+  RED->GREEN. Suites: 532 default / 565
+  http green; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 579
+  recorded: unit converter CLI from scratch
+  (tools 8, errors 0, tok 79854+35243,
+  cached 57248) — PASS vs a hidden oracle
+  checker (agent suite 27 green; exact
+  conversions/formatting incl. 150
+  randomized in-category cases and 80
+  cross-category/invalid cases; one checker
+  expectation corrected to the prompt
+  reading on dash-letter tokens).
+  Scorecard: 570/580 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

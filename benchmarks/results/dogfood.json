@@ -8313,6 +8313,21 @@
       "cost_usd": 0,
       "commit": "2f11fee",
       "features": "list_files gains size-range filter: optional min_size/max_size (inclusive bytes, directories count as 0 matching sort) on agent+MCP list plus trailing min_size=/max_size= tokens on the direct grammar (any order with the five existing list tokens; malformed values fail by name in the list arm), applied after include/exclude/exclude_dir with an eighth exact count in list_files_capped_filtered and a shared list_size_marker disclosure; inverted ranges refuse by name. Schema properties, description, and /tools syntax updated. Tests list_size_option, list_files_size_argument, list_size_tool, direct_list_size_token RED->GREEN (three expectations corrected during development: basename-vs-path ordering, include-first counting, subdir mtime pinning from cycle 570 carryover fixes in the same test); fresh-project build (Morse translator CLI; one \u00df case found and fixed by the agent during development, hidden checker initially expected upper-expansion acceptance and corrected its oracle to the agent/prompt reading - characters whose uppercase expands are invalid - with rerun)"
+    },
+    {
+      "cycle": 579,
+      "date": "2026-12-10",
+      "project": "Unit converter CLI units.py (length/mass/temperature) + tests from scratch",
+      "checker": "agent suite green (27 tests) plus hidden oracle checker: independent factor tables and conversion/formatting oracle matched exact output on hand cases (canonical conversions, temperature landmarks, -0, exponent/fraction inputs), invalid values/units, usage errors, and 150 randomized in-category conversions plus 80 cross-category/invalid cases with oracle-decided errors; checker initially expected dash-letter tokens after -- to be values and corrected its oracle to the prompt reading (separator skipped, dash-letter stays a flag) with rerun",
+      "result": "pass",
+      "perf_ms": 125309,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 79854,
+      "completion_tokens": 35243,
+      "cost_usd": 0,
+      "commit": "0b1657b",
+      "features": "stat_file line counts uncapped: the former 16MiB gate in stat_file removed so line counting streams the whole file in bounded memory at any size (the wc -l sense, verified locally on an 18MB file counted at 9000000 lines); binary detection unchanged (NUL in first 8KiB yields undisclosed lines), schema description updated to match. Test stat_lines_counted_beyond_16mib RED->GREEN (>16MiB file reports exact size and line count). Suites now 532 default / 565 http green; release http build ok; mock oracles OK then 0/2. Dogfood: unit converter CLI (tools 8, errors 0, tok 79854+35243, cached 57248, reasoning 28688) PASS vs hidden oracle; one checker expectation corrected as noted"
     }
   ]
 }

@@ -117,7 +117,7 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "stat_file",
-            description: "Stat a workspace path without reading its content (read-only). Reports type (file, directory, symlink, or other), byte size and line count for regular files at most 16MiB (binary files report lines as '-'), modification time (epoch seconds), and permission mode. Symlinks are not followed.",
+            description: "Stat a workspace path without reading its content (read-only). Reports type (file, directory, symlink, or other), byte size and line count for regular files (binary files report lines as '-'; line counting streams the file at any size), modification time (epoch seconds), and permission mode. Symlinks are not followed.",
             parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path to stat"}},"required":["path"],"additionalProperties":false}"#,
         },
         ToolDef {

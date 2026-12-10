@@ -579,6 +579,22 @@ pub fn read_line_tail_capped(
 }
 
     #[test]
+    fn stat_lines_counted_beyond_16mib() {
+        // Uncapped line counting (cycle 579): a text file
+        // larger than 16MiB still reports its exact line
+        // count (streamed, bounded memory - the wc -l sense).
+        let dir = std::env::temp_dir().join(format!("ab-statbig-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let data = b"a\n".repeat(8 * 1024 * 1024 + 1);
+        assert!(data.len() > 16 * 1024 * 1024);
+        std::fs::write(dir.join("big.txt"), &data).unwrap();
+        let info = stat_file(&dir, "big.txt").unwrap();
+        assert_eq!(info.size, Some(data.len() as u64));
+        assert_eq!(info.lines, Some(8 * 1024 * 1024 + 1));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn stat_file_metadata() {
         // Stat metadata (cycle 575): type/size/lines/mode
         // without content; binary and oversized files report
@@ -672,12 +688,13 @@ pub fn read_line_tail_capped(
     }
 
     /// Metadata for one jailed path without loading content
-/// (cycle 575): type, size, line count (small text files
-/// only), modification time, and permission mode. Symlinks
-/// are reported as themselves (never followed); line counts
-/// are computed only for regular files up to 16MiB whose
-/// first 8KiB are not binary (the same heuristic grep and
-/// the read paths use), streaming in bounded chunks.
+/// (cycle 575): type, size, line count (regular files,
+/// streamed at any size - cycle 579 removed the former
+/// 16MiB gate, the wc -l sense), modification time, and
+/// permission mode. Symlinks are reported as themselves
+/// (never followed); line counts are undisclosed only for
+/// binary content (NUL in the first 8KiB, the same
+/// heuristic grep and the read paths use).
 pub struct StatInfo {
     pub path: PathBuf,
     pub kind: &'static str,
@@ -742,7 +759,7 @@ pub fn stat_file(workspace: &Path, rel: &str) -> Result<StatInfo, ToolError> {
         });
     }
     let size = md.len();
-    let lines = if size <= 16 * 1024 * 1024 {
+    let lines = {
         let file = open_regular_file(&path)?;
         let mut reader = std::io::BufReader::with_capacity(8192, file);
         let mut newlines: usize = 0;
@@ -782,8 +799,6 @@ pub fn stat_file(workspace: &Path, rel: &str) -> Result<StatInfo, ToolError> {
         } else {
             Some(newlines + 1)
         }
-    } else {
-        None
     };
     Ok(StatInfo {
         path,
