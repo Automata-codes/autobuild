@@ -7065,6 +7065,36 @@
   probes (exact-byte output, error precedence,
   fallbacks; agent suite 54 green).
   Scorecard: 413/421 projects.
+- Embedded 200 errors classify by their code:
+  mapped from MDN's Retry-After reference
+  (developer.mozilla.org/en-US/docs/Web/HTTP/Reference/Headers/Retry-After,
+  fetched this cycle) — the header says how
+  long to wait before a follow-up request on
+  429/503 responses. Cycle 420 made 200-body
+  errors surface, but the retry loop still
+  treated every 200 parse failure as generic
+  transient, retrying embedded deterministic
+  and billing codes (and ignoring any
+  Retry-After on the 200). The embedded
+  numeric/string code is now extracted (top
+  level or choice level; billing-code checks
+  cover both levels) and routed through the
+  same retry_delay_ms policy as HTTP statuses,
+  honoring a 200's Retry-After header. Test
+  `embedded_billing_error_in_200_fails_fast_without_retrying`
+  (loopback 200 with numeric 402: exactly 1
+  request, was 3). Suites 316 default / 344
+  http green (zero warnings; one transient
+  timing failure on first full run, twice
+  green on rerun); release http build ok;
+  mock bench with oracles OK then 0/2.
+  Dogfood cycle 421 recorded: Retry-After
+  parser CLI from scratch (tools 7, errors
+  0, tok 50459+16863, cached 42272) — PASS vs
+  a hidden oracle (fractional ceil exactness
+  incl a 2^53+1 trap, HTTP-date anchors,
+  malformed shapes). Scorecard:
+  414/422 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -5943,6 +5943,21 @@
       "cost_usd": 0,
       "commit": "4846417",
       "features": "200-with-error-body replies surface as errors: parse_chat_response now fails on non-null choices[0].error (even with partial content), errors on missing/empty choices instead of fabricating an empty reply, and ignores a null top-level error field; test extended in parse_chat_response_handles_valid_invalid_and_error_bodies; fresh-project build (response inspector CLI)"
+    },
+    {
+      "cycle": 421,
+      "date": "2026-12-09",
+      "project": "Retry-After parser CLI retryafter.py + tests from scratch",
+      "checker": "agent suite green (21 tests) plus hidden oracle: fractional ceil exactness incl 2^53+1 trap and 100-digit values, HTTP-dates at/past/future with hand-anchored epochs, leap dates, 13 malformed date shapes, mixed valid/invalid ordering, invalid now-epoch usage",
+      "result": "pass",
+      "perf_ms": 44057,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 50459,
+      "completion_tokens": 16863,
+      "cost_usd": 0,
+      "commit": "bf9bff1",
+      "features": "embedded 200-body errors classify by embedded numeric code: embedded_error_status extracts top/choice error codes and non_retryable_429_code now checks both levels, so deterministic/billing embedded codes fail fast while rate-limit codes honor Retry-After via retry_delay_ms; test embedded_billing_error_in_200_fails_fast_without_retrying; fresh-project build (Retry-After parser CLI)"
     }
   ]
 }

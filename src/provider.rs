@@ -663,18 +663,53 @@ fn non_retryable_429_code(body: &str) -> bool {
     let Ok(v) = serde_json::from_str::<serde_json::Value>(body) else {
         return false;
     };
-    let err = &v["error"];
-    let code = err["code"].as_str().unwrap_or("");
-    let typ = err["type"].as_str().unwrap_or("");
-    matches!(
-        code,
-        "credit_balance_exhausted"
-            | "insufficient_quota"
-            | "organization_spend_limit_exceeded"
-            | "project_spend_limit_exceeded"
-            | "api_key_spend_limit_exceeded"
-            | "organization_usage_limit_exceeded"
-    ) || typ == "insufficient_quota"
+    let matches_billing = |err: &serde_json::Value| {
+        let code = err["code"].as_str().unwrap_or("");
+        let typ = err["type"].as_str().unwrap_or("");
+        matches!(
+            code,
+            "credit_balance_exhausted"
+                | "insufficient_quota"
+                | "organization_spend_limit_exceeded"
+                | "project_spend_limit_exceeded"
+                | "api_key_spend_limit_exceeded"
+                | "organization_usage_limit_exceeded"
+        ) || typ == "insufficient_quota"
+    };
+    if matches_billing(&v["error"]) {
+        return true;
+    }
+    if let Some(choice_err) = v["choices"]
+        .as_array()
+        .and_then(|a| a.first())
+        .and_then(|c| c.get("error"))
+    {
+        return matches_billing(choice_err);
+    }
+    false
+}
+
+/// Numeric status embedded in a 200 error body (top-level error
+/// or choices[0].error): OpenRouter-shaped bodies carry the
+/// HTTP status as a numeric `error.code`. String codes that
+/// parse as u16 also count. None when no embedded error/code.
+#[cfg(feature = "http")]
+fn embedded_error_status(body: &str) -> Option<u16> {
+    let v = serde_json::from_str::<serde_json::Value>(body).ok()?;
+    let err = v
+        .get("error")
+        .filter(|e| !e.is_null())
+        .or_else(|| {
+            v["choices"]
+                .as_array()
+                .and_then(|a| a.first())
+                .and_then(|c| c.get("error"))
+                .filter(|e| !e.is_null())
+        })?;
+    let code = &err["code"];
+    code.as_u64()
+        .and_then(|n| u16::try_from(n).ok())
+        .or_else(|| code.as_str().and_then(|s| s.parse::<u16>().ok()))
 }
 
 /// Error-body excerpt for failure messages: first 500 chars of
@@ -874,9 +909,26 @@ fn http_chat(
             Ok(resp) => {
                 // Read/parse failures on a 200 are transient-class:
                 // retry them with the same budget instead of letting
-                // `?` escape the loop and kill the turn.
+                // `?` escape the loop and kill the turn. Embedded
+                // error bodies (200-with-error) classify by their
+                // embedded numeric code instead: deterministic /
+                // billing codes fail fast, rate-limit codes honor
+                // Retry-After, exactly like HTTP-status errors.
+                let now_epoch = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let retry_after_200 = resp
+                    .header("Retry-After")
+                    .and_then(|v| parse_retry_after(v, now_epoch));
+                let mut embedded_status: Option<u16> = None;
+                let mut embedded_billing = false;
                 let parsed = read_bounded_response(resp, MAX_PROVIDER_RESPONSE_BYTES)
-                    .and_then(|text| parse_chat_response(&text));
+                    .and_then(|text| {
+                        embedded_status = embedded_error_status(&text);
+                        embedded_billing = non_retryable_429_code(&text);
+                        parse_chat_response(&text)
+                    });
                 match parsed {
                     Ok(mut reply) => {
                         // Reasoning-budget exhaustion: finish=length
@@ -932,7 +984,14 @@ fn http_chat(
                     Err(e) => {
                         last_err =
                             format!("provider request failed (attempt {}): {e}", attempt + 1);
-                        match retry_delay_ms(None, attempt, None) {
+                        if embedded_billing {
+                            break;
+                        }
+                        let delay = match embedded_status {
+                            Some(c) => retry_delay_ms(Some(c), attempt, retry_after_200),
+                            None => retry_delay_ms(None, attempt, None),
+                        };
+                        match delay {
                             Some(ms) => {
                                 std::thread::sleep(std::time::Duration::from_millis(ms));
                             }
@@ -1872,6 +1931,50 @@ mod tests {
             hits.load(Ordering::SeqCst),
             1,
             "billing 429 was retried: {err}"
+        );
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn embedded_billing_error_in_200_fails_fast_without_retrying() {
+        // A billing error delivered inside a 200 body at choice
+        // level must fail fast exactly like the HTTP-429 shape:
+        // parse errors on 200 used to retry transiently 3 times.
+        use std::io::{Read as _, Write as _};
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let hits = std::sync::Arc::new(AtomicUsize::new(0));
+        let hits2 = hits.clone();
+        std::thread::spawn(move || {
+            for _ in 0..3 {
+                let Ok((mut sock, _)) = listener.accept() else { return };
+                hits2.fetch_add(1, Ordering::SeqCst);
+                let mut buf = [0u8; 8192];
+                let _ = sock.read(&mut buf);
+                let body = r#"{"choices":[{"message":{"content":"partial"},"finish_reason":"error","error":{"code":402,"message":"insufficient credits"}}]}"#;
+                let head = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n",
+                    body.len()
+                );
+                let _ = sock.write_all(head.as_bytes());
+                let _ = sock.write_all(body.as_bytes());
+                let _ = sock.flush();
+            }
+        });
+        let provider = HttpProvider {
+            endpoint: format!("http://127.0.0.1:{port}/chat"),
+            model: "test-model".to_string(),
+            api_key: "test-key".to_string(),
+        };
+        let err = provider
+            .chat(&[Message::user("hi")], &[])
+            .expect_err("embedded billing error must error");
+        assert!(err.contains("402"), "{err}");
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            1,
+            "embedded billing error was retried: {err}"
         );
     }
 
