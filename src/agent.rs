@@ -575,6 +575,16 @@ impl<'a> Agent<'a> {
         } else {
             None
         };
+        let stat_rest = if first_word == "stat" {
+            extract_after_ci(prompt, "stat ").filter(|rest| {
+                let r = rest.trim();
+                (looks_like_path(second_word)
+                    || (r.split_whitespace().count() <= 3 && looks_like_path(r)))
+                    && !sentence_article(second_word, r)
+            })
+        } else {
+            None
+        };
         let write_rest = if first_word == "write" {
             extract_after_ci(prompt, "write ").filter(|rest| {
                 // Spaced paths (<=3 words, path-like) take the direct
@@ -1138,6 +1148,20 @@ impl<'a> Agent<'a> {
                     }
                 }
                 None => ("Edit syntax: edit <path>: <find> => <repl>".to_string(), None),
+            }
+        } else if let Some(rest) = stat_rest {
+            plan.push("Inspect file metadata (read-only)".into());
+            tool_calls = 1;
+            let target = rest.trim().to_string();
+            match tools::stat_file(ws, &target) {
+                Ok(info) => {
+                    let body = tools::format_stat(&info);
+                    (
+                        format!("Stat {target} ({}).", info.kind),
+                        Some(body),
+                    )
+                }
+                Err(e) => (format!("Stat failed: {e}"), None),
             }
         } else if let Some(rest) = read_rest {
             // Optional trailing line=<n> / offset=<n> window
@@ -2554,6 +2578,7 @@ impl<'a> Agent<'a> {
             let allowed: &[&str] = match call.name.as_str() {
                 "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse"],
                 "read_file" => &["path", "offset", "limit", "line"],
+                "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
                 "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all", "occurrence"],
@@ -2798,6 +2823,17 @@ impl<'a> Agent<'a> {
                         }
                     }
                     Ok(text)
+                }
+                "stat_file" => {
+                    let path = required_string_arg(
+                        args,
+                        "stat_file",
+                        "path",
+                        "path",
+                        "{\"path\":\"a.txt\"}",
+                    )?;
+                    let info = tools::stat_file(ws, &path).map_err(|e| e.to_string())?;
+                    Ok(tools::format_stat(&info))
                 }
                 "write_file" => {
                     let path = required_string_arg(
@@ -10351,6 +10387,46 @@ mod tests {
     }
 
     #[test]
+    fn stat_file_argument() {
+        // Stat tool (cycle 575): metadata without reading
+        // content into context; line counts for small text
+        // files only; missing paths refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-statagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.txt"), "l1\nl2\nl3\n").unwrap();
+        std::fs::write(dir.join("bin.dat"), b"x\0y\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "stat_file".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"path":"a.txt"}"#), true, &mut cache);
+        assert!(out.contains("type: file"), "stat type missing:\n{out}");
+        assert!(out.contains("size: 9"), "stat size wrong:\n{out}");
+        assert!(out.contains("lines: 3"), "stat lines wrong:\n{out}");
+        assert!(out.contains("modified:"), "stat mtime missing:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"path":"sub"}"#), true, &mut cache);
+        assert!(out.contains("type: directory"), "dir stat wrong:\n{out}");
+        assert!(out.contains("lines: -"), "dir lines must be undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"path":"bin.dat"}"#), true, &mut cache);
+        assert!(out.contains("lines: -"), "binary lines must be undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"path":"nope.txt"}"#), true, &mut cache);
+        assert!(out.contains("ERROR"), "missing stat must error:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"path":5}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: path"), "wrong-type path not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn read_file_tail_argument() {
         // Tail read (cycle 574): a negative line reads the
         // last N lines (the tail -n sense); wrong-type line
@@ -10397,6 +10473,29 @@ mod tests {
             &mut cache,
         );
         assert!(out.contains("offset or line"), "offset+tail combo unnamed:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_stat_token() {
+        // Direct-grammar stat parity (cycle 575): a leading
+        // 'stat <path>' prints metadata without content.
+        let dir = std::env::temp_dir().join(format!("ab-statdirect-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "l1\nl2\nl3\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("stat a.txt", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("type: file"), "direct stat type missing:\n{out}");
+        assert!(out.contains("lines: 3"), "direct stat lines wrong:\n{out}");
+        assert!(!out.contains("l1"), "direct stat leaked content:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

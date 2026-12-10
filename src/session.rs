@@ -229,6 +229,7 @@ fn tools_syntax_line() -> String {
         match name {
             "list_files" => "list [path] [depth=<n>] [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [sort=<key>] [reverse] (read)".to_string(),
             "read_file" => "read <path> [offset=<n>|line=<n>]".to_string(),
+            "stat_file" => "stat <path> (read)".to_string(),
             "write_file" => "write <path>: <text> --yes".to_string(),
             "append_file" => "append <path>: <text> --yes".to_string(),
             "edit_file" => "edit <path>: a => b --yes".to_string(),
@@ -1255,7 +1256,7 @@ mod tests {
         for short in ["list", "read", "grep", "edit", "write", "append", "run"] {
             assert!(line.contains(short), "missing {short}: {line}");
         }
-        assert_eq!(line.matches(" · ").count(), 6, "{line}");
+        assert_eq!(line.matches(" · ").count(), 7, "{line}");
     }
 
     #[test]
@@ -1269,6 +1270,7 @@ mod tests {
         for frag in [
             "list [path] [depth=<n>] [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [sort=<key>] [reverse] (read)",
             "read <path> [offset=<n>|line=<n>]",
+            "stat <path> (read)",
             "write <path>: <text> --yes",
             "append <path>: <text> --yes",
             "edit <path>: a => b --yes",
@@ -1277,7 +1279,7 @@ mod tests {
         ] {
             assert!(line.contains(frag), "missing {frag}: {line}");
         }
-        assert_eq!(line.matches(" · ").count(), 6, "{line}");
+        assert_eq!(line.matches(" · ").count(), 7, "{line}");
     }
 
     #[test]
@@ -2015,7 +2017,7 @@ mod tests {
         assert!(line.contains("effort=max"), "{line}");
         assert!(line.contains("verify=off"), "{line}");
         assert!(line.contains("lessons=off"), "{line}");
-        assert!(line.contains("tools=7"), "{line}");
+        assert!(line.contains("tools=8"), "{line}");
         assert!(line.contains("shell_timeout=180"), "{line}");
         cfg.verify_command = "cargo test".to_string();
         cfg.lessons_file = ".autobuild/lessons.md".to_string();

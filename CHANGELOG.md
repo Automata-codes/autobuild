@@ -11475,6 +11475,41 @@
   green; byte-exact output incl. 80
   randomized inputs across widths/orders).
   Scorecard: 566/575 projects.
+- New `stat_file` metadata tool: mapped
+  from the classic `stat` field set
+  (verified locally: size/mtime/mode/type,
+  symlink reported as itself without `-L`).
+  A jailed `stat_file` seam reports type
+  (file/directory/symlink/other), byte size
+  and line count for regular files up to
+  16MiB that are non-binary in their first
+  8KiB (streaming count, undisclosed
+  otherwise), modification time (epoch
+  seconds), and permission mode, via
+  symlink_metadata so symlinks are never
+  followed. Exposed on agent and MCP
+  surfaces (title, read-only annotations,
+  KNOWN_TOOLS gate, allowlists, and the
+  session splash/syntax/doctor parity
+  surfaces now count 8 tools) plus direct
+  `stat <path>` grammar with sentence
+  fall-through. Schema and description
+  added. Tests `stat_file_metadata`,
+  `stat_file_argument`, `stat_tool`, and
+  `direct_stat_token` RED->GREEN (parity
+  counts and syntax fragments updated for
+  the eighth tool). Suites: 527 default /
+  560 http green; release http build ok;
+  mock bench with oracles OK then 0/2.
+  Dogfood cycle 575 recorded:
+  shortest-path weighted-graph CLI from
+  scratch (tools 5, errors 0, tok
+  42639+19546, cached 32440) — PASS vs a
+  hidden oracle checker (agent suite 41
+  green; exact distance/path incl.
+  lexicographic ties and 70 randomized
+  graphs).
+  Scorecard: 567/576 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

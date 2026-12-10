@@ -184,6 +184,7 @@ fn tools_list_json() -> String {
             "append_file" => ("autobuild_append", "Append File"),
             "edit_file" => ("autobuild_edit", "Edit File"),
             "grep" => ("autobuild_grep", "Search Workspace"),
+            "stat_file" => ("autobuild_stat", "Stat File"),
             "run_shell" => ("autobuild_run", "Run Shell Command"),
             other => (other, other),
         };
@@ -218,7 +219,7 @@ fn tools_list_json() -> String {
         // matches; append adds again); shell is destructive,
         // not idempotent, and open-world.
         let annotations = match mcp_name {
-            "autobuild_list" | "autobuild_read" | "autobuild_grep" => {
+            "autobuild_list" | "autobuild_read" | "autobuild_grep" | "autobuild_stat" => {
                 "{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}"
             }
             "autobuild_write" => {
@@ -286,9 +287,10 @@ fn extract_arguments(line: &str) -> String {
     }
 }
 
-const KNOWN_TOOLS: [&str; 7] = [
+const KNOWN_TOOLS: [&str; 8] = [
     "autobuild_list",
     "autobuild_read",
+    "autobuild_stat",
     "autobuild_write",
     "autobuild_append",
     "autobuild_edit",
@@ -312,6 +314,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     let allowed: &[&str] = match name {
         "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
+        "autobuild_stat" => &["path"],
         "autobuild_write" => &["path", "content", "create_only"],
         "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all", "occurrence"],
@@ -699,6 +702,17 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 })
                 .map_err(|e| e.to_string())
         }
+        "autobuild_stat" => {
+            let path = required_string_arg(
+                args,
+                "autobuild_stat",
+                "path",
+                "path",
+                "{\"path\":\"a.txt\"}",
+            )?;
+            let info = crate::tools::stat_file(ws, &path).map_err(|e| e.to_string())?;
+            Ok(crate::tools::format_stat(&info))
+        }
         "autobuild_write" => {
             if !cfg.auto_approve {
                 return Err(
@@ -957,7 +971,7 @@ fn handle_line_inner(line: &str, cfg: Option<&crate::config::Config>) -> Option<
         "ping" => "{}".to_string(),
         "tools/list" => {
             // Pagination: this server never issues cursors
-            // (single-page list of 7 tools), so any presented
+            // (single-page list of 8 tools), so any presented
             // cursor is invalid -> -32602 per the pagination
             // spec, instead of silently returning page 1 again.
             let scope: &str = match top_level_value_range(line, "params") {
@@ -1395,9 +1409,10 @@ mod tests {
     fn tools_list_includes_input_schema_from_definitions() {
         let r = handle_line(r#"{"id":9,"method":"tools/list"}"#).unwrap();
         assert!(r.contains("\"inputSchema\""), "tools/list lacks inputSchema:\n{r}");
-        assert_eq!(r.matches("\"name\":\"autobuild_").count(), 7, "{r}");
+        assert_eq!(r.matches("\"name\":\"autobuild_").count(), 8, "{r}");
         assert!(r.contains("\"name\":\"autobuild_edit\""), "{r}");
         assert!(r.contains("\"name\":\"autobuild_append\""), "{r}");
+        assert!(r.contains("\"name\":\"autobuild_stat\""), "{r}");
         // Single source of truth: the edit_file description update
         // (similar-lines errors) must propagate to MCP clients.
         assert!(r.contains("similar lines"), "description drift:\n{r}");
@@ -1411,9 +1426,10 @@ mod tests {
         // without one they fall back to the raw autobuild_*
         // machine names. Every tool must carry one.
         let r = handle_line(r#"{"id":11,"method":"tools/list"}"#).unwrap();
-        assert_eq!(r.matches("\"title\":\"").count(), 7, "missing titles:\n{r}");
+        assert_eq!(r.matches("\"title\":\"").count(), 8, "missing titles:\n{r}");
         assert!(r.contains("\"title\":\"Append File\""), "{r}");
         assert!(r.contains("\"title\":\"Read File\""), "{r}");
+        assert!(r.contains("\"title\":\"Stat File\""), "{r}");
         assert!(r.contains("\"title\":\"Run Shell Command\""), "{r}");
     }
 
@@ -1475,16 +1491,16 @@ mod tests {
         // write/edit destructive (write idempotent), shell
         // destructive + open-world.
         let r = handle_line(r#"{"id":12,"method":"tools/list"}"#).unwrap();
-        assert_eq!(r.matches("\"readOnlyHint\":true").count(), 3, "{r}");
+        assert_eq!(r.matches("\"readOnlyHint\":true").count(), 4, "{r}");
         assert_eq!(r.matches("\"destructiveHint\":true").count(), 4, "{r}");
-        assert_eq!(r.matches("\"idempotentHint\":true").count(), 4, "{r}");
-        assert_eq!(r.matches("\"openWorldHint\":false").count(), 6, "{r}");
+        assert_eq!(r.matches("\"idempotentHint\":true").count(), 5, "{r}");
+        assert_eq!(r.matches("\"openWorldHint\":false").count(), 7, "{r}");
         assert_eq!(r.matches("\"openWorldHint\":true").count(), 1, "{r}");
         // Reads must explicitly say non-destructive + idempotent:
         // omitted hints take spec defaults (destructive=true,
         // idempotent=false), which would make clients prompt for
         // confirmation on read-only calls.
-        assert_eq!(r.matches("\"destructiveHint\":false").count(), 3, "{r}");
+        assert_eq!(r.matches("\"destructiveHint\":false").count(), 4, "{r}");
     }
 
     #[test]
@@ -2719,6 +2735,32 @@ mod tests {
         assert!(r.contains("l4") && r.contains("l5"), "{r}");
         assert!(!r.contains("l3"), "{r}");
         assert!(!r.contains("\"isError\":true"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stat_tool() {
+        // MCP parity for stat (cycle 575): metadata lines
+        // without content; missing paths are tool errors.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-stat-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "l1\nl2\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_stat","arguments":{"path":"a.txt"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("type: file"), "{r}");
+        assert!(r.contains("lines: 2"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_stat","arguments":{"path":"nope.txt"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

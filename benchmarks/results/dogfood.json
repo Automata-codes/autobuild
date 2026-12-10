@@ -8253,6 +8253,21 @@
       "cost_usd": 0,
       "commit": "45f7287",
       "features": "read_file gains tail windows: line now accepts negative values on agent+MCP (new invalid_i64_arg/arg_i64 signed-token helpers with strict boundaries; 0 still clamps to 1) and on the direct grammar (line=-<n> token), reading the last N lines via a new read_line_tail_capped seam (streaming byte-scan line count, then the existing line-window read at the computed start; returns exact total and start line so page/EOF markers stay truthful), with offset+line refusal unchanged. Schema and description updated. Tests read_line_tail_option, read_file_tail_argument, read_tail_tool, direct_read_tail_token RED->GREEN; fresh-project build (hexdump formatter CLI)"
+    },
+    {
+      "cycle": 575,
+      "date": "2026-12-10",
+      "project": "Shortest-path weighted-graph CLI graphpath.py + tests from scratch",
+      "checker": "agent suite green (41 tests) plus hidden oracle checker: independent (distance,path)-priority Dijkstra matched exact distance/path output on hand cases (indirect-wins triangle, lexicographic ties incl. different-length equal paths, zero weights, parallel edges, self-loops, unreachable, unknown nodes) and 70 randomized graphs with oracle-decided outcomes; malformed-line numbering incl. comments/blanks exact",
+      "result": "pass",
+      "perf_ms": 59415,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 42639,
+      "completion_tokens": 19546,
+      "cost_usd": 0,
+      "commit": "f4d5b5a",
+      "features": "stat_file gains a metadata tool: new jailed stat seam (symlink_metadata-based type/size/mtime/mode, streaming line counts only for regular files up to 16MiB non-binary in the first 8KiB, symlinks never followed) exposed as agent tool, MCP tool (title, read-only annotations, KNOWN_TOOLS gate, allowlist, counts updated), provider ToolDef, session syntax/splash/doctor parity surfaces (tools=8), and direct stat grammar with sentence fall-through; exec-format output is shared via format_stat. Tests stat_file_metadata, stat_file_argument, stat_tool, direct_stat_token RED->GREEN; fresh-project build (weighted shortest-path CLI with lexicographic tie-breaking)"
     }
   ]
 }

@@ -116,6 +116,11 @@ pub fn tool_definitions() -> Vec<ToolDef> {
             parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"offset":{"type":"integer","description":"Character offset to start reading at (default 0); page by counting characters in returned text"},"line":{"type":"integer","description":"1-based line to start reading at, or negative to read the last N lines (tail; 0 clamps to 1); alternative to offset; cannot combine with offset > 0"},"limit":{"type":"integer","description":"Max characters per page (default 8192; 0 = max 65536)"}},"required":["path"],"additionalProperties":false}"#,
         },
         ToolDef {
+            name: "stat_file",
+            description: "Stat a workspace path without reading its content (read-only). Reports type (file, directory, symlink, or other), byte size and line count for regular files at most 16MiB (binary files report lines as '-'), modification time (epoch seconds), and permission mode. Symlinks are not followed.",
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path to stat"}},"required":["path"],"additionalProperties":false}"#,
+        },
+        ToolDef {
             name: "write_file",
             description: "Create or overwrite a workspace file with full content. Use for new files or wholesale rewrites; prefer edit_file for small changes. Requires approval (--yes, unattended, or auto_approve); creates parent directories as needed and writes atomically (temp file + rename), so readers never see a partial file. Set create_only=true to refuse when the target already exists instead of overwriting it (checked before writing and enforced atomically at the link step).",
             parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"content":{"type":"string","description":"Full new file content"},"create_only":{"type":"boolean","description":"Refuse if the target file already exists (default false; overwrites as usual)"}},"required":["path","content"],"additionalProperties":false}"#,

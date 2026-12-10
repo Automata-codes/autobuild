@@ -552,6 +552,62 @@ pub fn read_line_tail_capped(
 }
 
     #[test]
+    fn stat_file_metadata() {
+        // Stat metadata (cycle 575): type/size/lines/mode
+        // without content; binary and oversized files report
+        // undisclosed lines; symlinks are not followed.
+        let dir = std::env::temp_dir().join(format!("ab-stat-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.txt"), "l1\nl2\nl3\n").unwrap();
+        std::fs::write(dir.join("bin.dat"), b"x\0y\n").unwrap();
+        std::fs::write(dir.join("empty.txt"), "").unwrap();
+        let info = stat_file(&dir, "a.txt").unwrap();
+        assert_eq!(info.kind, "file");
+        assert_eq!(info.size, Some(9));
+        assert_eq!(info.lines, Some(3));
+        assert!(info.modified_secs > 0);
+        let text = format_stat(&info);
+        assert!(text.contains("type: file"), "{text}");
+        assert!(text.contains("size: 9"), "{text}");
+        assert!(text.contains("lines: 3"), "{text}");
+        assert!(text.contains("mode: 0"), "{text}");
+        let info = stat_file(&dir, "sub").unwrap();
+        assert_eq!(info.kind, "directory");
+        assert_eq!(info.size, None);
+        assert_eq!(info.lines, None);
+        assert!(format_stat(&info).contains("lines: -"));
+        let info = stat_file(&dir, "bin.dat").unwrap();
+        assert_eq!(info.kind, "file");
+        assert_eq!(info.lines, None, "binary lines must be undisclosed");
+        let info = stat_file(&dir, "empty.txt").unwrap();
+        assert_eq!(info.lines, Some(0));
+        assert_eq!(info.size, Some(0));
+        // Oversized regular file: lines undisclosed (sparse).
+        let big = dir.join("big.bin");
+        std::fs::File::options()
+            .write(true)
+            .create(true)
+            .open(&big)
+            .unwrap()
+            .set_len(16 * 1024 * 1024 + 1)
+            .unwrap();
+        let info = stat_file(&dir, "big.bin").unwrap();
+        assert_eq!(info.size, Some(16 * 1024 * 1024 + 1));
+        assert_eq!(info.lines, None);
+        // Symlink reported as itself, never followed.
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink("a.txt", dir.join("link.txt")).unwrap();
+            let info = stat_file(&dir, "link.txt").unwrap();
+            assert_eq!(info.kind, "symlink");
+            assert_eq!(info.size, None);
+            assert!(format_stat(&info).contains("type: symlink"));
+        }
+        assert!(stat_file(&dir, "nope.txt").is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn read_line_tail_option() {
         // Tail-windowed read (cycle 574): the last N lines,
         // with exact total and start line; oversized tails
@@ -588,7 +644,146 @@ pub fn read_line_tail_capped(
         let _ = std::fs::remove_dir_all(&dir);
     }
 
-    /// Disclosure marker for a past-end line window: states the
+    /// Metadata for one jailed path without loading content
+/// (cycle 575): type, size, line count (small text files
+/// only), modification time, and permission mode. Symlinks
+/// are reported as themselves (never followed); line counts
+/// are computed only for regular files up to 16MiB whose
+/// first 8KiB are not binary (the same heuristic grep and
+/// the read paths use), streaming in bounded chunks.
+pub struct StatInfo {
+    pub path: PathBuf,
+    pub kind: &'static str,
+    pub size: Option<u64>,
+    pub lines: Option<usize>,
+    pub modified_secs: u64,
+    pub mode: u32,
+}
+
+pub fn stat_file(workspace: &Path, rel: &str) -> Result<StatInfo, ToolError> {
+    use std::io::Read as _;
+    let path = resolve_inside(workspace, rel)?;
+    let md = match std::fs::symlink_metadata(&path) {
+        Ok(m) => m,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {
+            return Err(ToolError::NotFound(path));
+        }
+        Err(e) => return Err(ToolError::Io(e)),
+    };
+    let ft = md.file_type();
+    let modified_secs = md
+        .modified()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    #[cfg(unix)]
+    let mode = {
+        use std::os::unix::fs::MetadataExt as _;
+        md.mode() & 0o7777
+    };
+    #[cfg(not(unix))]
+    let mode = 0u32;
+    if ft.is_symlink() {
+        return Ok(StatInfo {
+            path,
+            kind: "symlink",
+            size: None,
+            lines: None,
+            modified_secs,
+            mode,
+        });
+    }
+    if ft.is_dir() {
+        return Ok(StatInfo {
+            path,
+            kind: "directory",
+            size: None,
+            lines: None,
+            modified_secs,
+            mode,
+        });
+    }
+    if !ft.is_file() {
+        return Ok(StatInfo {
+            path,
+            kind: "other",
+            size: None,
+            lines: None,
+            modified_secs,
+            mode,
+        });
+    }
+    let size = md.len();
+    let lines = if size <= 16 * 1024 * 1024 {
+        let file = open_regular_file(&path)?;
+        let mut reader = std::io::BufReader::with_capacity(8192, file);
+        let mut newlines: usize = 0;
+        let mut last_byte: u8 = 0;
+        let mut any = false;
+        let mut seen: usize = 0;
+        let mut binary = false;
+        let mut chunk = [0u8; 8192];
+        loop {
+            match reader.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(n) => {
+                    any = true;
+                    for &b in &chunk[..n] {
+                        if seen < 8192 && b == 0 {
+                            binary = true;
+                        }
+                        seen += 1;
+                        last_byte = b;
+                        if b == b'\n' {
+                            newlines += 1;
+                        }
+                    }
+                    if binary {
+                        break;
+                    }
+                }
+                Err(e) => return Err(ToolError::Io(e)),
+            }
+        }
+        if binary {
+            None
+        } else if !any {
+            Some(0)
+        } else if last_byte == b'\n' {
+            Some(newlines)
+        } else {
+            Some(newlines + 1)
+        }
+    } else {
+        None
+    };
+    Ok(StatInfo {
+        path,
+        kind: "file",
+        size: Some(size),
+        lines,
+        modified_secs,
+        mode,
+    })
+}
+
+/// Render a `StatInfo` as disclosure lines: path, type,
+/// size ('-' when not applicable), lines ('-' when not
+/// counted), modified epoch seconds, and octal mode.
+pub fn format_stat(info: &StatInfo) -> String {
+    format!(
+        "{}\ntype: {}\nsize: {}\nlines: {}\nmodified: {}\nmode: 0{:o}",
+        info.path.display(),
+        info.kind,
+        info.size.map(|n| n.to_string()).unwrap_or_else(|| "-".to_string()),
+        info.lines.map(|n| n.to_string()).unwrap_or_else(|| "-".to_string()),
+        info.modified_secs,
+        info.mode
+    )
+}
+
+/// Disclosure marker for a past-end line window: states the
 /// requested line and the file's exact line total (both known
 /// because the scan reached EOF), mirroring
 /// `read_page_eof_marker`.
