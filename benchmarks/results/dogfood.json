@@ -7368,6 +7368,21 @@
       "cost_usd": 0,
       "commit": "557e17d",
       "features": "verification reminder fires at first eligible turn: scheduled at min(12, max_turns/2) but now gated by a fired flag (>= scheduled turn, mutations>0, outside final window) instead of turn equality, so first mutations landing after the scheduled turn no longer lose the reminder entirely; scenario extended in budget_and_final_phase_nudges_fire_once (50-turn late-first-edit case); fresh-project build (tic-tac-toe CLI)"
+    },
+    {
+      "cycle": 516,
+      "date": "2026-12-10",
+      "project": "Password-strength CLI strength.py + tests from scratch",
+      "checker": "agent suite green (38 tests) plus hidden oracle checker: independent four-check oracle matched exact JSON on handcrafted passwords (every score 0-4, length 11/12 boundary, symbol-set edges incl tilde/quote/backslash/space not counting, non-ASCII letters/digits not counting) and 80 randomized passwords; arg errors and dash-starting passwords via -- verified",
+      "result": "pass",
+      "perf_ms": 85888,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 49151,
+      "completion_tokens": 14887,
+      "cost_usd": 0,
+      "commit": "37769b0",
+      "features": "empty tool results are explicit: list_files on an empty dir now returns (no entries) and read_file of an empty file at offset 0 returns a shared read_empty_file_marker (file is empty (0 characters)) on agent and MCP surfaces instead of a bare empty string indistinguishable from a failed/no-op call (grep already answered (no matches)); new test empty_list_and_read_results_are_explicit plus MCP assertions; fresh-project build (password strength CLI)"
     }
   ]
 }

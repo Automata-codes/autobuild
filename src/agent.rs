@@ -1869,7 +1869,11 @@ impl<'a> Agent<'a> {
                         .map_err(|e| e.to_string())?;
                     let (f, truncated, unreadable_dirs) =
                         tools::list_files_capped(&list_root, limit);
-                    let mut body = f.join("\n");
+                    let mut body = if f.is_empty() {
+                        "(no entries)".to_string()
+                    } else {
+                        f.join("\n")
+                    };
                     if truncated {
                         body = format!("{}\n{body}", tools::cap_marker(f.len(), limit, "entries"));
                     }
@@ -1915,6 +1919,8 @@ impl<'a> Agent<'a> {
                         format!("{}\n{}", text, tools::read_page_marker(shown, offset))
                     } else if text.is_empty() && offset > 0 {
                         tools::read_page_eof_marker(offset)
+                    } else if text.is_empty() {
+                        tools::read_empty_file_marker()
                     } else {
                         text
                     };
@@ -8987,6 +8993,48 @@ mod tests {
             dout.contains("[… truncated: showing first 16384 bytes"),
             "direct read truncation not disclosed (tail): {}",
             &dout[dout.len().saturating_sub(120)..]
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn empty_list_and_read_results_are_explicit() {
+        // Meaningful-context principle: an empty listing or an
+        // empty file must say so, not return a bare empty
+        // string indistinguishable from a failed/no-op call
+        // (grep already answers "(no matches)").
+        let dir = std::env::temp_dir().join(format!("ab-emptyres-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("empty.txt"), "").unwrap();
+        std::fs::create_dir_all(dir.join("emptydir")).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |name: &str, arguments: &str| crate::provider::ToolCall {
+            id: "c".to_string(),
+            name: name.to_string(),
+            arguments: arguments.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call("list_files", r#"{"path":"emptydir"}"#),
+            true,
+            &mut cache,
+        );
+        assert_eq!(out, "(no entries)", "empty listing must be explicit");
+        let out = agent.execute_tool(
+            &call("read_file", r#"{"path":"empty.txt"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(
+            out.contains("file is empty"),
+            "empty read must be explicit:\n{out:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

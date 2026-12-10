@@ -9571,6 +9571,30 @@
   PASS vs a hidden board oracle checker
   (agent suite 32 green). Scorecard: 508/516
   projects.
+- Empty results are explicit: mapped from
+  tool-writing guidance (primary engineering
+  post, fetched this cycle) — return only
+  meaningful context, with token-bounded,
+  clearly-signalled responses. `grep`
+  already answered "(no matches)", but an
+  empty listing returned a bare empty string
+  and reading an empty file at offset 0
+  returned "" — both indistinguishable from
+  a failed or no-op call. Both surfaces now
+  answer explicitly: `(no entries)` for an
+  empty listing and a shared
+  `read_empty_file_marker` ("file is empty
+  (0 characters)") for an empty read.
+  Test `empty_list_and_read_results_are_explicit`
+  plus MCP assertions RED->GREEN. Suites:
+  380 default / 413 http green; release http
+  build ok; mock bench with oracles OK then
+  0/2. Dogfood cycle 516 recorded:
+  password-strength CLI from scratch (tools
+  7, errors 0, tok 49151+14887, cached 40096)
+  — PASS vs a hidden oracle checker (agent
+  suite 38 green). Scorecard: 509/517
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

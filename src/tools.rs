@@ -234,6 +234,14 @@ pub fn read_page_eof_marker(offset: usize) -> String {
     )
 }
 
+/// Disclosure marker for an empty file read at offset 0: a
+/// bare empty result is indistinguishable from a failed/no-op
+/// call, so the result says the file is empty explicitly
+/// (grep answers "(no matches)" the same way, cycle 516).
+pub fn read_empty_file_marker() -> String {
+    "[… file is empty (0 characters) …]".to_string()
+}
+
 /// Like `read_range`, but also reports whether more characters
 /// exist past the page (one-char probe: decode continues until
 /// one char past `offset+max_chars` or EOF — still bounded, and

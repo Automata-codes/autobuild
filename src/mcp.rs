@@ -334,7 +334,11 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 .map_err(|e| e.to_string())?;
             let (f, truncated, unreadable_dirs) =
                 crate::tools::list_files_capped(&list_root, limit);
-            let mut body = f.join("\n");
+            let mut body = if f.is_empty() {
+                "(no entries)".to_string()
+            } else {
+                f.join("\n")
+            };
             if truncated {
                 body = format!("{}\n{body}", crate::tools::cap_marker(f.len(), limit, "entries"));
             }
@@ -373,6 +377,8 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                         format!("{}\n{}", text, crate::tools::read_page_marker(shown, offset))
                     } else if text.is_empty() && offset > 0 {
                         crate::tools::read_page_eof_marker(offset)
+                    } else if text.is_empty() {
+                        crate::tools::read_empty_file_marker()
                     } else {
                         text
                     }
@@ -1225,6 +1231,8 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("ab-mcp-call-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("a.txt"), "hello world\n").unwrap();
+        std::fs::write(dir.join("empty.txt"), "").unwrap();
+        std::fs::create_dir_all(dir.join("emptydir")).unwrap();
         let mut cfg = crate::config::Config::default();
         cfg.workspace = dir.clone();
         let call = |cfg: &crate::config::Config, name: &str, args: &str| {
@@ -1239,6 +1247,13 @@ mod tests {
         // Read-only executes against the configured workspace.
         let r = call(&cfg, "autobuild_read", r#"{"path":"a.txt"}"#);
         assert!(r.contains("\"isError\":false") && r.contains("hello world"), "{r}");
+        // Explicit empty results parity (cycle 516): an empty
+        // file read and an empty listing say so, never a bare
+        // empty text block.
+        let r = call(&cfg, "autobuild_read", r#"{"path":"empty.txt"}"#);
+        assert!(r.contains("file is empty"), "{r}");
+        let r = call(&cfg, "autobuild_list", r#"{"path":"emptydir"}"#);
+        assert!(r.contains("(no entries)"), "{r}");
         // Past-EOF page parity (cycle 495): an empty page at
         // offset>0 is disclosed, not indistinguishable from an
         // empty file.
