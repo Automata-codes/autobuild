@@ -9824,6 +9824,31 @@
   — PASS vs a hidden oracle checker (agent
   suite 26 green). Scorecard: 517/526
   projects.
+- Budget reminder scales with budget:
+  mapped from least-to-most decomposition
+  guidance (arXiv:2205.10625, fetched this
+  cycle) — decomposed subtasks are solved
+  in sequence, so steering checkpoints must
+  scale with the sequence length. The
+  "edit before more exploration" reminder
+  gated on absolute turn >= 4, so under
+  max_turns <= 4 it never fired. It now
+  fires at min(4, max_turns/2), never on the
+  final turn or a 1-turn run; default and
+  long-budget timing (turn 4) unchanged.
+  Tiny-budget scenario added to
+  `budget_and_final_phase_nudges_fire_once`
+  RED->GREEN. Suites: 383 default / 416 http
+  green (one transient http billing-pair
+  failure on the first full run, green
+  targeted and on full rerun); release http
+  build ok; mock bench with oracles OK then
+  0/2. Dogfood cycle 526 recorded: Connect
+  Four evaluator CLI from scratch (tools 5,
+  errors 0, tok 30709+16088, cached 22968) —
+  PASS vs a hidden oracle checker (agent
+  suite 18 green). Scorecard: 518/527
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

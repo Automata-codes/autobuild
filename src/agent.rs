@@ -1166,7 +1166,19 @@ impl<'a> Agent<'a> {
                 ));
                 plan.push("Verification reminder: run relevant tests".to_string());
             }
-            if turn_idx >= 4 && mutations == 0 && shell_mutations == 0 && !budget_nudged {
+            // Budget reminder scaled to the turn budget
+            // (cycle 526): the old absolute turn>=4 gate never
+            // fired under tiny budgets (max_turns<=4). Fire at
+            // min(4, max_turns/2), never on the final turn
+            // (no turn left to act on it) nor a 1-turn run.
+            let budget_turn = 4.min(self.cfg.max_turns / 2);
+            if budget_turn > 0
+                && turn_idx >= budget_turn
+                && turn_idx + 1 < self.cfg.max_turns
+                && mutations == 0
+                && shell_mutations == 0
+                && !budget_nudged
+            {
                 // Fire once: repeating the identical nudge every turn
                 // wastes attention budget without adding signal (the
                 // hard exploration budget still enforces mechanically).
@@ -7948,6 +7960,21 @@ mod tests {
             count(&msgs, "Verification reminder"),
             1,
             "reminder lost when first mutation lands after reminder turn"
+        );
+        // Tiny-budget case: the budget reminder's absolute
+        // turn>=4 gate never fires under a 3-turn budget, even
+        // though a whole turn was spent exploring. Scale it
+        // like the verification reminder (cycle 504).
+        let e = vec![
+            read_reply(),
+            edit_reply("hello", "goodbye"),
+            crate::provider::AssistantReply::text("Done."),
+        ];
+        let (msgs, _plan) = run_scenario(3, e);
+        assert_eq!(
+            count(&msgs, "Budget reminder"),
+            1,
+            "budget reminder must fire under a 3-turn budget"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

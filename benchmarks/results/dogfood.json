@@ -7518,6 +7518,21 @@
       "cost_usd": 0,
       "commit": "9f1486f",
       "features": "official eval refuses agent-created symlinks: tamper_surface_files now also flags patch files CREATED as symlinks (new file mode 120000) not touched by the test patch, recorded unresolved/verifier_tamper_surface alongside hook files - a planted link can point verifier-read paths outside the repo at the reference/tests (artifact-sanitization parity with separate verifiers); test-patch-touched paths exempt; new tests test_new_symlink_files_flagged/test_symlink_in_test_patch_exempt; bench unit tests 59->61 green; fresh-project build (lights-out CLI)"
+    },
+    {
+      "cycle": 526,
+      "date": "2026-12-10",
+      "project": "Connect Four evaluator CLI connect4.py + tests from scratch",
+      "checker": "agent suite green (18 tests) plus hidden oracle checker: independent gravity/win-scan oracle matched exact board/status on handcrafted cases (vertical/horizontal/both diagonals, O win, 42-move draw pattern, terminal truncation) and 70 randomized sequences; full-column and syntax rejections, upfront validation, arg errors verified",
+      "result": "pass",
+      "perf_ms": 64974,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 30709,
+      "completion_tokens": 16088,
+      "cost_usd": 0,
+      "commit": "f077422",
+      "features": "budget reminder scales with the turn budget: fires at turn min(4, max_turns/2) (never on the final turn or a 1-turn run) instead of the absolute turn>=4 gate that never fired under max_turns<=4; default/long budgets unchanged (turn 4 of 50/10); tiny-budget scenario added to budget_and_final_phase_nudges_fire_once; one transient http-suite billing-pair failure in the first full run was green targeted and on full rerun; fresh-project build (connect four CLI)"
     }
   ]
 }
