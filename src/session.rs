@@ -123,6 +123,14 @@ pub fn render_turn_to<W: std::io::Write>(
     } else {
         perf
     };
+    // Dropped-state mark (cycle 592): appended after the
+    // optional reasoning count; the benchmark PERF_RE is
+    // unanchored at the end, so records parse unchanged.
+    let perf = if result.reasoning_dropped {
+        format!("{perf} · reasoning=dropped")
+    } else {
+        perf
+    };
     writeln!(writer, "  {}", theme::paint(theme::TEXT_FAINT, &perf))
 }
 
@@ -1157,6 +1165,7 @@ mod tests {
             completion_tokens: 5,
             cached_tokens: 0,
             reasoning_tokens: 0,
+            reasoning_dropped: false,
             cost_usd: 0.0,
         };
         let mut buf: Vec<u8> = Vec::new();
@@ -1169,6 +1178,40 @@ mod tests {
         assert!(!buf.contains(&0x07), "BEL reached the terminal");
         let text = String::from_utf8_lossy(&buf);
         assert!(text.contains("evil") && text.contains("link"), "text content lost: {text}");
+    }
+
+    #[test]
+    fn render_turn_perf_line_marks_reasoning_dropped() {
+        // Perf-line dropped mark (cycle 592): a turn ending
+        // with the provider's sticky reasoning drop set
+        // (cycle 584) names it in the perf line; normal
+        // turns keep the long-standing shape. The suffix
+        // sits after the optional reasoning count, which
+        // the benchmark PERF_RE tolerates (unanchored end).
+        let mk = |dropped: bool| crate::agent::TurnResult {
+            plan: vec![],
+            summary: "done".to_string(),
+            tool_output: None,
+            preview: None,
+            elapsed_ms: 3,
+            tool_calls: 1,
+            provider_name: "http".to_string(),
+            prompt_tokens: 10,
+            completion_tokens: 5,
+            cached_tokens: 0,
+            reasoning_tokens: 7,
+            cost_usd: 0.0,
+            reasoning_dropped: dropped,
+        };
+        let mut buf: Vec<u8> = Vec::new();
+        render_turn_to(&mut buf, "p", &mk(true)).unwrap();
+        let text = String::from_utf8_lossy(&buf).into_owned();
+        assert!(text.contains("reasoning=dropped"), "dropped unmarked in perf line: {text}");
+        assert!(text.contains("reasoning 7"), "reasoning count lost: {text}");
+        let mut buf: Vec<u8> = Vec::new();
+        render_turn_to(&mut buf, "p", &mk(false)).unwrap();
+        let text = String::from_utf8_lossy(&buf).into_owned();
+        assert!(!text.contains("reasoning=dropped"), "phantom mark: {text}");
     }
 
     #[test]
@@ -1197,6 +1240,7 @@ mod tests {
             completion_tokens: 5,
             cached_tokens: 0,
             reasoning_tokens: 0,
+            reasoning_dropped: false,
             cost_usd: 0.0,
         };
         let mut sink = BrokenWriter;

@@ -8508,6 +8508,21 @@
       "cost_usd": 0,
       "commit": "f92a223",
       "features": "TUI status bar marks the sticky reasoning drop (cycle 591): status_bar_with_usage gains a reasoning_dropped flag appending a presence-only reasoning dropped segment after the usage segment (doctor//model/one-shot parity, cycles 587/588/590); the session TUI caller passes Agent::provider_reasoning_dropped. Test status_bar_marks_reasoning_dropped RED->GREEN (both usage/no-usage shapes). Suites now 561 default / 595 http green; release http build ok; mock oracles OK then 0/2. Dogfood: Base32 CLI (tools 5, errors 0, tok 44263+15928, cached 34104, reasoning 10615) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 592,
+      "date": "2026-12-10",
+      "project": "Quoted-printable CLI qp.py (strict escapes) + tests from scratch",
+      "checker": "agent suite green (23 tests) plus hidden oracle checker: independent codec oracle matched exact outputs on hand cases (escapes for space/tab/newline/equals/non-ASCII, mixed-case hex decode, NUL via =00), invalid decodes (trailing/partial/non-hex escapes, non-UTF-8 payloads), 120 randomized encode/round-trips, 150 mutated strings and 80 arbitrary strings with oracle-decided validity",
+      "result": "pass",
+      "perf_ms": 65121,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 52424,
+      "completion_tokens": 12811,
+      "cost_usd": 0,
+      "commit": "402c370",
+      "features": "Perf line marks a sticky reasoning drop (cycle 592): TurnResult gains reasoning_dropped (set from the provider at turn construction, the single construction site in Agent::run), and render_turn_to appends a reasoning=dropped suffix after the optional reasoning count. Verified the benchmark PERF_RE parses suffixed and unsuffixed lines identically (it is unanchored at the end). Honestly disclosed: PERF_RE has a pre-existing mismatch - the rendered line puts cached N between cost and reasoning N, but the regex expects reasoning immediately after cost, so bench reasoning_tokens capture reads 0 on current-format lines (verified base vs suffixed both parse identically); fixing the regex is next cycle. Tests render_turn_perf_line_marks_reasoning_dropped and the extended clear_resets_provider_reasoning_drop (run() wiring) RED->GREEN. Suites now 562 default / 596 http green; release http build ok; mock oracles OK then 0/2. Dogfood: quoted-printable CLI (tools 6, errors 0, tok 52424+12811, cached 32940, reasoning 7732) PASS vs hidden oracle"
     }
   ]
 }

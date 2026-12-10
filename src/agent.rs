@@ -34,6 +34,9 @@ pub struct TurnResult {
     pub completion_tokens: u64,
     pub cached_tokens: u64,
     pub reasoning_tokens: u64,
+    /// Provider's sticky reasoning-drop state at turn end
+    /// (cycles 584/592): surfaced in the perf line when set.
+    pub reasoning_dropped: bool,
     pub cost_usd: f64,
 }
 
@@ -1934,6 +1937,7 @@ impl<'a> Agent<'a> {
             completion_tokens: usage.1,
             cached_tokens: usage.3,
             reasoning_tokens: usage.4,
+            reasoning_dropped: self.provider.reasoning_dropped(),
             cost_usd: usage.2,
         }
     }
@@ -6063,7 +6067,7 @@ mod tests {
             _messages: &[crate::provider::Message],
             _tools: &[crate::provider::ToolDef],
         ) -> Result<crate::provider::AssistantReply, String> {
-            Err("stub provider".to_string())
+            Ok(crate::provider::AssistantReply::text("done"))
         }
         fn reasoning_dropped(&self) -> bool {
             self.0.load(std::sync::atomic::Ordering::Relaxed)
@@ -6088,11 +6092,15 @@ mod tests {
             &cfg,
         );
         assert!(agent.provider_reasoning_dropped(), "stub starts dropped");
+        let r = agent.run("hi", false);
+        assert!(r.reasoning_dropped, "turn result must carry the dropped state (cycle 592)");
         agent.clear();
         assert!(
             !agent.provider_reasoning_dropped(),
             "clear must reset the provider reasoning drop"
         );
+        let r = agent.run("hi again", false);
+        assert!(!r.reasoning_dropped, "post-clear turn must not carry the dropped state");
         let _ = std::fs::remove_dir_all(&cfg.workspace);
     }
 

@@ -11989,6 +11989,40 @@
   randomized round-trips and 250
   mutated decode strings).
   Scorecard: 582/592 projects.
+- Perf line marks a sticky reasoning
+  drop: `TurnResult` gains
+  `reasoning_dropped` (set from the
+  provider at the single construction
+  site in `Agent::run`), and
+  `render_turn_to` appends a
+  `· reasoning=dropped` suffix after
+  the optional reasoning count. Verified
+  the benchmark `PERF_RE` parses suffixed
+  and unsuffixed lines identically (it is
+  unanchored at the end). Honestly
+  disclosed: `PERF_RE` has a pre-existing
+  mismatch — the rendered line puts
+  `cached N` between cost and
+  `reasoning N`, but the regex expects
+  reasoning immediately after cost, so
+  bench reasoning capture reads 0 on
+  current-format lines (base vs suffixed
+  verified identical); fixing the regex
+  is the next cycle. Tests
+  `render_turn_perf_line_marks_reasoning_dropped`
+  and the extended
+  `clear_resets_provider_reasoning_drop`
+  (`run()` wiring) RED->GREEN. Suites:
+  562 default / 596 http green; release
+  http build ok; mock oracles OK then
+  0/2. Dogfood cycle 592 recorded:
+  quoted-printable CLI from scratch
+  (tools 6, errors 0, tok 52424+12811,
+  cached 32940) — PASS vs a hidden
+  oracle checker (agent suite 23 green;
+  exact output incl. 120 randomized
+  round-trips and 230 mutated strings).
+  Scorecard: 583/593 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
