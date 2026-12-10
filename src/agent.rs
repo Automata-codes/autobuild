@@ -1458,12 +1458,34 @@ impl<'a> Agent<'a> {
                     Ok(format!("edited {} ({count} replacement(s))", p.display()))
                 }
                 "grep" => {
-                    let pattern = arg_string(args, "pattern")
-                        .or_else(|| arg_string(args, "needle"))
-                        .or_else(|| arg_string(args, "query"))
-                        .ok_or_else(|| {
-                            missing_arg("grep", "pattern", "pattern", "{\"pattern\":\"needle\"}")
-                        })?;
+                    // Alias chain with typed presence (cycle 417):
+                    // the first present alias (pattern > needle >
+                    // query) is type-checked; a wrong-type alias
+                    // is invalid, not missing, and never silently
+                    // falls through to a later alias.
+                    let pattern = {
+                        let keys = argument_keys(args);
+                        let present = ["pattern", "needle", "query"]
+                            .iter()
+                            .find(|k| keys.iter().any(|x| x == **k));
+                        match present {
+                            Some(k) => typed_string_arg(
+                                args,
+                                "grep",
+                                k,
+                                "{\"pattern\":\"needle\"}",
+                            )?
+                            .unwrap_or_default(),
+                            None => {
+                                return Err(missing_arg(
+                                    "grep",
+                                    "pattern",
+                                    "pattern",
+                                    "{\"pattern\":\"needle\"}",
+                                ))
+                            }
+                        }
+                    };
                     let limit = tools::grep_effective_limit(
                         invalid_u64_arg(
                             args,
@@ -3825,6 +3847,54 @@ mod tests {
                     && m.content.contains("write_file")
             }),
             "invalid content type not surfaced: {:?}",
+            all.iter().filter(|m| m.role == "tool").map(|m| &m.content).collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn wrong_type_grep_alias_is_invalid_not_missing() {
+        // grep accepts pattern/needle/query aliases; a
+        // wrong-type alias value fell through the chain to a
+        // misleading missing-arg error (or worse, silently
+        // searched for a fallback alias). The first present
+        // alias is typed-checked.
+        let dir = std::env::temp_dir().join(format!("ab-badgrepalias-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let bad_call = crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![crate::provider::ToolCall {
+                id: "g1".to_string(),
+                name: "grep".to_string(),
+                arguments: r#"{"needle":123}"#.to_string(),
+            }],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            cost_usd: 0.0,
+            finish_reason: None,
+        };
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                bad_call,
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let _ = agent.run("look into a.txt", true);
+        let all = seen.lock().unwrap();
+        assert!(
+            all.iter().any(|m| {
+                m.role == "tool"
+                    && m.content.contains("invalid arg: needle")
+                    && m.content.contains("grep")
+            }),
+            "wrong-type alias not surfaced: {:?}",
             all.iter().filter(|m| m.role == "tool").map(|m| &m.content).collect::<Vec<_>>()
         );
         let _ = std::fs::remove_dir_all(&dir);

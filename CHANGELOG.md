@@ -6960,6 +6960,32 @@
   unchanged, canonicalization, corrupt-state
   refusal; agent suite 32 green).
   Scorecard: 410/417 projects.
+- Grep alias arguments are type-checked:
+  mapped from the JSON Schema object reference
+  (json-schema.org/understanding-json-schema/reference/object,
+  fetched this cycle) — a property present
+  with the wrong type is invalid, and missing
+  required properties are a distinct failure.
+  Cycle 416 deliberately left the agent grep
+  alias chain (pattern/needle/query) on the
+  old fallback: a wrong-type alias value fell
+  through to a misleading missing-arg error,
+  or silently searched for a later alias. The
+  first present alias is now type-checked via
+  the typed-string helper; none present keeps
+  the missing-arg error. Test
+  `wrong_type_grep_alias_is_invalid_not_missing`.
+  Suites 316 default / 342 http green (zero
+  warnings); release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 417
+  recorded: recursive text-search CLI from
+  scratch (tools 9, errors 0, tok
+  60415+23046, cached 43424) — FAIL recorded:
+  all search behavior matched hidden probes,
+  but directory errors print with an added
+  `error:` prefix where the spec quoted the
+  bare `invalid value: <dir>` message.
+  Scorecard: 410/418 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
