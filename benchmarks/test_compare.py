@@ -68,6 +68,33 @@ class Trial1ByAgentTests(unittest.TestCase):
         by_agent, _dupes = compare.trial1_by_agent(records)
         self.assertEqual(by_agent["autobuild"], [1, 1, 0])
 
+    def test_repeat_consistency_all_and_any(self):
+        # Trial-1 headline hides run-to-run consistency: over
+        # instances with >1 deduped trial, report all-pass
+        # (pass^k-style) and any-pass (pass@k-style) counts.
+        records = [
+            rec("autobuild", "a", resolved=True),
+            rec("autobuild", "a", resolved=True, trial=2),
+            rec("autobuild", "b", resolved=True),
+            rec("autobuild", "b", resolved=False, trial=2),
+            rec("autobuild", "b", resolved=True, trial=3),
+            rec("autobuild", "c", resolved=True),
+            rec("codex", "x", resolved=False),
+            rec("codex", "x", resolved=False, trial=2),
+        ]
+        stats = compare.repeat_consistency_by_agent(records)
+        self.assertEqual(stats["autobuild"], [2, 1, 2])
+        self.assertEqual(stats["codex"], [1, 0, 0])
+
+    def test_repeat_consistency_superseding_record_wins_per_trial(self):
+        records = [
+            rec("autobuild", "a", resolved=True),
+            rec("autobuild", "a", resolved=False),
+            rec("autobuild", "a", resolved=True, trial=2),
+        ]
+        stats = compare.repeat_consistency_by_agent(records)
+        self.assertEqual(stats["autobuild"], [1, 0, 1])
+
 
 class RecordFieldValidationTests(unittest.TestCase):
     """Newer record fields (patch text cycle 431, reasoning

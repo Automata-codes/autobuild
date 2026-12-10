@@ -218,6 +218,31 @@ def trial1_by_agent(records):
     return by_agent, trial1_total - len(by_key)
 
 
+def repeat_consistency_by_agent(records):
+    """Run-to-run consistency over repeat trials, disclosed
+    alongside the trial-1 headline (pass@k/pass^k framing):
+    per agent, [instances with >1 deduped trial, all-pass,
+    any-pass]. Trials per instance vary (mixed k), so counts
+    are reported raw, never as a fixed-k rate. Dedupe is the
+    same last-record-wins per (agent, instance, trial) as the
+    headline."""
+    by_key = {}
+    for r in records:
+        by_key[(r["agent"], r["instance_id"], r.get("trial", 1))] = r
+    groups = {}
+    for (agent, inst, _trial), r in by_key.items():
+        groups.setdefault((agent, inst), []).append(bool(r.get("resolved")))
+    stats = {}
+    for (agent, _inst), outcomes in groups.items():
+        if len(outcomes) < 2:
+            continue
+        s = stats.setdefault(agent, [0, 0, 0])
+        s[0] += 1
+        s[1] += 1 if all(outcomes) else 0
+        s[2] += 1 if any(outcomes) else 0
+    return stats
+
+
 def main():
     rows, detail = [], {}
     for label, fname in CONFIGS:
@@ -302,12 +327,17 @@ def main():
         # with last record winning (see trial1_by_agent); the full
         # table above still lists every record for provenance.
         by_agent, dupes = trial1_by_agent(official["records"])
+        consistency = repeat_consistency_by_agent(official["records"])
         for agent, (k, n, infra) in sorted(by_agent.items()):
             lo, hi = wilson(k, n)
             line = f"- {agent}: {k}/{n} = {k/n:.0%} (95% CI {lo:.0%}–{hi:.0%})"
             if infra:
                 line += (f" [{infra} setup infra-fail(s) included in the "
                          "denominator; never graded]")
+            rep, all_pass, any_pass = consistency.get(agent, [0, 0, 0])
+            if rep:
+                line += (f" [repeat-trial consistency, mixed trials/instance: "
+                         f"all-pass {all_pass}/{rep}, any-pass {any_pass}/{rep}]")
             lines.append(line)
         lines.append("- Trial-1 records only (model temperature 0.2), deduplicated "
                        f"by (agent, instance) with last record winning "

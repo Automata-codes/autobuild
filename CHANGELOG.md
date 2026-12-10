@@ -9195,6 +9195,33 @@
   tok 37567+14359, cached 29496) — PASS vs a
   hidden oracle checker (agent suite 26
   green). Scorecard: 493/501 projects.
+- Headline discloses repeat consistency:
+  mapped from eval guidance (primary evals
+  post, fetched this cycle) — pass@1 alone
+  hides run-to-run variance; pass@k and
+  pass^k diverge as trials accumulate. The
+  official headline showed only trial-1
+  rates, with repeat trials buried in the
+  per-record table. `repeat_consistency_by_agent`
+  now aggregates deduped (last-wins per
+  trial) repeat trials per agent — instances
+  with >1 trial, all-pass and any-pass
+  counts as raw counts (trials per instance
+  vary, so no fixed-k rate is claimed) —
+  appended to each headline line. Real data:
+  autobuild all-pass 11/32, any-pass 19/32;
+  frontier CLI 7/32 and 28/32; trial-1 rates
+  unchanged (58/176 vs 58/175).
+  `comparison.md` regenerated (2-line diff).
+  Tests RED->GREEN; bench unit tests 45 ->
+  47 green. Rust suites: 372 default / 405
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 501 recorded: README generated from
+  code (tools 5, errors 0, tok 31197+8071,
+  cached 24760) — PASS vs a hidden checker
+  (source hash unchanged, all fenced examples
+  executed). Scorecard: 494/502 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

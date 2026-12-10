@@ -7143,6 +7143,21 @@
       "cost_usd": 0,
       "commit": "5797e50",
       "features": "failure-threshold guardrail: the identical name+arguments call is refused (not executed) once it has already failed 3 times, escalating the counted repeat steer; signature-scoped and cleared by any successful edit/write/append or non-exploratory shell success so retries after state changes still run; threshold refusals neither count nor steer; new test identical_call_refused_after_three_failures_until_state_changes; fresh-project build (static-site generator)"
+    },
+    {
+      "cycle": 501,
+      "date": "2026-12-10",
+      "project": "README.md generated from existing pricing.py module (docs-from-code)",
+      "checker": "pricing.py sha256 unchanged; README covers all 4 public functions, all 4 exact ValueError messages and defaults; all 5 fenced python blocks extracted and executed successfully, AST-verified each function demonstrated incl a qualifying bulk_price(qty>=10), no invented pricing.* API; first checker run matched pricing.py filename as API name (checker bug), corrected and rerun",
+      "result": "pass",
+      "perf_ms": 22478,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 31197,
+      "completion_tokens": 8071,
+      "cost_usd": 0,
+      "commit": "f5b2f47",
+      "features": "official headline discloses repeat-trial consistency: compare.py gains repeat_consistency_by_agent (deduped last-wins per trial; per agent instances with >1 trial, all-pass and any-pass counts, raw counts since trials/instance vary) appended to each headline line in comparison.md (real data: autobuild all-pass 11/32 any-pass 19/32, codex 7/32 and 28/32; trial-1 rates unchanged 58/176 vs 58/175); regenerated comparison.md (2-line diff); new tests in Trial1ByAgentTests; bench unit tests 45->47 green; fresh-project build (README from code)"
     }
   ]
 }
