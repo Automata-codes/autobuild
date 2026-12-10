@@ -8496,6 +8496,33 @@
   green; one checker fixture encoding bug
   corrected and rerun). Scorecard: 466/474
   projects.
+- Provider adapts to temperature rejection:
+  mapped from primary reasoning-model docs
+  (fetched this cycle) — parameter support
+  is model-dependent, and our payload always
+  sent `temperature: 0.2`. Endpoints that
+  reject a non-default temperature by name
+  answer a deterministic 400, which failed
+  fast exactly like the `max_tokens` class
+  from cycle 463. Now a 400 (HTTP status or
+  embedded 200-body error) naming
+  `temperature` triggers exactly one resend
+  without the field, preserving the swapped
+  completion-limit field and reasoning flag
+  (and carried into the length-retry
+  payload); accepting endpoints keep the
+  historical payload. Test
+  `temperature_rejection_retries_without_temperature`
+  RED->GREEN against a local two-response
+  server. Suites: 355 default / 385 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 474
+  recorded: text-wrapping CLI from scratch
+  (tools 7, errors 0, tok 59516+22641, cached
+  49952) — PASS vs a hidden oracle checker
+  (agent suite 51 green; one oracle
+  line-splitting artifact corrected and
+  rerun). Scorecard: 467/475 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

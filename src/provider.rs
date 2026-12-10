@@ -902,15 +902,22 @@ fn http_chat(
     // completion-limit field adaptation below, hence a closure.
     // The limit field starts as max_tokens (historical payload);
     // endpoints that reject it by name get max_completion_tokens
-    // instead (see the status/embedded branches).
-    let build_body = |with_reasoning: bool, use_max_completion_tokens: bool| -> String {
+    // instead, and endpoints that reject temperature by name get
+    // the same request without it (see the status/embedded
+    // branches).
+    let build_body =
+        |with_reasoning: bool, use_max_completion_tokens: bool, include_temperature: bool| -> String {
         let mut body = serde_json::json!({
             "model": p.model,
             "messages": msgs.clone(),
             "tools": tools_json.clone(),
             "tool_choice": "auto",
-            "temperature": 0.2,
         });
+        if include_temperature {
+            body.as_object_mut()
+                .unwrap()
+                .insert("temperature".into(), serde_json::json!(0.2));
+        }
         let limit_field = if use_max_completion_tokens {
             "max_completion_tokens"
         } else {
@@ -927,10 +934,11 @@ fn http_chat(
         }
         body.to_string()
     };
-    let mut body = build_body(true, false);
+    let mut body = build_body(true, false, true);
     let mut sent_with_reasoning = effort_max;
     let mut length_retried = false;
     let mut swapped_completion_limit = false;
+    let mut dropped_temperature = false;
     // Usage spent on a length-exhausted first attempt is added
     // back into the retry's reply so accounting stays honest.
     let mut spent = (0u64, 0u64, 0u64, 0.0f64, 0u64);
@@ -993,7 +1001,11 @@ fn http_chat(
                             } else {
                                 f64::MAX
                             };
-                            body = build_body(false, swapped_completion_limit);
+                            body = build_body(
+                                false,
+                                swapped_completion_limit,
+                                !dropped_temperature,
+                            );
                             last_err = format!(
                                 "provider request failed (attempt {}): reasoning budget exhausted (finish=length, empty reply)",
                                 attempt + 1
@@ -1035,9 +1047,22 @@ fn http_chat(
                             && e.contains("max_tokens")
                         {
                             swapped_completion_limit = true;
-                            body = build_body(sent_with_reasoning, true);
+                            body = build_body(sent_with_reasoning, true, !dropped_temperature);
                             last_err = format!(
                                 "provider request failed (attempt {}): endpoint rejected max_tokens; retrying with max_completion_tokens: {e}",
+                                attempt + 1
+                            );
+                            continue;
+                        }
+                        if !dropped_temperature
+                            && embedded_status == Some(400)
+                            && e.contains("temperature")
+                        {
+                            dropped_temperature = true;
+                            body =
+                                build_body(sent_with_reasoning, swapped_completion_limit, false);
+                            last_err = format!(
+                                "provider request failed (attempt {}): endpoint rejected temperature; retrying without it: {e}",
                                 attempt + 1
                             );
                             continue;
@@ -1086,6 +1111,8 @@ fn http_chat(
                 // max_completion_tokens may. Swap fields once.
                 let rejects_max_tokens =
                     code == 400 && !swapped_completion_limit && err_body.contains("max_tokens");
+                let rejects_temperature =
+                    code == 400 && !dropped_temperature && err_body.contains("temperature");
                 let err_body = error_body_excerpt(&err_body);
                 last_err = format!(
                     "provider request failed (attempt {}): status {code}: {}",
@@ -1094,7 +1121,12 @@ fn http_chat(
                 );
                 if rejects_max_tokens {
                     swapped_completion_limit = true;
-                    body = build_body(sent_with_reasoning, true);
+                    body = build_body(sent_with_reasoning, true, !dropped_temperature);
+                    continue;
+                }
+                if rejects_temperature {
+                    dropped_temperature = true;
+                    body = build_body(sent_with_reasoning, swapped_completion_limit, false);
                     continue;
                 }
                 if billing_429 {
@@ -1458,6 +1490,105 @@ mod tests {
             second_body.get("max_tokens").is_none(),
             "adapted body must drop deprecated field: {second_body}"
         );
+        assert!(
+            rx.recv_timeout(std::time::Duration::from_millis(300)).is_err(),
+            "adaptation must send exactly one extra request"
+        );
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn temperature_rejection_retries_without_temperature() {
+        // Recovery parity with max_tokens adaptation: our payload
+        // always sends temperature 0.2, but some endpoints/models
+        // reject a non-default temperature by name with a
+        // deterministic 400. Retry once without the field instead
+        // of failing the turn; endpoints that accept it keep it.
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (tx, rx) = std::sync::mpsc::channel::<serde_json::Value>();
+        std::thread::spawn(move || {
+            for first in [true, false] {
+                let Ok((mut sock, _)) = listener.accept() else { return };
+                let _ = sock.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+                let mut raw = Vec::new();
+                let mut buf = [0u8; 8192];
+                let header_end = loop {
+                    match sock.read(&mut buf) {
+                        Ok(0) | Err(_) => break None,
+                        Ok(n) => {
+                            raw.extend_from_slice(&buf[..n]);
+                            if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") {
+                                break Some(pos + 4);
+                            }
+                        }
+                    }
+                };
+                let Some(hend) = header_end else { return };
+                let head = String::from_utf8_lossy(&raw[..hend]).to_lowercase();
+                let clen: usize = head
+                    .lines()
+                    .find_map(|l| l.strip_prefix("content-length:"))
+                    .and_then(|v| v.trim().parse().ok())
+                    .unwrap_or(0);
+                while raw.len() < hend + clen {
+                    match sock.read(&mut buf) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => raw.extend_from_slice(&buf[..n]),
+                    }
+                }
+                let Ok(sent) = serde_json::from_slice::<serde_json::Value>(&raw[hend..hend + clen])
+                else {
+                    return;
+                };
+                if tx.send(sent).is_err() {
+                    return;
+                }
+                let (status, body) = if first {
+                    (
+                        "400 Bad Request",
+                        r#"{"error":{"message":"Unsupported value: 'temperature' does not support 0.2 with this model.","type":"invalid_request_error","code":400}}"#,
+                    )
+                } else {
+                    (
+                        "200 OK",
+                        r#"{"choices":[{"message":{"content":"ok","tool_calls":[]}}]}"#,
+                    )
+                };
+                let resp = format!(
+                    "HTTP/1.1 {status}\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes());
+                let _ = sock.flush();
+                if !first {
+                    break;
+                }
+            }
+        });
+        let provider = HttpProvider {
+            endpoint: format!("http://127.0.0.1:{port}/v1/chat/completions"),
+            model: "vendor/alpha".to_string(),
+            api_key: "test-key".to_string(),
+        };
+        let reply = provider
+            .chat(&[Message::user("hi")], &[])
+            .expect("temperature rejection must adapt and then succeed");
+        assert_eq!(reply.content, "ok");
+        let first_body = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("first request body must be captured");
+        let second_body = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("adapted request body must be captured");
+        assert_eq!(first_body["temperature"], 0.2);
+        assert!(
+            second_body.get("temperature").is_none(),
+            "adapted body must drop temperature: {second_body}"
+        );
+        assert_eq!(second_body["max_tokens"], 4096, "other fields must survive adaptation");
         assert!(
             rx.recv_timeout(std::time::Duration::from_millis(300)).is_err(),
             "adaptation must send exactly one extra request"

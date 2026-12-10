@@ -6738,6 +6738,21 @@
       "cost_usd": 0,
       "commit": "295205a",
       "features": "TUI status-bar truth: status_bar_with_usage appends accumulated tok P+C and cost, and both TUI call sites now pass agent.session_turns() (seeded retained pairs + run() turns, new seeded_total field reset by clear()) instead of history.len(), which froze at the 6-pair retention cap; splash stays segment-free before the first turn; new tests tui_status_bar_counts_true_session_turns_and_usage + status_bar_with_usage_appends_tokens_and_cost; fresh-project build (unified diff CLI)"
+    },
+    {
+      "cycle": 474,
+      "date": "2026-12-10",
+      "project": "Text-wrapping CLI wordwrap.py + tests from scratch",
+      "checker": "agent suite green (51 tests) plus hidden oracle checker: independent block parser/wrapper matched exactly on handcrafted cases (headings unwrapped, list hanging indents, fences incl. unclosed, blank collapsing, overlong words, CRLF) and 60 randomized documents, plus width/file/arg error classes; first checker run had an oracle line-splitting artifact on the unclosed fence (agent correct), corrected and rerun in full",
+      "result": "pass",
+      "perf_ms": 77819,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 59516,
+      "completion_tokens": 22641,
+      "cost_usd": 0,
+      "commit": "c3ec2a4",
+      "features": "provider temperature-drop adaptation: when an endpoint deterministically rejects temperature by name (HTTP 400 or embedded 200-body code 400), resend once without the field (preserving swapped completion-limit and reasoning flags, carried into length-retry), mirroring max_tokens adaptation; default payload unchanged for accepting endpoints; new local-server test temperature_rejection_retries_without_temperature; fresh-project build (wordwrap)"
     }
   ]
 }
