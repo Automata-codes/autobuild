@@ -11307,6 +11307,42 @@
   two checker comparison bugs corrected with
   reruns, agent correct).
   Scorecard: 561/570 projects.
+- `list_files` gains sort order: mapped from
+  the classic `ls -S`/`ls -t` senses
+  (verified locally: size and time sorts).
+  Agent and MCP list now accept `sort`
+  (`name` default | `size` | `mtime`) and
+  the direct grammar a trailing
+  `sort=<key>` token (any order with
+  `depth=`/`include=`/`exclude=`/
+  `exclude_dir=`; the token loop now handles
+  five kinds): entries order by descending
+  byte size (directories count as 0) or
+  descending modification time with
+  ascending-path tie-breaks, via
+  symlink_metadata so targets are never
+  followed, applied over the walked window
+  with the usual truncation disclosure.
+  Invalid sort values refuse by name.
+  Schema property, description, and
+  `/tools` syntax updated. Tests
+  `list_sort_option`, `list_files_sort_argument`,
+  `list_sort_tool`, and
+  `direct_list_sort_token` RED->GREEN
+  (three expectations corrected:
+  basename-vs-path ordering, include-first
+  counting, subdir mtime pinning). Suites:
+  509 default / 542 http green; release
+  http build ok; mock bench with oracles OK
+  then 0/2. Dogfood cycle 570 recorded:
+  Brainfuck interpreter CLI from scratch
+  (tools 14, errors 0, tok 173514+30074,
+  cached 115288) — PASS vs a hidden oracle
+  checker (agent suite 65 green; exact
+  stdout/exit behavior incl. 190 randomized
+  and mutated programs; checker fixture
+  expectation corrected with rerun).
+  Scorecard: 562/571 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

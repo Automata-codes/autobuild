@@ -8178,6 +8178,21 @@
       "cost_usd": 0,
       "commit": "595899a",
       "features": "grep gains filename suppression: optional suppress_filename on agent+MCP grep plus -h on the direct grammar, omitting the file path prefix from output lines (the GNU -h sense, verified locally; lines identified by number only, composing with byte_offset/context/only-matching at all three emission sites); path-shaped outputs (files_only/count_only/files_without_match/exists_only) refuse by name. Schema property, description, and /tools syntax updated. Tests grep_suppress_filename_option, grep_tool_suppress_filename_argument, grep_suppress_filename_tool, direct_grep_suppress_filename_flag RED->GREEN (assertions corrected from path:line to line-only forms in the new tests); fresh-project build (JWT HS256 decode/verify CLI; two hidden-checker comparison bugs - stderr newline normalization and a 2023-fixed-now default-now case - corrected with reruns, agent correct on both points)"
+    },
+    {
+      "cycle": 570,
+      "date": "2026-12-10",
+      "project": "Brainfuck interpreter CLI brainfuck.py + tests from scratch",
+      "checker": "agent suite green (65 tests) plus hidden oracle checker: independent interpreter matched exact stdout bytes and exit codes on hand programs (wrapping, EOF-zero reads, nested loops, pointer bounds at both tape ends, unmatched brackets, exact step-limit boundaries) and 190 randomized/mutated programs with random inputs and step limits; agent corrected three of its own hand-computed test expectations during development against the spec",
+      "result": "pass",
+      "perf_ms": 127414,
+      "tools": 14,
+      "tool_errors": 0,
+      "prompt_tokens": 173514,
+      "completion_tokens": 30074,
+      "cost_usd": 0,
+      "commit": "69325ff",
+      "features": "list_files gains sort order: optional sort (name default|size|mtime) on agent+MCP list plus trailing sort=<key> token on the direct grammar (any order with depth=/include=/exclude=/exclude_dir=; token loop widened to five kinds), ordering walked+filtered entries by descending byte size (directories count as 0) or descending modification time with ascending-path tie-breaks via symlink_metadata (no target following), applied over the walked window with the usual truncation disclosure; invalid sort values refuse by name (the ls -S/-t senses, verified locally). Schema property, description, and /tools syntax updated. Tests list_sort_option, list_files_sort_argument, list_sort_tool, direct_list_sort_token RED->GREEN (three expectations corrected: basename-vs-path ordering, include-first counting, subdir mtime pinning); fresh-project build (Brainfuck interpreter CLI); hidden-checker fixture expectation corrected (reused ++. program outputs one byte) with rerun, agent correct on the point"
     }
   ]
 }

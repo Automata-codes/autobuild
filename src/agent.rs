@@ -391,8 +391,9 @@ impl<'a> Agent<'a> {
         let mut list_include: Option<String> = None;
         let mut list_exclude: Option<String> = None;
         let mut list_exclude_dir: Option<String> = None;
+        let mut list_sort: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..3 {
+        for _ in 0..5 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -457,6 +458,17 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_sort.is_none() {
+                if let Some(v) = last.strip_prefix("sort=") {
+                    list_sort = Some(v.to_string());
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -484,6 +496,7 @@ impl<'a> Agent<'a> {
             || list_include.is_some()
             || list_exclude.is_some()
             || list_exclude_dir.is_some()
+            || list_sort.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -582,7 +595,7 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref()) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name")) {
                     Err(e) => (format!("List failed: {e}"), None),
                     Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped)) => {
                     let mut body = if files.is_empty() {
@@ -2457,7 +2470,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
@@ -2524,6 +2537,13 @@ impl<'a> Agent<'a> {
                         "exclude_dir",
                         "{\"exclude_dir\":\"vendor\"}",
                     )?;
+                    let sort = typed_string_arg(
+                        args,
+                        "list_files",
+                        "sort",
+                        "{\"sort\":\"size\"}",
+                    )?
+                    .unwrap_or_else(|| "name".to_string());
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let depth_opt = if let Some(d) = depth {
@@ -2541,6 +2561,7 @@ impl<'a> Agent<'a> {
                             include.as_deref(),
                             exclude.as_deref(),
                             exclude_dir.as_deref(),
+                            &sort,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -9741,6 +9762,44 @@ mod tests {
     }
 
     #[test]
+    fn list_files_sort_argument() {
+        // Sort-order listing (cycle 570): sort=size lists
+        // largest first (directories count as 0), ties by
+        // name; invalid values refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-listsortagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("small.txt"), "x".repeat(2)).unwrap();
+        std::fs::write(dir.join("big.txt"), "x".repeat(100)).unwrap();
+        std::fs::write(dir.join("mid.txt"), "x".repeat(50)).unwrap();
+        std::fs::write(dir.join("sub/inner.txt"), "x".repeat(75)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"sort":"size"}"#), true, &mut cache);
+        let pos = |s: &str| out.find(s).unwrap_or(usize::MAX);
+        assert!(
+            pos("big.txt") < pos("inner.txt") && pos("inner.txt") < pos("mid.txt") && pos("mid.txt") < pos("small.txt"),
+            "size order wrong:\n{out}"
+        );
+        let out = agent.execute_tool(&call(r#"{"sort":"bogus"}"#), true, &mut cache);
+        assert!(out.contains("sort"), "invalid sort unnamed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"sort":5}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: sort"), "wrong-type sort not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_exclude_dir_argument() {
         // Exclude-dir listing (cycle 566): entries under a
         // directory whose name matches the glob are skipped
@@ -12296,6 +12355,42 @@ mod tests {
         let r = agent.run("list target", true);
         let out = r.tool_output.clone().unwrap_or_default();
         assert!(out.contains("gen.txt"), "scoped direct list failed:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_sort_token() {
+        // Direct-grammar sort= parity for list (cycle 570):
+        // a trailing sort=<key> token orders the listing;
+        // it composes with include= in either order.
+        let dir = std::env::temp_dir().join(format!("ab-listdirectsort-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("small.txt"), "x".repeat(2)).unwrap();
+        std::fs::write(dir.join("big.txt"), "x".repeat(100)).unwrap();
+        std::fs::write(dir.join("mid.rs"), "x".repeat(50)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list sort=size", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(
+            out.find("big.txt").unwrap() < out.find("mid.rs").unwrap()
+                && out.find("mid.rs").unwrap() < out.find("small.txt").unwrap(),
+            "direct list sort=size order wrong:\n{out}"
+        );
+        let r = agent.run("list include=*.txt sort=size", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("big.txt") && out.contains("small.txt"), "direct include+sort missing:\n{out}");
+        assert!(!out.contains("mid.rs"), "direct include+sort leaked rs:\n{out}");
+        assert!(
+            out.find("big.txt").unwrap() < out.find("small.txt").unwrap(),
+            "direct include+sort order wrong:\n{out}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

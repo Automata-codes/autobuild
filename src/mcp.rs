@@ -310,7 +310,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir"],
+        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
@@ -372,6 +372,8 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "exclude_dir",
                 "{\"exclude_dir\":\"vendor\"}",
             )?;
+            let sort = typed_string_arg(args, "autobuild_list", "sort", "{\"sort\":\"size\"}")?
+                .unwrap_or_else(|| "name".to_string());
             let list_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                 .map_err(|e| e.to_string())?;
             let depth_opt = if let Some(d) = depth {
@@ -389,6 +391,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                     include.as_deref(),
                     exclude.as_deref(),
                     exclude_dir.as_deref(),
+                    &sort,
                 )
                 .map_err(|e| e.to_string())?;
             let mut body = if f.is_empty() {
@@ -2537,6 +2540,42 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("suppress_filename"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_sort_tool() {
+        // MCP parity for sorted listing (cycle 570):
+        // sort=mtime lists newest first; invalid sort value
+        // refuses by name.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listsort-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("old.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("new.txt"), "x\n").unwrap();
+        // Set mtimes deterministically (old=2020, new=2025).
+        let set_mtime = |name: &str, secs: i64| {
+            let path = dir.join(name);
+            let file = std::fs::File::options().write(true).open(&path).unwrap();
+            file.set_times(std::fs::FileTimes::new().set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs as u64))).unwrap();
+        };
+        set_mtime("old.txt", 1600000000);
+        set_mtime("new.txt", 1730000000);
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"sort":"mtime"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.find("new.txt").unwrap() < r.find("old.txt").unwrap(), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"sort":"bogus"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("sort"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
