@@ -8523,6 +8523,21 @@
       "cost_usd": 0,
       "commit": "402c370",
       "features": "Perf line marks a sticky reasoning drop (cycle 592): TurnResult gains reasoning_dropped (set from the provider at turn construction, the single construction site in Agent::run), and render_turn_to appends a reasoning=dropped suffix after the optional reasoning count. Verified the benchmark PERF_RE parses suffixed and unsuffixed lines identically (it is unanchored at the end). Honestly disclosed: PERF_RE has a pre-existing mismatch - the rendered line puts cached N between cost and reasoning N, but the regex expects reasoning immediately after cost, so bench reasoning_tokens capture reads 0 on current-format lines (verified base vs suffixed both parse identically); fixing the regex is next cycle. Tests render_turn_perf_line_marks_reasoning_dropped and the extended clear_resets_provider_reasoning_drop (run() wiring) RED->GREEN. Suites now 562 default / 596 http green; release http build ok; mock oracles OK then 0/2. Dogfood: quoted-printable CLI (tools 6, errors 0, tok 52424+12811, cached 32940, reasoning 7732) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 593,
+      "date": "2026-12-10",
+      "project": "Unsigned LEB128 codec CLI leb128.py (canonical decode) + tests from scratch",
+      "checker": "agent suite green (20 tests) plus hidden oracle checker: independent manual codec matched exact outputs on hand vectors (0/127/128/300/2^64-1), 120 randomized round-trips and 120 mutated hex strings with oracle-decided validity (unterminated, overlong, overflow rejected); honestly noted: the prompt listed 624485 -> e5a526 which is wrong (decodes to 627429); agent computed e58e26 from the specified algorithm and flagged it, checker oracle computed rather than trusting literals",
+      "result": "pass",
+      "perf_ms": 74047,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 67002,
+      "completion_tokens": 10918,
+      "cost_usd": 0,
+      "commit": "eba963c",
+      "features": "Bench perf parsers capture reasoning again (cycle 593, fixing cycle 592 disclosure): run_bench PERF_RE gains the optional cached segment between cost and reasoning plus the optional cycle-592 reasoning=dropped suffix (non-capturing, group indices unchanged, legacy no-cached format still parses); run_official perf_metrics gains the same shape and now returns reasoning_tokens (validator-safe: compare/merge already type-check the field when present). compare.py regeneration verified byte-identical on existing records. Tests PerfParseTests/PerfMetricsTests RED->GREEN; bench unit suite 79 tests OK; Rust suites unchanged (562 default verified; http unchanged since 592). Dogfood: LEB128 CLI (tools 8, errors 0, tok 67002+10918, cached 47776, reasoning 5605) PASS vs hidden oracle"
     }
   ]
 }

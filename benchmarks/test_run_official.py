@@ -472,5 +472,27 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(len(set(threads)), 1)
 
 
+class PerfMetricsTests(unittest.TestCase):
+    def test_reasoning_captured_after_cached_segment(self):
+        # Same current-format fix as run_bench (cycle 593):
+        # official perf_metrics never captured reasoning.
+        out = ("noise\nperf 123ms · tools 4 · provider http · "
+               "tok 100+50 $0.0000 cached 20 reasoning 7\n")
+        m = run_official.perf_metrics(out)
+        self.assertEqual(m["reasoning_tokens"], 7)
+        self.assertEqual(m["prompt_tokens"], 100)
+        self.assertEqual(m["tool_calls"], 4)
+
+    def test_reasoning_dropped_suffix_tolerated(self):
+        out = ("perf 123ms · tools 4 · provider http · "
+               "tok 100+50 $0.0000 cached 20 reasoning 7 · reasoning=dropped\n")
+        self.assertEqual(run_official.perf_metrics(out)["reasoning_tokens"], 7)
+
+    def test_no_perf_line_defaults_zero(self):
+        m = run_official.perf_metrics("nothing here\n")
+        self.assertEqual(m["reasoning_tokens"], 0)
+        self.assertEqual(m["tool_calls"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

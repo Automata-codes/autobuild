@@ -12023,6 +12023,34 @@
   exact output incl. 120 randomized
   round-trips and 230 mutated strings).
   Scorecard: 583/593 projects.
+- Bench perf parsers capture reasoning
+  again: fixes the cycle-592 disclosed
+  mismatch. `run_bench.PERF_RE` gains the
+  optional `cached N` segment between
+  cost and `reasoning N` plus the optional
+  cycle-592 `· reasoning=dropped` suffix
+  (non-capturing, group indices unchanged,
+  legacy no-cached format still parses).
+  `run_official.perf_metrics` gains the
+  same shape and now returns
+  `reasoning_tokens` (validator-safe:
+  compare/merge already type-check the
+  field when present). `compare.py`
+  regeneration verified byte-identical on
+  existing records. Tests
+  `PerfParseTests`/`PerfMetricsTests`
+  RED->GREEN; bench unit suite 79 tests
+  OK; Rust suites unchanged (562 default
+  verified). Dogfood cycle 593 recorded:
+  unsigned LEB128 codec CLI from scratch
+  (tools 8, errors 0, tok 67002+10918,
+  cached 47776) — PASS vs a hidden oracle
+  checker (agent suite 20 green; exact
+  output incl. 240 randomized/mutated
+  cases; the prompt's 624485 vector was
+  wrong and the agent correctly followed
+  the algorithm instead).
+  Scorecard: 584/594 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

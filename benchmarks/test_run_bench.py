@@ -484,5 +484,35 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(len(set(threads)), 1)
 
 
+class PerfParseTests(unittest.TestCase):
+    def test_reasoning_captured_after_cached_segment(self):
+        # Current rendered format puts "cached N" between
+        # cost and "reasoning N"; the regex must allow it
+        # (cycle 593: capture silently read 0 before).
+        out = ("noise\nperf 123ms · tools 4 · provider http · "
+               "tok 100+50 $0.0000 cached 20 reasoning 7\n")
+        m = run_bench.parse_perf(out)
+        self.assertEqual(m["reasoning_tokens"], 7)
+        self.assertEqual(m["prompt_tokens"], 100)
+        self.assertEqual(m["completion_tokens"], 50)
+        self.assertEqual(m["tool_calls"], 4)
+
+    def test_reasoning_dropped_suffix_tolerated(self):
+        out = ("perf 123ms · tools 4 · provider http · "
+               "tok 100+50 $0.0000 cached 20 reasoning 7 · reasoning=dropped\n")
+        m = run_bench.parse_perf(out)
+        self.assertEqual(m["reasoning_tokens"], 7)
+
+    def test_legacy_format_without_cached_still_parses(self):
+        out = ("perf 123ms · tools 4 · provider http · "
+               "tok 100+50 $0.0000 reasoning 7\n")
+        self.assertEqual(run_bench.parse_perf(out)["reasoning_tokens"], 7)
+
+    def test_no_reasoning_segment_is_zero(self):
+        out = ("perf 123ms · tools 4 · provider http · "
+               "tok 100+50 $0.0000 cached 20\n")
+        self.assertEqual(run_bench.parse_perf(out)["reasoning_tokens"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()
