@@ -8118,6 +8118,21 @@
       "cost_usd": 0,
       "commit": "4893ce7",
       "features": "list_files gains exclude-glob filter: optional exclude on agent+MCP list plus trailing exclude=<glob> token on the direct grammar (any order with depth=/include=), skipping entries whose NAME matches the glob after include filtering (fixed precedence mirroring grep cycles 560/561, extending list_files_capped_filtered with a sixth exact count); exclusions disclosed by their own marker; empty/unterminated patterns refuse by name. Schema property, description, and /tools syntax updated. Tests list_exclude_option, list_files_exclude_argument, list_exclude_tool, direct_list_exclude_token RED->GREEN (one assertion corrected where the marker legitimately names the excluded pattern); fresh-project build (SemVer CLI against the fetched semver.org 2.0.0 spec)"
+    },
+    {
+      "cycle": 566,
+      "date": "2026-12-10",
+      "project": "Ustar tar archiver CLI ustar.py (direct 512-byte format, no tarfile) + tests from scratch",
+      "checker": "agent suite green (41 tests) plus hidden checker: archives created by the agent read back through Python tarfile with exact names/sizes/contents/modes/mtimes and 10240-byte record padding; tarfile-generated USTAR fixtures (directory entry, 100-byte name, duplicate names first-wins) listed/extracted correctly; malformed archives (truncation, checksum corruption, bad magic with fixed checksum, garbage, unsupported typeflag) all refused as invalid archive; create/read error taxonomy exact",
+      "result": "pass",
+      "perf_ms": 61761,
+      "tools": 10,
+      "tool_errors": 4,
+      "prompt_tokens": 96115,
+      "completion_tokens": 17751,
+      "cost_usd": 0,
+      "commit": "707c0fd",
+      "features": "list_files gains exclude-dir filter: optional exclude_dir on agent+MCP list plus trailing exclude_dir=<glob> token on the direct grammar (any order with depth=/include=/exclude=), skipping entries under any ancestor directory matching the glob relative to the listing root (a directory entry matching itself is also skipped), applied after include and exclude with a seventh exact count in list_files_capped_filtered; exclusions disclosed by their own marker; empty/unterminated patterns refuse by name. Schema property, description, and /tools syntax updated. Tests list_exclude_dir_option, list_files_exclude_dir_argument, list_exclude_dir_tool, direct_list_exclude_dir_token RED->GREEN (two expectations corrected to the fixed include-first precedence and a closure lifetime annotation); fresh-project build (ustar tar archiver written directly in the 512-byte format; agent run recorded 4 genuine tool errors - repeated pattern-less grep calls - recovered); hidden-checker tarfile substring assertion widened to import lines (docstring mention only) with rerun"
     }
   ]
 }

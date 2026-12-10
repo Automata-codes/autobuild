@@ -310,7 +310,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude"],
+        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_write" | "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all"],
@@ -366,6 +366,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "exclude",
                 "{\"exclude\":\"*.txt\"}",
             )?;
+            let exclude_dir = typed_string_arg(
+                args,
+                "autobuild_list",
+                "exclude_dir",
+                "{\"exclude_dir\":\"vendor\"}",
+            )?;
             let list_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                 .map_err(|e| e.to_string())?;
             let depth_opt = if let Some(d) = depth {
@@ -375,13 +381,14 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             } else {
                 Some(1)
             };
-            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped) =
+            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped) =
                 crate::tools::list_files_capped_filtered(
                     &list_root,
                     limit,
                     depth_opt,
                     include.as_deref(),
                     exclude.as_deref(),
+                    exclude_dir.as_deref(),
                 )
                 .map_err(|e| e.to_string())?;
             let mut body = if f.is_empty() {
@@ -413,6 +420,13 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 if let Some(p) = &exclude {
                     body.push_str(&format!(
                         "\n[skipped {exclude_skipped} entrie(s) matching exclude pattern {p:?}; pass a narrower pattern or omit exclude]"
+                    ));
+                }
+            }
+            if exclude_dir_skipped > 0 {
+                if let Some(p) = &exclude_dir {
+                    body.push_str(&format!(
+                        "\n[skipped {exclude_dir_skipped} entrie(s) in director(ies) excluded by exclude_dir pattern {p:?}; pass a narrower pattern or omit exclude_dir]"
                     ));
                 }
             }
@@ -2391,6 +2405,34 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("exclude"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_exclude_dir_tool() {
+        // MCP parity for exclude-dir listing (cycle 566):
+        // ancestor-name glob scoping with disclosure.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listexd-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("vendor")).unwrap();
+        std::fs::write(dir.join("a.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("vendor/v.rs"), "x\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"exclude_dir":"vendor"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("a.rs"), "{r}");
+        assert!(!r.contains("v.rs"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"exclude_dir":""}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("exclude_dir"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

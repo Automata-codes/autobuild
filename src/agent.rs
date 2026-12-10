@@ -390,6 +390,7 @@ impl<'a> Agent<'a> {
         let mut list_depth_err: Option<String> = None;
         let mut list_include: Option<String> = None;
         let mut list_exclude: Option<String> = None;
+        let mut list_exclude_dir: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
         for _ in 0..3 {
             let Some(r) = list_path_part.clone() else {
@@ -445,6 +446,17 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_exclude_dir.is_none() {
+                if let Some(v) = last.strip_prefix("exclude_dir=") {
+                    list_exclude_dir = Some(v.to_string());
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -471,6 +483,7 @@ impl<'a> Agent<'a> {
             || list_depth_err.is_some()
             || list_include.is_some()
             || list_exclude.is_some()
+            || list_exclude_dir.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -569,9 +582,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref()) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref()) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -607,6 +620,13 @@ impl<'a> Agent<'a> {
                         if let Some(p) = &list_exclude {
                             body.push_str(&format!(
                                 "\n[skipped {exclude_skipped} entrie(s) matching exclude pattern {p:?}; pass a narrower pattern or omit exclude]"
+                            ));
+                        }
+                    }
+                    if exclude_dir_skipped > 0 {
+                        if let Some(p) = &list_exclude_dir {
+                            body.push_str(&format!(
+                                "\n[skipped {exclude_dir_skipped} entrie(s) in director(ies) excluded by exclude_dir pattern {p:?}; pass a narrower pattern or omit exclude_dir]"
                             ));
                         }
                     }
@@ -2367,7 +2387,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
@@ -2428,6 +2448,12 @@ impl<'a> Agent<'a> {
                         "exclude",
                         "{\"exclude\":\"*.txt\"}",
                     )?;
+                    let exclude_dir = typed_string_arg(
+                        args,
+                        "list_files",
+                        "exclude_dir",
+                        "{\"exclude_dir\":\"vendor\"}",
+                    )?;
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let depth_opt = if let Some(d) = depth {
@@ -2437,13 +2463,14 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
                             depth_opt,
                             include.as_deref(),
                             exclude.as_deref(),
+                            exclude_dir.as_deref(),
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -2475,6 +2502,13 @@ impl<'a> Agent<'a> {
                         if let Some(p) = &exclude {
                             body.push_str(&format!(
                                 "\n[skipped {exclude_skipped} entrie(s) matching exclude pattern {p:?}; pass a narrower pattern or omit exclude]"
+                            ));
+                        }
+                    }
+                    if exclude_dir_skipped > 0 {
+                        if let Some(p) = &exclude_dir {
+                            body.push_str(&format!(
+                                "\n[skipped {exclude_dir_skipped} entrie(s) in director(ies) excluded by exclude_dir pattern {p:?}; pass a narrower pattern or omit exclude_dir]"
                             ));
                         }
                     }
@@ -9445,6 +9479,58 @@ mod tests {
     }
 
     #[test]
+    fn list_files_exclude_dir_argument() {
+        // Exclude-dir listing (cycle 566): entries under a
+        // directory whose name matches the glob are skipped
+        // (applied after include and exclude), disclosed by
+        // their own marker.
+        let dir = std::env::temp_dir().join(format!("ab-listexdagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("vendor/nested")).unwrap();
+        std::fs::create_dir_all(dir.join("keep")).unwrap();
+        std::fs::write(dir.join("a.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("vendor/v.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("vendor/nested/w.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("keep/k.rs"), "x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"exclude_dir":"vendor"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("a.rs"), "root entry missing:\n{out}");
+        assert!(out.contains("k.rs"), "kept dir entry missing:\n{out}");
+        assert!(!out.contains("v.rs"), "excluded dir file listed:\n{out}");
+        assert!(!out.contains("w.rs"), "nested excluded file listed:\n{out}");
+        assert!(out.contains("excluded by exclude_dir pattern"), "exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"exclude_dir":5}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: exclude_dir"), "wrong-type exclude_dir not refused:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"exclude_dir":"["}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("exclude_dir"), "unterminated glob not refused by name:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_exclude_argument() {
         // Exclude-glob listing (cycle 565): entries whose
         // name matches the glob are skipped (the complement
@@ -11794,6 +11880,40 @@ mod tests {
         let r = agent.run("list target", true);
         let out = r.tool_output.clone().unwrap_or_default();
         assert!(out.contains("gen.txt"), "scoped direct list failed:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_exclude_dir_token() {
+        // Direct-grammar exclude_dir= parity for list
+        // (cycle 566): a trailing exclude_dir=<glob> token
+        // skips entries under matching directory names.
+        let dir = std::env::temp_dir().join(format!("ab-listdirectexd-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("vendor/nested")).unwrap();
+        std::fs::create_dir_all(dir.join("keep")).unwrap();
+        std::fs::write(dir.join("a.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("vendor/v.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("vendor/nested/w.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("keep/k.rs"), "x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list exclude_dir=vendor", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("a.rs"), "direct list exclude_dir= root entry missing:\n{out}");
+        assert!(out.contains("k.rs"), "direct list exclude_dir= kept entry missing:\n{out}");
+        assert!(!out.contains("v.rs"), "direct list exclude_dir= listed vendor file:\n{out}");
+        assert!(!out.contains("w.rs"), "direct list exclude_dir= listed nested file:\n{out}");
+        assert!(
+            r.summary.contains("3 entries"),
+            "direct list exclude_dir= summary count wrong:\n{}",
+            r.summary
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

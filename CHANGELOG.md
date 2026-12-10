@@ -11155,6 +11155,45 @@
   validity edges incl. 80 randomized valid
   versions and 150 mutations).
   Scorecard: 557/566 projects.
+- `list_files` gains exclude-dir filter:
+  mapped from GNU grep(1)'s `--exclude-dir`
+  (man7.org, fetched cycle 556; basename
+  directory matching at any depth verified
+  locally in cycle 563). Agent and MCP list
+  now accept `exclude_dir` and the direct
+  grammar a trailing `exclude_dir=<glob>`
+  token (any order with `depth=`/`include=`/
+  `exclude=`): entries under any ancestor
+  directory matching the glob relative to
+  the listing root are skipped — a directory
+  entry matching itself is also skipped —
+  applied after include and exclude with a
+  seventh exact count in
+  `list_files_capped_filtered`, disclosed by
+  its own marker, with empty/unterminated
+  patterns refusing by name. Schema
+  property, description, and `/tools`
+  syntax updated. Tests
+  `list_exclude_dir_option`,
+  `list_files_exclude_dir_argument`,
+  `list_exclude_dir_tool`, and
+  `direct_list_exclude_dir_token`
+  RED->GREEN (two expectations corrected to
+  the fixed include-first precedence).
+  Suites: 494 default / 527 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 566
+  recorded: ustar tar archiver CLI written
+  directly in the 512-byte format (tools
+  10, errors 4 genuine — repeated
+  pattern-less grep calls, recovered; tok
+  96115+17751, cached 70408) — PASS vs a
+  hidden checker (agent suite 41 green;
+  tarfile cross-reads both directions,
+  malformed-archive refusals exact;
+  checker tarfile-substring assertion
+  widened to import lines with rerun).
+  Scorecard: 558/567 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

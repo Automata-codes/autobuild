@@ -56,8 +56,8 @@ pub fn list_files_capped_depth(
     max: usize,
     depth: Option<usize>,
 ) -> (Vec<String>, bool, usize, usize) {
-    let (out, truncated, unreadable_dirs, pruned_dirs, _, _) =
-        list_files_capped_filtered(workspace, max, depth, None, None)
+    let (out, truncated, unreadable_dirs, pruned_dirs, _, _, _) =
+        list_files_capped_filtered(workspace, max, depth, None, None, None)
             .expect("no include/exclude pattern cannot fail validation");
     (out, truncated, unreadable_dirs, pruned_dirs)
 }
@@ -67,9 +67,12 @@ pub fn list_files_capped_depth(
 /// same basename glob as grep's include, applied here to
 /// files and directories alike), and entries whose name
 /// matches the exclude glob are then skipped (cycle 565;
-/// include applies first). Returns two extra counts: the
-/// entries the walk found but each glob excluded, so
-/// callers disclose them like every other skip.
+/// include applies first), and entries under a directory
+/// whose name matches the exclude_dir glob are skipped
+/// last (cycle 566; a directory entry matching itself is
+/// also skipped). Returns three extra counts: the entries
+/// the walk found but each glob excluded, so callers
+/// disclose them like every other skip.
 /// Present-but-empty or unterminated-class patterns refuse
 /// by name. The walk cap and truncation flag are unchanged
 /// (filtering is post-walk).
@@ -79,7 +82,8 @@ pub fn list_files_capped_filtered(
     depth: Option<usize>,
     include: Option<&str>,
     exclude: Option<&str>,
-) -> Result<(Vec<String>, bool, usize, usize, usize, usize), ToolError> {
+    exclude_dir: Option<&str>,
+) -> Result<(Vec<String>, bool, usize, usize, usize, usize, usize), ToolError> {
     let include_tokens = match include {
         None => None,
         Some(p) if p.is_empty() => {
@@ -106,11 +110,25 @@ pub fn list_files_capped_filtered(
             ))
         })?),
     };
+    let exclude_dir_tokens = match exclude_dir {
+        None => None,
+        Some(p) if p.is_empty() => {
+            return Err(ToolError::Denied(
+                "list refused: exclude_dir pattern must not be empty".into(),
+            ));
+        }
+        Some(p) => Some(parse_glob(p).map_err(|_| {
+            ToolError::Denied(format!(
+                "list refused: exclude_dir pattern {p:?} has an unterminated character class"
+            ))
+        })?),
+    };
     let (paths, truncated, unreadable_dirs, pruned_dirs) =
         walk_files_depth(workspace, max, depth);
     let mut out = Vec::new();
     let mut include_skipped = 0usize;
     let mut exclude_skipped = 0usize;
+    let mut exclude_dir_skipped = 0usize;
     for p in paths {
         let name = p
             .file_name()
@@ -125,6 +143,28 @@ pub fn list_files_capped_filtered(
         if let Some(tokens) = &exclude_tokens {
             if glob_match(tokens, &name) {
                 exclude_skipped += 1;
+                continue;
+            }
+        }
+        if let Some(tokens) = &exclude_dir_tokens {
+            // Ancestor directory names relative to the walk
+            // root; a directory entry matching itself is also
+            // skipped (its own name is its last component).
+            let rel = p.strip_prefix(workspace).unwrap_or(p.as_path());
+            let mut comps: Vec<String> = rel
+                .parent()
+                .map(|parent| {
+                    parent
+                        .components()
+                        .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                        .collect()
+                })
+                .unwrap_or_default();
+            if p.is_dir() {
+                comps.push(name.clone());
+            }
+            if comps.iter().any(|c| glob_match(tokens, c)) {
+                exclude_dir_skipped += 1;
                 continue;
             }
         }
@@ -143,6 +183,7 @@ pub fn list_files_capped_filtered(
         pruned_dirs,
         include_skipped,
         exclude_skipped,
+        exclude_dir_skipped,
     ))
 }
 
@@ -3855,6 +3896,55 @@ mod tests {
     }
 
     #[test]
+    fn list_exclude_dir_option() {
+        // Exclude-dir listing (cycle 566): entries under a
+        // directory whose name matches (or the directory
+        // entry itself) are skipped, applied after include
+        // and exclude, with exact counts; invalid patterns
+        // refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-listexd-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("vendor/nested")).unwrap();
+        std::fs::create_dir_all(dir.join("keep")).unwrap();
+        std::fs::write(dir.join("a.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("x.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("vendor/v.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("vendor/y.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("vendor/nested/w.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("keep/k.rs"), "x\n").unwrap();
+        let exd = |p: &'static str| Some(p);
+        let (out, truncated, _, _, inc_skipped, exc_skipped, exd_skipped) =
+            list_files_capped_filtered(&dir, 200, None, None, None, exd("vendor")).unwrap();
+        assert!(!truncated);
+        assert_eq!(out.len(), 4, "exclude_dir shown wrong: {out:?}");
+        assert_eq!(exd_skipped, 5, "{out:?}");
+        assert_eq!(inc_skipped, 0);
+        assert_eq!(exc_skipped, 0);
+        assert!(out.iter().any(|e| e.ends_with("a.rs")), "{out:?}");
+        assert!(out.iter().any(|e| e.ends_with("keep/k.rs")), "{out:?}");
+        assert!(!out.iter().any(|e| e.contains("vendor")), "{out:?}");
+        let (out, _, _, _, inc_skipped, exc_skipped, exd_skipped) =
+            list_files_capped_filtered(&dir, 200, None, Some("*.rs"), None, exd("keep")).unwrap();
+        assert_eq!(out.len(), 3, "include+exclude_dir wrong: {out:?}");
+        assert_eq!(inc_skipped, 5, "{out:?}");
+        assert_eq!(exc_skipped, 0);
+        assert_eq!(exd_skipped, 1, "{out:?}");
+        let (out, _, _, _, _, _, exd_skipped) =
+            list_files_capped_filtered(&dir, 200, None, Some("*.rs"), None, exd("nested")).unwrap();
+        assert_eq!(exd_skipped, 1, "nested dir exclude wrong: {out:?}");
+        assert!(!out.iter().any(|e| e.contains("w.rs")), "{out:?}");
+        assert!(out.iter().any(|e| e.ends_with("vendor/v.rs")), "{out:?}");
+        let err = list_files_capped_filtered(&dir, 200, None, None, None, exd("["))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("exclude_dir"), "unterminated glob unnamed: {err}");
+        let err = list_files_capped_filtered(&dir, 200, None, None, None, exd(""))
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("exclude_dir"), "empty glob unnamed: {err}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_exclude_option() {
         // Exclude-glob listing (cycle 565): entries whose
         // name matches are skipped after include filtering,
@@ -3867,29 +3957,29 @@ mod tests {
         std::fs::write(dir.join("sub/c.rs"), "x\n").unwrap();
         std::fs::write(dir.join("sub/d.txt"), "x\n").unwrap();
         std::fs::write(dir.join("vendor/v.rs"), "x\n").unwrap();
-        let (out, truncated, _, _, inc_skipped, exc_skipped) =
-            list_files_capped_filtered(&dir, 200, None, None, Some("*.txt")).unwrap();
+        let (out, truncated, _, _, inc_skipped, exc_skipped, _) =
+            list_files_capped_filtered(&dir, 200, None, None, Some("*.txt"), None).unwrap();
         assert!(!truncated);
         assert_eq!(out.len(), 5, "exclude shown wrong: {out:?}");
         assert_eq!(exc_skipped, 2, "{out:?}");
         assert_eq!(inc_skipped, 0);
         assert!(!out.iter().any(|e| e.contains("b.txt")), "{out:?}");
-        let (out, _, _, _, inc_skipped, exc_skipped) =
-            list_files_capped_filtered(&dir, 200, None, Some("*.rs"), Some("c.rs")).unwrap();
+        let (out, _, _, _, inc_skipped, exc_skipped, _) =
+            list_files_capped_filtered(&dir, 200, None, Some("*.rs"), Some("c.rs"), None).unwrap();
         assert_eq!(out.len(), 2, "include+exclude wrong: {out:?}");
         assert_eq!(inc_skipped, 4, "{out:?}");
         assert_eq!(exc_skipped, 1, "{out:?}");
         assert!(out.iter().any(|e| e.ends_with("a.rs")), "{out:?}");
         assert!(out.iter().any(|e| e.ends_with("vendor/v.rs")), "{out:?}");
-        let (out, _, _, _, _, exc_skipped) =
-            list_files_capped_filtered(&dir, 200, Some(1), None, Some("*")).unwrap();
+        let (out, _, _, _, _, exc_skipped, _) =
+            list_files_capped_filtered(&dir, 200, Some(1), None, Some("*"), None).unwrap();
         assert_eq!(out.len(), 0, "exclude-all wrong: {out:?}");
         assert_eq!(exc_skipped, 4, "{out:?}");
-        let err = list_files_capped_filtered(&dir, 200, None, None, Some("["))
+        let err = list_files_capped_filtered(&dir, 200, None, None, Some("["), None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("exclude"), "unterminated glob unnamed: {err}");
-        let err = list_files_capped_filtered(&dir, 200, None, None, Some(""))
+        let err = list_files_capped_filtered(&dir, 200, None, None, Some(""), None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("exclude"), "empty glob unnamed: {err}");
@@ -3910,8 +4000,8 @@ mod tests {
         std::fs::write(dir.join("sub/c.rs"), "x\n").unwrap();
         std::fs::write(dir.join("sub/d.txt"), "x\n").unwrap();
         std::fs::write(dir.join("vendor/v.rs"), "x\n").unwrap();
-        let (out, truncated, _, _, skipped, _) =
-            list_files_capped_filtered(&dir, 200, None, Some("*.rs"), None).unwrap();
+        let (out, truncated, _, _, skipped, _, _) =
+            list_files_capped_filtered(&dir, 200, None, Some("*.rs"), None, None).unwrap();
         assert!(!truncated);
         assert_eq!(out.len(), 3, "included entries wrong: {out:?}");
         assert_eq!(skipped, 4, "excluded count wrong: {out:?}");
@@ -3919,24 +4009,24 @@ mod tests {
         assert!(out.iter().any(|e| e.ends_with("sub/c.rs")), "{out:?}");
         assert!(out.iter().any(|e| e.ends_with("vendor/v.rs")), "{out:?}");
         assert!(!out.iter().any(|e| e.contains("b.txt")), "{out:?}");
-        let (out, _, _, _, skipped, _) =
-            list_files_capped_filtered(&dir, 200, None, Some("vendor"), None).unwrap();
+        let (out, _, _, _, skipped, _, _) =
+            list_files_capped_filtered(&dir, 200, None, Some("vendor"), None, None).unwrap();
         assert_eq!(out.len(), 1, "dir-name glob wrong: {out:?}");
         assert!(out[0].ends_with("vendor/"), "{out:?}");
         assert_eq!(skipped, 6, "{out:?}");
-        let (out, _, _, _, skipped, _) =
-            list_files_capped_filtered(&dir, 200, Some(1), Some("*.rs"), None).unwrap();
+        let (out, _, _, _, skipped, _, _) =
+            list_files_capped_filtered(&dir, 200, Some(1), Some("*.rs"), None, None).unwrap();
         assert_eq!(out.len(), 1, "shallow include wrong: {out:?}");
         assert_eq!(skipped, 3, "{out:?}");
-        let (out, _, _, _, skipped, _) =
-            list_files_capped_filtered(&dir, 200, None, None, None).unwrap();
+        let (out, _, _, _, skipped, _, _) =
+            list_files_capped_filtered(&dir, 200, None, None, None, None).unwrap();
         assert_eq!(out.len(), 7, "unfiltered count wrong: {out:?}");
         assert_eq!(skipped, 0);
-        let err = list_files_capped_filtered(&dir, 200, None, Some("["), None)
+        let err = list_files_capped_filtered(&dir, 200, None, Some("["), None, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("include"), "unterminated glob unnamed: {err}");
-        let err = list_files_capped_filtered(&dir, 200, None, Some(""), None)
+        let err = list_files_capped_filtered(&dir, 200, None, Some(""), None, None)
             .unwrap_err()
             .to_string();
         assert!(err.contains("include"), "empty glob unnamed: {err}");
