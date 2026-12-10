@@ -9122,6 +9122,30 @@
   hidden checker (wrapper exit 127 and wrong
   totals diagnosed; both invocation modes
   verified). Scorecard: 490/498 projects.
+- Django verdicts are last-match-wins:
+  mapped from SWE-bench (arXiv:2310.06770,
+  fetched this cycle) — resolution is judged
+  by per-test FAIL_TO_PASS/PASS_TO_PASS
+  verdicts in an execution environment, so
+  verdict extraction must not let stale
+  entries outvote final ones. JUnit parsing
+  already documents last-entry-wins for
+  repeated testcases, but the Django label
+  check took the FIRST regex match: a
+  duplicated or rerun label whose final
+  verdict was FAIL still passed on an
+  earlier ok. `django_labels_all_passed`
+  now takes the final verdict per label.
+  Test `test_repeated_label_last_verdict_wins`
+  RED->GREEN; bench unit tests 44 -> 45
+  green. Rust suites: 370 default / 403 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 498
+  recorded: stdlib HTTP JSON API server from
+  scratch (tools 9, errors 0, tok
+  78002+17736, cached 66196) — PASS vs a
+  hidden checker over real HTTP (agent suite
+  40 green). Scorecard: 491/499 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

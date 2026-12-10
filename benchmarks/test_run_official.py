@@ -187,6 +187,26 @@ class DjangoLabelTests(unittest.TestCase):
                 run_official.django_labels_all_passed([label], DJANGO_OUT), label
             )
 
+    def test_repeated_label_last_verdict_wins(self):
+        # JUnit parity: repeated testcases are last-entry-wins
+        # (parse_junit_statuses). A duplicated/rerun Django label
+        # whose final verdict is FAIL must not pass on an earlier
+        # ok, and vice versa.
+        out = (
+            "test_one (mod.Class.test_one) ... ok\n"
+            "test_one (mod.Class.test_one) ... FAIL\n"
+        )
+        self.assertFalse(
+            run_official.django_labels_all_passed(["mod.Class.test_one"], out)
+        )
+        out2 = (
+            "test_one (mod.Class.test_one) ... FAIL\n"
+            "test_one (mod.Class.test_one) ... ok\n"
+        )
+        self.assertTrue(
+            run_official.django_labels_all_passed(["mod.Class.test_one"], out2)
+        )
+
 
 class BoundedPatchTests(unittest.TestCase):
     def test_small_patch_unchanged(self):

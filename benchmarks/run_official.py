@@ -433,10 +433,14 @@ def junit_ids_all_passed(ids, statuses):
 
 
 def django_labels_all_passed(labels, output):
-    """True iff every Django dotted label reported '... ok'."""
+    """True iff every Django dotted label's final verdict is 'ok'.
+
+    Repeated labels (duplicated ids / reruns) are last-entry-wins,
+    matching parse_junit_statuses: an earlier ok must not mask a
+    later FAIL for the same label."""
     for label in labels:
-        m = re.search(re.escape(label) + r"\)\s*\.\.\.\s*([A-Za-z]+)", output)
-        if not m or m.group(1) != "ok":
+        matches = re.findall(re.escape(label) + r"\)\s*\.\.\.\s*([A-Za-z]+)", output)
+        if not matches or matches[-1] != "ok":
             return False
     return True
 
