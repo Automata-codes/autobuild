@@ -6543,6 +6543,21 @@
       "cost_usd": 0,
       "commit": "fc89675",
       "features": "proactive compaction hands back reads+edits: when compact_messages actually truncates, pre-cut read results resurface in the shared bounded survivor (only when none exists yet) and edited files resurface at current on-disk content, giving the healthy long-run path the same read-or-edited hand-back the empty-reply paths already had, with zero churn on non-truncating turns; new test proactive_compaction_resurfaces_reads_and_edits; fresh-project build (prime factorizer)"
+    },
+    {
+      "cycle": 461,
+      "date": "2026-12-09",
+      "project": "Shipping-rate calculator CLI ship.py + tests from scratch",
+      "checker": "agent suite green (35 tests) plus hidden tier-table oracle: all zone tier boundaries (1000/1001/5000/5001, max 30000) exact, totals and input-order preservation, 50 randomized parcel lists matched exactly, every schema error class (exact keys, duplicate ids, bool/float weights, zone case sensitivity), file errors, -- separator",
+      "result": "pass",
+      "perf_ms": 52776,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 60036,
+      "completion_tokens": 14200,
+      "cost_usd": 0,
+      "commit": "2f102e0",
+      "features": "session /usage totals: Agent accumulates prompt/completion/cached/reasoning/cost and turn count across run() turns (saturating, /clear resets) and REPL /usage renders them with cache share of prompt, so session cost/cache behavior is inspectable like /usage Session blocks instead of only per-turn perf lines; new tests usage_totals_accumulate_across_turns + slash_usage_shows_session_totals; fresh-project build (shipping calculator)"
     }
   ]
 }

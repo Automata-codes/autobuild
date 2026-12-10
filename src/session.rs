@@ -159,8 +159,8 @@ fn run_session(cfg: &Config, tui_mode: bool) {
 /// (already lowercased) first token, for "Did you mean …?"
 /// recovery on typos. Bounded: tokens over 32 chars never
 /// suggest (a pasted blob starting with '/' must stay cheap).
-const SLASH_COMMANDS: [&str; 11] = [
-    "/help", "/model", "/tools", "/doctor", "/traces", "/undo", "/theme", "/clear", "/exit", "/quit", "/q",
+const SLASH_COMMANDS: [&str; 12] = [
+    "/help", "/model", "/tools", "/doctor", "/traces", "/undo", "/usage", "/theme", "/clear", "/exit", "/quit", "/q",
 ];
 
 fn suggest_command(command_key: &str) -> Option<&'static str> {
@@ -461,6 +461,27 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                             return;
                         }
                     }
+                }
+            }
+            "/usage" => {
+                // Session totals (per-turn perf lines scroll
+                // away): accumulated across every run() turn,
+                // cache share included. Resets on /clear.
+                let (p, c, cached, reasoning, cost) = agent.usage_totals();
+                let pct = if p > 0 { cached * 100 / p } else { 0 };
+                if writeln!(
+                    out,
+                    "  usage: {} turn(s) · tok {}+{} · cached {} ({pct}% of prompt) · reasoning {} · ${:.4}",
+                    agent.usage_turns(),
+                    p,
+                    c,
+                    cached,
+                    reasoning,
+                    cost
+                )
+                .is_err()
+                {
+                    return;
                 }
             }
             _ if command_key.starts_with("/undo ") => {
@@ -1414,6 +1435,29 @@ mod tests {
     }
 
     #[test]
+    fn slash_usage_shows_session_totals() {
+        // /usage renders the agent-side accumulated totals:
+        // turns, tokens, cache share, reasoning, cost — the
+        // session-cost visibility the perf lines only show
+        // per-turn. Direct-grammar turns count as turns with
+        // zero provider tokens.
+        let dir = std::env::temp_dir().join(format!("ab-slashusage-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut input =
+            std::io::Cursor::new(b"read a.txt\n/usage\n/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("usage: 1 turn(s)"), "usage line missing:\n{text}");
+        assert!(text.contains("tok 0+0"), "zero-token totals unmarked:\n{text}");
+        assert!(text.contains("cached 0"), "{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn display_line_clips_long_metadata_lines() {
         // Prompt echoes and plan steps are metadata, printed raw:
         // a paste-sized prompt or a heredoc command in a plan
@@ -1998,6 +2042,7 @@ pub fn help_text() -> &'static str {
      /doctor  workspace + config health\n  \
      /traces  export session transcript as JSONL\n  \
      /undo    restore files changed by the last turn (/undo N for N turns)\n  \
+     /usage   session token/cost totals\n  \
      /theme   show Automata brand palette\n  \
      /clear   remove this conversation from memory and disk\n  \
      /exit    quit (aliases /quit, /q)\n\

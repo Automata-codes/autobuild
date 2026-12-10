@@ -8140,6 +8140,30 @@
   45415+9407, cached 32300) — PASS vs a hidden
   trial-division oracle (agent suite 36 green).
   Scorecard: 453/461 projects.
+- Session /usage totals: mapped from cost
+  guidance (provider costs docs, fetched
+  this cycle) — /usage shows session token
+  totals, cache share, and estimated cost,
+  resetting on /clear. Our perf lines were
+  per-turn only; nothing aggregated a
+  session. The Agent now accumulates
+  prompt/completion/cached/reasoning/cost
+  and turn count across run() turns
+  (saturating, direct turns count with zero
+  provider tokens, /clear resets), and REPL
+  /usage renders them with cache share of
+  prompt tokens. Tests
+  `usage_totals_accumulate_across_turns` +
+  `slash_usage_shows_session_totals`
+  RED->GREEN. Suites: 345 default / 373 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 461
+  recorded: shipping-rate calculator CLI from
+  scratch (tools 8, errors 0, tok
+  60036+14200, cached 50452) — PASS vs a hidden
+  tier-table oracle (50 randomized parcel
+  lists; agent suite 35 green). Scorecard:
+  454/462 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

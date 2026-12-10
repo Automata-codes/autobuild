@@ -54,6 +54,11 @@ pub struct Agent<'a> {
     /// scan was capped) - surfaced in the resume label so the
     /// seeded slice never reads as the whole transcript.
     resume_omitted: (usize, bool),
+    /// Session usage accumulator (prompt, completion, cached,
+    /// reasoning, cost) + turn count, for /usage totals. Reset
+    /// by clear() (/clear starts a new session's accounting).
+    usage_totals: (u64, u64, u64, u64, f64),
+    usage_turns: usize,
     /// Per-turn undo journal (checkpoint parity): each frame is
     /// one turn's (normalized path, before-bytes) snapshots for
     /// files edit/write/append touched, None = file did not
@@ -96,6 +101,8 @@ impl<'a> Agent<'a> {
             seeded_count: 0,
             resume_omitted: (0, false),
             undo_stack: load_undo_frames(&cfg.workspace),
+            usage_totals: (0, 0, 0, 0, 0.0),
+            usage_turns: 0,
         }
     }
 
@@ -108,6 +115,8 @@ impl<'a> Agent<'a> {
             seeded_count: 0,
             resume_omitted: (0, false),
             undo_stack: load_undo_frames(&cfg.workspace),
+            usage_totals: (0, 0, 0, 0, 0.0),
+            usage_turns: 0,
         }
     }
 
@@ -117,6 +126,8 @@ impl<'a> Agent<'a> {
         self.seeded_count = 0;
         self.resume_omitted = (0, false);
         self.undo_stack.clear();
+        self.usage_totals = (0, 0, 0, 0, 0.0);
+        self.usage_turns = 0;
         // Persisted checkpoints clear with the conversation:
         // truncating the journal keeps a later process from
         // resurrecting frames this /clear discarded.
@@ -128,6 +139,18 @@ impl<'a> Agent<'a> {
                 .truncate(true)
                 .open(&journal);
         }
+    }
+
+    /// Session usage totals: (prompt, completion, cached,
+    /// reasoning, cost_usd) accumulated across every run() turn
+    /// of this Agent (saturating; cost saturates at f64::MAX).
+    pub fn usage_totals(&self) -> (u64, u64, u64, u64, f64) {
+        self.usage_totals
+    }
+
+    /// Number of run() turns this Agent has served (for /usage).
+    pub fn usage_turns(&self) -> usize {
+        self.usage_turns
     }
 
     /// Push one turn's undo frame (depth-capped: oldest dropped)
@@ -682,6 +705,15 @@ impl<'a> Agent<'a> {
             self.seeded_count = self.seeded_count.saturating_sub(1);
         }
         self.history_from_disk = self.seeded_count > 0;
+        // Session usage accumulation (saturating like the loop's
+        // own accounting; direct-grammar turns contribute zeros).
+        self.usage_totals.0 = self.usage_totals.0.saturating_add(usage.0);
+        self.usage_totals.1 = self.usage_totals.1.saturating_add(usage.1);
+        self.usage_totals.2 = self.usage_totals.2.saturating_add(usage.3);
+        self.usage_totals.3 = self.usage_totals.3.saturating_add(usage.4);
+        let cost = self.usage_totals.4 + usage.2;
+        self.usage_totals.4 = if cost.is_finite() { cost } else { f64::MAX };
+        self.usage_turns += 1;
         TurnResult {
             plan,
             summary,
@@ -4636,6 +4668,46 @@ mod tests {
             msgs.iter().any(|m| m.contains("resurfacing after compaction") && m.contains("TAILMARKER")),
             "reads survivor missing on proactive path: {msgs:?}"
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn usage_totals_accumulate_across_turns() {
+        // Session observability: per-turn perf lines vanish into
+        // scrollback; the agent accumulates prompt/completion/
+        // cached/reasoning/cost across turns so /usage can show
+        // session totals (cache share included) on demand.
+        fn tok_reply(text: &str, p: u64, c: u64, cached: u64, reasoning: u64, cost: f64) -> crate::provider::AssistantReply {
+            crate::provider::AssistantReply {
+                content: text.to_string(),
+                tool_calls: vec![],
+                prompt_tokens: p,
+                completion_tokens: c,
+                cached_tokens: cached,
+                reasoning_tokens: reasoning,
+                cost_usd: cost,
+                finish_reason: None,
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("ab-usagetot-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from([
+                tok_reply("one", 100, 10, 40, 5, 0.25),
+                tok_reply("two", 50, 5, 0, 0, 0.1),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        assert_eq!(agent.usage_totals(), (0, 0, 0, 0, 0.0));
+        agent.run("first task", true);
+        agent.run("second task", true);
+        let (p, c, cached, reasoning, cost) = agent.usage_totals();
+        assert_eq!((p, c, cached, reasoning), (150, 15, 40, 5));
+        assert!((cost - 0.35).abs() < 1e-12, "cost total off: {cost}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
