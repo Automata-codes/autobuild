@@ -6933,6 +6933,21 @@
       "cost_usd": 0,
       "commit": "1461afa",
       "features": "strong decisive markers require token boundaries: error/fail/exception/traceback/denied in decisive-segment picking must stand as tokens (non-letter before, non-letter or plural-s/ed/ing ending after) so failsafe/errorless-style false positives cannot crowd out real failures, while panic/assert stay substring-based so panicked/AssertionError lines still count; regression caught by shell_readback_excerpts_decisive_middle_lines (FAILED verb form) and fixed via ed/ing allowances; new test compaction_strong_markers_require_token_boundaries; fresh-project build (hexdump)"
+    },
+    {
+      "cycle": 487,
+      "date": "2026-12-10",
+      "project": "Roman-numeral converter CLI roman.py + tests from scratch",
+      "checker": "agent suite green (18 tests) plus hidden oracle checker: independent greedy encoder matched on boundary/subtractive cases, lowercase decode, 150 sampled values encode+decode both directions, leading-zero encode, every non-canonical decode class, encode/range errors, usage errors",
+      "result": "pass",
+      "perf_ms": 44189,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 36168,
+      "completion_tokens": 12073,
+      "cost_usd": 0,
+      "commit": "a02af11",
+      "features": "verify outcome line tiering: the tier machinery (token-boundary strong markers, token weak markers) hoisted to module-level decisive_marker_tier shared by decisive-segment picking and verify_outcome_line, which now scans strong tier before weak so benign failsafe/todolist mentions in verify preamble cannot mask the real FAILED line in transcripts, cached-failure signatures, and lessons; is_decisive_line removed (tier>0 supersedes); new test verify_outcome_line_prefers_strong_over_benign_mentions; fresh-project build (roman converter)"
     }
   ]
 }

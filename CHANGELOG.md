@@ -8841,6 +8841,31 @@
   36304+14091, cached 29484) — PASS vs a
   hidden oracle checker (agent suite 28
   green). Scorecard: 479/487 projects.
+- Verify outcome line prefers strong tiers:
+  mapped from context-editing guidance
+  (primary context-editing docs, fetched
+  this cycle) — actively curating what
+  enters context beats clearing by volume.
+  The outcome line feeds transcripts, the
+  cached-failure signature, and lesson
+  detail, but it picked the first substring
+  decisive line, so a benign "failsafe mode
+  engaged" preamble masked the real FAILED
+  line below it. The tier machinery
+  (cycles 484-486) is now hoisted to a
+  shared `decisive_marker_tier`, and
+  `verify_outcome_line` scans strong tier
+  before weak, falling back to the first
+  line exactly as before. Test
+  `verify_outcome_line_prefers_strong_over_benign_mentions`
+  RED->GREEN. Suites: 364 default / 397 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 487
+  recorded: Roman-numeral converter CLI from
+  scratch (tools 6, errors 0, tok
+  36168+12073, cached 24492) — PASS vs a
+  hidden oracle checker (agent suite 18
+  green). Scorecard: 480/488 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

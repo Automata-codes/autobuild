@@ -2241,13 +2241,97 @@ fn normalize_cache_path(path: &str) -> &str {
     p
 }
 
-/// Lines that carry the outcome of a run/output (errors,
-/// failures, unresolved items) rather than preamble/filler.
-pub(crate) fn is_decisive_line(line: &str) -> bool {
+fn decisive_contains_token(l: &str, tok: &str) -> bool {
+    let mut from = 0usize;
+    while let Some(rel) = l[from..].find(tok) {
+        let start = from + rel;
+        let end = start + tok.len();
+        let before_ok = l[..start]
+            .chars()
+            .last()
+            .map(|c| !c.is_ascii_alphabetic())
+            .unwrap_or(true);
+        let after_ok = l[end..]
+            .chars()
+            .next()
+            .map(|c| !c.is_ascii_alphabetic())
+            .unwrap_or(true);
+        if before_ok && after_ok {
+            return true;
+        }
+        from = start + 1;
+    }
+    false
+}
+
+fn decisive_strong_marker(l: &str, tok: &str) -> bool {
+    // Token-boundary match with a trailing plural 's' or verb
+    // ending ('ed'/'ing') allowed ("errors:"/"FAILED" count,
+    // "errorless"/"failsafe" do not): benign mentions must not
+    // claim the strong tier. panic/assert stay substring-based
+    // in decisive_marker_tier so "panicked"/"AssertionError"
+    // lines still count.
+    let mut from = 0usize;
+    while let Some(rel) = l[from..].find(tok) {
+        let start = from + rel;
+        let end = start + tok.len();
+        let before_ok = l[..start]
+            .chars()
+            .last()
+            .map(|c| !c.is_ascii_alphabetic())
+            .unwrap_or(true);
+        let after: Vec<char> = l[end..].chars().take(4).collect();
+        let after_ok = if after.is_empty() {
+            true
+        } else if !after[0].is_ascii_alphabetic() {
+            true
+        } else if after[0] == 's' && (after.len() == 1 || !after[1].is_ascii_alphabetic()) {
+            true
+        } else if after.len() >= 2
+            && after[0] == 'e'
+            && after[1] == 'd'
+            && (after.len() == 2 || !after[2].is_ascii_alphabetic())
+        {
+            true
+        } else if after.len() >= 3
+            && after[0] == 'i'
+            && after[1] == 'n'
+            && after[2] == 'g'
+            && (after.len() == 3 || !after[3].is_ascii_alphabetic())
+        {
+            true
+        } else {
+            false
+        };
+        if before_ok && after_ok {
+            return true;
+        }
+        from = start + 1;
+    }
+    false
+}
+
+/// Decisive-signal tier for a line: 2 = strong (real failure),
+/// 1 = weak (standalone todo/fixme/unresolved marker), 0 = none.
+/// Shared by decisive-segment picking and verify outcome-line
+/// selection so both surfaces rank signals identically.
+pub(crate) fn decisive_marker_tier(line: &str) -> u8 {
     let l = line.to_lowercase();
-    ["error", "fail", "panic", "exception", "traceback", "unresolved", "todo", "fixme", "assert", "denied"]
+    if ["error", "fail", "exception", "traceback", "denied"]
         .iter()
-        .any(|t| l.contains(t))
+        .any(|t| decisive_strong_marker(&l, t))
+        || l.contains("panic")
+        || l.contains("assert")
+    {
+        2
+    } else if l.contains("unresolved")
+        || decisive_contains_token(&l, "todo")
+        || decisive_contains_token(&l, "fixme")
+    {
+        1
+    } else {
+        0
+    }
 }
 
 /// Decisive lines from the elided middle (errors, failures,
@@ -2267,98 +2351,6 @@ pub(crate) fn decisive_middle_segment(s: &str, budget: usize, count: usize) -> O
     // mentions, which also fire inside unrelated words), so a
     // flood of weak markers early in the middle cannot crowd out
     // the one real failure line later in the middle.
-    fn contains_token(l: &str, tok: &str) -> bool {
-        let mut from = 0usize;
-        while let Some(rel) = l[from..].find(tok) {
-            let start = from + rel;
-            let end = start + tok.len();
-            let before_ok = l[..start]
-                .chars()
-                .last()
-                .map(|c| !c.is_ascii_alphabetic())
-                .unwrap_or(true);
-            let after_ok = l[end..]
-                .chars()
-                .next()
-                .map(|c| !c.is_ascii_alphabetic())
-                .unwrap_or(true);
-            if before_ok && after_ok {
-                return true;
-            }
-            from = start + 1;
-        }
-        false
-    }
-    fn strong_marker(l: &str, tok: &str) -> bool {
-        // Token-boundary match with a trailing plural 's' or
-        // verb ending ('ed'/'ing') allowed ("errors:"/"FAILED"
-        // count, "errorless"/"failsafe" do not):
-        // "failsafe"/"terror" mentions must not claim the strong
-        // tier. panic/assert stay substring-based below so
-        // "panicked" and "AssertionError" lines still count.
-        let mut from = 0usize;
-        while let Some(rel) = l[from..].find(tok) {
-            let start = from + rel;
-            let end = start + tok.len();
-            let before_ok = l[..start]
-                .chars()
-                .last()
-                .map(|c| !c.is_ascii_alphabetic())
-                .unwrap_or(true);
-            let after: Vec<char> = l[end..].chars().take(4).collect();
-            let after_ok = if after.is_empty() {
-                true
-            } else if !after[0].is_ascii_alphabetic() {
-                true
-            } else if after[0] == 's'
-                && (after.len() == 1 || !after[1].is_ascii_alphabetic())
-            {
-                true
-            } else if after.len() >= 2
-                && after[0] == 'e'
-                && after[1] == 'd'
-                && (after.len() == 2 || !after[2].is_ascii_alphabetic())
-            {
-                // FAILED / errored verb forms are real signals.
-                true
-            } else if after.len() >= 3
-                && after[0] == 'i'
-                && after[1] == 'n'
-                && after[2] == 'g'
-                && (after.len() == 3 || !after[3].is_ascii_alphabetic())
-            {
-                true
-            } else {
-                false
-            };
-            if before_ok && after_ok {
-                return true;
-            }
-            from = start + 1;
-        }
-        false
-    }
-    fn tier(line: &str) -> u8 {
-        let l = line.to_lowercase();
-        if ["error", "fail", "exception", "traceback", "denied"]
-            .iter()
-            .any(|t| strong_marker(&l, t))
-            || l.contains("panic")
-            || l.contains("assert")
-        {
-            2
-        } else if l.contains("unresolved")
-            || contains_token(&l, "todo")
-            || contains_token(&l, "fixme")
-        {
-            // Weak markers must stand as tokens: "todolist" or
-            // "xtodo" mentions are not action markers and must
-            // not spend decisive-segment budget.
-            1
-        } else {
-            0
-        }
-    }
     let mut picked: Vec<String> = Vec::new();
     let mut picked_chars = 0usize;
     let mut seg_len = 0usize;
@@ -2368,7 +2360,7 @@ pub(crate) fn decisive_middle_segment(s: &str, budget: usize, count: usize) -> O
             let chunk_len = chunk.chars().count();
             let line = chunk.trim_end_matches(['\n', '\r']);
             let in_middle = start >= head_end && start + chunk_len <= tail_start;
-            if in_middle && tier(line) == want {
+            if in_middle && decisive_marker_tier(line) == want {
                 let line_len = line.chars().count();
                 if picked.is_empty() && line_len > cap {
                     // One oversized decisive line: keep its prefix
@@ -3105,9 +3097,15 @@ fn first_line(s: &str) -> String {
 /// and buries the failure later; transcript/signature summaries
 /// built from line one alone hid exactly what failed.
 fn verify_outcome_line(output: &str) -> String {
-    for line in output.lines() {
-        if is_decisive_line(line) {
-            return first_line(line);
+    // Strong tier anywhere in the output beats a weak/benign
+    // mention earlier: the outcome line feeds transcripts, the
+    // cached-failure signature, and lesson detail, so a benign
+    // "failsafe mode engaged" preamble must not mask FAILED.
+    for want in [2u8, 1u8] {
+        for line in output.lines() {
+            if decisive_marker_tier(line) == want {
+                return first_line(line);
+            }
         }
     }
     first_line(output)
@@ -7199,6 +7197,20 @@ mod tests {
         let capped = verify_outcome_line(&long);
         assert!(capped.starts_with("ERROR:"), "{capped}");
         assert!(capped.chars().count() <= 230, "outcome line unbounded: {}", capped.chars().count());
+    }
+
+    #[test]
+    fn verify_outcome_line_prefers_strong_over_benign_mentions() {
+        // The outcome line feeds transcripts, the cached-failure
+        // signature, and the lesson detail. First-match substring
+        // picking chose benign mentions ("failsafe mode engaged")
+        // over the real FAILED line below them. Strong tier wins
+        // wherever it appears; weak tier (standalone markers
+        // only) is the fallback before the first line.
+        let out = "running tests\nfailsafe mode engaged\ntest parser ... FAILED\n";
+        assert_eq!(verify_outcome_line(out), "test parser ... FAILED");
+        let weak_only = "running tests\ntodolist reviewed\nTODO: actual marker\n";
+        assert_eq!(verify_outcome_line(weak_only), "TODO: actual marker");
     }
 
     #[test]
