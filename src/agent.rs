@@ -389,8 +389,9 @@ impl<'a> Agent<'a> {
         let mut list_depth: Option<usize> = None;
         let mut list_depth_err: Option<String> = None;
         let mut list_include: Option<String> = None;
+        let mut list_exclude: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..2 {
+        for _ in 0..3 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -433,6 +434,17 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_exclude.is_none() {
+                if let Some(v) = last.strip_prefix("exclude=") {
+                    list_exclude = Some(v.to_string());
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -458,6 +470,7 @@ impl<'a> Agent<'a> {
             || list_depth.is_some()
             || list_depth_err.is_some()
             || list_include.is_some()
+            || list_exclude.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -556,9 +569,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref()) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref()) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -587,6 +600,13 @@ impl<'a> Agent<'a> {
                         if let Some(p) = &list_include {
                             body.push_str(&format!(
                                 "\n[skipped {include_skipped} file(s) not matching include pattern {p:?}; pass a wider pattern or omit include]"
+                            ));
+                        }
+                    }
+                    if exclude_skipped > 0 {
+                        if let Some(p) = &list_exclude {
+                            body.push_str(&format!(
+                                "\n[skipped {exclude_skipped} entrie(s) matching exclude pattern {p:?}; pass a narrower pattern or omit exclude]"
                             ));
                         }
                     }
@@ -2347,7 +2367,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "write_file" | "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all"],
@@ -2402,6 +2422,12 @@ impl<'a> Agent<'a> {
                         "include",
                         "{\"include\":\"*.rs\"}",
                     )?;
+                    let exclude = typed_string_arg(
+                        args,
+                        "list_files",
+                        "exclude",
+                        "{\"exclude\":\"*.txt\"}",
+                    )?;
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let depth_opt = if let Some(d) = depth {
@@ -2411,12 +2437,13 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
                             depth_opt,
                             include.as_deref(),
+                            exclude.as_deref(),
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -2441,6 +2468,13 @@ impl<'a> Agent<'a> {
                         if let Some(p) = &include {
                             body.push_str(&format!(
                                 "\n[skipped {include_skipped} file(s) not matching include pattern {p:?}; pass a wider pattern or omit include]"
+                            ));
+                        }
+                    }
+                    if exclude_skipped > 0 {
+                        if let Some(p) = &exclude {
+                            body.push_str(&format!(
+                                "\n[skipped {exclude_skipped} entrie(s) matching exclude pattern {p:?}; pass a narrower pattern or omit exclude]"
                             ));
                         }
                     }
@@ -9411,6 +9445,63 @@ mod tests {
     }
 
     #[test]
+    fn list_files_exclude_argument() {
+        // Exclude-glob listing (cycle 565): entries whose
+        // name matches the glob are skipped (the complement
+        // of include, applied after it), disclosed by a
+        // marker; malformed arguments refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-listexclagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/c.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/d.txt"), "x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(
+            &call(r#"{"exclude":"*.txt"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("a.rs"), "kept rs entry missing:\n{out}");
+        assert!(out.contains("c.rs"), "kept nested rs missing:\n{out}");
+        assert!(!out.contains("b.txt"), "excluded txt listed:\n{out}");
+        assert!(out.contains("matching exclude pattern"), "exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"include":"*.rs","exclude":"c.rs"}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("a.rs"), "include-surviving entry missing:\n{out}");
+        assert!(!out.contains("sub/c.rs"), "include+exclude precedence wrong:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"exclude":5}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("invalid arg: exclude"), "wrong-type exclude not refused:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"exclude":"["}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("exclude"), "unterminated glob not refused by name:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_include_argument() {
         // Include-glob listing (cycle 564): only entries
         // whose name matches the glob are listed (the same
@@ -11703,6 +11794,37 @@ mod tests {
         let r = agent.run("list target", true);
         let out = r.tool_output.clone().unwrap_or_default();
         assert!(out.contains("gen.txt"), "scoped direct list failed:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_exclude_token() {
+        // Direct-grammar exclude= parity for list (cycle
+        // 565): a trailing exclude=<glob> token skips
+        // matching entry names.
+        let dir = std::env::temp_dir().join(format!("ab-listdirectexcl-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.rs"), "x\n").unwrap();
+        std::fs::write(dir.join("b.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("sub/c.rs"), "x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list exclude=*.txt", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("a.rs"), "direct list exclude= kept entry missing:\n{out}");
+        assert!(out.contains("c.rs"), "direct list exclude= nested kept missing:\n{out}");
+        assert!(!out.contains("b.txt"), "direct list exclude= listed txt:\n{out}");
+        assert!(
+            r.summary.contains("3 entries"),
+            "direct list exclude= summary count wrong:\n{}",
+            r.summary
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

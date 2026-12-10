@@ -8103,6 +8103,21 @@
       "cost_usd": 0,
       "commit": "4557711",
       "features": "list_files gains include-glob filter: optional include on agent+MCP list plus trailing include=<glob> token on the direct list grammar (either order with depth=), listing only entries whose NAME matches the glob (the same basename glob as grep include, cycles 560-563, now applied to files and directories alike in the new list_files_capped_filtered seam; the unfiltered capped/shallow listings delegate to it unchanged); exclusions disclosed by a marker naming the pattern; empty/unterminated patterns refuse by name. Schema property, description, and /tools syntax updated. Tests list_include_option, list_files_include_argument, list_include_tool, direct_list_include_token RED->GREEN; fresh-project build (duration parser/formatter CLI)"
+    },
+    {
+      "cycle": 565,
+      "date": "2026-12-10",
+      "project": "SemVer CLI semver.py (check/compare/bump) + tests from scratch",
+      "checker": "agent suite green (23 tests) plus hidden oracle checker implementing the fetched SemVer 2.0.0 spec (semver.org): the canonical precedence chain pairwise in both directions, build-metadata equality, numeric-vs-alphanumeric identifier rules, validity edges (leading zeros in core/pre-release, empty identifiers, hyphen identifiers, huge components), bumps incl. from pre-release+build, and 80 randomized valid versions plus 150 mutations with oracle-decided validity",
+      "result": "pass",
+      "perf_ms": 120510,
+      "tools": 9,
+      "tool_errors": 0,
+      "prompt_tokens": 95813,
+      "completion_tokens": 29984,
+      "cost_usd": 0,
+      "commit": "4893ce7",
+      "features": "list_files gains exclude-glob filter: optional exclude on agent+MCP list plus trailing exclude=<glob> token on the direct grammar (any order with depth=/include=), skipping entries whose NAME matches the glob after include filtering (fixed precedence mirroring grep cycles 560/561, extending list_files_capped_filtered with a sixth exact count); exclusions disclosed by their own marker; empty/unterminated patterns refuse by name. Schema property, description, and /tools syntax updated. Tests list_exclude_option, list_files_exclude_argument, list_exclude_tool, direct_list_exclude_token RED->GREEN (one assertion corrected where the marker legitimately names the excluded pattern); fresh-project build (SemVer CLI against the fetched semver.org 2.0.0 spec)"
     }
   ]
 }

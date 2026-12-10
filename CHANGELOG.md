@@ -11121,6 +11121,40 @@
   dialects incl. randomized round-trips and
   mutation-invalid cases).
   Scorecard: 556/565 projects.
+- `list_files` gains exclude-glob filter:
+  mapped from the GNU `--exclude` basename
+  glob (man7.org, fetched cycle 556;
+  name-exclusion listing also verified
+  locally against `find ! -name`). Agent
+  and MCP list now accept `exclude` and the
+  direct grammar a trailing `exclude=<glob>`
+  token (any order with `depth=`/`include=`):
+  entries whose NAME matches are skipped
+  after include filtering (fixed precedence
+  mirroring grep, extending
+  `list_files_capped_filtered` with a sixth
+  exact count), disclosed by their own
+  marker, with empty/unterminated patterns
+  refusing by name. Schema property,
+  description, and `/tools` syntax updated.
+  Tests `list_exclude_option`,
+  `list_files_exclude_argument`,
+  `list_exclude_tool`, and
+  `direct_list_exclude_token` RED->GREEN
+  (one assertion corrected where the marker
+  legitimately names the excluded pattern).
+  Suites: 490 default / 523 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 565
+  recorded: SemVer CLI from scratch against
+  the fetched semver.org 2.0.0 spec (tools
+  9, errors 0, tok 95813+29984, cached
+  77832) — PASS vs a hidden oracle checker
+  (agent suite 23 green; canonical
+  precedence chain pairwise, build-equality,
+  validity edges incl. 80 randomized valid
+  versions and 150 mutations).
+  Scorecard: 557/566 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
