@@ -509,9 +509,21 @@ pub fn edit_replace(
     }
     use std::io::Read as _;
     let mut text = String::new();
-    file.take(EDIT_CAP + 1)
-        .read_to_string(&mut text)
-        .map_err(ToolError::Io)?;
+    // read_to_string rejects invalid UTF-8 with an opaque io
+    // error. Name the real problem and the remedies (convert,
+    // or rewrite wholesale) instead: the file is untouched on
+    // either path, and valid UTF-8 (even containing NULs)
+    // round-trips byte-exactly through the edit below.
+    match file.take(EDIT_CAP + 1).read_to_string(&mut text) {
+        Ok(_) => {}
+        Err(e) if e.kind() == std::io::ErrorKind::InvalidData => {
+            return Err(ToolError::Denied(format!(
+                "edit refused: {} is not valid UTF-8 and cannot be edited as text without corrupting bytes; convert it to UTF-8 first (e.g. with iconv via run_shell) or rewrite it wholesale with write_file",
+                path.display()
+            )));
+        }
+        Err(e) => return Err(ToolError::Io(e)),
+    }
     if text.len() as u64 > EDIT_CAP {
         return Err(ToolError::Denied(format!(
             "edit refused: {} is over the 16MiB edit cap (whole-file edits are bounded; read_range to inspect, or rewrite the file in parts with write_file)",
@@ -1934,6 +1946,30 @@ mod tests {
             .to_string();
         assert!(err.contains("16MiB"), "no size-cap refusal: {err}");
         assert_eq!(read_file(&dir, "big.txt", 6).unwrap(), "hello\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn edit_refuses_invalid_utf8_actionably() {
+        // Guardrail on a write-capable tool: a non-UTF-8 target
+        // (latin-1 text) failed with an opaque io error that
+        // names neither the problem nor the remedy. Refuse by
+        // name with the conversion path, file untouched. Valid
+        // UTF-8 containing NUL still edits byte-exactly.
+        let dir = std::env::temp_dir().join(format!("ab-editutf8-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let latin1: &[u8] = b"caf\xe9 value\n";
+        std::fs::write(dir.join("latin.txt"), latin1).unwrap();
+        let err = edit_replace(&dir, "latin.txt", "value", "amount", true, false)
+            .unwrap_err()
+            .to_string();
+        assert!(err.contains("not valid UTF-8"), "refusal unnamed: {err}");
+        assert!(err.contains("iconv") && err.contains("write_file"), "remedy unnamed: {err}");
+        assert_eq!(std::fs::read(dir.join("latin.txt")).unwrap(), latin1, "file mutated on refusal");
+        std::fs::write(dir.join("nul.txt"), b"a\0b value\n").unwrap();
+        let (_p, n) = edit_replace(&dir, "nul.txt", "value", "amount", true, false).unwrap();
+        assert_eq!(n, 1);
+        assert_eq!(std::fs::read(dir.join("nul.txt")).unwrap(), b"a\0b amount\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

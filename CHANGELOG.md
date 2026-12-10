@@ -7753,6 +7753,33 @@
   PASS vs a hidden precedence oracle (canonical
   chain all-pairs; agent suite 22 green).
   Scorecard: 438/446 projects.
+- Edit refuses invalid UTF-8 actionably:
+  mapped from agent guardrails guidance
+  (provider practical guide to building
+  agents, fetched this cycle) — safeguards
+  are layered deterministic protections at
+  the tool boundary, rated by reversibility;
+  a write-capable tool must refuse safely
+  by name. edit_replace already read via
+  read_to_string (no silent corruption), but
+  a latin-1 target surfaced an opaque
+  "io error: stream did not contain valid
+  UTF-8" naming neither problem nor remedy.
+  Decode failures now map to a named refusal
+  (convert with iconv via run_shell, or
+  rewrite wholesale with write_file) with
+  the file untouched; valid UTF-8 including
+  NUL bytes still edits byte-exactly. Test
+  `edit_refuses_invalid_utf8_actionably`
+  RED->GREEN. Suites: 330 default / 358 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 446
+  recorded: exact-cent expense splitter CLI
+  from scratch (tools 7, errors 0, tok
+  51454+15353, cached 41888) — PASS vs a
+  hidden Fraction oracle (60 randomized
+  splits; agent suite green). Scorecard:
+  439/447 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

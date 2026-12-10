@@ -6318,6 +6318,21 @@
       "cost_usd": 0,
       "commit": "6ecae16",
       "features": "paged read refuses binary (cycle 436 parity for the model path): read_range_capped now probes the first window with the shared binary_refusal and refuses NUL content at any offset instead of lossy garble; lossy NUL-free text unchanged. Tool descriptions completed per define-tools guidance: list_files (sorted/cap markers/skipped dirs), read_file (binary refusal+continuation), write_file (approval/parents/atomic), run_shell ([exit N] footer/decisive excerpt) now state returns and caveats; fresh-project build (semver CLI)"
+    },
+    {
+      "cycle": 446,
+      "date": "2026-12-09",
+      "project": "Exact-cent expense splitter CLI split.py + tests from scratch",
+      "checker": "agent suite green plus hidden Fraction oracle: equal/weighted/percent modes exact incl indivisible cents and remainder ties to lowest index, zero total, single recipient, 60 randomized splits matched exactly with shares summing to total, every error class (bad totals incl 3dp/exponent/text, bad n, bad weights, percents not summing to 100, arg errors)",
+      "result": "pass",
+      "perf_ms": 78767,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 51454,
+      "completion_tokens": 15353,
+      "cost_usd": 0,
+      "commit": "b152f0c",
+      "features": "edit refuses invalid UTF-8 actionably: read_to_string decode failure now maps to a named Denied refusal (convert with iconv via run_shell, or rewrite wholesale with write_file) instead of an opaque io error, file untouched; valid UTF-8 incl NUL bytes still edits byte-exactly; new test edit_refuses_invalid_utf8_actionably; fresh-project build (expense splitter)"
     }
   ]
 }
