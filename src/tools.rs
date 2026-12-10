@@ -1099,6 +1099,13 @@ pub fn run_shell_status_in(
     let err = read_bounded_capture(&err_path);
     // TempFiles guard removes both captures on drop (all paths).
     if !err.is_empty() {
+        // Label the merged stderr section: raw concatenation
+        // glued stderr onto a newline-less stdout tail and hid
+        // which lines were diagnostics.
+        if !s.is_empty() && !s.ends_with('\n') {
+            s.push('\n');
+        }
+        s.push_str("[stderr]\n");
         s.push_str(&err);
     }
     if timed_out {
@@ -1533,6 +1540,34 @@ mod tests {
         assert!(out.starts_with('H'), "head lost");
         assert!(out.contains("TTT"), "tail lost");
         assert!(out.len() < 40_000, "readback unbounded: {} bytes", out.len());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn shell_readback_labels_stderr_section() {
+        // Stdout and stderr captures were concatenated raw: with
+        // no trailing newline on stdout, stderr glued onto the
+        // last stdout line, and stream provenance was invisible
+        // either way (which lines were diagnostics?). The merged
+        // result labels the stderr section; stdout-only results
+        // are unchanged.
+        let dir = std::env::temp_dir().join(format!("ab-shellstderr-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let (out, code) = run_shell_status(
+            &dir,
+            "printf 'out-line'; printf 'err-line\\n' >&2; exit 3",
+            true,
+            30,
+        )
+        .unwrap();
+        assert_eq!(code, Some(3));
+        assert!(
+            out.contains("out-line\n[stderr]\nerr-line\n[exit 3]"),
+            "stderr section unlabelled or glued:\n{out:?}"
+        );
+        let (out2, code2) = run_shell_status(&dir, "printf 'only-out\\n'", true, 30).unwrap();
+        assert_eq!(code2, Some(0));
+        assert_eq!(out2, "only-out\n[exit 0]\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

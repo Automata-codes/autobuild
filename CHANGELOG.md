@@ -9146,6 +9146,28 @@
   78002+17736, cached 66196) — PASS vs a
   hidden checker over real HTTP (agent suite
   40 green). Scorecard: 491/499 projects.
+- Shell readback labels the stderr section:
+  mapped from Terminal-Bench (task-suite
+  README, fetched this cycle) — agents work
+  in real terminal environments where
+  stdout/stderr provenance matters. Autobuild
+  merged stdout and stderr captures raw:
+  with no trailing newline on stdout, stderr
+  glued onto the last stdout line, and
+  either way the model could not tell which
+  lines were diagnostics. The merged result
+  now inserts a `[stderr]` marker line
+  (newline-separated) before stderr content;
+  stdout-only results are byte-unchanged.
+  Test `shell_readback_labels_stderr_section`
+  RED->GREEN. Suites: 371 default / 404 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 499
+  recorded: strict CSV statistics CLI from
+  scratch (tools 5, errors 0, tok
+  29492+17765, cached 23608) — PASS vs a
+  hidden oracle checker (agent suite 22
+  green). Scorecard: 492/500 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

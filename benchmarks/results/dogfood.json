@@ -7113,6 +7113,21 @@
       "cost_usd": 0,
       "commit": "3693600",
       "features": "Django label verdicts are last-match-wins: django_labels_all_passed now takes the final verdict per label instead of the first regex match, matching JUnit repeated-testcase semantics (last entry wins) so a duplicated/rerun label ending in FAIL cannot pass on an earlier ok (and a final ok passes); new test test_repeated_label_last_verdict_wins; bench unit tests 44->45 green; fresh-project build (http JSON API server)"
+    },
+    {
+      "cycle": 499,
+      "date": "2026-12-10",
+      "project": "Strict CSV statistics CLI csvstat.py + tests from scratch",
+      "checker": "agent suite green (22 tests) plus hidden oracle checker: independent csv/regex oracle matched exact output on handcrafted tables (mixed types, missing, negatives, leading zeros, quoted commas, header-only, blank lines) and 50 randomized tables; all structural rejections, file errors, arg errors and -- separator verified",
+      "result": "pass",
+      "perf_ms": 48136,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 29492,
+      "completion_tokens": 17765,
+      "cost_usd": 0,
+      "commit": "d589edd",
+      "features": "shell readback labels the stderr section: merged stdout+stderr results now insert a [stderr] marker line (with newline separation) before stderr content instead of raw concatenation that glued stderr onto a newline-less stdout tail and hid stream provenance; stdout-only results byte-unchanged; new test shell_readback_labels_stderr_section; fresh-project build (csv statistics CLI)"
     }
   ]
 }
