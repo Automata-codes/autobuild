@@ -105,23 +105,25 @@ pub fn render_turn_to<W: std::io::Write>(
         "  {}",
         theme::paint(theme::ACCENT_STRONG, &strip_terminal_controls(&result.summary))
     )?;
-    writeln!(
-        writer,
-        "  {}",
-        theme::paint(
-            theme::TEXT_FAINT,
-            &format!(
-                "perf {}ms · tools {} · provider {} · tok {}+{} ${:.4} cached {}",
-                result.elapsed_ms,
-                result.tool_calls,
-                result.provider_name,
-                result.prompt_tokens,
-                result.completion_tokens,
-                result.cost_usd,
-                result.cached_tokens
-            )
-        )
-    )
+    // Reasoning tokens are a billed subset of completion tokens;
+    // name them only when the provider reported any, so the
+    // zero case keeps the long-standing perf-line shape.
+    let perf = format!(
+        "perf {}ms · tools {} · provider {} · tok {}+{} ${:.4} cached {}",
+        result.elapsed_ms,
+        result.tool_calls,
+        result.provider_name,
+        result.prompt_tokens,
+        result.completion_tokens,
+        result.cost_usd,
+        result.cached_tokens
+    );
+    let perf = if result.reasoning_tokens > 0 {
+        format!("{perf} reasoning {}", result.reasoning_tokens)
+    } else {
+        perf
+    };
+    writeln!(writer, "  {}", theme::paint(theme::TEXT_FAINT, &perf))
 }
 
 pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
@@ -934,6 +936,7 @@ mod tests {
             prompt_tokens: 10,
             completion_tokens: 5,
             cached_tokens: 0,
+            reasoning_tokens: 0,
             cost_usd: 0.0,
         };
         let mut buf: Vec<u8> = Vec::new();
@@ -973,6 +976,7 @@ mod tests {
             prompt_tokens: 10,
             completion_tokens: 5,
             cached_tokens: 0,
+            reasoning_tokens: 0,
             cost_usd: 0.0,
         };
         let mut sink = BrokenWriter;

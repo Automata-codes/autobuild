@@ -27,6 +27,10 @@ pub struct AssistantReply {
     pub prompt_tokens: u64,
     pub completion_tokens: u64,
     pub cached_tokens: u64,
+    /// Reasoning tokens: a billed subset of `completion_tokens`
+    /// reported in the usage details objects. Zero when the
+    /// provider does not report them.
+    pub reasoning_tokens: u64,
     pub cost_usd: f64,
     /// Provider finish reason ("stop"/"length"/"tool_calls"/...),
     /// when the payload carries one. `length` + empty content is
@@ -42,6 +46,7 @@ impl AssistantReply {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
+            reasoning_tokens: 0,
             cost_usd: 0.0,
             finish_reason: None,
         }
@@ -456,6 +461,14 @@ fn cached_tokens_from_usage(usage: &serde_json::Value) -> u64 {
         .unwrap_or(0)
 }
 
+#[cfg(feature = "http")]
+fn reasoning_tokens_from_usage(usage: &serde_json::Value) -> u64 {
+    usage_u64_opt(&usage["completion_tokens_details"]["reasoning_tokens"])
+        .or_else(|| usage_u64_opt(&usage["output_tokens_details"]["reasoning_tokens"]))
+        .or_else(|| usage_u64_opt(&usage["reasoning_tokens"]))
+        .unwrap_or(0)
+}
+
 /// Parse one chat-completions response body. Errors (invalid JSON,
 /// provider error payload) are returned for the caller to retry
 /// like transient transport failures — a truncated 200 body must
@@ -556,6 +569,7 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
             .or_else(|| usage_u64_opt(&value["usage"]["eval_count"]))
             .unwrap_or(0),
         cached_tokens: cached_tokens_from_usage(&value["usage"]),
+        reasoning_tokens: reasoning_tokens_from_usage(&value["usage"]),
         cost_usd: usage_f64(&value["usage"]["cost"]),
         finish_reason: value["choices"][0]["finish_reason"]
             .as_str()
@@ -906,7 +920,7 @@ fn http_chat(
     let mut length_retried = false;
     // Usage spent on a length-exhausted first attempt is added
     // back into the retry's reply so accounting stays honest.
-    let mut spent = (0u64, 0u64, 0u64, 0.0f64);
+    let mut spent = (0u64, 0u64, 0u64, 0.0f64, 0u64);
 
     // Retry transient failures with backoff (3 attempts total).
     let mut last_err = String::new();
@@ -960,6 +974,7 @@ fn http_chat(
                             spent.0 = spent.0.saturating_add(reply.prompt_tokens);
                             spent.1 = spent.1.saturating_add(reply.completion_tokens);
                             spent.2 = spent.2.saturating_add(reply.cached_tokens);
+                            spent.4 = spent.4.saturating_add(reply.reasoning_tokens);
                             spent.3 = if spent.3.is_finite() && reply.cost_usd.is_finite() {
                                 spent.3 + reply.cost_usd
                             } else {
@@ -978,11 +993,13 @@ fn http_chat(
                                 None => break,
                             }
                         }
-                        if spent != (0, 0, 0, 0.0) {
+                        if spent != (0, 0, 0, 0.0, 0) {
                             reply.prompt_tokens = reply.prompt_tokens.saturating_add(spent.0);
                             reply.completion_tokens =
                                 reply.completion_tokens.saturating_add(spent.1);
                             reply.cached_tokens = reply.cached_tokens.saturating_add(spent.2);
+                            reply.reasoning_tokens =
+                                reply.reasoning_tokens.saturating_add(spent.4);
                             reply.cost_usd =
                                 if reply.cost_usd.is_finite() && spent.3.is_finite() {
                                     reply.cost_usd + spent.3
@@ -2186,6 +2203,37 @@ mod tests {
         assert_eq!(r4.prompt_tokens, 11, "input_tokens fallback lost");
         assert_eq!(r4.completion_tokens, 7, "output_tokens fallback lost");
         assert_eq!(r4.cached_tokens, 3, "prompt_eval_cached_count lost");
+        // Reasoning tokens are a billed subset of completion
+        // tokens reported in the details objects (Chat
+        // Completions: completion_tokens_details, Responses:
+        // output_tokens_details). Discarding them hides where
+        // the completion budget went.
+        let body5 = serde_json::json!({
+            "choices": [{"message": {"content": "hi", "tool_calls": []}}],
+            "usage": {
+                "prompt_tokens": 100,
+                "completion_tokens": 1186,
+                "completion_tokens_details": {"reasoning_tokens": 1024}
+            }
+        })
+        .to_string();
+        assert_eq!(
+            parse_chat_response(&body5).unwrap().reasoning_tokens,
+            1024
+        );
+        let body6 = serde_json::json!({
+            "choices": [{"message": {"content": "hi", "tool_calls": []}}],
+            "usage": {
+                "input_tokens": 75,
+                "output_tokens": 1186,
+                "output_tokens_details": {"reasoning_tokens": 1024}
+            }
+        })
+        .to_string();
+        assert_eq!(
+            parse_chat_response(&body6).unwrap().reasoning_tokens,
+            1024
+        );
     }
 
     #[cfg(feature = "http")]

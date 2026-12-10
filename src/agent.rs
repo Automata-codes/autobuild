@@ -33,6 +33,7 @@ pub struct TurnResult {
     pub prompt_tokens: u64,
     pub completion_tokens: u64,
     pub cached_tokens: u64,
+    pub reasoning_tokens: u64,
     pub cost_usd: f64,
 }
 
@@ -288,7 +289,7 @@ impl<'a> Agent<'a> {
         } else {
             None
         };
-        let mut usage = (0u64, 0u64, 0.0f64, 0u64);
+        let mut usage = (0u64, 0u64, 0.0f64, 0u64, 0u64);
         let (summary, tool_output) = if is_list_cmd {
             plan.push("Inspect workspace tree (read-only)".into());
             tool_calls = 1;
@@ -561,6 +562,7 @@ impl<'a> Agent<'a> {
             prompt_tokens: usage.0,
             completion_tokens: usage.1,
             cached_tokens: usage.3,
+            reasoning_tokens: usage.4,
             cost_usd: usage.2,
         }
     }
@@ -572,7 +574,7 @@ impl<'a> Agent<'a> {
         prompt: &str,
         approved: bool,
         plan: &mut Vec<String>,
-    ) -> (String, Option<String>, usize, (u64, u64, f64, u64)) {
+    ) -> (String, Option<String>, usize, (u64, u64, f64, u64, u64)) {
         let ws = self.cfg.workspace.clone();
         let system = SYSTEM_PROMPT_TEMPLATE.replace("{workspace}", &ws.display().to_string());
         // End-of-session notes hygiene (cycle 304): when NOTES.md
@@ -705,7 +707,7 @@ impl<'a> Agent<'a> {
         let mut cache: HashMap<String, String> = HashMap::new();
         let mut transcript: Vec<String> = Vec::new();
         let mut executed = 0usize;
-        let mut usage = (0u64, 0u64, 0.0f64, 0u64);
+        let mut usage = (0u64, 0u64, 0.0f64, 0u64, 0u64);
         let mut mutations = 0usize;
         // Successful non-exploratory shell runs: the workspace may
         // have changed (printf >, codegen, python fix script), so
@@ -828,6 +830,7 @@ impl<'a> Agent<'a> {
             let cost = usage.2 + reply.cost_usd;
             usage.2 = if cost.is_finite() { cost } else { f64::MAX };
             usage.3 = usage.3.saturating_add(reply.cached_tokens);
+            usage.4 = usage.4.saturating_add(reply.reasoning_tokens);
             if !(reply.content.trim().is_empty() && reply.tool_calls.is_empty()) {
                 empty_streak = 0;
             }
@@ -3256,6 +3259,7 @@ mod tests {
                 prompt_tokens: 0,
                 completion_tokens: 0,
                 cached_tokens: 0,
+                reasoning_tokens: 0,
                 cost_usd: 0.0,
                 finish_reason: None,
             }
@@ -3345,6 +3349,7 @@ mod tests {
                     prompt_tokens: 0,
                     completion_tokens: 0,
                     cached_tokens: 0,
+                    reasoning_tokens: 0,
                     cost_usd: 0.0, finish_reason: None,
                 })
             } else {
@@ -3400,6 +3405,7 @@ mod tests {
                 prompt_tokens: 0,
                 completion_tokens: 0,
                 cached_tokens: 0,
+                reasoning_tokens: 0,
                 cost_usd: 0.0, finish_reason: None,
             })
         }
@@ -3452,6 +3458,7 @@ mod tests {
                 prompt_tokens: 0,
                 completion_tokens: 0,
                 cached_tokens: 0,
+                reasoning_tokens: 0,
                 cost_usd: 0.0, finish_reason: None,
             })
         }
@@ -3542,6 +3549,7 @@ mod tests {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
+            reasoning_tokens: 0,
             cost_usd: 0.0, finish_reason: None,
         }
     }
@@ -3557,6 +3565,7 @@ mod tests {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
+            reasoning_tokens: 0,
             cost_usd: 0.0, finish_reason: None,
         }
     }
@@ -3622,6 +3631,7 @@ mod tests {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
+            reasoning_tokens: 0,
             cost_usd: 0.0,
             finish_reason: None,
         };
@@ -3670,6 +3680,7 @@ mod tests {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
+            reasoning_tokens: 0,
             cost_usd: 0.0,
             finish_reason: None,
         };
@@ -3722,6 +3733,7 @@ mod tests {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
+            reasoning_tokens: 0,
             cost_usd: 0.0,
             finish_reason: None,
         };
@@ -3770,6 +3782,7 @@ mod tests {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
+            reasoning_tokens: 0,
             cost_usd: 0.0,
             finish_reason: None,
         };
@@ -3821,6 +3834,7 @@ mod tests {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
+            reasoning_tokens: 0,
             cost_usd: 0.0,
             finish_reason: None,
         };
@@ -3873,6 +3887,7 @@ mod tests {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
+            reasoning_tokens: 0,
             cost_usd: 0.0,
             finish_reason: None,
         };
@@ -3958,6 +3973,7 @@ mod tests {
                 prompt_tokens: 0,
                 completion_tokens: 0,
                 cached_tokens: 0,
+                reasoning_tokens: 0,
                 cost_usd: 0.0,
                 finish_reason: None,
             }
@@ -4705,6 +4721,7 @@ mod tests {
                 prompt_tokens: 0,
                 completion_tokens: 0,
                 cached_tokens: 0,
+                reasoning_tokens: 0,
                 cost_usd: 0.0,
                 finish_reason: None,
             }
@@ -5332,6 +5349,7 @@ mod tests {
                     prompt_tokens: 0,
                     completion_tokens: 0,
                     cached_tokens: 0,
+                    reasoning_tokens: 0,
                     cost_usd: 0.0, finish_reason: None,
                 },
                 crate::provider::AssistantReply::text("Done."),
@@ -5442,6 +5460,7 @@ mod tests {
                     prompt_tokens: 10,
                     completion_tokens: 2,
                     cached_tokens: 42,
+                    reasoning_tokens: 0,
                     cost_usd: 0.0, finish_reason: None,
                 },
             ])),
@@ -5496,6 +5515,7 @@ mod tests {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
+            reasoning_tokens: 0,
             cost_usd: 0.0, finish_reason: None,
         };
         let msgs = run_script(vec![
@@ -5522,6 +5542,7 @@ mod tests {
             prompt_tokens: 0,
             completion_tokens: 0,
             cached_tokens: 0,
+            reasoning_tokens: 0,
             cost_usd: 0.0, finish_reason: None,
         };
         let msgs = run_script(vec![
@@ -6264,6 +6285,7 @@ mod tests {
             prompt_tokens: u64::MAX,
             completion_tokens: u64::MAX,
             cached_tokens: u64::MAX,
+            reasoning_tokens: u64::MAX,
             cost_usd: 1e308, finish_reason: None,
         };
         let mut second = huge();
@@ -6277,6 +6299,7 @@ mod tests {
         assert_eq!(r.prompt_tokens, u64::MAX, "prompt tokens wrapped");
         assert_eq!(r.completion_tokens, u64::MAX, "completion tokens wrapped");
         assert_eq!(r.cached_tokens, u64::MAX, "cached tokens wrapped");
+        assert_eq!(r.reasoning_tokens, u64::MAX, "reasoning tokens wrapped");
         assert!(r.cost_usd.is_finite(), "cost overflowed to infinity: {}", r.cost_usd);
         let _ = std::fs::remove_dir_all(&dir);
     }

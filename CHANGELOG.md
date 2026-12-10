@@ -7252,6 +7252,35 @@
   oracle (fold=0 DST gap/ambiguity both
   hemispheres; agent suite 29 green).
   Scorecard: 420/428 projects.
+- Reasoning-token accounting: mapped from the
+  frontier provider reasoning guide (fetched
+  this cycle) — reasoning models spend
+  reasoning tokens billed as output, reported
+  exactly in the usage details
+  (output_tokens_details.reasoning_tokens on
+  the Responses shape). Our parser discarded
+  that subset, so where the completion budget
+  went (385/386-era exhaustion diagnoses
+  included) was invisible. Details objects
+  now parse into `AssistantReply.reasoning_tokens`
+  with saturating accumulation through the
+  length-retry spent tuple and the agent loop
+  (saturation test extended); the perf line
+  appends `reasoning N` only when nonzero,
+  preserving the established shape otherwise,
+  and `run_bench` captures it per result.
+  Test extended RED->GREEN in
+  `parse_chat_response_usage_accepts_string_and_float_encodings`.
+  Suites unchanged: 316 default / 344 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 428
+  recorded: HTTP JSON notes API from scratch
+  (tools 10, errors 0, tok 81820+16890,
+  cached 59912, reasoning 8898 in the live
+  perf line) — PASS vs a hidden HTTP oracle
+  (CRUD, error classes, concurrency; agent
+  suite 31 green). Scorecard:
+  421/429 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

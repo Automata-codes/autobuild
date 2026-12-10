@@ -156,7 +156,7 @@ def strip_controls(text: str) -> str:
 
 
 PERF_RE = re.compile(
-    r"perf (\d+)ms · tools (\d+) · provider (\S+)(?: · tok (\d+)\+(\d+) \$([0-9.]+))?"
+    r"perf (\d+)ms · tools (\d+) · provider (\S+)(?: · tok (\d+)\+(\d+) \$([0-9.]+))?(?: reasoning (\d+))?"
 )
 
 
@@ -171,13 +171,15 @@ def parse_perf(agent_out: str) -> dict:
     matches = PERF_RE.findall(agent_out)
     if not matches:
         return {"tool_calls": 0, "prompt_tokens": 0,
-                "completion_tokens": 0, "cost_usd": 0.0}
+                "completion_tokens": 0, "cost_usd": 0.0,
+                "reasoning_tokens": 0}
     t = matches[-1]
     return {
         "tool_calls": int(t[1]),
         "prompt_tokens": int(t[3]) if t[3] else 0,
         "completion_tokens": int(t[4]) if t[4] else 0,
         "cost_usd": round(float(t[5]), 6) if t[5] else 0.0,
+        "reasoning_tokens": int(t[6]) if len(t) > 6 and t[6] else 0,
     }
 
 
@@ -378,6 +380,7 @@ def _run_task_body(task_id, args, task_dir, work, prompt, keep_workspace):
         "tool_calls": perf["tool_calls"],
         "prompt_tokens": perf["prompt_tokens"],
         "completion_tokens": perf["completion_tokens"],
+        "reasoning_tokens": perf["reasoning_tokens"],
         "cost_usd": perf["cost_usd"],
         "tool_errors": agent_out.count("ERROR:"),
         "agent_exit": agent_rc,

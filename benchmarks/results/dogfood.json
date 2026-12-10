@@ -6048,6 +6048,21 @@
       "cost_usd": 0,
       "commit": "2d15ab3",
       "features": "per-task bench limits: optional limits.json (timeout_sec/checker_timeout_sec/max_turns) validated fail-fast by name in run_bench, recorded per result; pilot limits for rust-bugfix (900s/20 turns); fresh-project build (timezone converter)"
+    },
+    {
+      "cycle": 428,
+      "date": "2026-12-09",
+      "project": "HTTP JSON notes API server notes_api.py + tests from scratch",
+      "checker": "agent suite green (31 tests) plus hidden oracle over real HTTP: CRUD + id monotonicity, every 400 class exact bodies with keys-before-fields order, 404/405 classes, unicode round-trip, 20 concurrent POSTs unique ids, sorted listing, CLI exit-2 cases",
+      "result": "pass",
+      "perf_ms": 82294,
+      "tools": 10,
+      "tool_errors": 0,
+      "prompt_tokens": 81820,
+      "completion_tokens": 16890,
+      "cost_usd": 0,
+      "commit": "4d66627",
+      "features": "reasoning-token accounting: usage details reasoning_tokens (completion/output details shapes) parsed into AssistantReply.reasoning_tokens with saturating retry-spent and loop accumulation; perf line appends reasoning N only when >0 (live dogfood showed reasoning 8898); run_bench PERF_RE captures reasoning_tokens per result; fresh-project build (HTTP notes API)"
     }
   ]
 }
