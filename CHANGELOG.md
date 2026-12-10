@@ -11887,6 +11887,32 @@
   checker (agent suite 45 green; exact
   output incl. 80 randomized blobs).
   Scorecard: 578/588 projects.
+- `/model` surfaces the sticky reasoning-
+  drop state: doctor marks it since cycle
+  587; the `/model` handler rendering was
+  extracted into
+  `model_line(cfg, effective_name,
+  reasoning_dropped)` (preserving the
+  cycle 121/126 unknown-provider and
+  unused-endpoint marks) and now appends
+  the same presence-only
+  `reasoning=dropped (sticky after empty
+  replies)` suffix when
+  `Agent::provider_reasoning_dropped` is
+  set. Test `model_line_marks_reasoning_dropped`
+  RED->GREEN; existing `/model` tests
+  unchanged green. Suites: 558 default /
+  592 http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood cycle
+  588 recorded: TOTP CLI from scratch
+  (tools 14, errors 0, tok 138575+24142,
+  cached 99428) — PASS vs a hidden oracle
+  checker (agent suite 27 green; computed
+  codes incl. 80 randomized cases; three
+  prompt vectors were SHA-256-column
+  values and the agent correctly followed
+  the specified SHA-1 algorithm instead).
+  Scorecard: 579/589 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -417,31 +417,10 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                 }
             }
             "/model" => {
-                // Endpoint is only dialed by an actual http
-                // provider (the effective name in parens);
-                // mark it unused for mock/error alike, as
-                // doctor does (cycle 126).
-                let endpoint_display =
-                    endpoint_display_for(&cfg.endpoint, agent.provider_name() == "http");
-                // Configured-name unknown mark, parity with
-                // doctor (cycle 121): "(error)" alone does not
-                // say which values are expected.
-                let provider_display = provider_display_for(&cfg.provider);
-                let provider_display = if matches!(
-                    crate::provider::normalize_provider_name(&cfg.provider).as_str(),
-                    "http" | "mock" | ""
-                ) {
-                    provider_display
-                } else {
-                    format!("{provider_display} (unknown: expected http or mock)")
-                };
                 if writeln!(
                     out,
-                    "  provider={} ({}) model={} endpoint={}",
-                    provider_display,
-                    clip_display_line(agent.provider_name(), 120),
-                    model_display_for(&cfg.model),
-                    endpoint_display
+                    "  {}",
+                    model_line(cfg, agent.provider_name(), agent.provider_reasoning_dropped())
                 )
                 .is_err()
                 {
@@ -891,6 +870,41 @@ fn provider_display_for(provider: &str) -> String {
 
 /// Model display for doctor//model: an empty/whitespace model
 /// renders as `(empty)` instead of a blank (endpoint parity).
+/// /model one-line rendering (cycles 126/121 marks plus
+/// the cycle-588 sticky reasoning-drop mark, presence-
+/// only like doctor's segments).
+fn model_line(cfg: &Config, effective_name: &str, reasoning_dropped: bool) -> String {
+    // Endpoint is only dialed by an actual http provider
+    // (the effective name in parens); mark it unused for
+    // mock/error alike, as doctor does (cycle 126).
+    let endpoint_display = endpoint_display_for(&cfg.endpoint, effective_name == "http");
+    // Configured-name unknown mark, parity with doctor
+    // (cycle 121): "(error)" alone does not say which
+    // values are expected.
+    let provider_display = provider_display_for(&cfg.provider);
+    let provider_display = if matches!(
+        crate::provider::normalize_provider_name(&cfg.provider).as_str(),
+        "http" | "mock" | ""
+    ) {
+        provider_display
+    } else {
+        format!("{provider_display} (unknown: expected http or mock)")
+    };
+    let reasoning_suffix = if reasoning_dropped {
+        " reasoning=dropped (sticky after empty replies)"
+    } else {
+        ""
+    };
+    format!(
+        "provider={} ({}) model={} endpoint={}{}",
+        provider_display,
+        clip_display_line(effective_name, 120),
+        model_display_for(&cfg.model),
+        endpoint_display,
+        reasoning_suffix
+    )
+}
+
 fn model_display_for(model: &str) -> String {
     if model.trim().is_empty() {
         "(empty)".to_string()
@@ -1220,6 +1234,19 @@ mod tests {
         let text = String::from_utf8_lossy(&out);
         assert!(text.contains("provider="), "doctor output lost: {text}");
         let _ = std::fs::remove_dir_all(&cfg.workspace);
+    }
+
+    #[test]
+    fn model_line_marks_reasoning_dropped() {
+        // /model parity for the sticky reasoning drop
+        // (cycle 588): doctor marks it since cycle 587;
+        // /model must say so too, presence-only.
+        let cfg = Config::default();
+        let line = model_line(&cfg, "http", true);
+        assert!(line.contains("reasoning=dropped"), "dropped unmarked in /model line: {line}");
+        assert!(line.contains("sticky"), "context unnamed: {line}");
+        let line = model_line(&cfg, "http", false);
+        assert!(!line.contains("reasoning="), "phantom reasoning mark: {line}");
     }
 
     #[test]

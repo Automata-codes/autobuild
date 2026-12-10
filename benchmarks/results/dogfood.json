@@ -8448,6 +8448,21 @@
       "cost_usd": 0,
       "commit": "e21a082",
       "features": "Doctor surfaces the sticky reasoning-drop state (cycle 587): Provider gains a default reasoning_dropped() (false), HttpProvider overrides it from the cycle-584 AtomicBool, Agent::provider_reasoning_dropped exposes it, and the REPL /doctor line appends a presence-only reasoning=dropped (sticky after empty replies) segment via doctor_with_usage when set - the degraded mode from cycle 584 is no longer silent in long sessions. Tests reasoning_drop_is_sticky_across_turns (trait readback asserts both triggers) and doctor_shows_reasoning_dropped_state RED->GREEN. Suites now 557 default / 591 http green; release http build ok; mock oracles OK then 0/2. Dogfood: strings extractor CLI (tools 6, errors 0, tok 56927+12446, cached 35128, reasoning 6622) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 588,
+      "date": "2026-12-10",
+      "project": "TOTP CLI totp.py (RFC 6238, period/digits params) + tests from scratch",
+      "checker": "agent suite green (27 tests) plus hidden oracle checker: independent hmac-SHA1 oracle matched computed codes on RFC 6238 times (8-digit and default 6-digit), period boundaries, 80 randomized secret/time/period/digits cases, and invalid secret/time/period/digits forms with stated validation order; honestly noted: three prompt vectors (46119246/90698825/35312132) are SHA-256-column values, agent computed true SHA-1 values (07081804/14050471/65353130) from the specified algorithm and flagged it, checker oracle computed rather than trusting literals; one checker oracle bug (dash-led first token is usage, not invalid secret) corrected with rerun",
+      "result": "pass",
+      "perf_ms": 97987,
+      "tools": 14,
+      "tool_errors": 0,
+      "prompt_tokens": 138575,
+      "completion_tokens": 24142,
+      "cost_usd": 0,
+      "commit": "ee63542",
+      "features": "/model surfaces the sticky reasoning-drop state (cycle 588): the /model handler rendering was extracted into model_line(cfg, effective_name, reasoning_dropped) preserving the cycle 121/126 marks, now appending a presence-only reasoning=dropped (sticky after empty replies) suffix when Agent::provider_reasoning_dropped is set (cycle 587 doctor parity). Test model_line_marks_reasoning_dropped RED->GREEN; existing /model tests unchanged green. Suites now 558 default / 592 http green; release http build ok; mock oracles OK then 0/2. Dogfood: TOTP CLI (tools 14, errors 0, tok 138575+24142, cached 99428, reasoning 17034) PASS vs hidden oracle"
     }
   ]
 }
