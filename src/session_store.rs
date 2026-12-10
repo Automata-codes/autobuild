@@ -140,11 +140,16 @@ impl SessionStore {
     /// file is still counted (not truncated). Startup display
     /// uses this so a huge transcript cannot tax every launch.
     /// True when every store operation will refuse: a symlinked
-    /// path component or a non-regular session file. Display
-    /// surfaces must say "blocked", not report a misleading
-    /// zero-entry count indistinguishable from an empty store.
+    /// path component, a non-regular session file, or an existing
+    /// file that cannot be opened (permission denied - the open
+    /// is only attempted after the non-regular/symlink checks
+    /// pass, so a FIFO can never block here). Display surfaces
+    /// must say "blocked", not report a misleading zero-entry
+    /// count indistinguishable from an empty store.
     pub fn blocked(&self) -> bool {
-        session_symlink_blocked(&self.path) || is_non_regular_path(&self.path)
+        session_symlink_blocked(&self.path)
+            || is_non_regular_path(&self.path)
+            || (self.path.exists() && std::fs::File::open(&self.path).is_err())
     }
 
     pub fn count_capped(&self, max_bytes: u64) -> (usize, bool) {
@@ -728,6 +733,33 @@ mod tests {
         assert!(recent2[11].1.starts_with("tail-11-"));
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn unreadable_store_is_blocked_not_empty() {
+        // A permission-denied (but regular) session file read
+        // as an empty store everywhere: doctor counted 0
+        // entries like a fresh workspace, traces exported
+        // empty, resume seeded nothing - indistinguishable
+        // from missing. blocked() must include unreadable
+        // existing files so every display surface names it.
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ab-sessperm-{}", std::process::id()));
+        let store = SessionStore::new(&dir);
+        store.append("user", "q").unwrap();
+        std::fs::set_permissions(&store.path, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::File::open(&store.path).is_ok() {
+            // Privileged (root): mode bits do not block reads.
+            let _ = std::fs::set_permissions(&store.path, std::fs::Permissions::from_mode(0o644));
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        assert!(store.blocked(), "unreadable existing store not blocked");
+        assert_eq!(store.export_lines(), Err("blocked"));
+        assert_eq!(store.count(), 0);
+        let _ = std::fs::set_permissions(&store.path, std::fs::Permissions::from_mode(0o644));
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

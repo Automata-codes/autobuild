@@ -10410,6 +10410,37 @@
   47092+28193, cached 23608) — PASS vs a
   hidden oracle checker (agent suite 23
   green). Scorecard: 535/544 projects.
+- Unreadable session stores are blocked,
+  not empty: mapped from the display-
+  honesty arc (cycles 336/387: blocked
+  stores must be named, never reported as
+  a misleading zero). `blocked()` covered
+  symlinked and non-regular paths, but a
+  permission-denied regular file slipped
+  past it — doctor counted 0 entries like
+  a fresh workspace, `/traces` exported
+  empty, and resume seeded nothing, all
+  indistinguishable from a missing store.
+  `blocked()` now also covers existing
+  files that cannot be opened, evaluated
+  only after the symlink/non-regular
+  checks so a FIFO can never block on
+  open; doctor, splash, and traces export
+  name it blocked via the existing seams.
+  Test `unreadable_store_is_blocked_not_empty`
+  RED->GREEN (privileged-root skip mirrors
+  the existing unreadable tests). Suites:
+  417 default / 450 http green; release
+  http build ok; mock bench with oracles
+  OK then 0/2. Dogfood cycle 544 recorded:
+  HOTP/TOTP generator CLI from scratch
+  (tools 10, errors 0, tok 86517+14552,
+  cached 74748) — PASS vs a hidden oracle
+  checker (agent suite 21 green; prompt
+  hedge derivation corrected by the agent
+  against its oracle, expected value
+  itself correct). Scorecard: 536/545
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

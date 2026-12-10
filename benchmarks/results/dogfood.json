@@ -7788,6 +7788,21 @@
       "cost_usd": 0,
       "commit": "ed43ea0",
       "features": "depth-limited listing: walk generalized with max_depth (walk_files_depth; root entries are level 1, descent only below the cap, depth non-descent is by-design not truncation) exposed as list_files_capped_depth on agent+MCP list via a new depth param (recursive-or-depth refuse together, depth=0 refused by name, strict u64 validation), completing cycle 540 shallow mode onto the shared walk (list_files_shallow now delegates to depth=1); regression caught in full-suite run: walk cap-check counted pruned-only remainders as truncation, fixed by scanning the remainder for non-pruned entries (exact-cap honesty); direct list grammar gains trailing depth=<n> token (malformed values fail by name); schema + /tools syntax updated. Tests list_files_capped_depth_levels, list_files_depth_argument, list_depth_tool, direct_list_depth_token RED->GREEN; fresh-project build (glob matcher CLI)"
+    },
+    {
+      "cycle": 544,
+      "date": "2026-12-10",
+      "project": "HOTP/TOTP generator CLI otp.py (RFC 4226/6238) + tests from scratch",
+      "checker": "agent suite green (21 tests) plus hidden oracle checker: hand-built HMAC-SHA1 oracle matched all ten RFC 4226 vectors, TOTP at boundary timestamps (59, 1111111109 -> 081804 confirmed independently), u64 counter extremes, leading-zero/uppercase acceptance, secret-first validation order, overflow rejections, and 140 randomized secret/counter/timestamp cases",
+      "result": "pass",
+      "perf_ms": 68007,
+      "tools": 10,
+      "tool_errors": 0,
+      "prompt_tokens": 86517,
+      "completion_tokens": 14552,
+      "cost_usd": 0,
+      "commit": "39995a8",
+      "features": "unreadable session stores are blocked, not empty: SessionStore::blocked() now also covers existing files that cannot be opened (permission denied), evaluated only after the symlink/non-regular checks so a FIFO can never block on open; doctor/splash counts and traces export therefore name a permission-denied store as blocked instead of silently reporting a fresh empty workspace (the exact misleading-zero class blocked() was built to prevent, cycles 336/387). Test unreadable_store_is_blocked_not_empty RED->GREEN (privileged-root skip mirrors existing unreadable tests); fresh-project build (HOTP/TOTP CLI). Prompt-side note: the prompt hedge line conflated an 8-digit derivation; the expected 6-digit value 081804 was correct and the agent verified it against its oracle"
     }
   ]
 }
