@@ -7608,6 +7608,21 @@
       "cost_usd": 0,
       "commit": "8a11824",
       "features": "grep gains opt-in case_insensitive on agent+MCP surfaces: grep_capped takes a case_insensitive flag (default false everywhere it existed; direct grammar stays case-sensitive), matched via lowercased needle/line with long-line windowing anchored on the case-shifted match through a byte-offset mapping that survives lowercasing expansions (U+0130); strict invalid_bool_arg validation and closed-schema allowlists on both dispatchers; schema property + description updated. Tests: grep_case_insensitive_option, grep_tool_case_insensitive_argument, grep_case_insensitive_tool RED->GREEN; audit hypotheses checked and disproved this cycle (append_file symlink follow, provider object arguments, untrusted max_turns, TUI wide chars, dangling seeded tool calls); fresh-project build (semver CLI)"
+    },
+    {
+      "cycle": 532,
+      "date": "2026-12-10",
+      "project": "HTTP JSON key-value server server.py + tests from scratch",
+      "checker": "agent suite green (31 tests) plus hidden live checker: spawned server on an ephemeral port and verified exact status/bodies for health, PUT/GET/DELETE round-trips, sorted listing, all value types incl. null/unicode, %20/%2F keys, query-string tolerance, 8 invalid-body shapes (400, stored value unchanged), exactly-1MiB accepted and 1MiB+1 refused (413), 404s and 6 wrong-method 405s; port validation classes, taken-port refusal, -- form, and silent stdout/stderr verified",
+      "result": "pass",
+      "perf_ms": 74798,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 73846,
+      "completion_tokens": 22242,
+      "cost_usd": 0,
+      "commit": "af38796",
+      "features": "edit refuses no-op replaces: find==replace (single or replace_all) is refused by name before touching the filesystem instead of rewriting the file, arming the verify gate, pushing an undo frame, and resetting identical-failure counters with a false progress signal; shared edit_replace seam covers agent dispatch, MCP autobuild_edit, and direct grammar. Test edit_rejects_noop_replace RED->GREEN. Audit hypotheses checked and disproved this cycle: blank --verify vacuous pass (set() trims to empty and the gate checks is_empty). Checker-side bug corrected with rerun: non-ASCII bytes literal in the hidden checker itself. Fresh-project build (HTTP KV server)"
     }
   ]
 }

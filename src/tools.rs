@@ -540,6 +540,12 @@ pub fn edit_replace(
     if find.is_empty() {
         return Err(ToolError::Denied("edit pattern must not be empty".into()));
     }
+    if find == repl {
+        return Err(ToolError::Denied(
+            "edit refused: find and replace are identical (nothing would change); check the replacement text"
+                .into(),
+        ));
+    }
     let path = resolve_inside(workspace, rel)?;
     if !path.exists() {
         return Err(ToolError::NotFound(path));
@@ -2166,6 +2172,33 @@ mod tests {
             .to_string();
         assert!(err.contains("16MiB"), "no size-cap refusal: {err}");
         assert_eq!(read_file(&dir, "big.txt", 6).unwrap(), "hello\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn edit_rejects_noop_replace() {
+        // Poka-yoke: find == replace changes nothing, but the
+        // edit reported success, rewrote the file, armed the
+        // verify gate, and reset identical-failure counters -
+        // false progress signals all around. Refuse by name
+        // before touching the filesystem (single and
+        // replace_all alike); a real edit still works.
+        let dir = std::env::temp_dir().join(format!("ab-editnoop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello world\n").unwrap();
+        for replace_all in [false, true] {
+            let err = edit_replace(&dir, "a.txt", "hello", "hello", true, replace_all)
+                .unwrap_err()
+                .to_string();
+            assert!(err.contains("identical"), "no-op refusal unnamed: {err}");
+            assert_eq!(
+                std::fs::read_to_string(dir.join("a.txt")).unwrap(),
+                "hello world\n",
+                "file mutated on no-op refusal"
+            );
+        }
+        let (_p, n) = edit_replace(&dir, "a.txt", "hello", "goodbye", true, false).unwrap();
+        assert_eq!(n, 1);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

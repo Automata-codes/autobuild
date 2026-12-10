@@ -10000,6 +10000,38 @@
   cached 47276) — PASS vs a hidden oracle
   checker (agent suite 30 green).
   Scorecard: 523/532 projects.
+- Edit refuses no-op replaces: mapped
+  from agent-computer-interface design
+  guidance (SWE-agent paper, arXiv:
+  2405.15793, fetched this cycle) —
+  interface feedback should be truthful
+  ground-truth signal, not false progress.
+  An edit with `find == replace` changed
+  nothing yet reported success, rewrote
+  the file atomically, armed the verify
+  gate, pushed an undo frame, and reset
+  identical-failure counters. It is now
+  refused by name before touching the
+  filesystem (single and `replace_all`
+  alike) at the shared `edit_replace`
+  seam, covering agent dispatch, MCP
+  edit, and the direct grammar; the file
+  stays byte-identical. Test
+  `edit_rejects_noop_replace` RED->GREEN.
+  (Audit hypothesis checked and disproved
+  this cycle: a blank `--verify` passing
+  vacuously — `set()` trims it to empty
+  and the gate checks `is_empty()`.)
+  Suites: 390 default / 423 http green;
+  release http build ok; mock bench with
+  oracles OK then 0/2. Dogfood cycle 532
+  recorded: HTTP JSON key-value server
+  from scratch (tools 8, errors 0, tok
+  73846+22242, cached 52000) — PASS vs a
+  hidden live checker (agent suite 31
+  green; checker-side fixture bug
+  corrected with rerun). Scorecard:
+  524/533 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
