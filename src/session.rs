@@ -159,8 +159,8 @@ fn run_session(cfg: &Config, tui_mode: bool) {
 /// (already lowercased) first token, for "Did you mean …?"
 /// recovery on typos. Bounded: tokens over 32 chars never
 /// suggest (a pasted blob starting with '/' must stay cheap).
-const SLASH_COMMANDS: [&str; 10] = [
-    "/help", "/model", "/tools", "/doctor", "/traces", "/theme", "/clear", "/exit", "/quit", "/q",
+const SLASH_COMMANDS: [&str; 11] = [
+    "/help", "/model", "/tools", "/doctor", "/traces", "/undo", "/theme", "/clear", "/exit", "/quit", "/q",
 ];
 
 fn suggest_command(command_key: &str) -> Option<&'static str> {
@@ -423,6 +423,27 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
             "/doctor" => {
                 if writeln!(out, "  {}", doctor(cfg)).is_err() {
                     return;
+                }
+            }
+            "/undo" => {
+                // Checkpoint-style rewind of the last turn's
+                // tool edits (exact prior bytes; creations
+                // removed). Shell-command changes are not
+                // journaled — nothing to restore is reported
+                // honestly instead of a silent no-op.
+                match agent.undo_last_turn() {
+                    Some(restored) if !restored.is_empty() => {
+                        for path in &restored {
+                            if writeln!(out, "  undo: restored {path}").is_err() {
+                                return;
+                            }
+                        }
+                    }
+                    _ => {
+                        if writeln!(out, "  undo: nothing to undo").is_err() {
+                            return;
+                        }
+                    }
                 }
             }
             "/traces" => {
@@ -1263,6 +1284,27 @@ mod tests {
     }
 
     #[test]
+    fn slash_undo_restores_last_turn() {
+        // /undo rewinds the last turn's file edits in-session:
+        // a direct edit turn, then /undo, returns the file to
+        // its exact prior bytes and says what it restored.
+        let dir = std::env::temp_dir().join(format!("ab-slashundo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut input =
+            std::io::Cursor::new(b"edit a.txt: hello => world --yes\n/undo\n/undo\n/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "hello\n", "{text}");
+        assert!(text.contains("undo: restored a.txt"), "undo restore unreported:\n{text}");
+        assert!(text.contains("nothing to undo"), "second undo should be empty:\n{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn display_line_clips_long_metadata_lines() {
         // Prompt echoes and plan steps are metadata, printed raw:
         // a paste-sized prompt or a heredoc command in a plan
@@ -1825,6 +1867,7 @@ pub fn help_text() -> &'static str {
      /tools   show agent tool syntax\n  \
      /doctor  workspace + config health\n  \
      /traces  export session transcript as JSONL\n  \
+     /undo    restore files changed by the last turn\n  \
      /theme   show Automata brand palette\n  \
      /clear   remove this conversation from memory and disk\n  \
      /exit    quit (aliases /quit, /q)\n\

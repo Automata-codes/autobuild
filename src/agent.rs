@@ -54,6 +54,13 @@ pub struct Agent<'a> {
     /// scan was capped) - surfaced in the resume label so the
     /// seeded slice never reads as the whole transcript.
     resume_omitted: (usize, bool),
+    /// Per-turn undo journal (checkpoint parity): each frame is
+    /// one turn's (normalized path, before-bytes) snapshots for
+    /// files edit/write/append touched, None = file did not
+    /// exist. In-memory only, capped at 20 frames; shell-command
+    /// changes are not tracked (same limitation as checkpoint
+    /// systems: use version control for those).
+    undo_stack: Vec<Vec<(String, Option<Vec<u8>>)>>,
 }
 
 /// Maximum tool calls executed from a single provider reply.
@@ -88,6 +95,7 @@ impl<'a> Agent<'a> {
             history_from_disk: false,
             seeded_count: 0,
             resume_omitted: (0, false),
+            undo_stack: Vec::new(),
         }
     }
 
@@ -99,6 +107,7 @@ impl<'a> Agent<'a> {
             history_from_disk: false,
             seeded_count: 0,
             resume_omitted: (0, false),
+            undo_stack: Vec::new(),
         }
     }
 
@@ -107,6 +116,41 @@ impl<'a> Agent<'a> {
         self.history_from_disk = false;
         self.seeded_count = 0;
         self.resume_omitted = (0, false);
+        self.undo_stack.clear();
+    }
+
+    /// Push one turn's undo frame (depth-capped: oldest dropped).
+    fn push_undo_frame(&mut self, frame: Vec<(String, Option<Vec<u8>>)>) {
+        if frame.is_empty() {
+            return;
+        }
+        if self.undo_stack.len() >= 20 {
+            self.undo_stack.remove(0);
+        }
+        self.undo_stack.push(frame);
+    }
+
+    /// Undo the most recent turn's file edits: restore each
+    /// touched file's exact before-bytes (or remove it if the
+    /// turn created it). Returns the restored paths, or None
+    /// when the journal is empty. Shell-command changes are not
+    /// journaled (checkpoint parity: use version control).
+    pub fn undo_last_turn(&mut self) -> Option<Vec<String>> {
+        let frame = self.undo_stack.pop()?;
+        let mut restored: Vec<String> = Vec::new();
+        for (rel, snap) in frame {
+            let done = match &snap {
+                Some(bytes) => tools::restore_bytes(&self.cfg.workspace, &rel, bytes).is_ok(),
+                None => match crate::sandbox::resolve_inside(&self.cfg.workspace, &rel) {
+                    Ok(path) => std::fs::remove_file(&path).is_ok() || !path.exists(),
+                    Err(_) => false,
+                },
+            };
+            if done {
+                restored.push(rel);
+            }
+        }
+        Some(restored)
     }
 
     /// Resume across processes: seed in-memory history from turns
@@ -292,6 +336,7 @@ impl<'a> Agent<'a> {
         let mut usage = (0u64, 0u64, 0.0f64, 0u64, 0u64);
         let mut direct_path = true;
         let mut direct_run_exploratory = false;
+        let mut direct_snapshots: Vec<(String, Option<Vec<u8>>)> = Vec::new();
         let (mut summary, tool_output) = if is_list_cmd {
             plan.push("Inspect workspace tree (read-only)".into());
             tool_calls = 1;
@@ -354,6 +399,7 @@ impl<'a> Agent<'a> {
                             }
                         }
                     }
+                    snapshot_for_undo(ws, &path, &mut direct_snapshots);
                     match tools::edit_replace(ws, &path, &find, &repl, approved_eff, false) {
                         Ok((p, count)) => (
                             format!("Edited {} ({count} replacement(s)).", p.display()),
@@ -425,6 +471,7 @@ impl<'a> Agent<'a> {
                             preview = Some(crate::diff::render_diff(&old, &content));
                         }
                     }
+                    snapshot_for_undo(ws, &path, &mut direct_snapshots);
                     match tools::write_file(ws, &path, &content, approved_eff) {
                         Ok(p) => (format!("Wrote {}.", p.display()), Some("approval recorded".into())),
                         Err(e) => {
@@ -463,6 +510,7 @@ impl<'a> Agent<'a> {
                     if approved_eff {
                         tool_calls = 1;
                     }
+                    snapshot_for_undo(ws, &path, &mut direct_snapshots);
                     match tools::append_file(ws, &path, &content, approved_eff) {
                         Ok(p) => (
                             format!("Appended {}.", p.display()),
@@ -523,6 +571,9 @@ impl<'a> Agent<'a> {
                 || summary.starts_with("Wrote ")
                 || summary.starts_with("Appended ")
                 || (summary.starts_with("Command finished.") && !direct_run_exploratory));
+        if direct_mutated && !direct_snapshots.is_empty() {
+            self.push_undo_frame(std::mem::take(&mut direct_snapshots));
+        }
         if direct_mutated && !self.cfg.verify_command.is_empty() {
             plan.push(format!("Verify: {}", self.cfg.verify_command));
             let consent = self.cfg.allow_shell || self.cfg.verify_trusted;
@@ -1162,6 +1213,7 @@ impl<'a> Agent<'a> {
             }
             let mutations_before = mutations;
             let shell_before = shell_mutations;
+            let mut turn_snapshots: Vec<(String, Option<Vec<u8>>)> = Vec::new();
             let mut skipped_this_turn = 0usize;
             for (call_idx, call) in reply.tool_calls.iter().enumerate() {
                 if call_idx >= MAX_TOOL_CALLS_PER_TURN {
@@ -1183,6 +1235,14 @@ impl<'a> Agent<'a> {
                         && arg_string(&call.arguments, "command")
                             .map(|c| is_exploratory_shell(&c))
                             .unwrap_or(false));
+                // Undo journal: snapshot before-state on first
+                // mutation-touch this turn (failed edits push no
+                // frame — see mutations check below).
+                if matches!(call.name.as_str(), "edit_file" | "write_file" | "append_file") {
+                    if let Some(p) = arg_string(&call.arguments, "path") {
+                        snapshot_for_undo(&ws, &p, &mut turn_snapshots);
+                    }
+                }
                 let result = if readonly
                     && mutations == 0
                     && shell_mutations == 0
@@ -1241,6 +1301,9 @@ impl<'a> Agent<'a> {
                 last_mutation_turn = Some(turn_idx);
                 finish_nudged = false;
                 empty_total = 0;
+                if mutations > mutations_before && !turn_snapshots.is_empty() {
+                    self.push_undo_frame(std::mem::take(&mut turn_snapshots));
+                }
             }
         }
         if aborted_empty {
@@ -1624,6 +1687,29 @@ impl<'a> Agent<'a> {
 /// Keep the last 6 tool results verbatim; compact older ones so prompt
 /// tokens don't grow linearly with turns (measured live: 179k prompt
 /// tokens over 15 turns before this existed).
+/// Snapshot one file's before-state into a turn's undo frame
+/// (first touch wins). Missing file -> None marker; oversized
+/// (>1MiB) or non-regular targets are not snapshotted (undo
+/// simply won't cover them — same bound as edit previews).
+fn snapshot_for_undo(ws: &Path, rel: &str, frame: &mut Vec<(String, Option<Vec<u8>>)>) {
+    let norm = normalize_cache_path(rel).to_string();
+    if norm.is_empty() || frame.iter().any(|(p, _)| *p == norm) {
+        return;
+    }
+    let Ok(path) = crate::sandbox::resolve_inside(ws, &norm) else {
+        return;
+    };
+    match std::fs::metadata(&path) {
+        Ok(meta) if meta.is_file() && meta.len() <= 1024 * 1024 => {
+            if let Ok(bytes) = std::fs::read(&path) {
+                frame.push((norm, Some(bytes)));
+            }
+        }
+        Ok(_) => {}
+        Err(_) => frame.push((norm, None)),
+    }
+}
+
 /// Normalize a path for read-cache keys: strip leading `./`
 /// segments so `a.txt` and `./a.txt` share one cache entry (and
 /// one invalidation) regardless of how the model spelled it.
@@ -4011,6 +4097,43 @@ mod tests {
             reasoning_tokens: 0,
             cost_usd: 0.0, finish_reason: None,
         }
+    }
+
+    #[test]
+    fn undo_restores_last_turn_edits() {
+        // Checkpoint parity: every prompt turn records the
+        // before-state of files its edit tools touch, so the
+        // last turn can be undone exactly (created files are
+        // removed, edited files byte-restored), LIFO, emptily.
+        let dir = std::env::temp_dir().join(format!("ab-undoturn-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from([
+                edit_reply("hello", "world"),
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        agent.run("change a.txt", true);
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "world\n");
+        let restored = agent.undo_last_turn().expect("edit turn must be undoable");
+        assert_eq!(restored, vec!["a.txt".to_string()]);
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "hello\n");
+        assert!(agent.undo_last_turn().is_none(), "second undo must be empty");
+        // Direct-grammar creation also journals (undo removes).
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("write new.txt: fresh", true);
+        assert!(r.summary.contains("Wrote"), "{}", r.summary);
+        assert!(dir.join("new.txt").exists());
+        let restored = agent.undo_last_turn().expect("direct write must be undoable");
+        assert_eq!(restored, vec!["new.txt".to_string()]);
+        assert!(!dir.join("new.txt").exists(), "created file survived undo");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

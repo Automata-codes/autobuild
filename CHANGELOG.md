@@ -7937,6 +7937,34 @@
   tokenizer oracle (50 randomized texts; agent
   suite 109 green). Scorecard: 445/453
   projects.
+- Per-turn undo journal + REPL /undo: mapped
+  from checkpointing guidance (provider
+  checkpointing docs, fetched this cycle) —
+  every prompt turn creates a checkpoint;
+  rewind restores code/conversation, with the
+  known limitation that Bash-only changes are
+  untracked. Our edits had no recovery path
+  short of version control. Each turn now
+  snapshots before-bytes of files
+  edit/write/append touch (first-touch wins,
+  1MiB per-file bound, 20-frame cap, failed
+  edits push no frame); /undo restores the
+  newest frame exactly (created files
+  removed, edited files byte-restored via a
+  jailed atomic restore), reports each path,
+  and honestly says nothing-to-undo when
+  empty; /clear resets the journal. Shell
+  changes stay untracked, by design parity.
+  Tests `undo_restores_last_turn_edits` +
+  `slash_undo_restores_last_turn` RED->GREEN.
+  Suites: 335 default / 363 http green; release
+  http build ok; mock bench with oracles OK
+  then 0/2. Dogfood cycle 453 recorded: busy-
+  interval merger CLI from scratch (tools 6,
+  errors 0, tok 46425+14770, cached 33836) —
+  PASS vs a hidden merge oracle (50 randomized
+  sets; agent suite 88 green). Scorecard:
+  446/454 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

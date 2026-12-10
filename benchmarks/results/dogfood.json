@@ -6423,6 +6423,21 @@
       "cost_usd": 0,
       "commit": "a097a8b",
       "features": "run_bench --regrade-out writes compare-consumable results: regrade outcomes now carry measured seconds and workspace, and the optional out file contains only graded records (skipped never written as failures) in the results shape compare.py aggregates, so a checker change can be re-scored and published without rerunning agents; --strict exits 1 on any regrade failure; fresh-project build (word-frequency CLI)"
+    },
+    {
+      "cycle": 453,
+      "date": "2026-12-09",
+      "project": "Busy-interval merger CLI busy.py + tests from scratch",
+      "checker": "agent suite green (88 tests) plus hidden merge oracle: overlapping/nested/touching merging, unsorted+duplicate inputs, full-day 00:00-24:00 boundaries, --min-minutes post-merge filtering incl exact boundary, 50 randomized interval sets matched exactly, physical line numbers for malformed lines after blanks, every error class",
+      "result": "pass",
+      "perf_ms": 51964,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 46425,
+      "completion_tokens": 14770,
+      "cost_usd": 0,
+      "commit": "f1d8678",
+      "features": "per-turn undo journal + REPL /undo (checkpoint parity): every turn snapshots before-bytes of files edit/write/append touch (first-touch wins, 1MiB bound, 20-frame cap, shell changes untracked by design), undo_last_turn restores exact bytes or removes created files LIFO; /undo slash command reports each restored path or honest nothing-to-undo, /clear resets the journal; fresh-project build (interval merger)"
     }
   ]
 }

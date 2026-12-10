@@ -364,6 +364,18 @@ pub fn write_file(
     Ok(path)
 }
 
+/// Restore exact bytes to a workspace file (undo path): jailed,
+/// parent-creating, atomic like every other write. Exists so
+/// undo never round-trips through lossy text conversion.
+pub fn restore_bytes(workspace: &Path, rel: &str, bytes: &[u8]) -> Result<PathBuf, ToolError> {
+    let path = resolve_inside(workspace, rel)?;
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(ToolError::Io)?;
+    }
+    write_atomic(&path, bytes)?;
+    Ok(path)
+}
+
 /// Append to a workspace file (creating it if missing) without
 /// rewriting the whole file - the incremental counterpart of
 /// write_file for logs and growing files. Same approval gate
