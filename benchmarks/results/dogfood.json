@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -5598,6 +5598,21 @@
       "cost_usd": 0,
       "commit": "4c33f0f",
       "features": "compaction preserves decisive middle lines within the same kept budget (error/fail/panic/unresolved/todo/assert-class lines from the elided middle carried alongside head+tail, elision still quantified exactly); test compaction_preserves_decisive_middle_lines; fresh-project build (Markdown site generator)"
+    },
+    {
+      "cycle": 398,
+      "date": "2026-12-09",
+      "project": "Multi-file bugfix in synthetic calc repo (ops/parse/stats/app, tests untouched)",
+      "checker": "public suite green (10 tests) plus hidden probes: Decimal ops and exact division-by-zero message, parser grammar accept/reject table, mean/median on generators/Decimal/empty with exact messages, CLI exact Decimal sums incl large precision and invalid-arg handling; tests/test_calc.py md5 unchanged",
+      "result": "pass",
+      "perf_ms": 49307,
+      "tools": 20,
+      "tool_errors": 0,
+      "prompt_tokens": 93355,
+      "completion_tokens": 8503,
+      "cost_usd": 0,
+      "commit": "89e8390",
+      "features": "verify-failure summaries carry the decisive outcome line: FAILED transcript and cached-failure signature now use the first decisive (error/fail/panic/unresolved-class) line instead of benign preamble, sharing the is_decisive_line predicate with compaction; test verify_outcome_line_picks_decisive_failure_line; fresh-project build (multi-file bugfix)"
     }
   ]
 }

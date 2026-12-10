@@ -1000,7 +1000,7 @@ impl<'a> Agent<'a> {
                                 mutations,
                                 shell_mutations,
                                 vcode,
-                                truncate(&first_line(&vout), 160),
+                                truncate(&verify_outcome_line(&vout), 160),
                             ));
                         }
                         if not_run {
@@ -1018,7 +1018,7 @@ impl<'a> Agent<'a> {
                             transcript.push(format!(
                                 "verify -> FAILED (exit {:?}): {}",
                                 vcode,
-                                first_line(&vout)
+                                verify_outcome_line(&vout)
                             ));
                             messages.push(Message::system(
                                 "Verification command failed - this is a programmatic gate, not model judgement. Read the failure output above, fix the cause with edit_file/write_file, and try to finish again; the loop re-runs verification before accepting completion.",
@@ -1390,6 +1390,15 @@ fn normalize_cache_path(path: &str) -> &str {
     p
 }
 
+/// Lines that carry the outcome of a run/output (errors,
+/// failures, unresolved items) rather than preamble/filler.
+fn is_decisive_line(line: &str) -> bool {
+    let l = line.to_lowercase();
+    ["error", "fail", "panic", "exception", "traceback", "unresolved", "todo", "fixme", "assert", "denied"]
+        .iter()
+        .any(|t| l.contains(t))
+}
+
 /// Decisive lines from the elided middle (errors, failures,
 /// unresolved items) worth carrying inside the kept budget:
 /// head+tail halves alone can drop the one line that matters
@@ -1402,12 +1411,7 @@ fn decisive_middle_segment(s: &str, budget: usize, count: usize) -> Option<(Stri
     let cap = budget / 4;
     let head_end = budget / 2;
     let tail_start = count - (budget - head_end);
-    let decisive = |line: &str| {
-        let l = line.to_lowercase();
-        ["error", "fail", "panic", "exception", "traceback", "unresolved", "todo", "fixme", "assert", "denied"]
-            .iter()
-            .any(|t| l.contains(t))
-    };
+    let decisive = is_decisive_line;
     let mut picked: Vec<String> = Vec::new();
     let mut picked_chars = 0usize;
     let mut seg_len = 0usize;
@@ -1885,6 +1889,20 @@ fn first_line(s: &str) -> String {
         let kept: String = line.chars().take(200).collect();
         format!("{kept}… (+{} chars)", count - 200)
     }
+}
+
+/// The line that carries a verify command's outcome: the first
+/// decisive line (failure/error), falling back to the first
+/// line. Verify output opens with preamble ("running N tests")
+/// and buries the failure later; transcript/signature summaries
+/// built from line one alone hid exactly what failed.
+fn verify_outcome_line(output: &str) -> String {
+    for line in output.lines() {
+        if is_decisive_line(line) {
+            return first_line(line);
+        }
+    }
+    first_line(output)
 }
 
 fn call_brief(call: &ToolCall) -> String {
@@ -4483,6 +4501,24 @@ mod tests {
             "no cap-skipped result in context"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn verify_outcome_line_picks_decisive_failure_line() {
+        // Verify output typically opens with benign preamble
+        // ("running N tests"); the failure line is later. The
+        // FAILED transcript and cached-failure signature must
+        // carry the decisive line, not the preamble.
+        let out = "running 3 tests\ntest parser ... FAILED\nthread 'main' panicked at src/lib.rs:9:\nassertion left == right";
+        assert_eq!(verify_outcome_line(out), "test parser ... FAILED");
+        // No decisive line: fall back to the first line.
+        assert_eq!(verify_outcome_line("all calm\nsecond line"), "all calm");
+        assert_eq!(verify_outcome_line(""), "");
+        // Long decisive lines get the same quantified 200-char cap.
+        let long = format!("ok\nERROR: {}", "x".repeat(500));
+        let capped = verify_outcome_line(&long);
+        assert!(capped.starts_with("ERROR:"), "{capped}");
+        assert!(capped.chars().count() <= 230, "outcome line unbounded: {}", capped.chars().count());
     }
 
     #[test]

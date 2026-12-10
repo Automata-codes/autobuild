@@ -6457,6 +6457,33 @@
   documents byte-exact, link-scheme and
   malformed-line classes exact). Scorecard:
   391/398 projects.
+- Verify failures name the decisive line:
+  mapped from the frontier evaluation best
+  practices (frontier provider docs,
+  fetched this cycle) — define success
+  criteria, score automatically, log and
+  inspect individual outputs, and cover edge
+  cases. Autobuild's verify gate automated the
+  verdict, but its FAILED transcript entry and
+  cached-failure signature used only the first
+  output line, which is usually benign
+  preamble (`running N tests`) while the
+  failure sits later. Both now use the first
+  decisive line through a shared
+  `verify_outcome_line` helper (same predicate
+  family as compaction, cycle 397), falling
+  back to the first line when none exists.
+  Test `verify_outcome_line_picks_decisive_failure_line`.
+  Suites 298 default / 324 http green (zero
+  warnings); release http build ok; mock bench
+  0/2 documented. Dogfood cycle 398 recorded:
+  multi-file bugfix in a synthetic repo
+  (tools 20, errors 0, tok 93355+8503, cached
+  57012) — PASS vs the public suite plus
+  hidden probes (exact exception messages,
+  parser grammar table, generator/Decimal
+  statistics, CLI precision), tests untouched.
+  Scorecard: 392/399 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
