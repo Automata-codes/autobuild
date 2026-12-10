@@ -299,7 +299,9 @@ const KNOWN_TOOLS: [&str; 7] = [
 /// auto_approve config and shell requires allow_shell (least
 /// privilege per MCP security guidance for local servers).
 fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<String, String> {
-    use crate::agent::{arg_string, arg_u64, missing_arg, unknown_arg, unknown_argument};
+    use crate::agent::{
+        arg_string, invalid_u64_arg, missing_arg, unknown_arg, unknown_argument,
+    };
     let ws = &cfg.workspace;
     // Closed-schema enforcement (cycle 413), mirroring the agent
     // surface: unknown argument keys are a tool error, not
@@ -320,7 +322,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     }
     match name {
         "autobuild_list" => {
-            let limit = crate::tools::list_effective_limit(arg_u64(args, "limit"));
+            let limit = crate::tools::list_effective_limit(invalid_u64_arg(
+                args,
+                "autobuild_list",
+                "limit",
+                "{\"limit\":50}",
+            )?);
             let (f, truncated, unreadable_dirs) = crate::tools::list_files_capped(ws, limit);
             let mut body = f.join("\n");
             if truncated {
@@ -337,8 +344,19 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             let path = arg_string(args, "path").ok_or_else(|| {
                 missing_arg("autobuild_read", "path", "path", "{\"path\":\"a.txt\"}")
             })?;
-            let offset = arg_u64(args, "offset").unwrap_or(0) as usize;
-            let limit = crate::tools::read_effective_limit(arg_u64(args, "limit"));
+            let offset = invalid_u64_arg(
+                args,
+                "autobuild_read",
+                "offset",
+                "{\"path\":\"a.txt\",\"offset\":100}",
+            )?
+            .unwrap_or(0) as usize;
+            let limit = crate::tools::read_effective_limit(invalid_u64_arg(
+                args,
+                "autobuild_read",
+                "limit",
+                "{\"path\":\"a.txt\",\"limit\":100}",
+            )?);
             crate::tools::read_range_capped(ws, &path, offset, limit)
                 .map(|(text, has_more)| {
                     if has_more {
@@ -354,7 +372,15 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             let pattern = arg_string(args, "pattern").ok_or_else(|| {
                 missing_arg("autobuild_grep", "pattern", "pattern", "{\"pattern\":\"needle\"}")
             })?;
-            let limit = crate::tools::grep_effective_limit(arg_u64(args, "limit"), 100);
+            let limit = crate::tools::grep_effective_limit(
+                invalid_u64_arg(
+                    args,
+                    "autobuild_grep",
+                    "limit",
+                    "{\"pattern\":\"needle\",\"limit\":10}",
+                )?,
+                100,
+            );
             crate::tools::grep_capped(ws, &pattern, limit)
                 .map(|(hits, truncated)| {
                     let body = hits.join("\n");
@@ -1291,6 +1317,24 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("\"isError\":true"), "{r}");
         assert!(r.contains("unknown arg: bogus"), "{r}");
+        assert!(r.contains("autobuild_read"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn invalid_optional_numeric_arg_is_tool_error() {
+        let dir = std::env::temp_dir().join(format!("ab-mcp-badnumarg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_read","arguments":{"path":"a.txt","offset":"5"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(r.contains("invalid arg: offset"), "{r}");
         assert!(r.contains("autobuild_read"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }

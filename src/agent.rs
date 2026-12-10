@@ -1318,7 +1318,12 @@ impl<'a> Agent<'a> {
             }
             match call.name.as_str() {
                 "list_files" => {
-                    let limit = tools::list_effective_limit(arg_u64(args, "limit"));
+                    let limit = tools::list_effective_limit(invalid_u64_arg(
+                        args,
+                        "list_files",
+                        "limit",
+                        "{\"limit\":50}",
+                    )?);
                     let (f, truncated, unreadable_dirs) = tools::list_files_capped(ws, limit);
                     let mut body = f.join("\n");
                     if truncated {
@@ -1335,8 +1340,19 @@ impl<'a> Agent<'a> {
                     let path = arg_string(args, "path").ok_or_else(|| {
                         missing_arg("read_file", "path", "path", "{\"path\":\"a.txt\"}")
                     })?;
-                    let offset = arg_u64(args, "offset").unwrap_or(0) as usize;
-                    let limit = tools::read_effective_limit(arg_u64(args, "limit"));
+                    let offset = invalid_u64_arg(
+                        args,
+                        "read_file",
+                        "offset",
+                        "{\"path\":\"a.txt\",\"offset\":100}",
+                    )?
+                    .unwrap_or(0) as usize;
+                    let limit = tools::read_effective_limit(invalid_u64_arg(
+                        args,
+                        "read_file",
+                        "limit",
+                        "{\"path\":\"a.txt\",\"limit\":100}",
+                    )?);
                     let cache_key =
                         format!("{}@{offset}#{limit}", normalize_cache_path(&path));
                     if offset == 0 {
@@ -1425,7 +1441,15 @@ impl<'a> Agent<'a> {
                         .ok_or_else(|| {
                             missing_arg("grep", "pattern", "pattern", "{\"pattern\":\"needle\"}")
                         })?;
-                    let limit = tools::grep_effective_limit(arg_u64(args, "limit"), 50);
+                    let limit = tools::grep_effective_limit(
+                        invalid_u64_arg(
+                            args,
+                            "grep",
+                            "limit",
+                            "{\"pattern\":\"needle\",\"limit\":10}",
+                        )?,
+                        50,
+                    );
                     tools::grep_capped(ws, &pattern, limit)
                         .map(|(h, truncated)| {
                             let n = tools::real_hit_count(&h);
@@ -2424,6 +2448,30 @@ pub(crate) fn unknown_arg(tool: &str, arg: &str, allowed: &[&str]) -> String {
         "unknown arg: {arg} ({tool} takes: {}; no other arguments)",
         allowed.join(", ")
     )
+}
+
+/// Optional u64 argument with presence-aware validation: absent
+/// -> Ok(None); present and a valid non-negative integer token ->
+/// Ok(Some); present but malformed (float, quoted, negative,
+/// garbage) -> Err naming the tool, argument, and an example.
+/// Without the presence check those malformed values silently
+/// fell back to defaults.
+pub(crate) fn invalid_u64_arg(
+    args: &str,
+    tool: &str,
+    key: &str,
+    example: &str,
+) -> Result<Option<u64>, String> {
+    if argument_keys(args).iter().any(|k| k == key) {
+        match arg_u64(args, key) {
+            Some(v) => Ok(Some(v)),
+            None => Err(format!(
+                "invalid arg: {key} ({tool} {key} must be a non-negative integer; e.g. {example})"
+            )),
+        }
+    } else {
+        Ok(None)
+    }
 }
 
 /// Minimal JSON-object string-arg extraction (default build has no
@@ -3529,6 +3577,54 @@ mod tests {
                     && m.content.contains("write_file")
             }),
             "unknown-arg error not surfaced: {:?}",
+            all.iter().filter(|m| m.role == "tool").map(|m| &m.content).collect::<Vec<_>>()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn invalid_optional_numeric_arg_is_error_not_default() {
+        // Present-but-invalid optional numerics (float limit,
+        // quoted offset) are indistinguishable from absent in
+        // arg_u64's Option, so they silently fell back to
+        // defaults. With the key scanner (cycle 413) presence is
+        // known: invalid values are actionable errors.
+        let dir = std::env::temp_dir().join(format!("ab-badnumarg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let bad_call = crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![crate::provider::ToolCall {
+                id: "r1".to_string(),
+                name: "read_file".to_string(),
+                arguments: r#"{"path":"a.txt","limit":2.5}"#.to_string(),
+            }],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            cost_usd: 0.0,
+            finish_reason: None,
+        };
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                bad_call,
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let _ = agent.run("look at a.txt", true);
+        let all = seen.lock().unwrap();
+        assert!(
+            all.iter().any(|m| {
+                m.role == "tool"
+                    && m.content.contains("invalid arg: limit")
+                    && m.content.contains("read_file")
+            }),
+            "invalid limit not surfaced: {:?}",
             all.iter().filter(|m| m.role == "tool").map(|m| &m.content).collect::<Vec<_>>()
         );
         let _ = std::fs::remove_dir_all(&dir);

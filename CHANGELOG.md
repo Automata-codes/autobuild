@@ -6883,6 +6883,31 @@
   '--' terminator, exact error classes and
   boundaries; agent suite 70 green).
   Scorecard: 407/414 projects.
+- Invalid optional numerics error, not default:
+  mapped from JSON Schema basics
+  (json-schema.org/understanding-json-schema/basics,
+  fetched this cycle) — a declared integer
+  type means non-integer values are simply not
+  compliant. Present-but-invalid `limit` /
+  `offset` values (floats, quoted strings,
+  negatives) were indistinguishable from absent
+  in `arg_u64`'s Option and silently fell back
+  to defaults (a float paging offset re-read
+  from the start). A presence-aware
+  `invalid_u64_arg` helper (using the cycle-413
+  top-level key scanner) now errors by name
+  with an example, wired into list/read/grep
+  paging arguments on both surfaces. Tests
+  `invalid_optional_numeric_arg_is_error_not_default`
+  + MCP twin. Suites 311 default / 337 http
+  green (zero warnings); release http build
+  ok; mock bench with oracles OK then 0/2.
+  Dogfood cycle 414 recorded: character-paging
+  CLI from scratch (tools 8, errors 0, tok
+  51422+15812, cached 42912) — PASS vs a hidden
+  oracle (paging boundaries/markers, Unicode
+  offsets, every invalid numeric form exact).
+  Scorecard: 408/415 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

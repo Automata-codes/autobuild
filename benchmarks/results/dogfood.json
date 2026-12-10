@@ -5838,6 +5838,21 @@
       "cost_usd": 0,
       "commit": "b18c719",
       "features": "unknown tool arguments rejected on both surfaces: depth-aware argument_keys scanner + per-tool allowlists in agent dispatch and MCP call_tool (grep aliases retained agent-side), so typo arguments error by name instead of silently defaulting; tests unknown_argument_is_rejected_not_ignored + MCP twin (quoted-fake pin updated); fresh-project build (deploy CLI)"
+    },
+    {
+      "cycle": 414,
+      "date": "2026-12-09",
+      "project": "Character-paging CLI pagecat.py + tests from scratch",
+      "checker": "agent suite green (68 tests) plus hidden oracle: paging boundaries and marker counts, Unicode offsets, randomized slices, every invalid numeric form for both flags in both forms with exact messages, missing values, unknown arguments, -- handling, missing/non-UTF-8/directory files",
+      "result": "pass",
+      "perf_ms": 52390,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 51422,
+      "completion_tokens": 15812,
+      "cost_usd": 0,
+      "commit": "6e29645",
+      "features": "present-but-invalid optional numeric arguments are actionable errors: invalid_u64_arg presence-aware helper (via the top-level key scanner) wired into list/read/grep limit and read offset on agent + MCP surfaces, so float/quoted/negative values no longer silently fall back to defaults; tests invalid_optional_numeric_arg_is_error_not_default + MCP twin; fresh-project build (pager CLI)"
     }
   ]
 }
