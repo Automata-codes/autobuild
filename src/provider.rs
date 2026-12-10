@@ -103,37 +103,37 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         ToolDef {
             name: "list_files",
             description: "List files in the workspace (read-only). Call first when exploring an unfamiliar repo. Paths are workspace-relative; directories end with '/'.",
-            parameters: r#"{"type":"object","properties":{"limit":{"type":"integer","description":"Max entries to return (default 200; 0 = max 1000)"}},"required":[]}"#,
+            parameters: r#"{"type":"object","properties":{"limit":{"type":"integer","description":"Max entries to return (default 200; 0 = max 1000)"}},"required":[],"additionalProperties":false}"#,
         },
         ToolDef {
             name: "read_file",
             description: "Read a workspace text file in bounded pages (~8KB). Always read a file before editing it. For large files pass offset (character offset) to page through instead of using shell sed/cat.",
-            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"offset":{"type":"integer","description":"Character offset to start reading at (default 0); page by counting characters in returned text"},"limit":{"type":"integer","description":"Max characters per page (default 8192; 0 = max 65536)"}},"required":["path"]}"#,
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"offset":{"type":"integer","description":"Character offset to start reading at (default 0); page by counting characters in returned text"},"limit":{"type":"integer","description":"Max characters per page (default 8192; 0 = max 65536)"}},"required":["path"],"additionalProperties":false}"#,
         },
         ToolDef {
             name: "write_file",
             description: "Create or overwrite a workspace file with full content. Use for new files or wholesale rewrites; prefer edit_file for small changes.",
-            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"content":{"type":"string","description":"Full new file content"}},"required":["path","content"]}"#,
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"content":{"type":"string","description":"Full new file content"}},"required":["path","content"],"additionalProperties":false}"#,
         },
         ToolDef {
             name: "append_file",
             description: "Append text to a workspace file, creating it if missing, without rewriting the whole file. Use for logs and incremental additions; prefer write_file for wholesale rewrites and edit_file for targeted changes. Requires approval.",
-            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"content":{"type":"string","description":"Text to append"}},"required":["path","content"]}"#,
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path"},"content":{"type":"string","description":"Text to append"}},"required":["path","content"],"additionalProperties":false}"#,
         },
         ToolDef {
             name: "edit_file",
             description: "Replace an exact string in a workspace file. The find string must match the file exactly as read (including whitespace) and occur exactly once; prefer a unique anchor. If it occurs multiple times the edit fails untouched unless replace_all=true. If it is not found, the error lists the most similar lines — copy the exact text from there.",
-            parameters: r#"{"type":"object","properties":{"path":{"type":"string"},"find":{"type":"string","description":"Exact text to replace (must occur exactly once unless replace_all)"},"replace":{"type":"string"},"replace_all":{"type":"boolean","description":"Replace every occurrence (default false)"}},"required":["path","find","replace"]}"#,
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string"},"find":{"type":"string","description":"Exact text to replace (must occur exactly once unless replace_all)"},"replace":{"type":"string"},"replace_all":{"type":"boolean","description":"Replace every occurrence (default false)"}},"required":["path","find","replace"],"additionalProperties":false}"#,
         },
         ToolDef {
             name: "grep",
             description: "Search workspace text for a literal string. Returns path:line:content matches. Use to find definitions/usages before editing. Case-sensitive literal substring, not a regex. Skipped files (binary/symlink/unreadable/oversized) are reported as [skipped ...] markers in the result.",
-            parameters: r#"{"type":"object","properties":{"pattern":{"type":"string"},"limit":{"type":"integer","description":"Max matches to return (default 50; 0 = max 500)"}},"required":["pattern"]}"#,
+            parameters: r#"{"type":"object","properties":{"pattern":{"type":"string"},"limit":{"type":"integer","description":"Max matches to return (default 50; 0 = max 500)"}},"required":["pattern"],"additionalProperties":false}"#,
         },
         ToolDef {
             name: "run_shell",
             description: "Run a shell command in the workspace root (tests/builds/git). Only when shell is enabled. Use to verify your changes. Output is truncated to a bounded head+tail; commands exceeding the configured timeout are killed.",
-            parameters: r#"{"type":"object","properties":{"command":{"type":"string","description":"e.g. cargo test or python3 -m pytest -q"}},"required":["command"]}"#,
+            parameters: r#"{"type":"object","properties":{"command":{"type":"string","description":"e.g. cargo test or python3 -m pytest -q"}},"required":["command"],"additionalProperties":false}"#,
         },
     ]
 }
@@ -1713,6 +1713,17 @@ mod tests {
         assert!(shell.description.contains("timeout"), "{}", shell.description);
         let list = find("list_files");
         assert!(list.description.contains("directories end with '/'"), "{}", list.description);
+        // Closed object schemas: structured-output/tool schemas
+        // declare additionalProperties:false so unknown argument
+        // names are outside the contract, not silently tolerated.
+        for def in &defs {
+            assert!(
+                def.parameters.contains("\"additionalProperties\":false"),
+                "{} schema is open: {}",
+                def.name,
+                def.parameters
+            );
+        }
     }
 
     #[cfg(feature = "http")]

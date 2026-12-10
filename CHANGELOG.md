@@ -6831,6 +6831,31 @@
   effects, exit propagation, signal footer,
   whole-manifest prevalidation).
   Scorecard: 405/412 projects.
+- Tool schemas are closed objects: mapped
+  from the structured-outputs guidance
+  (frontier provider docs, fetched this
+  cycle) — schema examples consistently
+  declare `additionalProperties: false` so the
+  object shape is the whole contract. All
+  seven tool parameter schemas now close their
+  objects the same way (the MCP input schemas
+  derive from these definitions). Strict-mode
+  enforcement is deliberately not enabled:
+  optional parameters remain unrequired and
+  the hand parser stays lenient, so this is
+  contract clarity, not a behavior change.
+  Test extended in
+  `tool_definitions_document_boundaries`.
+  Suites unchanged: 307 default / 333 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle
+  412 recorded: mini JSON-schema validator
+  from scratch (tools 6, errors 0, tok
+  61644+26796, cached 36524) — PASS vs hidden
+  probes (type short-circuit, bool/number
+  distinctions, ordering, bounds, invalid
+  schemas, CLI classes; agent suite 84 green).
+  Scorecard: 406/413 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

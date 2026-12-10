@@ -5808,6 +5808,21 @@
       "cost_usd": 0,
       "commit": "4a7961f",
       "features": "direct run grammar reports honest outcomes: summaries are Command finished. only on exit 0, else Command failed (exit N)./timed out/killed-by-signal, and nonzero direct runs record a direct_failed lesson with the exit code; test extended in direct_run_accepts_common_commands_but_not_sentences; fresh-project build (task runner CLI)"
+    },
+    {
+      "cycle": 412,
+      "date": "2026-12-09",
+      "project": "Mini JSON-schema validator (schemacheck.py + tests) from scratch",
+      "checker": "agent suite green (84 tests) plus hidden probes: type short-circuit, bool-vs-number, integral floats, deep enum equality, missing/property/unknown ordering, nested array paths, inclusive bounds, no-type kind constraints, 19 invalid-schema shapes, CLI error/stdout/stderr/exit classes",
+      "result": "pass",
+      "perf_ms": 65385,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 61644,
+      "completion_tokens": 26796,
+      "cost_usd": 0,
+      "commit": "a6354dd",
+      "features": "all seven tool schemas closed with additionalProperties:false (structured-output shape discipline; strict enforcement intentionally not enabled because optional params remain unrequired and our parser stays lenient); test tool_definitions_document_boundaries extended; fresh-project build (schema validator)"
     }
   ]
 }
