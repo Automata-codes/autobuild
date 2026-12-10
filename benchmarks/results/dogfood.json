@@ -5613,6 +5613,21 @@
       "cost_usd": 0,
       "commit": "89e8390",
       "features": "verify-failure summaries carry the decisive outcome line: FAILED transcript and cached-failure signature now use the first decisive (error/fail/panic/unresolved-class) line instead of benign preamble, sharing the is_decisive_line predicate with compaction; test verify_outcome_line_picks_decisive_failure_line; fresh-project build (multi-file bugfix)"
+    },
+    {
+      "cycle": 399,
+      "date": "2026-12-09",
+      "project": "Terminal diagnosis: broken wordcount.py + non-executable run.sh wrapper (README spec)",
+      "checker": "independent oracle from README definitions: Unicode code-point counts, CRLF/bare-CR normalization, trailing/no-trailing lines, empty/blank files, mixed whitespace; wrapper executable and cwd-independent; invalid UTF-8/missing/directory exact errors, arg-count exit 2",
+      "result": "pass",
+      "perf_ms": 15287,
+      "tools": 10,
+      "tool_errors": 0,
+      "prompt_tokens": 32431,
+      "completion_tokens": 4764,
+      "cost_usd": 0,
+      "commit": "0089836",
+      "features": "incomplete(verify_failed) lessons now carry the decisive verify outcome line (stored in the cached-failure signature) alongside command+exit, so episodic reflection records what failed; test verify_failed_lesson_carries_decisive_outcome_line; fresh-project build (terminal diagnosis)"
     }
   ]
 }

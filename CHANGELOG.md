@@ -6484,6 +6484,32 @@
   parser grammar table, generator/Decimal
   statistics, CLI precision), tests untouched.
   Scorecard: 392/399 projects.
+- Verify-failed lessons carry the failure text:
+  mapped from Reflexion (arXiv:2303.11366) and
+  MemGPT (arXiv:2310.08560), both fetched this
+  cycle — agents improve by reflecting on task
+  feedback stored in episodic memory, and
+  memory tiers page bounded high-signal content
+  into context. The cached verify-failure
+  signature stored the decisive outcome line
+  (cycle 398), but the `incomplete(verify_failed)`
+  lesson bound it away and recorded only the
+  command and exit code, so the next session
+  learned that verification failed without
+  learning what failed. The lesson detail now
+  includes the outcome line (bounded) when
+  present. Test
+  `verify_failed_lesson_carries_decisive_outcome_line`.
+  Suites 299 default / 325 http green (zero
+  warnings); release http build ok; mock bench
+  0/2 documented. Dogfood cycle 399 recorded:
+  terminal diagnosis of a broken wordcount
+  tool + wrapper (tools 10, errors 0, tok
+  32431+4764, cached 21664) — PASS vs an
+  independent README oracle (Unicode/CRLF/
+  whitespace counting, exact errors, executable
+  cwd-independent wrapper). Scorecard:
+  393/400 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

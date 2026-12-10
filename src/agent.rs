@@ -1170,18 +1170,29 @@ impl<'a> Agent<'a> {
         // the current mutation counts) is a distinct class
         // from stopping mid-work - label it so the next
         // session knows verification, not effort, ran out.
-        let (verify_blocked, verify_code) = match &verify_failure_sig {
-            Some((m, s, code, _)) if *m == mutations && *s == shell_mutations => (true, *code),
-            _ => (false, None),
+        let (verify_blocked, verify_code, verify_line) = match &verify_failure_sig {
+            Some((m, s, code, line)) if *m == mutations && *s == shell_mutations => {
+                (true, *code, line.clone())
+            }
+            _ => (false, None, String::new()),
         };
         let (label, verify_part) = if verify_blocked {
             let code_s = verify_code
                 .map(|c| c.to_string())
                 .unwrap_or_else(|| "signal".to_string());
+            // Carry the decisive outcome line into episodic
+            // memory too (Reflexion feedback signal), not only
+            // the command + exit code: the next session must
+            // learn what failed, not just that it failed.
+            let outcome_part = if verify_line.is_empty() {
+                String::new()
+            } else {
+                format!("{} | ", truncate(&verify_line, 120))
+            };
             (
                 "incomplete(verify_failed)".to_string(),
                 format!(
-                    "verify failed (exit {code_s}): {} | ",
+                    "verify failed (exit {code_s}): {} | {outcome_part}",
                     truncate(&self.cfg.verify_command, 80)
                 ),
             )
@@ -3286,6 +3297,58 @@ mod tests {
         assert!(
             !after.contains("incomplete(max_turns)"),
             "plain max_turns label leaked into verify-blocked run:\n{after}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn verify_failed_lesson_carries_decisive_outcome_line() {
+        // Reflexion: episodic memory must carry the verbalized
+        // task feedback, not only the exit code. The cached
+        // verify-failure signature stores the decisive outcome
+        // line (cycle 398); the verify_failed lesson dropped it
+        // (bound as `_`), so the next session learned that
+        // verification failed but not what failed.
+        let dir = std::env::temp_dir().join(format!("ab-verifylesson-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        std::fs::write(dir.join(".autobuild/lessons.md"), "seed\n").unwrap();
+        // The outcome text lives only in this script's output,
+        // not in the verify command string the lesson quotes.
+        std::fs::write(
+            dir.join("check.py"),
+            "print('running tests')\nprint('test parser ... FAILED')\nraise SystemExit(3)\n",
+        )
+        .unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                edit_reply("hello", "goodbye"),
+                crate::provider::AssistantReply::text("Done."),
+                crate::provider::AssistantReply::text("Done."),
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 3;
+        cfg.allow_shell = true;
+        cfg.lessons_file = ".autobuild/lessons.md".to_string();
+        cfg.lessons_trusted = true;
+        cfg.verify_command = "python3 check.py".to_string();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("change a.txt", true);
+        assert!(r.summary.contains("max turns"), "{}", r.summary);
+        let after = std::fs::read_to_string(dir.join(".autobuild/lessons.md")).unwrap();
+        assert!(
+            after.contains("incomplete(verify_failed)"),
+            "verify-blocked exhaustion mislabelled:\n{after}"
+        );
+        assert!(after.contains("exit 3"), "verify exit code missing:\n{after}");
+        assert!(
+            after.contains("test parser ... FAILED"),
+            "decisive verify outcome lost from lesson:\n{after}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
