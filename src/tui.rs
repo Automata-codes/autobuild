@@ -123,17 +123,21 @@ pub fn frame(title: &str, body: &str, status: &str, width: usize) -> String {
 }
 
 pub fn status_bar(provider: &str, model: &str, turns: usize) -> String {
-    status_bar_with_usage(provider, model, turns, None)
+    status_bar_with_usage(provider, model, turns, None, false)
 }
 
 /// Status bar with an accumulated-usage segment (prompt+completion
 /// tokens and cost) appended when the caller has session totals —
 /// the persistent at-a-glance cost surface, mirroring /usage.
+/// `reasoning_dropped` (cycle 591) appends the degraded-mode
+/// mark when the provider stickily dropped reasoning after
+/// empty replies (cycles 587/588/590 parity).
 pub fn status_bar_with_usage(
     provider: &str,
     model: &str,
     turns: usize,
     usage: Option<(u64, u64, f64)>,
+    reasoning_dropped: bool,
 ) -> String {
     // Doctor parity (cycles 121/270-272): blank models render
     // "(empty)", blank providers "(default)" (factory http),
@@ -151,10 +155,14 @@ pub fn status_bar_with_usage(
         }
     };
     let base = format!("autobuild · {shown} · {model} · turns {turns}");
-    match usage {
+    let mut out = match usage {
         Some((p, c, cost)) => format!("{base} · tok {p}+{c} ${cost:.4}"),
         None => base,
+    };
+    if reasoning_dropped {
+        out.push_str(" · reasoning dropped");
     }
+    out
 }
 
 #[cfg(test)]
@@ -273,13 +281,29 @@ mod tests {
     #[test]
     fn status_bar_with_usage_appends_tokens_and_cost() {
         assert_eq!(
-            status_bar_with_usage("http", "m1", 8, Some((150, 15, 0.35))),
+            status_bar_with_usage("http", "m1", 8, Some((150, 15, 0.35)), false),
             "autobuild · http · m1 · turns 8 · tok 150+15 $0.3500"
         );
         assert_eq!(
-            status_bar_with_usage("http", "m1", 8, None),
+            status_bar_with_usage("http", "m1", 8, None, false),
             status_bar("http", "m1", 8)
         );
+    }
+
+    #[test]
+    fn status_bar_marks_reasoning_dropped() {
+        // Sticky reasoning-drop state (cycle 591): the TUI
+        // bar marks the degraded mode (doctor parity,
+        // cycles 587/588/590); absent state stays silent.
+        assert_eq!(
+            status_bar_with_usage("http", "m1", 8, Some((150, 15, 0.35)), true),
+            "autobuild · http · m1 · turns 8 · tok 150+15 $0.3500 · reasoning dropped"
+        );
+        assert_eq!(
+            status_bar_with_usage("http", "m1", 8, None, true),
+            "autobuild · http · m1 · turns 8 · reasoning dropped"
+        );
+        assert!(!status_bar_with_usage("http", "m1", 8, None, false).contains("reasoning"));
     }
 
     #[test]

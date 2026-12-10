@@ -11968,6 +11968,27 @@
   check vectors and chunk-boundary
   sizes).
   Scorecard: 581/591 projects.
+- TUI status bar marks the sticky
+  reasoning drop: `status_bar_with_usage`
+  gains a `reasoning_dropped` flag
+  appending a presence-only
+  `· reasoning dropped` segment after
+  the usage segment (doctor cycles
+  587/588/590 parity); the session TUI
+  caller passes
+  `Agent::provider_reasoning_dropped`.
+  Test `status_bar_marks_reasoning_dropped`
+  RED->GREEN. Suites: 561 default / 595
+  http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 591 recorded: Base32 CLI from
+  scratch (tools 5, errors 0, tok
+  44263+15928, cached 34104) — PASS vs a
+  hidden oracle checker (agent suite 24
+  green; exact output incl. 120
+  randomized round-trips and 250
+  mutated decode strings).
+  Scorecard: 582/592 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

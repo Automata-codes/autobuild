@@ -8493,6 +8493,21 @@
       "cost_usd": 0,
       "commit": "7205f88",
       "features": "One-shot runs note a sticky reasoning drop (cycle 590): main.rs gains reasoning_drop_note(agent) mirroring the cycle-462 one-shot undo note pattern - after a one-shot run whose provider stickily dropped reasoning (cycle 584), a stderr note names the degraded mode instead of leaving it silent in unattended logs (interactive users already see it via cycles 587/588). Test reasoning_drop_note_only_when_dropped RED->GREEN (mock silent, dropped http provider noted). Suites now 560 default / 594 http green; release http build ok; mock oracles OK then 0/2. Dogfood: CRC-32 CLI (tools 6, errors 0, tok 38536+6601, cached 24516, reasoning 2831) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 591,
+      "date": "2026-12-10",
+      "project": "Base32 CLI base32.py (strict canonical decode) + tests from scratch",
+      "checker": "agent suite green (24 tests) plus hidden oracle checker: independent bit-stream codec matched exact outputs on RFC 4648 vectors, unicode texts, 120 randomized encode/round-trips, 150 mutated base32 strings and 100 random alphabet strings with oracle-decided validity (pad counts, nonzero pad bits, non-UTF-8 payloads, lowercase rejected)",
+      "result": "pass",
+      "perf_ms": 59185,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 44263,
+      "completion_tokens": 15928,
+      "cost_usd": 0,
+      "commit": "f92a223",
+      "features": "TUI status bar marks the sticky reasoning drop (cycle 591): status_bar_with_usage gains a reasoning_dropped flag appending a presence-only reasoning dropped segment after the usage segment (doctor//model/one-shot parity, cycles 587/588/590); the session TUI caller passes Agent::provider_reasoning_dropped. Test status_bar_marks_reasoning_dropped RED->GREEN (both usage/no-usage shapes). Suites now 561 default / 595 http green; release http build ok; mock oracles OK then 0/2. Dogfood: Base32 CLI (tools 5, errors 0, tok 44263+15928, cached 34104, reasoning 10615) PASS vs hidden oracle"
     }
   ]
 }

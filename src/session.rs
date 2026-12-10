@@ -630,6 +630,7 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                                 &cfg.model,
                                 agent.session_turns(),
                                 usage,
+                                agent.provider_reasoning_dropped(),
                             ),
                             72,
                         )
