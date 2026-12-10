@@ -144,6 +144,10 @@ def validate_candidate(rec) -> str | None:
         v = rec["tamper_files"]
         if not isinstance(v, list) or any(not isinstance(x, str) for x in v):
             return f"tamper_files must be a list of strings, got {v!r}"
+    if "p2p_total" in rec:
+        v = rec["p2p_total"]
+        if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+            return f"p2p_total must be an int >= 0, got {v!r}"
     for k in ("agent_seconds", "cost_usd"):
         if k in rec:
             v = rec[k]

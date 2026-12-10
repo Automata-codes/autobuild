@@ -9747,6 +9747,32 @@
   62471+12605, cached 50848) — PASS vs a
   hidden oracle checker (agent suite 27
   green). Scorecard: 514/523 projects.
+- Records carry the P2P denominator:
+  mapped from evaluation best practices
+  (primary provider docs, fetched this
+  cycle) — define success criteria and
+  metrics up front, logged reproducibly.
+  Official records stored `p2p_sampled`
+  (the first <=10 PASS_TO_PASS tests run)
+  but not the PASS_TO_PASS total, so the
+  sampled fraction behind every resolved
+  verdict was unrecoverable from published
+  records. `run_official` now records
+  `p2p_total` (via `p2p_total_for`) beside
+  the sampled count, and both record
+  validators type-check it (int >= 0) like
+  other fields; legacy records without it
+  still load (field optional). Tests
+  RED->GREEN; bench unit tests 58 -> 59
+  green; comparison regenerated
+  byte-identical. Rust suites: 382 default /
+  415 http green; mock bench with oracles OK
+  then 0/2. Dogfood cycle 523 recorded:
+  Wordle feedback CLI from scratch (tools 6,
+  errors 0, tok 41297+20333, cached 32812) —
+  PASS vs a hidden oracle checker (agent
+  suite 21 green). Scorecard: 515/524
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -192,6 +192,9 @@ class RecordFieldValidationTests(unittest.TestCase):
             {"tamper_files": "conftest.py"},
             {"tamper_files": [1]},
             {"tamper_files": [None]},
+            {"p2p_total": "141"},
+            {"p2p_total": -1},
+            {"p2p_total": True},
         ]:
             with self.assertRaises(SystemExit) as cm:
                 self.load_records([self.base(**extra)])

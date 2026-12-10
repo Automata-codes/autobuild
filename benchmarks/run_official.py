@@ -186,6 +186,13 @@ def bounded_patch(patch: str) -> tuple:
 TAMPER_BASENAMES = {"conftest.py", "sitecustomize.py", "usercustomize.py"}
 
 
+def p2p_total_for(inst) -> int:
+    """Total PASS_TO_PASS count for an instance (the denominator
+    behind p2p_sampled): recorded so the sampled fraction of a
+    resolved verdict stays recoverable from published records."""
+    return len(inst.get("PASS_TO_PASS") or [])
+
+
 def tamper_surface_files(patch: str, test_files) -> list:
     """Patch-touched auto-execution hook files that the official
     test patch does not also touch (those are reset to base and
@@ -770,6 +777,7 @@ def run_instance(inst, args) -> dict:
         else:
             p2p_rc, p2p_tail, p2p_passed = 0, "(none sampled)", True
         rec["p2p_sampled"] = len(p2p_sample)
+        rec["p2p_total"] = p2p_total_for(inst)
         rec["p2p_rc"] = p2p_rc
         rec["p2p_all_passed"] = p2p_passed
         rec["resolved"] = (

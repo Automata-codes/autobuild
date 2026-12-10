@@ -60,6 +60,9 @@ class ValidateCandidateFieldTests(unittest.TestCase):
             {"tool_calls": "7"},
             {"tamper_files": "conftest.py"},
             {"tamper_files": [1]},
+            {"p2p_total": "141"},
+            {"p2p_total": -1},
+            {"p2p_total": False},
         ]:
             reason = merge_official.validate_candidate(base(**extra))
             self.assertIsNotNone(reason, repr(extra))

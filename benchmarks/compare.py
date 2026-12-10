@@ -170,6 +170,10 @@ def load(name):
                 v = r["tamper_files"]
                 if not isinstance(v, list) or any(not isinstance(x, str) for x in v):
                     raise SystemExit(f"{path}: record tamper_files must be a list of strings, got {v!r}")
+            if "p2p_total" in r:
+                v = r["p2p_total"]
+                if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+                    raise SystemExit(f"{path}: record p2p_total must be an int >= 0, got {v!r}")
             for k in ("agent_seconds", "cost_usd"):
                 if k in r:
                     v = r[k]

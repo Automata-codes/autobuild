@@ -238,6 +238,18 @@ class TamperSurfaceTests(unittest.TestCase):
             run_official.tamper_surface_files(patch, []), ["usercustomize.py"]
         )
 
+    def test_p2p_total_recorded_for_sample_fraction(self):
+        # Records carry p2p_sampled (cap 10) but historically not
+        # the PASS_TO_PASS total, so the sampled fraction behind
+        # a resolved verdict was unrecoverable from published
+        # records. The total must be recorded too.
+        self.assertEqual(
+            run_official.p2p_total_for({"PASS_TO_PASS": ["a", "b", "c"]}), 3
+        )
+        self.assertEqual(run_official.p2p_total_for({"PASS_TO_PASS": []}), 0)
+        self.assertEqual(run_official.p2p_total_for({}), 0)
+        self.assertEqual(run_official.p2p_total_for({"PASS_TO_PASS": None}), 0)
+
 
 class BoundedPatchTests(unittest.TestCase):
     def test_small_patch_unchanged(self):
