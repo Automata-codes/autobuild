@@ -94,6 +94,29 @@ impl SessionStore {
             .create(true)
             .append(true)
             .open(&self.path)?;
+        // Torn-tail repair: a crash mid-append can leave the
+        // last line unterminated. Writing the next entry onto
+        // that fragment would merge both into one corrupt line
+        // (which extract_string may even half-parse), losing
+        // the new entry too. If the file's last byte is not a
+        // newline, terminate the fragment first. One-byte
+        // bounded probe; check failure keeps legacy behavior.
+        let needs_newline = std::fs::File::open(&self.path)
+            .and_then(|mut rf| {
+                use std::io::{Read as _, Seek as _, SeekFrom};
+                let len = rf.metadata()?.len();
+                if len == 0 {
+                    return Ok(false);
+                }
+                rf.seek(SeekFrom::End(-1))?;
+                let mut b = [0u8; 1];
+                rf.read_exact(&mut b)?;
+                Ok(b[0] != b'\n')
+            })
+            .unwrap_or(false);
+        if needs_newline {
+            writeln!(f)?;
+        }
         writeln!(
             f,
             "{{\"role\":\"{}\",\"content\":\"{}\"}}",
@@ -390,6 +413,35 @@ mod tests {
         }
         assert_eq!(store.count(), 2, "torn line counted as an entry");
         assert_eq!(store.load_recent(12).len(), 2);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn append_repairs_torn_final_line() {
+        // A crash mid-append leaves a torn last line with no
+        // trailing newline. The NEXT append must repair the
+        // boundary instead of concatenating onto the fragment —
+        // otherwise the new entry merges into the torn line and
+        // becomes unparseable too, silently losing a whole turn
+        // on top of the torn one (sessions are saved
+        // continuously precisely so resume never loses work).
+        use std::io::Write as _;
+        let dir = std::env::temp_dir().join(format!("ab-appendtorn-{}", std::process::id()));
+        let store = SessionStore::new(&dir);
+        store.append("user", "q1").unwrap();
+        {
+            let mut f = std::fs::OpenOptions::new().append(true).open(&store.path).unwrap();
+            f.write_all(b"{\"role\":\"user\",\"content\":\"unterminated").unwrap();
+        }
+        store.append("assistant", "a2").unwrap();
+        assert_eq!(store.count(), 2, "post-torn append must survive as its own line");
+        let recent = store.load_recent(12);
+        assert_eq!(recent.len(), 2);
+        assert_eq!(recent[0], ("user".to_string(), "q1".to_string()));
+        assert_eq!(recent[1], ("assistant".to_string(), "a2".to_string()));
+        // And a clean append after that adds no blank-line damage.
+        store.append("user", "q3").unwrap();
+        assert_eq!(store.count(), 3);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

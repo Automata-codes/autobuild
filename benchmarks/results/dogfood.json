@@ -6258,6 +6258,21 @@
       "cost_usd": 0,
       "commit": "305e750",
       "features": "run_shell gains optional jailed cwd: workspace-relative subdirectory resolved through the sandbox jail and validated as an existing directory before spawn (escapes/missing/files refused by name), replacing cd-prefix string hacks that fail silently far from the cause; typed/allowlisted on agent and MCP surfaces, schema-documented, root default unchanged; fresh-project build (Morse translator)"
+    },
+    {
+      "cycle": 442,
+      "date": "2026-12-09",
+      "project": "Exact-decimal unit converter CLI units.py + tests from scratch",
+      "checker": "agent suite green (22 tests) plus hidden Decimal oracle (prec-50): all length/mass unit pairs exact, temperature anchors incl absolute zero and -40 crossover, precision 0/12, trailing-zero and negative-zero normalization, exponent values, 80 randomized conversions matched exactly, every error class; one checker overreach corrected openly (--flag=value form was never in this spec, rejection accepted)",
+      "result": "pass",
+      "perf_ms": 124044,
+      "tools": 11,
+      "tool_errors": 0,
+      "prompt_tokens": 90867,
+      "completion_tokens": 31487,
+      "cost_usd": 0,
+      "commit": "cddb94c",
+      "features": "session append repairs torn tails: append now probes the last byte (bounded 1-byte read) and terminates an unterminated fragment before writing, so a crash-torn final line no longer swallows the next entry into a corrupt merged line; clean files byte-identical; new test append_repairs_torn_final_line; fresh-project build (unit converter)"
     }
   ]
 }

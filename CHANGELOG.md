@@ -7643,6 +7643,32 @@
   ITU-table oracle (full charset, randomized
   round-trips; agent suite 29 green).
   Scorecard: 434/442 projects.
+- Session append repairs torn tails: mapped
+  from session-management guidance (provider
+  sessions docs, fetched this cycle) —
+  transcripts are saved continuously so a
+  crash can resume without losing work. Our
+  append wrote the next entry directly onto
+  the file: after a crash-torn final line
+  (no trailing newline) the new entry merged
+  into the fragment — in RED it even half-
+  parsed as a corrupt pseudo-entry
+  ("unterminated{") — losing the new turn
+  as well. Append now probes the last byte
+  (bounded 1-byte read) and terminates an
+  unterminated fragment before writing; clean
+  files stay byte-identical. Test
+  `append_repairs_torn_final_line` RED->GREEN.
+  Suites: 327 default / 355 http green; release
+  http build ok; mock bench with oracles OK
+  then 0/2. Dogfood cycle 442 recorded: exact-
+  decimal unit converter CLI from scratch
+  (tools 11, errors 0, tok 90867+31487,
+  cached 49544) — PASS vs a hidden Decimal
+  oracle (80 randomized conversions; agent
+  suite 22 green; one checker overreach
+  corrected openly). Scorecard: 435/443
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
