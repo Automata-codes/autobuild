@@ -33,6 +33,7 @@ import subprocess
 import sys
 import tempfile
 import time
+import xml.etree.ElementTree as ET
 from pathlib import Path
 
 # Locale-independent console IO (see run_bench.py): summary
@@ -329,6 +330,73 @@ def make_venv(venv: Path, repo: Path, timeout: int):
     return False, (out + "\n[fallback regular install]\n" + out2)[-2000:], "none"
 
 
+def parse_junit_statuses(xml_text):
+    """Map JUnit testcase -> passed/failed/error/skipped.
+
+    Per-test verdicts (official SWE-bench semantics): a suite
+    exit code of 0 also covers all-skipped and xfail runs, which
+    resolve nothing. Last entry wins for repeated testcases.
+    """
+    try:
+        root = ET.fromstring(xml_text)
+    except ET.ParseError:
+        return {}
+    statuses = {}
+    for tc in root.iter("testcase"):
+        name = tc.get("name") or ""
+        if not name:
+            continue
+        classname = tc.get("classname") or ""
+        full = f"{classname}.{name}" if classname else name
+        status = "passed"
+        for child in tc:
+            tag = child.tag.rsplit("}", 1)[-1]
+            if tag == "failure":
+                status = "failed"
+            elif tag == "error":
+                status = "error"
+            elif tag == "skipped":
+                status = "skipped"
+        statuses[full] = status
+    return statuses
+
+
+def _normalize_junit_id(tid):
+    if "::" in tid:
+        path, rest = tid.split("::", 1)
+        dotted = path.removesuffix(".py").replace("/", ".")
+        return f"{dotted}.{rest.replace('::', '.')}" if rest else dotted
+    if "/" in tid:
+        return tid.removesuffix(".py").replace("/", ".")
+    return tid
+
+
+def junit_ids_all_passed(ids, statuses):
+    """True iff every requested id maps to a passed testcase."""
+    for tid in ids:
+        key = _normalize_junit_id(tid)
+        status = statuses.get(key)
+        if status is None and "/" not in tid and "::" not in tid:
+            matches = [
+                v for k, v in statuses.items()
+                if k.rsplit(".", 1)[-1] == key or k.endswith("." + key)
+            ]
+            if matches and all(v == "passed" for v in matches):
+                status = "passed"
+        if status != "passed":
+            return False
+    return True
+
+
+def django_labels_all_passed(labels, output):
+    """True iff every Django dotted label reported '... ok'."""
+    for label in labels:
+        m = re.search(re.escape(label) + r"\)\s*\.\.\.\s*([A-Za-z]+)", output)
+        if not m or m.group(1) != "ok":
+            return False
+    return True
+
+
 def perf_metrics(agent_out: str):
     # Last match wins (as in run_bench.parse_perf): render_turn
     # prints the genuine perf line after all agent content in
@@ -544,6 +612,8 @@ def run_instance(inst, args) -> dict:
                 return f"{path}.{rest.replace('::', '.')}"
             return tid
 
+        junit_counter = [0]
+
         def pytest(ids, timeout=900):
             eval_env = dict(os.environ)
             eval_env["PYTHONPATH"] = str(repo) + os.pathsep + eval_env.get("PYTHONPATH", "")
@@ -551,24 +621,55 @@ def run_instance(inst, args) -> dict:
                 # Django's suite runs via tests/runtests.py with dotted
                 # labels ("test_x (mod.Class.test_x)"), not pytest ids —
                 # generic pytest gives rc=4 even for a correct patch.
+                # Verbose-2 output carries a per-label verdict; an
+                # all-skipped run still exits 0, so verdict per label.
                 labels = [django_label(i) for i in ids]
-                rc, out = run([py, "tests/runtests.py", *labels, "-v", "0"],
+                rc, out = run([py, "tests/runtests.py", *labels, "-v", "2"],
                               cwd=repo, env=eval_env, timeout=timeout)
-                return rc, redact(out)[-2000:]
+                return rc, redact(out)[-2000:], django_labels_all_passed(labels, out)
             ids = resolve_bare_ids(repo, ids)
-            rc, out = run([py, "-m", "pytest", *ids, "-q", "-p", "no:cacheprovider"],
+            junit_counter[0] += 1
+            xml_path = base / f"junit-{junit_counter[0]}.xml"
+            rc, out = run([py, "-m", "pytest", *ids, "-q", "-p", "no:cacheprovider",
+                           f"--junitxml={xml_path}"],
                           cwd=repo, env=eval_env, timeout=timeout)
-            return rc, redact(out)[-2000:]
+            # Per-test verdicts from JUnit (bounded read); None when
+            # no parseable statuses exist (crash/plugin failure),
+            # leaving the exit code as the only signal.
+            all_passed = None
+            try:
+                with xml_path.open("rb") as fh:
+                    raw = fh.read(16 * 1024 * 1024 + 1)
+                if len(raw) <= 16 * 1024 * 1024:
+                    statuses = parse_junit_statuses(raw.decode("utf-8", errors="replace"))
+                    if statuses:
+                        all_passed = junit_ids_all_passed(ids, statuses)
+            except OSError:
+                pass
+            finally:
+                try:
+                    xml_path.unlink()
+                except OSError:
+                    pass
+            return rc, redact(out)[-2000:], all_passed
 
-        f2p_rc, f2p_tail = pytest(inst["FAIL_TO_PASS"], timeout=args.eval_timeout)
+        f2p_rc, f2p_tail, f2p_passed = pytest(inst["FAIL_TO_PASS"], timeout=args.eval_timeout)
         rec["f2p_rc"] = f2p_rc
+        rec["f2p_all_passed"] = f2p_passed
         p2p_sample = (inst.get("PASS_TO_PASS") or [])[:10]
-        p2p_rc, p2p_tail = pytest(p2p_sample, timeout=args.eval_timeout) if p2p_sample else (0, "(none sampled)")
+        if p2p_sample:
+            p2p_rc, p2p_tail, p2p_passed = pytest(p2p_sample, timeout=args.eval_timeout)
+        else:
+            p2p_rc, p2p_tail, p2p_passed = 0, "(none sampled)", True
         rec["p2p_sampled"] = len(p2p_sample)
         rec["p2p_rc"] = p2p_rc
-        rec["resolved"] = f2p_rc == 0 and p2p_rc == 0
+        rec["p2p_all_passed"] = p2p_passed
+        rec["resolved"] = (
+            f2p_rc == 0 and p2p_rc == 0
+            and f2p_passed is not False and p2p_passed is not False
+        )
         rec["status"] = "resolved" if rec["resolved"] else "unresolved"
-        rec["eval_tail"] = f"F2P rc={f2p_rc}:\n{f2p_tail}\nP2P(sampled {len(p2p_sample)}) rc={p2p_rc}:\n{p2p_tail}"
+        rec["eval_tail"] = f"F2P rc={f2p_rc} all_passed={f2p_passed}:\n{f2p_tail}\nP2P(sampled {len(p2p_sample)}) rc={p2p_rc} all_passed={p2p_passed}:\n{p2p_tail}"
         return rec
     except subprocess.TimeoutExpired as e:
         rec.update(status="timeout", stage="internal", tail=str(e)[:500])

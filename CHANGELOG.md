@@ -6563,6 +6563,35 @@
   Unicode/quote/newline round-trips, corrupt
   data refusal, exact error classes).
   Scorecard: 395/402 projects.
+- Official evaluator verdicts per test:
+  mapped from SWE-bench (arXiv:2310.06770) and
+  the SWE-bench leaderboards (swebench.com),
+  both fetched this cycle — resolution is
+  per-instance test verdicts (FAIL_TO_PASS all
+  pass, PASS_TO_PASS preserved), reported as
+  percent resolved. Our runner trusted suite
+  exit codes alone, so an all-skipped or
+  xfail FAIL_TO_PASS run (pytest exit 0) could
+  false-resolve. Pytest eval now parses JUnit
+  statuses (passed/failed/error/skipped per
+  requested id) and the Django path parses
+  verbose per-label verdicts; skipped, failed,
+  errored, or missing tests block resolution,
+  with records carrying f2p_all_passed /
+  p2p_all_passed (exit code remains the
+  fallback only when no parseable statuses
+  exist). Tests: benchmarks/test_run_official.py
+  (6 tests, RED first) plus a live pytest probe
+  (rc=0 with 1 passed + 1 skipped correctly
+  refused). Suites 302 default / 328 http
+  green (zero warnings); mock bench 0/2
+  documented. Dogfood cycle 402 recorded:
+  cron next-run calculator from scratch
+  (tools 7, errors 0, tok 65714+24713, cached
+  41120) — PASS vs an independent brute-force
+  minute-scan oracle (OR day semantics, leap
+  years, exact invalid-field messages).
+  Scorecard: 396/403 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

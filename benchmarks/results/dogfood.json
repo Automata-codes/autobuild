@@ -5658,6 +5658,21 @@
       "cost_usd": 0,
       "commit": "175f6c6",
       "features": "stated ReAct hypothesis now appears in the visible plan: a bounded Plan: first-line entry is added when a provider reply carries text alongside tool calls (text-only tool batches unchanged); test stated_hypothesis_appears_in_visible_plan; fresh-project build (Rust todo CLI)"
+    },
+    {
+      "cycle": 402,
+      "date": "2026-12-09",
+      "project": "Cron next-run calculator CLI (cronlite.py, stdlib) from scratch",
+      "checker": "independent brute-force minute-scan oracle: hand cases (steps/ranges/lists, dow 0-vs-7, dom/dow OR, leap Feb29, 31st boundaries, no-occurrence none) plus 25 randomized daily patterns matched; every invalid-field/datetime class exact messages (one checker hand-expectation corrected: 15,45 at 08:20 -> 08:45)",
+      "result": "pass",
+      "perf_ms": 71026,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 65714,
+      "completion_tokens": 24713,
+      "cost_usd": 0,
+      "commit": "a63a269",
+      "features": "official evaluator verdicts per test, not exit code alone: pytest JUnit statuses (skipped/error/failed/missing block resolved) and Django verbose-label verdicts, exit-code fallback only when no parseable statuses; records carry f2p_all_passed/p2p_all_passed; tests benchmarks/test_run_official.py (6) + live pytest rc0-with-skip probe; fresh-project build (cron calculator)"
     }
   ]
 }
