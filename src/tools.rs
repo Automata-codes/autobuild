@@ -40,19 +40,24 @@ pub fn resolve_dir_in_workspace(
 /// truncation from this flag (exact), not from `len >= cap`
 /// (which falsely marks a complete listing of exactly cap-many
 /// entries).
-pub fn list_files_capped(workspace: &Path, max: usize) -> (Vec<String>, bool, usize) {
+pub fn list_files_capped(workspace: &Path, max: usize) -> (Vec<String>, bool, usize, usize) {
     list_files_capped_depth(workspace, max, None)
 }
 
 /// Like `list_files_capped`, but the walk descends at most
 /// `depth` levels (None = unlimited, the historical
 /// behavior; Some(1) is exactly the shallow listing).
+/// The fourth return value is the pruned-entry count
+/// (cycle 548): listing surfaces disclose it like grep
+/// does (cycle 529) instead of silently omitting whole
+/// directories.
 pub fn list_files_capped_depth(
     workspace: &Path,
     max: usize,
     depth: Option<usize>,
-) -> (Vec<String>, bool, usize) {
-    let (paths, truncated, unreadable_dirs, _pruned) = walk_files_depth(workspace, max, depth);
+) -> (Vec<String>, bool, usize, usize) {
+    let (paths, truncated, unreadable_dirs, pruned_dirs) =
+        walk_files_depth(workspace, max, depth);
     let mut out = Vec::new();
     for p in paths {
         let shown = if p.is_dir() {
@@ -63,7 +68,7 @@ pub fn list_files_capped_depth(
         out.push(shown);
     }
     out.sort();
-    (out, truncated, unreadable_dirs)
+    (out, truncated, unreadable_dirs, pruned_dirs)
 }
 
 /// Shallow (single-level) variant of `list_files_capped`:
@@ -75,7 +80,7 @@ pub fn list_files_capped_depth(
 /// pruned names excluded (target/.git/__pycache__/.autobuild),
 /// exact truncation (true iff more entries exist than
 /// shown), unreadable-entry count.
-pub fn list_files_shallow(workspace: &Path, max: usize) -> (Vec<String>, bool, usize) {
+pub fn list_files_shallow(workspace: &Path, max: usize) -> (Vec<String>, bool, usize, usize) {
     list_files_capped_depth(workspace, max, Some(1))
 }
 
@@ -2555,16 +2560,16 @@ mod tests {
         std::fs::write(dir.join("a.txt"), "x\n").unwrap();
         std::fs::write(dir.join("sub/b.txt"), "x\n").unwrap();
         std::fs::write(dir.join("sub/deep/c.txt"), "x\n").unwrap();
-        let (d1, t1, _) = list_files_capped_depth(&dir, 200, Some(1));
-        let (sh, ts, _) = list_files_shallow(&dir, 200);
+        let (d1, t1, _, _) = list_files_capped_depth(&dir, 200, Some(1));
+        let (sh, ts, _, _) = list_files_shallow(&dir, 200);
         assert_eq!(d1, sh, "depth=1 must equal shallow listing");
         assert_eq!(t1, ts);
         assert!(!t1, "depth limit falsely marked truncated");
-        let (d2, t2, _) = list_files_capped_depth(&dir, 200, Some(2));
+        let (d2, t2, _, _) = list_files_capped_depth(&dir, 200, Some(2));
         assert!(!t2);
         assert!(d2.iter().any(|s| s.ends_with("b.txt")), "{d2:?}");
         assert!(!d2.iter().any(|s| s.ends_with("c.txt")), "{d2:?}");
-        let (dn, _, _) = list_files_capped_depth(&dir, 200, None);
+        let (dn, _, _, _) = list_files_capped_depth(&dir, 200, None);
         assert!(dn.iter().any(|s| s.ends_with("c.txt")), "{dn:?}");
         assert_eq!(dn, list_files_capped(&dir, 200).0);
         let _ = std::fs::remove_dir_all(&dir);
@@ -2582,18 +2587,19 @@ mod tests {
         std::fs::write(dir.join("sub/b.txt"), "x\n").unwrap();
         std::fs::write(dir.join("sub/deep/c.txt"), "x\n").unwrap();
         std::fs::write(dir.join("target/gen.rs"), "x\n").unwrap();
-        let (out, truncated, unreadable) = list_files_shallow(&dir, 200);
+        let (out, truncated, unreadable, pruned) = list_files_shallow(&dir, 200);
         assert!(!truncated);
         assert_eq!(unreadable, 0);
+        assert_eq!(pruned, 1, "target/ prune not counted");
         assert!(out.iter().any(|s| s.ends_with("a.txt")), "{out:?}");
         assert!(out.iter().any(|s| s.ends_with("sub/")), "{out:?}");
         assert!(!out.iter().any(|s| s.contains("b.txt")), "nested leaked: {out:?}");
         assert!(!out.iter().any(|s| s.contains("target")), "pruned leaked: {out:?}");
         assert_eq!(out.len(), 2, "expected exactly top level: {out:?}");
-        let (out, truncated, _) = list_files_shallow(&dir, 2);
+        let (out, truncated, _, _) = list_files_shallow(&dir, 2);
         assert_eq!(out.len(), 2);
         assert!(!truncated, "exactly-at-cap falsely marked truncated");
-        let (out, truncated, _) = list_files_shallow(&dir, 1);
+        let (out, truncated, _, _) = list_files_shallow(&dir, 1);
         assert_eq!(out.len(), 1);
         assert!(truncated);
         let _ = std::fs::remove_dir_all(&dir);

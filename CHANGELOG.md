@@ -10543,6 +10543,37 @@
   expected 6-digit code was correct and
   the agent verified it against its
   oracle). Scorecard: 539/548 projects.
+- Listing surfaces disclose pruned dirs:
+  mapped from the cycle-529 grep fix —
+  search disclosed walk-pruned entries,
+  but listing silently omitted `target/`
+  and friends entirely (verified live:
+  unscoped `list` showed no trace of the
+  directory). `list_files_capped` (and
+  shallow/depth variants) now return the
+  pruned-entry count; agent and MCP list
+  append a `[skipped N pruned entrie(s)…;
+  pass an explicit path to list inside
+  one]` marker, the direct list appends
+  the same, and the workspace map gains a
+  matching pruned-skip line so startup
+  context never reads as complete when
+  pruned dirs exist. The promised remedy
+  is pinned by tests: explicit `path`
+  into `target/` lists its contents
+  (recursive and shallow). Tests
+  `list_files_discloses_pruned_and_scopes_into_them`,
+  `list_pruned_tool`, and
+  `direct_list_discloses_pruned`
+  RED->GREEN. Suites: 431 default / 464
+  http green; release http build ok; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 548 recorded: quoted-printable
+  codec CLI from scratch (tools 5, errors
+  0, tok 47086+25978, cached 35000) —
+  PASS vs a hidden oracle checker (agent
+  suite 25 green). Scorecard: 540/549
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

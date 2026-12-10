@@ -7848,6 +7848,21 @@
       "cost_usd": 0,
       "commit": "7e9b9e7",
       "features": "unreadable undo journals are blocked, not absent: undo_journal_blocked now also covers existing journal files that cannot be opened (permission denied), evaluated only after the symlink/non-regular checks so a FIFO can never block on open; doctor gains an undo: blocked segment and the splash an undo: blocked line via the shared predicate (load still degrades to empty frames, now named instead of silent). Tests undo_journal_unreadable_is_blocked, doctor_marks_blocked_undo_journal, splash_marks_blocked_undo_journal RED->GREEN (privileged-root skips mirror existing patterns); fresh-project build (JWT HS256 CLI). Prompt-side note: a hedged derivation line in the prompt conflated an 8-digit value; the expected 6-digit code was correct and the agent verified it against its oracle"
+    },
+    {
+      "cycle": 548,
+      "date": "2026-12-10",
+      "project": "Quoted-printable codec CLI qp.py (encode/decode) + tests from scratch",
+      "checker": "agent suite green (25 tests) plus hidden oracle checker: independent unit-encoder/token-decoder matched exact bytes on hand cases (equals escaping, UTF-8/control bytes, trailing space/tab encoding, 75-char soft wrapping and the 75th-char-space move rule, LF/CRLF/CR hard breaks, trailing-break preservation) and 130 randomized texts plus 60 randomized decode inputs incl. lone-CR soft-break and bad-escape rejections",
+      "result": "pass",
+      "perf_ms": 85407,
+      "tools": 5,
+      "tool_errors": 0,
+      "prompt_tokens": 47086,
+      "completion_tokens": 25978,
+      "cost_usd": 0,
+      "commit": "0a72f75",
+      "features": "listing surfaces disclose pruned dirs: list_files_capped/list_files_shallow now return the walk pruned-entry count (4-tuple) and agent+MCP list append a [skipped N pruned entrie(s)... pass an explicit path...] marker at the tail (parity with grep cycle 529; previously list silently omitted target/ entirely - verified live); direct list appends the same marker; workspace map gains a matching pruned-skip line so startup context never reads as complete when pruned dirs exist. Tests list_files_discloses_pruned_and_scopes_into_them, list_pruned_tool, direct_list_discloses_pruned RED->GREEN plus remedy pins (explicit path into target/ lists its contents, recursive and shallow); fresh-project build (quoted-printable codec)"
     }
   ]
 }

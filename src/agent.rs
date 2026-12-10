@@ -535,7 +535,7 @@ impl<'a> Agent<'a> {
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
                 Ok(root) => {
-                    let (files, truncated, unreadable_dirs) =
+                    let (files, truncated, unreadable_dirs, pruned_dirs) =
                         tools::list_files_capped_depth(&root, 200, list_depth);
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
@@ -554,6 +554,11 @@ impl<'a> Agent<'a> {
                     if unreadable_dirs > 0 {
                         body.push_str(&format!(
                             "\n[skipped {unreadable_dirs} unreadable director(ies); narrow the listing]"
+                        ));
+                    }
+                    if pruned_dirs > 0 {
+                        body.push_str(&format!(
+                            "\n[skipped {pruned_dirs} pruned entrie(s) (target/.git/__pycache__/.autobuild are not listed); pass an explicit path to list inside one]"
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -1995,7 +2000,7 @@ impl<'a> Agent<'a> {
         // Same formatting as list_files, via the capped walk so an
         // entry-cap stop is disclosed (char compaction alone also
         // fires for long names under the cap — ambiguous signal).
-        let (paths, truncated, unreadable_dirs, _pruned) = tools::walk_files_capped(ws, 400);
+        let (paths, truncated, unreadable_dirs, pruned_dirs) = tools::walk_files_capped(ws, 400);
         let mut files: Vec<String> = paths
             .iter()
             .map(|p| {
@@ -2018,6 +2023,11 @@ impl<'a> Agent<'a> {
         if unreadable_dirs > 0 {
             ctx.push_str(&format!(
                 "\n[workspace map skipped {unreadable_dirs} unreadable director(ies)]"
+            ));
+        }
+        if pruned_dirs > 0 {
+            ctx.push_str(&format!(
+                "\n[workspace map skipped {pruned_dirs} pruned entrie(s) (target/.git/__pycache__/.autobuild not listed)]"
             ));
         }
         if let Ok((readme, _shown, readme_capped)) =
@@ -2109,7 +2119,7 @@ impl<'a> Agent<'a> {
                     }
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    let (f, truncated, unreadable_dirs) = if let Some(d) = depth {
+                    let (f, truncated, unreadable_dirs, pruned_dirs) = if let Some(d) = depth {
                         tools::list_files_capped_depth(&list_root, limit, Some(d as usize))
                     } else if recursive {
                         tools::list_files_capped(&list_root, limit)
@@ -2127,6 +2137,11 @@ impl<'a> Agent<'a> {
                     if unreadable_dirs > 0 {
                         body.push_str(&format!(
                             "\n[skipped {unreadable_dirs} unreadable director(ies); narrow the listing]"
+                        ));
+                    }
+                    if pruned_dirs > 0 {
+                        body.push_str(&format!(
+                            "\n[skipped {pruned_dirs} pruned entrie(s) (target/.git/__pycache__/.autobuild are not listed); pass an explicit path to list inside one]"
                         ));
                     }
                     Ok(body)
@@ -8967,6 +8982,45 @@ mod tests {
     }
 
     #[test]
+    fn list_files_discloses_pruned_and_scopes_into_them() {
+        // Pruned-dir honesty parity with grep (cycle 548):
+        // listing silently omitted target/ entirely; the
+        // marker must disclose it, and the remedy (explicit
+        // path into a pruned dir) must work for list too.
+        let dir = std::env::temp_dir().join(format!("ab-listprune-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("target")).unwrap();
+        std::fs::write(dir.join("target/gen.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("top.txt"), "x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call("{}"), true, &mut cache);
+        assert!(out.contains("top.txt"), "top level lost:\n{out}");
+        assert!(out.contains("pruned"), "pruned skip undisclosed in listing:\n{out}");
+        assert!(!out.contains("gen.txt"), "pruned content leaked:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"path":"target"}"#), true, &mut cache);
+        assert!(out.contains("gen.txt"), "explicit path into pruned dir failed:\n{out}");
+        let out = agent.execute_tool(
+            &call(r#"{"path":"target","recursive":false}"#),
+            true,
+            &mut cache,
+        );
+        assert!(out.contains("gen.txt"), "shallow into pruned dir failed:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_depth_argument() {
         // Depth-limited listing (cycle 543): depth=N lists N
         // levels; depth=0 and depth+recursive refuse by name.
@@ -10482,6 +10536,33 @@ mod tests {
             "escape scope not refused by name:\n{}",
             r.summary
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_discloses_pruned() {
+        // Direct list parity (cycle 548): unscoped listing
+        // discloses pruned dirs; scoped list into one works.
+        let dir = std::env::temp_dir().join(format!("ab-directlistprune-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("target")).unwrap();
+        std::fs::write(dir.join("target/gen.txt"), "x\n").unwrap();
+        std::fs::write(dir.join("top.txt"), "x\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("top.txt"), "top level lost:\n{out}");
+        assert!(out.contains("pruned"), "pruned undisclosed in direct list:\n{out}");
+        assert!(!out.contains("gen.txt"), "pruned content leaked:\n{out}");
+        let r = agent.run("list target", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("gen.txt"), "scoped direct list failed:\n{out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
