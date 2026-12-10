@@ -9525,6 +9525,28 @@
   PASS vs a hidden Fraction oracle checker
   (agent suite 15 green). Scorecard: 506/514
   projects.
+- Retrieval queries a dozen salient tokens:
+  mapped from full-text ranking guidance
+  (primary FTS5 docs, fetched this cycle)
+  — BM25-style ranking only helps terms the
+  query actually includes. `salient_tokens`
+  capped at 6, so a precise identifier
+  mentioned 7th or later in a long prompt
+  was never queried at all (the late-token
+  loss the cap-4 fix targeted, just moved).
+  The cap is now 12; the scan stays
+  single-pass and the 3,000-char output
+  budget plus top-lines ranking still bound
+  the result. Test
+  `relevant_context_queries_tokens_beyond_the_sixth`
+  RED->GREEN. Suites: 379 default / 412 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 514
+  recorded: anagram solver CLI from scratch
+  (tools 7, errors 0, tok 54786+13036, cached
+  44192) — PASS vs a hidden Counter oracle
+  checker (agent suite 24 green).
+  Scorecard: 507/515 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

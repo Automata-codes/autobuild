@@ -2735,11 +2735,11 @@ pub fn salient_tokens(prompt: &str) -> Vec<String> {
         if has_us || has_dot || camel || plain {
             push(w, &mut out);
         }
-        if out.len() >= 6 {
+        if out.len() >= 12 {
             break;
         }
     }
-    out.truncate(6);
+    out.truncate(12);
     out
 }
 
@@ -7722,6 +7722,37 @@ mod tests {
             ctx.chars().count() <= 3020,
             "relevant context over budget: {}",
             ctx.chars().count()
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevant_context_queries_tokens_beyond_the_sixth() {
+        // The salient-token cap was 6: a precise identifier
+        // mentioned 7th or later in a long prompt was never
+        // queried at all (the same late-token loss the cap-4
+        // fix targeted, just moved). The single-pass scan
+        // makes a dozen tokens cheap; the 3,000-char output
+        // budget and top-lines ranking still bound the result.
+        let dir = std::env::temp_dir().join(format!("ab-relmany-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("aaa.py"), "AlphaOne BetaTwo GammaThree DeltaFour\n").unwrap();
+        std::fs::write(
+            dir.join("zzz.py"),
+            "def ThetaPrecise():  # the late definition\n    pass\n",
+        )
+        .unwrap();
+        let prompt = "Fix `AlphaOne` and `BetaTwo` and `GammaThree` and `DeltaFour` \
+             and `EpsilonFive` and `ZetaSix` and `EtaSeven` and `ThetaPrecise` now";
+        let toks = salient_tokens(prompt);
+        assert!(
+            toks.iter().any(|t| t == "ThetaPrecise"),
+            "8th salient token dropped by the cap: {toks:?}"
+        );
+        let ctx = relevant_context(&dir, prompt);
+        assert!(
+            ctx.contains("ThetaPrecise"),
+            "late-token definition never retrieved:\n{ctx}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }

@@ -7338,6 +7338,21 @@
       "cost_usd": 0,
       "commit": "9dec107",
       "features": "official eval refuses verifier tamper surface: agent patches adding auto-executed hook files (conftest.py/sitecustomize.py/usercustomize.py) not touched by the official test patch are recorded unresolved with reason verifier_tamper_surface and tamper_files list, skipping eval instead of letting planted hooks monkeypatch pytest in the verifier; test-patch-touched hook files exempt (reset+reapplied); tamper_files type-checked in compare.load and merge validate_candidate like other record fields; new TamperSurfaceTests + validator cases, bench tests 51->54 green; fresh-project build (amortization CLI)"
+    },
+    {
+      "cycle": 514,
+      "date": "2026-12-10",
+      "project": "Anagram solver CLI anagram.py + tests from scratch",
+      "checker": "agent suite green (24 tests) plus hidden oracle checker: independent Counter-multiset oracle matched exact JSON on handcrafted wordlists (subset/perfect/dedup/ignored lines, repeated-letter edges) and 50 randomized wordlists/letter sets; validation order (file before letters), letters/file/arg error classes verified",
+      "result": "pass",
+      "perf_ms": 55215,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 54786,
+      "completion_tokens": 13036,
+      "cost_usd": 0,
+      "commit": "63333b7",
+      "features": "salient-token cap raised 6->12: relevant_context now queries up to a dozen prompt identifiers instead of dropping every precise token after the sixth (the late-token loss the cap-4 fix targeted, moved to 6); single-pass scan and 3000-char output budget bound the cost; new test relevant_context_queries_tokens_beyond_the_sixth (8-token prompt, definition of 8th token retrieved); fresh-project build (anagram solver)"
     }
   ]
 }
