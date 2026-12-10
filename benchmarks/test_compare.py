@@ -9,6 +9,7 @@ into the denominator.
 """
 
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -66,6 +67,73 @@ class Trial1ByAgentTests(unittest.TestCase):
         records = [{"agent": "autobuild", "instance_id": "a", "resolved": True}]
         by_agent, _dupes = compare.trial1_by_agent(records)
         self.assertEqual(by_agent["autobuild"], [1, 1, 0])
+
+
+class RecordFieldValidationTests(unittest.TestCase):
+    """Newer record fields (patch text cycle 431, reasoning
+    tokens 428, per-test verdicts 402, eval timeout 440) must be
+    type-checked at load in every reader, mirrored with the
+    merge validator — a mistyped patch/truncated/timeout field
+    otherwise sails into published results."""
+
+    def setUp(self):
+        import tempfile
+
+        self._old = compare.RESULTS
+        self.tmp = Path(tempfile.mkdtemp(prefix="compare-load-"))
+        compare.RESULTS = self.tmp
+
+    def tearDown(self):
+        import shutil
+
+        compare.RESULTS = self._old
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def load_records(self, records):
+        path = self.tmp / "official.json"
+        path.write_text(json.dumps({"records": records}), encoding="utf-8")
+        return compare.load("official.json")
+
+    def base(self, **extra):
+        r = {"agent": "autobuild", "instance_id": "x-1", "resolved": True}
+        r.update(extra)
+        return r
+
+    def test_valid_new_fields_load(self):
+        data = self.load_records([
+            self.base(
+                patch="diff --git a/x b/x\n+hi\n",
+                patch_truncated=False,
+                patch_bytes=30,
+                eval_timeout_sec=1800,
+                f2p_all_passed=True,
+                p2p_all_passed=None,
+                reasoning_tokens=12,
+            )
+        ])
+        self.assertEqual(len(data["records"]), 1)
+
+    def test_bad_new_fields_refused_by_name(self):
+        for extra in [
+            {"patch": 123},
+            {"patch": []},
+            {"patch_truncated": "yes"},
+            {"patch_truncated": 1},
+            {"patch_bytes": "123"},
+            {"patch_bytes": -1},
+            {"eval_timeout_sec": 0},
+            {"eval_timeout_sec": True},
+            {"eval_timeout_sec": "900"},
+            {"eval_timeout_sec": 86401},
+            {"f2p_all_passed": "true"},
+            {"p2p_all_passed": 1},
+            {"reasoning_tokens": -1},
+            {"reasoning_tokens": 1.5},
+        ]:
+            with self.assertRaises(SystemExit) as cm:
+                self.load_records([self.base(**extra)])
+            field = next(iter(extra))
+            self.assertIn(field, str(cm.exception), repr(extra))
 
 
 if __name__ == "__main__":

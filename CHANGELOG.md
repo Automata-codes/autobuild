@@ -7694,6 +7694,35 @@
   — PASS vs a hidden csv oracle (25 randomized
   tables; agent suite 92 green). Scorecard:
   436/444 projects.
+- Record validators cover new fields: mapped
+  from separate-verifier guidance (Harbor
+  separate-verifier docs, fetched this cycle)
+  — grading inputs are untrusted artifacts
+  and must be sanitized at the boundary.
+  Fields added in cycles 402/428/431/440
+  (f2p/p2p verdicts, reasoning_tokens, patch
+  text + truncation flag + patch_bytes,
+  eval_timeout_sec) were type-checked by
+  NEITHER reader: compare.load and merge
+  validate_candidate both now refuse mistyped
+  values by name, mirrored in both places
+  (patch str, patch_truncated bool,
+  eval_timeout_sec int 1..86400 bool-rejected,
+  f2p/p2p bool-or-null, reasoning_tokens and
+  patch_bytes int>=0). All 466 legacy records
+  pass the tightened checks (regenerated
+  comparison is byte-identical). Tests: new
+  RecordFieldValidationTests + 
+  test_merge_official.py RED->GREEN; bench
+  suites 34 green. Rust suites unchanged: 328
+  default / 356 http green; mock bench with
+  oracles OK then 0/2. Dogfood cycle 444
+  recorded: business-days calculator CLI from
+  scratch (tools 10, errors 0, tok
+  116802+27339, cached 100476) — PASS vs a
+  hidden day-by-day oracle (120 randomized
+  cases; agent suite 71 green). Scorecard:
+  437/445 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

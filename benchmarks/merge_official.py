@@ -120,11 +120,26 @@ def validate_candidate(rec) -> str | None:
         return f"resolved must be bool, got {rec['resolved']!r}"
     if "status" in rec and not isinstance(rec["status"], str):
         return f"status must be str, got {rec['status']!r}"
-    for k in ("prompt_tokens", "completion_tokens", "total_tokens_reported"):
+    for k in ("prompt_tokens", "completion_tokens", "total_tokens_reported",
+              "tool_calls", "patch_bytes", "reasoning_tokens"):
         if k in rec:
             v = rec[k]
             if isinstance(v, bool) or not isinstance(v, int) or v < 0:
                 return f"{k} must be an int >= 0, got {v!r}"
+    # Newer typed fields, mirrored with compare.py's loader
+    # (cycles 402/428/431/440): patch text, truncation flag,
+    # per-test verdicts (bool-or-None), per-instance timeout.
+    if "patch" in rec and not isinstance(rec["patch"], str):
+        return f"patch must be a string, got {rec['patch']!r}"
+    if "patch_truncated" in rec and not isinstance(rec["patch_truncated"], bool):
+        return f"patch_truncated must be a bool, got {rec['patch_truncated']!r}"
+    if "eval_timeout_sec" in rec:
+        v = rec["eval_timeout_sec"]
+        if isinstance(v, bool) or not isinstance(v, int) or not (1 <= v <= 86400):
+            return f"eval_timeout_sec must be an int in 1..86400, got {v!r}"
+    for k in ("f2p_all_passed", "p2p_all_passed"):
+        if k in rec and rec[k] is not None and not isinstance(rec[k], bool):
+            return f"{k} must be a bool or null, got {rec[k]!r}"
     for k in ("agent_seconds", "cost_usd"):
         if k in rec:
             v = rec[k]

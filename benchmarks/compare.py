@@ -127,11 +127,27 @@ def load(name):
             # silently count as resolved in headline rates.
             if "resolved" in r and not isinstance(r["resolved"], bool):
                 raise SystemExit(f"{path}: record resolved must be a bool, got {r['resolved']!r}")
-            for k in ("prompt_tokens", "completion_tokens", "total_tokens_reported", "tool_calls", "patch_bytes"):
+            for k in ("prompt_tokens", "completion_tokens", "total_tokens_reported", "tool_calls", "patch_bytes", "reasoning_tokens"):
                 if k in r:
                     v = r[k]
                     if isinstance(v, bool) or not isinstance(v, int) or v < 0:
                         raise SystemExit(f"{path}: record {k} must be an int >= 0, got {v!r}")
+            # Newer typed fields (cycles 402/428/431/440): patch
+            # text, its truncation flag, per-test verdicts
+            # (bool-or-None: None means no parseable statuses),
+            # and the per-instance eval timeout (mirror of the
+            # load_instances bound in run_official).
+            if "patch" in r and not isinstance(r["patch"], str):
+                raise SystemExit(f"{path}: record patch must be a string, got {r['patch']!r}")
+            if "patch_truncated" in r and not isinstance(r["patch_truncated"], bool):
+                raise SystemExit(f"{path}: record patch_truncated must be a bool, got {r['patch_truncated']!r}")
+            if "eval_timeout_sec" in r:
+                v = r["eval_timeout_sec"]
+                if isinstance(v, bool) or not isinstance(v, int) or not (1 <= v <= 86400):
+                    raise SystemExit(f"{path}: record eval_timeout_sec must be an int in 1..86400, got {v!r}")
+            for k in ("f2p_all_passed", "p2p_all_passed"):
+                if k in r and r[k] is not None and not isinstance(r[k], bool):
+                    raise SystemExit(f"{path}: record {k} must be a bool or null, got {r[k]!r}")
             for k in ("agent_seconds", "cost_usd"):
                 if k in r:
                     v = r[k]
