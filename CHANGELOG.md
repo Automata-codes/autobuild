@@ -6290,6 +6290,22 @@
   agent script rerun green (4 PASS) plus
   independent probes passed. Scorecard:
   385/391 projects.
+- Research-only prompts audit (no product
+  change): mapped from the MCP prompts spec
+  (modelcontextprotocol.io/specification/2025-06-18/server/prompts,
+  fetched this cycle) — servers MUST declare
+  the prompts capability to support it; ours
+  stays undeclared and prompts/list honestly
+  answers -32601, same posture as resources
+  (cycle 389). No prompt surface exists to
+  expose yet; declaring an empty capability
+  would be decoration, not honesty. Dogfood
+  cycle 391 recorded: Minesweeper deduction
+  CLI from scratch (tools 12, errors 1, tok
+  116894+45025, cached 95332) — PASS vs an
+  independent set-fixpoint oracle plus
+  ground-truth property checks on 200 random
+  boards. Scorecard: 386/392 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

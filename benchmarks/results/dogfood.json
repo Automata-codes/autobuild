@@ -3680,7 +3680,7 @@
       "completion_tokens": 16609,
       "cost_usd": 0,
       "commit": "b1530b0",
-      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: \u0130/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
+      "features": "extract_after_ci rewritten with byte-offset mapping (lowercased-string offsets no longer applied to the original: İ/Kelvin-sign length-changing lowercases returned wrong slices); fresh-project build (Game of Life) simulation core fully correct, failed only on CLI error stream"
     },
     {
       "cycle": 263,
@@ -5493,6 +5493,21 @@
       "cost_usd": 0,
       "commit": "ee4e630",
       "features": "malformed MCP lines answered instead of silently dropped: non-JSON/scalar -> -32700 parse error (id null), JSON object without method -> -32600 invalid request (id preserved), blank lines still ignored; integration test pin updated to new contract; fresh-project build (live malformed probe)"
+    },
+    {
+      "cycle": 391,
+      "date": "2026-12-09",
+      "project": "Minesweeper deduction CLI (mines.py, stdlib) from scratch",
+      "checker": "independent set-fixpoint oracle: hand cases byte-exact (strips, chains, complete), 200 ground-truth boards (deduced mines subset of true mines, deduced safe disjoint, exact fixpoint match), inconsistency/malformed classes with exact lines (first checker draft had dead-code bug, rewritten clean)",
+      "result": "pass",
+      "perf_ms": 172940,
+      "tools": 12,
+      "tool_errors": 1,
+      "prompt_tokens": 116894,
+      "completion_tokens": 45025,
+      "cost_usd": 0,
+      "commit": "f68cef2",
+      "features": "research-only prompts audit (no product change): prompts capability stays undeclared (prompts/list honestly -32601) until a real prompt surface exists; fresh-project build (Minesweeper deduction)"
     }
   ]
 }
