@@ -1702,7 +1702,12 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     // scanning for definitions only); ranking then picks the
     // best 12 lines overall.
     let mut per_token: Vec<usize> = vec![0; tokens.len()];
-    let mut scored: Vec<(String, usize)> = Vec::new();
+    // Candidate hits as (line, distinct token indices, definition
+    // bonus sum); weighted after the scan by IDF over scanned
+    // files (BM25-style rarity), not during admission.
+    let mut scored: Vec<(String, Vec<usize>, usize)> = Vec::new();
+    let mut doc_freq: Vec<usize> = vec![0; tokens.len()];
+    let mut docs_scanned: usize = 0;
     let mut skipped_large = 0usize;
     let mut skipped_binary = 0usize;
     let mut skipped_symlinked = 0usize;
@@ -1760,6 +1765,8 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
             continue;
         }
         let text = String::from_utf8_lossy(&bytes);
+        docs_scanned += 1;
+        let mut seen_in_file: Vec<bool> = vec![false; tokens.len()];
         for (idx, line) in text.lines().enumerate() {
             if !tokens.iter().any(|t| token_matches(line, t)) {
                 continue;
@@ -1768,6 +1775,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
                 if !token_matches(line, tok) {
                     continue;
                 }
+                seen_in_file[ti] = true;
                 // Mention reserve: plain mentions stop at 32 per
                 // token; definition-shaped lines may use the
                 // remaining budget up to 40, so a definition after
@@ -1784,12 +1792,19 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
                     idx + 1,
                     tools::bounded_line_content(line.trim())
                 );
-                let w = weight(tok) + bonus;
-                if let Some(entry) = scored.iter_mut().find(|(l, _)| l == &hit) {
-                    entry.1 += w;
+                if let Some(entry) = scored.iter_mut().find(|(l, _, _)| l == &hit) {
+                    if !entry.1.contains(&ti) {
+                        entry.1.push(ti);
+                    }
+                    entry.2 += bonus;
                 } else {
-                    scored.push((hit, w));
+                    scored.push((hit, vec![ti], bonus));
                 }
+            }
+        }
+        for (ti, seen) in seen_in_file.iter().enumerate() {
+            if *seen {
+                doc_freq[ti] += 1;
             }
         }
     }
@@ -1846,12 +1861,37 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     if scored.is_empty() {
         return marker;
     }
-    scored.sort_by(|a, b| b.1.cmp(&a.1).then(a.0.cmp(&b.0)));
+    // BM25-style IDF weighting over scanned files: rarity across
+    // the workspace is the specificity signal a plain length
+    // weight cannot see (a token in every file says little; a
+    // token in one file is the search target). Definition bonus
+    // stays unscaled on top.
+    let n_docs = docs_scanned.max(1) as f64;
+    let idf = |ti: usize| -> f64 {
+        let df = doc_freq[ti] as f64;
+        (1.0 + (n_docs - df + 0.5) / (df + 0.5)).ln() + 1.0
+    };
+    let mut ranked: Vec<(String, f64)> = scored
+        .into_iter()
+        .map(|(hit, tis, bonus)| {
+            let score: f64 = tis
+                .iter()
+                .map(|&ti| weight(&tokens[ti]) as f64 * idf(ti))
+                .sum::<f64>()
+                + bonus as f64;
+            (hit, score)
+        })
+        .collect();
+    ranked.sort_by(|a, b| {
+        b.1.partial_cmp(&a.1)
+            .unwrap_or(std::cmp::Ordering::Equal)
+            .then_with(|| a.0.cmp(&b.0))
+    });
     // Exact-cap disclosure: top-12 selection over a larger pool
     // must not look complete (head position - best attended, and
     // truncate() below keeps the head).
-    let pool_total = scored.len();
-    let lines: Vec<String> = scored.into_iter().take(12).map(|(line, _)| line).collect();
+    let pool_total = ranked.len();
+    let lines: Vec<String> = ranked.into_iter().take(12).map(|(line, _)| line).collect();
     let body = lines.join("\n");
     let body = if pool_total > 12 {
         format!("[showing top 12 of {pool_total} ranked candidate lines; use grep for the rest]\n{body}")
@@ -6360,6 +6400,29 @@ mod tests {
         assert_eq!(ctx2, "", "substring-only workspace retrieved: {ctx2}");
         let _ = std::fs::remove_dir_all(&dir);
         let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[test]
+    fn relevant_context_rare_token_outranks_common_token() {
+        // BM25-style IDF: `common_token` (in 10 files) must not
+        // outrank `rare_token` (in 1 file) merely by being a few
+        // characters longer. Rarity, not just length/specialness,
+        // is the specificity signal.
+        let dir = std::env::temp_dir().join(format!("ab-relidf-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        for i in 0..10 {
+            std::fs::write(
+                dir.join(format!("f{i:02}.py")),
+                format!("common_token filler {i}\n"),
+            )
+            .unwrap();
+        }
+        std::fs::write(dir.join("rare.py"), "rare_token signal\n").unwrap();
+        let ctx = relevant_context(&dir, "fix common_token and rare_token");
+        let rare = ctx.find("rare_token signal").expect("rare line missing");
+        let common = ctx.find("common_token filler").expect("common line missing");
+        assert!(rare < common, "rare token should outrank common:\n{ctx}");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

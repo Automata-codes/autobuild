@@ -6730,6 +6730,31 @@
   exact line numbers; duplicate-key rejection
   stricter than spec, not counted).
   Scorecard: 401/408 projects.
+- Pre-retrieval scoring is IDF-weighted:
+  mapped from BEIR (arXiv:2104.08663, fetched
+  last cycle) and BM25 ranking references
+  (elastic.co/docs/solutions/search/ranking,
+  fetched this cycle) — BM25 ranks by term
+  frequency and inverse document frequency,
+  so a token in one file is far more specific
+  than a token in every file. Our weights were
+  length/specialness only, letting a longer
+  workspace-common token outrank a rarer
+  precise one. Hits now collect per-token
+  document frequencies over scanned files and
+  score by weight x (ln(1 + (N-df+0.5)/(df+0.5)) + 1),
+  with the definition bonus unscaled on top.
+  Test `relevant_context_rare_token_outranks_common_token`.
+  Suites 304 default / 330 http green (zero
+  warnings); release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 408
+  recorded: word-frequency CLI from scratch
+  (tools 6, errors 0, tok 34743+12737, cached
+  22328) — PASS vs an independent oracle
+  (60 randomized texts as ordered JSON,
+  apostrophe/digit tokenization, --top and
+  error classes exact). Scorecard:
+  402/409 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

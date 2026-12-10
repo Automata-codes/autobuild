@@ -5748,6 +5748,21 @@
       "cost_usd": 0,
       "commit": "f826f81",
       "features": "pre-retrieval matching is term-bounded: token occurrence requires non-identifier boundaries (parser no longer matches reparser/target_token_extra), so substring-only lines cannot consume the per-token candidate budget; test relevant_context_ignores_substring_only_mentions; fresh-project build (log analyzer)"
+    },
+    {
+      "cycle": 408,
+      "date": "2026-12-09",
+      "project": "Word-frequency CLI (wordfreq.py + tests) from scratch",
+      "checker": "agent suite green (36 tests) plus hidden oracle: hand cases (apostrophes, digits/underscores, ranking ties, --top boundaries) and 60 randomized texts compared as ordered JSON, invalid --top/flag shapes exit 2, missing/non-UTF-8/directory exact errors",
+      "result": "pass",
+      "perf_ms": 40146,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 34743,
+      "completion_tokens": 12737,
+      "cost_usd": 0,
+      "commit": "5f2c34b",
+      "features": "pre-retrieval scoring is IDF-weighted (BM25-style): per-token document frequency over scanned files scales token weights so rare tokens outrank workspace-common ones, definition bonus unscaled; test relevant_context_rare_token_outranks_common_token; fresh-project build (word-frequency CLI)"
     }
   ]
 }
