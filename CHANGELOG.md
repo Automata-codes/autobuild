@@ -8114,6 +8114,32 @@
   143329+46542, cached 81984) — PASS vs a
   hidden DP oracle (agent suite 37 green).
   Scorecard: 452/460 projects.
+- Proactive compaction hands back reads+edits:
+  mapped from how-claude-code-works guidance
+  (provider docs, fetched this cycle) — the
+  loop gathers context, acts, verifies, and
+  compaction hands back recently read/edited
+  files. Our survivors were pushed only on
+  empty-reply aggressive/deep paths; the
+  proactive per-turn truncation
+  (compact_messages) silently cut older read
+  results and edit results with no hand-back.
+  When proactive compaction actually truncates,
+  pre-cut read results now resurface in the
+  shared bounded survivor (only when none
+  exists yet, so no per-turn churn) and edited
+  files resurface at current on-disk content;
+  non-truncating turns are untouched. Test
+  `proactive_compaction_resurfaces_reads_and_edits`
+  RED->GREEN (loop-level through the stub
+  provider). Suites: 343 default / 371 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 460
+  recorded: prime factorization CLI from
+  scratch (tools 7, errors 0, tok
+  45415+9407, cached 32300) — PASS vs a hidden
+  trial-division oracle (agent suite 36 green).
+  Scorecard: 453/461 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

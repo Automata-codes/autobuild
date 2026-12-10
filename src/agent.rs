@@ -927,7 +927,22 @@ impl<'a> Agent<'a> {
                     }
                 }
             }
-            compact_messages(&mut messages);
+            // Proactive compaction hand-back (read-or-edited
+            // parity with the aggressive/deep paths): collect
+            // about-to-be-truncated reads BEFORE cutting, and
+            // only when this call actually truncates — otherwise
+            // survivors stay untouched (no per-turn churn).
+            let proactive_reads = if has_recent_reads_survivor(&messages) {
+                None
+            } else {
+                recent_reads_block(&messages, 240)
+            };
+            if compact_messages(&mut messages) {
+                if let Some(block) = proactive_reads {
+                    messages.push(Message::system(block));
+                }
+                push_edited_survivor(&mut messages, &self.cfg.workspace);
+            }
             let reply = match self.provider.chat(&messages, &tools) {
                 Ok(r) => r,
                 Err(e) => {
@@ -2115,7 +2130,7 @@ fn compact_head_tail(s: &str, budget: usize) -> String {
     }
 }
 
-fn compact_messages(messages: &mut Vec<Message>) {
+fn compact_messages(messages: &mut Vec<Message>) -> bool {
     let tool_idx: Vec<usize> = messages
         .iter()
         .enumerate()
@@ -2123,13 +2138,16 @@ fn compact_messages(messages: &mut Vec<Message>) {
         .map(|(i, _)| i)
         .collect();
     if tool_idx.len() <= 6 {
-        return;
+        return false;
     }
+    let mut truncated_any = false;
     for &i in &tool_idx[..tool_idx.len() - 6] {
         if messages[i].content.chars().count() > 240 {
             messages[i].content = compact_head_tail(&messages[i].content, 240);
+            truncated_any = true;
         }
     }
+    truncated_any
 }
 
 /// Identifier-like tokens worth grepping for: snake_case, CamelCase,
@@ -4564,6 +4582,60 @@ mod tests {
         assert!(len < 1024 * 1024, "journal not compacted: {len} bytes");
         let frames = load_undo_frames(&dir);
         assert_eq!(frames, vec![vec![("b.txt".to_string(), Some(b"new\n".to_vec()))]]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn proactive_compaction_resurfaces_reads_and_edits() {
+        // Compaction continuity on the proactive path too:
+        // compact_messages truncates older tool results every
+        // turn, but survivors were only pushed on the empty-
+        // reply aggressive/deep paths — a long healthy run lost
+        // read/edit content with no hand-back. When proactive
+        // truncation actually cuts, reads resurface (pre-cut
+        // collection) and edits resurface at current content.
+        let dir = std::env::temp_dir().join(format!("ab-prosurv-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let big = format!("{}\nTAILMARKER\n", "x".repeat(600));
+        std::fs::write(dir.join("big.txt"), &big).unwrap();
+        fn big_read_reply(id: &str) -> crate::provider::AssistantReply {
+            crate::provider::AssistantReply {
+                content: String::new(),
+                tool_calls: vec![crate::provider::ToolCall {
+                    id: id.to_string(),
+                    name: "read_file".to_string(),
+                    arguments: r#"{"path":"big.txt"}"#.to_string(),
+                }],
+                prompt_tokens: 0,
+                completion_tokens: 0,
+                cached_tokens: 0,
+                reasoning_tokens: 0,
+                cost_usd: 0.0,
+                finish_reason: None,
+            }
+        }
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut replies: Vec<crate::provider::AssistantReply> = vec![edit_reply("hello", "world")];
+        replies.extend((0..8).map(|i| big_read_reply(&format!("r{i}"))));
+        replies.push(crate::provider::AssistantReply::text("Done."));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies)),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        agent.run("change a.txt then study big.txt", true);
+        let msgs: Vec<String> = seen.lock().unwrap().iter().map(|m| m.content.clone()).collect();
+        assert!(
+            msgs.iter().any(|m| m.contains("Most recently edited files") && m.contains("world")),
+            "edited survivor missing on proactive path: {msgs:?}"
+        );
+        assert!(
+            msgs.iter().any(|m| m.contains("resurfacing after compaction") && m.contains("TAILMARKER")),
+            "reads survivor missing on proactive path: {msgs:?}"
+        );
         let _ = std::fs::remove_dir_all(&dir);
     }
 

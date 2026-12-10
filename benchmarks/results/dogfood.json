@@ -6528,6 +6528,21 @@
       "cost_usd": 0,
       "commit": "d83c034",
       "features": "counted rewind /undo N: slash dispatch now accepts /undo N (bounded 1..20, invalid counts refused by name instead of the generic takes-no-arguments branch), popping N journal frames LIFO with per-file restore lines, stopping at journal exhaustion; help text updated; new test slash_undo_count_rewinds_multiple_turns; fresh-project build (Levenshtein CLI)"
+    },
+    {
+      "cycle": 460,
+      "date": "2026-12-10",
+      "project": "Prime factorization CLI factor.py + tests from scratch",
+      "checker": "agent suite green (36 tests) plus hidden trial-division oracle: exact factorizations for boundaries (1, 10^12, prime near 10^12, 2^39, squares/products of large primes), 80 randomized values matched exactly, leading-zero normalization, cap and malformed-input refusals",
+      "result": "pass",
+      "perf_ms": 42755,
+      "tools": 7,
+      "tool_errors": 0,
+      "prompt_tokens": 45415,
+      "completion_tokens": 9407,
+      "cost_usd": 0,
+      "commit": "fc89675",
+      "features": "proactive compaction hands back reads+edits: when compact_messages actually truncates, pre-cut read results resurface in the shared bounded survivor (only when none exists yet) and edited files resurface at current on-disk content, giving the healthy long-run path the same read-or-edited hand-back the empty-reply paths already had, with zero churn on non-truncating turns; new test proactive_compaction_resurfaces_reads_and_edits; fresh-project build (prime factorizer)"
     }
   ]
 }
