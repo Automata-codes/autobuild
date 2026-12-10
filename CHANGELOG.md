@@ -9095,6 +9095,33 @@
   (visible suite 5 failures to 10/10 green,
   tests untouched). Scorecard: 489/497
   projects.
+- Identical failures get a counted steer:
+  mapped from ReAct (arXiv:2210.03629,
+  fetched this cycle) — reasoning traces
+  help the agent handle exceptions instead
+  of repeating calls. Autobuild advised
+  "change approach on ERROR" in prose only:
+  the loop would re-execute the exact same
+  failing call turn after turn with no
+  programmatic signal. When the identical
+  name+arguments call ERRORs again, the
+  result now appends a hint stating it has
+  now failed N times with the same
+  arguments and to change approach; the
+  first failure is unchanged, a success
+  with the same signature clears the count,
+  and the steer is feedback only (never a
+  refusal, so state-changing retries still
+  run). Test `identical_failing_calls_get_repeat_steer`
+  RED->GREEN. Suites: 370 default / 403 http
+  green; release http build ok; mock bench
+  with oracles OK then 0/2. Dogfood cycle 497
+  recorded: terminal diagnosis of a broken
+  reporting pipeline (tools 8, errors 0, tok
+  23127+2885, cached 19884) — PASS vs a
+  hidden checker (wrapper exit 127 and wrong
+  totals diagnosed; both invocation modes
+  verified). Scorecard: 490/498 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

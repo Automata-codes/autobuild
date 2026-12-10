@@ -1016,6 +1016,12 @@ impl<'a> Agent<'a> {
         // is fed back instead of re-executing an identical command
         // (zero new information, minutes when verify is a suite).
         let mut verify_failure_sig: Option<(usize, usize, Option<i32>, String)> = None;
+        // Identical-call failure counts (cycle 497): exact
+        // name+arguments repeats that keep ERRORing get a
+        // counted steer appended. Feedback only, never a
+        // refusal - a success with the same signature (state
+        // changed in between) clears the count.
+        let mut failed_calls: HashMap<String, usize> = HashMap::new();
         let mut explore_readonly = 0usize;
         let mut empty_streak = 0usize;
         // Empty-reply abort caps (cycle 236 live failure: the loop
@@ -1462,7 +1468,7 @@ impl<'a> Agent<'a> {
                         snapshot_for_undo(&ws, &p, &mut turn_snapshots);
                     }
                 }
-                let result = if readonly
+                let mut result = if readonly
                     && mutations == 0
                     && shell_mutations == 0
                     && explore_readonly >= 8
@@ -1506,6 +1512,22 @@ impl<'a> Agent<'a> {
                     // model can fetch the exact text and retry. Endless
                     // reading still requires another edit attempt first.
                     explore_readonly = explore_readonly.min(4);
+                }
+                // Repeat steer (cycle 497): the second identical
+                // failure says so with its count. Exact
+                // signature only (name + raw arguments); a
+                // success clears the signature's count.
+                let sig = format!("{}\u{0}{}", call.name, call.arguments);
+                if result.starts_with("ERROR") {
+                    let count = failed_calls.entry(sig).and_modify(|c| *c += 1).or_insert(1);
+                    if *count >= 2 {
+                        result.push_str(&format!(
+                            "\n[hint: identical {} call has now failed {} times with the same arguments; repeating it unchanged will fail again - change approach (re-read the file, fix the arguments, or use a different tool)]",
+                            call.name, count
+                        ));
+                    }
+                } else {
+                    failed_calls.remove(&sig);
                 }
                 transcript.push(format!("{} -> {}", call.name, first_line(&result)));
                 messages.push(Message::tool(result, &call.id, &call.name));
@@ -4176,6 +4198,61 @@ mod tests {
             "stated hypothesis missing from visible plan: {:?}",
             r.plan
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn identical_failing_calls_get_repeat_steer() {
+        // ReAct exception handling is programmatic here, not
+        // just prompt advice ("change approach if ERROR"): when
+        // the model repeats the exact same failing call, the
+        // result must say so with the count, or the loop burns
+        // turns re-executing an identical failure. Feedback
+        // only - never a refusal: after the state changes, the
+        // identical call may succeed and clears its count.
+        let dir = std::env::temp_dir().join(format!("ab-repeatsteer-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = LastSeenSequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                edit_reply("missing text", "x"),
+                edit_reply("missing text", "x"),
+                edit_reply("missing text", "x"),
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        agent.run("fix a.txt", true);
+        // Last-seen provider: seen holds only the final
+        // request's context, with each tool result exactly once.
+        let errors: Vec<String> = seen
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|m| m.role == "tool" && m.content.starts_with("ERROR"))
+            .map(|m| m.content.clone())
+            .collect();
+        assert_eq!(errors.len(), 3, "expected 3 tool errors: {errors:?}");
+        assert!(
+            !errors[0].contains("identical"),
+            "first failure must not carry the repeat steer: {}",
+            errors[0]
+        );
+        assert!(
+            errors[1].contains("has now failed 2 times"),
+            "second identical failure unsteered: {}",
+            errors[1]
+        );
+        assert!(
+            errors[2].contains("has now failed 3 times"),
+            "third identical failure unsteered: {}",
+            errors[2]
+        );
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "hello\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

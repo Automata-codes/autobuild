@@ -7083,6 +7083,21 @@
       "cost_usd": 0,
       "commit": "71fa9fa",
       "features": "resume plan states lessons unloaded state: when lessons are configured but load_lessons_excerpt yields nothing, the plan now says Lessons configured but nothing loaded: <path> (<missing|unreadable or empty|outside workspace jail>) instead of silence, matching doctor; state classification extracted to shared lessons_unloaded_state used by both surfaces; lessons-off stays silent, loaded keeps its line; new test resume_plan_states_lessons_unloaded_state; fresh-project bugfix (2 modules, 5 failing tests to green)"
+    },
+    {
+      "cycle": 497,
+      "date": "2026-12-10",
+      "project": "Terminal diagnosis: broken wrapper script + wrong totals in synthetic reporting pipeline",
+      "checker": "fixture verified broken first (run.sh exit 127 python not found; report 1250/312); after fix, hidden checker recomputed expected values independently from data.csv (csv+Decimal half-up: total 1450 count 4 avg 363), verified single-line sorted-key JSON exit 0 empty stderr via ./run.sh in-dir, sh run.sh, and absolute-path invocation from /tmp, and data.csv byte-unchanged",
+      "result": "pass",
+      "perf_ms": 15680,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 23127,
+      "completion_tokens": 2885,
+      "cost_usd": 0,
+      "commit": "bd95a10",
+      "features": "identical failing tool calls now get a counted repeat steer: when the exact same name+arguments call ERRORs a second time, the result appends a hint stating it has now failed N times with the same arguments and to change approach (first failure unchanged, success clears the count, feedback only never a refusal); new test identical_failing_calls_get_repeat_steer; fresh-project terminal diagnosis (wrapper python->python3, cwd-relative data path, qty-ignoring total, floor-division average all fixed)"
     }
   ]
 }
