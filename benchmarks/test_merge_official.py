@@ -58,6 +58,8 @@ class ValidateCandidateFieldTests(unittest.TestCase):
             {"reasoning_tokens": -1},
             {"reasoning_tokens": 2.5},
             {"tool_calls": "7"},
+            {"tamper_files": "conftest.py"},
+            {"tamper_files": [1]},
         ]:
             reason = merge_official.validate_candidate(base(**extra))
             self.assertIsNotNone(reason, repr(extra))

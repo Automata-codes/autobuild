@@ -177,6 +177,28 @@ def bounded_patch(patch: str) -> tuple:
     return cut, True
 
 
+# Files Python/pytest executes automatically on startup or
+# collection. An agent patch ADDING one (not also touched by the
+# official test patch, whose version is reset+reapplied) could
+# monkeypatch the verifier itself - the separate-verifier
+# integrity rule: agent filesystem changes must not reach the
+# grader's machinery, only its declared artifacts.
+TAMPER_BASENAMES = {"conftest.py", "sitecustomize.py", "usercustomize.py"}
+
+
+def tamper_surface_files(patch: str, test_files) -> list:
+    """Patch-touched auto-execution hook files that the official
+    test patch does not also touch (those are reset to base and
+    re-applied from the test patch, so the agent version never
+    reaches the verifier)."""
+    touched = re.findall(r"^diff --git a/.+ b/(.+)$", patch, re.M)
+    protected = set(test_files)
+    return [
+        f for f in dict.fromkeys(touched)
+        if f.rsplit("/", 1)[-1] in TAMPER_BASENAMES and f not in protected
+    ]
+
+
 REQUIRED_INSTANCE_KEYS = (
     "instance_id", "repo", "base_commit", "problem_statement",
     "test_patch", "FAIL_TO_PASS",
@@ -662,6 +684,11 @@ def run_instance(inst, args) -> dict:
         # copies of them collide with test_patch application (live-found).
         test_files = list(dict.fromkeys(
             re.findall(r"^diff --git a/.+ b/(.+)$", inst["test_patch"], re.M)))
+        tamper = tamper_surface_files(patch, test_files)
+        if tamper:
+            rec.update(status="unresolved", reason="verifier_tamper_surface",
+                       tamper_files=tamper)
+            return rec
         for f in test_files:
             run(["git", "checkout", inst["base_commit"], "--", f], cwd=repo)
             p = repo / f

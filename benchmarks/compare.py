@@ -166,6 +166,10 @@ def load(name):
             for k in ("f2p_all_passed", "p2p_all_passed"):
                 if k in r and r[k] is not None and not isinstance(r[k], bool):
                     raise SystemExit(f"{path}: record {k} must be a bool or null, got {r[k]!r}")
+            if "tamper_files" in r:
+                v = r["tamper_files"]
+                if not isinstance(v, list) or any(not isinstance(x, str) for x in v):
+                    raise SystemExit(f"{path}: record tamper_files must be a list of strings, got {v!r}")
             for k in ("agent_seconds", "cost_usd"):
                 if k in r:
                     v = r[k]

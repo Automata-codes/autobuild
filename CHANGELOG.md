@@ -9495,6 +9495,36 @@
   suite 50 green; two checker state bugs
   corrected and rerun). Scorecard: 505/513
   projects.
+- Eval refuses verifier tamper surface:
+  mapped from verifier guidance (primary
+  task-framework docs, fetched this cycle)
+  — verification should run in a separate
+  environment the agent's filesystem cannot
+  reach into. The official runner resets
+  test-patch files before eval, but an agent
+  patch ADDING a new auto-executed hook file
+  (`conftest.py`, `sitecustomize.py`,
+  `usercustomize.py`) not touched by the
+  test patch survived into pytest and could
+  monkeypatch the verifier itself. Such
+  patches are now recorded unresolved with
+  reason `verifier_tamper_surface` and the
+  `tamper_files` list, skipping eval;
+  hook files the test patch itself touches
+  are exempt (reset and re-applied from the
+  test patch). `tamper_files` is type-checked
+  in both record validators like other
+  fields. Tests RED->GREEN
+  (`TamperSurfaceTests` + validator cases);
+  bench unit tests 51 -> 54 green. Rust
+  suites: 378 default / 411 http green; mock
+  bench with oracles OK then 0/2. Dogfood
+  cycle 513 recorded: exact-cents loan
+  amortization CLI from scratch (tools 8,
+  errors 0, tok 64569+18779, cached 53908) —
+  PASS vs a hidden Fraction oracle checker
+  (agent suite 15 green). Scorecard: 506/514
+  projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

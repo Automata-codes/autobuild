@@ -208,6 +208,37 @@ class DjangoLabelTests(unittest.TestCase):
         )
 
 
+class TamperSurfaceTests(unittest.TestCase):
+    def test_new_hook_files_flagged(self):
+        patch = (
+            "diff --git a/conftest.py b/conftest.py\n--- /dev/null\n+++ b/conftest.py\n+x\n"
+            "diff --git a/pkg/sitecustomize.py b/pkg/sitecustomize.py\n+x\n"
+            "diff --git a/src/mod.py b/src/mod.py\n+x\n"
+        )
+        self.assertEqual(
+            run_official.tamper_surface_files(patch, []),
+            ["conftest.py", "pkg/sitecustomize.py"],
+        )
+
+    def test_hook_files_in_test_patch_are_exempt(self):
+        # Files the official test patch itself touches are reset
+        # to base and re-applied from the test patch - the agent
+        # version never reaches the verifier.
+        patch = "diff --git a/tests/conftest.py b/tests/conftest.py\n+x\n"
+        self.assertEqual(
+            run_official.tamper_surface_files(patch, ["tests/conftest.py"]), []
+        )
+
+    def test_usercustomize_and_dedup(self):
+        patch = (
+            "diff --git a/usercustomize.py b/usercustomize.py\n+x\n"
+            "diff --git a/usercustomize.py b/usercustomize.py\n+y\n"
+        )
+        self.assertEqual(
+            run_official.tamper_surface_files(patch, []), ["usercustomize.py"]
+        )
+
+
 class BoundedPatchTests(unittest.TestCase):
     def test_small_patch_unchanged(self):
         patch = "diff --git a/x b/x\n+hello\n"

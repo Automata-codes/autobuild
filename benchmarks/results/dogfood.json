@@ -7323,6 +7323,21 @@
       "cost_usd": 0,
       "commit": "dc923a1",
       "features": "resume discloses orphan assistant entries: seed_history counts assistant entries dropped by pairing without a preceding user prompt (pending_reply_entries consumed by flush_pair orphan arm) into seeded_dropped_orphans, rendered in resume label and plan line alongside unanswered turns; cleared by /clear; new test resume_discloses_orphan_assistant_entries; fresh-project build (inventory ledger)"
+    },
+    {
+      "cycle": 513,
+      "date": "2026-12-10",
+      "project": "Exact-cents loan amortization CLI loan.py + tests from scratch",
+      "checker": "agent suite green (15 tests) plus hidden oracle checker: independent Fraction oracle matched full schedules on handcrafted cases (zero-rate even/uneven, 12% one-year, single-month, 360-month max) and 50 randomized loans; invariants (final balance 0, principal sums, total_paid identity), validation order/classes, arg errors verified",
+      "result": "pass",
+      "perf_ms": 75575,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 64569,
+      "completion_tokens": 18779,
+      "cost_usd": 0,
+      "commit": "9dec107",
+      "features": "official eval refuses verifier tamper surface: agent patches adding auto-executed hook files (conftest.py/sitecustomize.py/usercustomize.py) not touched by the official test patch are recorded unresolved with reason verifier_tamper_surface and tamper_files list, skipping eval instead of letting planted hooks monkeypatch pytest in the verifier; test-patch-touched hook files exempt (reset+reapplied); tamper_files type-checked in compare.load and merge validate_candidate like other record fields; new TamperSurfaceTests + validator cases, bench tests 51->54 green; fresh-project build (amortization CLI)"
     }
   ]
 }

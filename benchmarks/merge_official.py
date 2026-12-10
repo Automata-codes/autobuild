@@ -140,6 +140,10 @@ def validate_candidate(rec) -> str | None:
     for k in ("f2p_all_passed", "p2p_all_passed"):
         if k in rec and rec[k] is not None and not isinstance(rec[k], bool):
             return f"{k} must be a bool or null, got {rec[k]!r}"
+    if "tamper_files" in rec:
+        v = rec["tamper_files"]
+        if not isinstance(v, list) or any(not isinstance(x, str) for x in v):
+            return f"tamper_files must be a list of strings, got {v!r}"
     for k in ("agent_seconds", "cost_usd"):
         if k in rec:
             v = rec[k]
