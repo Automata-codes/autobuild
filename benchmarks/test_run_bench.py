@@ -52,6 +52,31 @@ class VerifyOracleTests(unittest.TestCase):
             run_bench.verify_oracle("demo", self.task, timeout=30)
         self.assertIn("oracle.py", str(cm.exception))
 
+    def test_checker_stdlib_not_shadowed_by_workspace(self):
+        # Separate-verifier integrity: the checker must import the
+        # real stdlib even when the (untrusted) workspace contains
+        # a same-named module. The workspace is appended after the
+        # stdlib paths under `python3 -I`, not prepended.
+        (self.task / "input" / "csv.py").write_text(
+            "raise RuntimeError('shadowed stdlib')\n", encoding="utf-8"
+        )
+        (self.task / "input" / "good.py").write_text(
+            "def value():\n    return 42\n", encoding="utf-8"
+        )
+        (self.task / "check.py").write_text(
+            "import csv\n"
+            "from good import value\n"
+            "assert value() == 42\n"
+            "assert list(csv.reader(['a,b'])) == [['a', 'b']]\n"
+            "print('PASS')\n",
+            encoding="utf-8",
+        )
+        (self.task / "oracle.py").write_text(
+            "from pathlib import Path\nPath('a.txt').write_text('fixed\\n')\n",
+            encoding="utf-8",
+        )
+        self.assertTrue(run_bench.verify_oracle("demo", self.task, timeout=30))
+
     def test_wrong_oracle_fails_checker(self):
         (self.task / "oracle.py").write_text(
             "from pathlib import Path\nPath('a.txt').write_text('still wrong\\n')\n",

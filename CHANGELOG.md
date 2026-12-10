@@ -6677,6 +6677,32 @@
   corrupt-data refusal; trailing-dot amount
   form is grammar-ambiguous and not counted).
   Scorecard: 399/406 projects.
+- Bench checker runs isolated from the
+  workspace: mapped from the demystifying-evals
+  guidance (anthropic.com/engineering/demystifying-evals-for-ai-agents)
+  and Harbor's separate-verifier docs
+  (docs.harborframework.com/tasks/separate-verifier),
+  both fetched this cycle — graders must resist
+  bypasses, and a separate verifier improves
+  the security boundary from the agent. Our
+  checker ran with the untrusted workspace
+  first on PYTHONPATH, so an agent-created
+  `csv.py` shadowed the real stdlib inside the
+  grader (reproduced locally). Checkers now run
+  under `python3 -I` with a bootstrap that
+  appends the checker dir, then the workspace,
+  AFTER the stdlib paths: agent modules stay
+  importable, stdlib cannot be shadowed. Test
+  `test_checker_stdlib_not_shadowed_by_workspace`;
+  all nine oracles still pass isolated. Rust
+  suites unchanged: 302 default / 328 http.
+  Dogfood cycle 406 recorded: file organizer
+  CLI from scratch (tools 6, errors 0, tok
+  35395+18808, cached 27948) — PASS vs hidden
+  scenarios (bucket rules, dry-run purity,
+  collision preflight atomicity, symlink
+  skipping; checker fixtures corrected twice).
+  Scorecard: 400/407 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -5718,6 +5718,21 @@
       "cost_usd": 0,
       "commit": "37c78da",
       "features": "next unchecked NOTES item named on resume surfaces: first_unchecked_checklist_item shared by agent resume plan line and doctor/splash notes suffix (bounded, control-stripped), so a fresh session sees which feature is next, not only the count; tests extended (resume_plan_states_unchecked_count, doctor_notes_suffix_counts_unchecked_items); fresh-project build (ledger CLI)"
+    },
+    {
+      "cycle": 406,
+      "date": "2026-12-09",
+      "project": "File organizer CLI (organize.py + tests) from scratch",
+      "checker": "agent suite green (17 tests) plus hidden black-box scenarios: bucket rules (uppercase, multi-dot, dotfiles, trailing dot), dry-run purity, collision preflight atomicity in normal and dry-run modes, bucket-as-file refusal, symlink/subdirectory skipping, exact move lines; checker fixtures corrected twice (source file occupying bucket path legitimately refuses; absolute symlink targets)",
+      "result": "pass",
+      "perf_ms": 47377,
+      "tools": 6,
+      "tool_errors": 0,
+      "prompt_tokens": 35395,
+      "completion_tokens": 18808,
+      "cost_usd": 0,
+      "commit": "314f3ad",
+      "features": "bench checker runs isolated: python3 -I bootstrap appends checker dir then workspace after stdlib paths, so untrusted workspace modules cannot shadow stdlib inside the grader (applied in run_bench and oracle verification); test_checker_stdlib_not_shadowed_by_workspace; fresh-project build (organizer CLI)"
     }
   ]
 }

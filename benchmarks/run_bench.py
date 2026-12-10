@@ -188,6 +188,27 @@ def parse_perf(agent_out: str) -> dict:
 MAX_PROMPT_BYTES = 256 * 1024
 
 
+def isolated_checker_cmd(check_path: Path, work: Path):
+    """Checker invocation that cannot be hijacked by workspace files.
+
+    `python3 -I` drops the script dir, cwd, and PYTHONPATH from
+    sys.path; the bootstrap then APPENDS the checker dir and the
+    (untrusted) workspace after the stdlib paths. Agent modules
+    remain importable by the checker, but a workspace `csv.py`
+    can no longer shadow the real stdlib inside the grader
+    (separate-verifier integrity, Harbor-style).
+    """
+    bootstrap = (
+        "import runpy,sys; p=sys.argv[1];"
+        "sys.path.append(sys.argv[3]); sys.path.append(sys.argv[2]);"
+        "sys.argv=[p]; runpy.run_path(p, run_name='__main__')"
+    )
+    return [
+        sys.executable, "-I", "-c", bootstrap,
+        str(check_path), str(work), str(check_path.parent),
+    ]
+
+
 def verify_oracle(task_id: str, task_dir: Path, timeout: int = 120) -> bool:
     """Run a task's oracle.py in a scratch copy of its input and
     require check.py to pass there (Terminal-Bench-style task
@@ -219,7 +240,7 @@ def verify_oracle(task_id: str, task_dir: Path, timeout: int = 120) -> bool:
             )
         try:
             crc, cout = run_group(
-                [sys.executable, str(task_dir / "check.py")],
+                isolated_checker_cmd(task_dir / "check.py", work),
                 timeout=660, cwd=work, env=env,
             )
         except subprocess.TimeoutExpired:
@@ -278,9 +299,12 @@ def _run_task_body(task_id, args, task_dir, work, prompt, keep_workspace):
         agent_out, agent_rc = (e.stdout or b"").decode(errors="ignore") if isinstance(e.stdout, bytes) else (e.stdout or ""), "timeout"
     elapsed = round(time.time() - started, 1)
 
-    # PYTHONPATH=<workspace>: python puts the *checker's* dir on sys.path,
-    # not cwd — without this, `from stats import …` in a checker fails
-    # even when the agent's work is correct (found in loop cycle 1).
+    # Checker imports agent modules from the workspace (found in
+    # loop cycle 1), but isolated_checker_cmd appends the workspace
+    # AFTER the stdlib paths under `python3 -I`, so workspace files
+    # cannot shadow stdlib modules inside the grader. PYTHONPATH is
+    # still set for checker grandchildren (subprocesses the checker
+    # spawns); the isolated parent process ignores it.
     check_env = dict(os.environ)
     check_env["PYTHONPATH"] = str(work) + os.pathsep + check_env.get("PYTHONPATH", "")
     # Checker timeout is a FAIL result for this task, not a crash
@@ -293,7 +317,7 @@ def _run_task_body(task_id, args, task_dir, work, prompt, keep_workspace):
     # recorded FAIL (measured cycle 268).
     try:
         check_rc, check_out = run_group(
-            [sys.executable, str(task_dir / "check.py")],
+            isolated_checker_cmd(task_dir / "check.py", work),
             timeout=660, cwd=work, env=check_env,
         )
     except subprocess.TimeoutExpired as e:
