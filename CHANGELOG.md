@@ -12196,6 +12196,44 @@
   chunk-boundary sizes and 40 randomized
   files).
   Scorecard: 589/599 projects.
+- `list_files` gains newer-than-reference
+  filter: mapped from `find -newer`
+  (verified locally in earlier cycles).
+  Agent and MCP list now accept
+  `newer_than` (workspace-relative
+  reference path resolved once via the
+  `resolve_inside` jail; missing or
+  unresolvable refuses by name) and the
+  direct grammar a trailing
+  `newer_than=<path>` token (any order
+  with the existing list tokens; empty
+  values fail by name): entries not
+  modified strictly after the reference's
+  lstat mtime are skipped after `mode_all`
+  with a seventeenth exact count in
+  `list_files_capped_filtered` and a
+  shared `list_newer_marker` disclosure;
+  metadata is fetched whenever
+  `newer_than` is present. Schema
+  property, description, and `/tools`
+  syntax updated. Tests
+  `list_newer_option`,
+  `list_files_newer_argument`,
+  `list_newer_tool`, and
+  `direct_list_newer_token` RED->GREEN
+  (several compile-iteration fixes during
+  implementation from scripted arity
+  updates). Suites: 574 default / 608
+  http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 599 recorded: Snowflake ID
+  composer CLI from scratch (tools 8,
+  errors 0, tok 69547+25174, cached
+  53664) — PASS vs a hidden oracle
+  checker (agent suite 25 green; exact
+  IDs incl. 140 randomized/mutated
+  cases).
+  Scorecard: 590/600 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

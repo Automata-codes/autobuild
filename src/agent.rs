@@ -427,8 +427,10 @@ impl<'a> Agent<'a> {
         let mut list_mode_any_err: Option<String> = None;
         let mut list_mode_all: Option<u32> = None;
         let mut list_mode_all_err: Option<String> = None;
+        let mut list_newer_than: Option<String> = None;
+        let mut list_newer_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..26 {
+        for _ in 0..28 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -808,6 +810,23 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_newer_than.is_none() && list_newer_err.is_none() {
+                if let Some(v) = last.strip_prefix("newer_than=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    if v.is_empty() {
+                        list_newer_err = Some(format!(
+                            "invalid newer_than value {v:?} (expected newer_than=<path>)"
+                        ));
+                    } else {
+                        list_newer_than = Some(v.to_string());
+                    }
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -859,6 +878,8 @@ impl<'a> Agent<'a> {
             || list_mode_any_err.is_some()
             || list_mode_all.is_some()
             || list_mode_all_err.is_some()
+            || list_newer_than.is_some()
+            || list_newer_err.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -979,6 +1000,8 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_mode_all_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_newer_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else {
                     match &list_path_rest {
                         None => Ok(ws.to_path_buf()),
@@ -987,9 +1010,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref()) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -1087,6 +1110,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_mode_all_marker(list_mode_all, mode_all_skipped)
+                        ));
+                    }
+                    if newer_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_newer_marker(list_newer_than.as_deref(), newer_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -2979,7 +3008,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -3118,6 +3147,12 @@ impl<'a> Agent<'a> {
                     let mode = octal_arg(args, "list_files", "mode")?;
                     let mode_any = octal_arg(args, "list_files", "mode_any")?;
                     let mode_all = octal_arg(args, "list_files", "mode_all")?;
+                    let newer_than = typed_string_arg(
+                        args,
+                        "list_files",
+                        "newer_than",
+                        "{\"newer_than\":\"marker.txt\"}",
+                    )?;
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let depth_opt = if let Some(d) = depth {
@@ -3127,7 +3162,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -3149,6 +3184,7 @@ impl<'a> Agent<'a> {
                             mode,
                             mode_any,
                             mode_all,
+                            newer_than.as_deref(),
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -3242,6 +3278,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_mode_all_marker(mode_all, mode_all_skipped)
+                        ));
+                    }
+                    if newer_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_newer_marker(newer_than.as_deref(), newer_skipped)
                         ));
                     }
                     Ok(body)
@@ -10905,6 +10947,47 @@ mod tests {
     }
 
     #[test]
+    fn list_files_newer_argument() {
+        // Newer-than-reference listing (cycle 599):
+        // newer_than path keeps strictly-newer entries
+        // with disclosure; wrong-typed values refuse.
+        let dir = std::env::temp_dir().join(format!("ab-listneweragent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let set_mtime = |path: &std::path::Path, secs: u64| {
+            let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            f.set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs))
+                .unwrap();
+        };
+        std::fs::write(dir.join("ref.txt"), "x").unwrap();
+        set_mtime(&dir.join("ref.txt"), 1_700_000_000);
+        std::fs::write(dir.join("old.txt"), "x").unwrap();
+        set_mtime(&dir.join("old.txt"), 1_600_000_000);
+        std::fs::write(dir.join("new.txt"), "x").unwrap();
+        set_mtime(&dir.join("new.txt"), 1_900_000_000);
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"newer_than":"ref.txt"}"#), true, &mut cache);
+        assert!(out.contains("new.txt"), "newer_than kept missing:\n{out}");
+        assert!(!out.contains("old.txt"), "newer_than leaked older:\n{out}");
+        assert!(out.contains("not newer"), "newer exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"newer_than":123}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: newer_than"), "wrong-type newer_than not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_reverse_argument() {
         // Reverse-order listing (cycle 571): reverse=true
         // flips the sorted order for any sort key (the ls -r
@@ -14096,6 +14179,46 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("mode_all"),
             "direct mode_all=88 summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_newer_token() {
+        // Direct-grammar newer parity for list (cycle 599):
+        // trailing newer_than=<path> scopes to strictly
+        // newer entries; empty values fail by name.
+        let dir = std::env::temp_dir().join(format!("ab-listdirectnewer-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let set_mtime = |path: &std::path::Path, secs: u64| {
+            let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            f.set_modified(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs))
+                .unwrap();
+        };
+        std::fs::write(dir.join("ref.txt"), "x").unwrap();
+        set_mtime(&dir.join("ref.txt"), 1_700_000_000);
+        std::fs::write(dir.join("old.txt"), "x").unwrap();
+        set_mtime(&dir.join("old.txt"), 1_600_000_000);
+        std::fs::write(dir.join("new.txt"), "x").unwrap();
+        set_mtime(&dir.join("new.txt"), 1_900_000_000);
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list newer_than=ref.txt", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("new.txt"), "direct newer_than kept missing:\n{out}");
+        assert!(!out.contains("old.txt"), "direct newer_than leaked older:\n{out}");
+        assert!(out.contains("not newer"), "direct newer exclusion undisclosed:\n{out}");
+        let r = agent.run("list newer_than=", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("newer_than"),
+            "direct newer_than= summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

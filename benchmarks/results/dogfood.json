@@ -8613,6 +8613,21 @@
       "cost_usd": 0,
       "commit": "d19d060",
       "features": "list_files gains all-permission filter: optional mode_all (octal mask via generalized octal_arg, shared by mode/mode_any) on agent+MCP list plus trailing mode_all=<octal> token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after mode_any with a sixteenth exact count in list_files_capped_filtered and a shared list_mode_all_marker disclosure; entries must have every specified bit (entry_mode & mask == mask), the find -perm -mode sense verified locally - completing the exact/any/all permission triplet. Schema property, description, and /tools syntax updated. Tests list_mode_all_option, list_files_mode_all_argument, list_mode_all_tool, direct_list_mode_all_token RED->GREEN (one compile fix during implementation: dropped declaration re-added). Suites now 570 default / 604 http green; release http build ok; mock oracles OK then 0/2. Dogfood: Adler-32 CLI (tools 7, errors 0, tok 44730+16109, cached 30776, reasoning 11810) PASS vs hidden oracle"
+    },
+    {
+      "cycle": 599,
+      "date": "2026-12-10",
+      "project": "Snowflake ID composer snowflake.py (41/10/12 bit packing) + tests from scratch",
+      "checker": "agent suite green (25 tests) plus hidden oracle checker: independent bit-packing oracle matched exact decimal IDs on hand vectors (incl. max 9223372036854775807 and Twitter-epoch timestamp), boundary values both sides, validation order, 80 randomized valid triples and 60 mutated invalid triples with oracle-decided validity; dash-led token reading corrected to the agent implementation (any dash-led token without separator is a usage error; after -- they are values) with rerun",
+      "result": "pass",
+      "perf_ms": 130974,
+      "tools": 8,
+      "tool_errors": 0,
+      "prompt_tokens": 69547,
+      "completion_tokens": 25174,
+      "cost_usd": 0,
+      "commit": "ad83fc6",
+      "features": "list_files gains newer-than-reference filter: optional newer_than workspace-relative path (resolved once via resolve_inside jail, missing/unresolvable refuses by name) on agent+MCP list via typed_string_arg plus trailing newer_than=<path> token on the direct grammar (any order with existing list tokens, empty value fails by name), applied after mode_all with a seventeenth exact count in list_files_capped_filtered and a shared list_newer_marker disclosure; entries must be modified strictly after the reference lstat mtime (the find -newer sense), metadata now fetched whenever newer_than is present. Schema property, description, and /tools syntax updated. Tests list_newer_option, list_files_newer_argument, list_newer_tool, direct_list_newer_token RED->GREEN (several compile-iteration fixes during implementation from scripted arity updates). Suites now 574 default / 608 http green; release http build ok; mock oracles OK then 0/2. Dogfood: Snowflake composer (tools 8, errors 0, tok 69547+25174, cached 53664, reasoning 19631) PASS vs hidden oracle"
     }
   ]
 }
