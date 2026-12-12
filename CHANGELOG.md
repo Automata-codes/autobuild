@@ -12234,6 +12234,44 @@
   IDs incl. 140 randomized/mutated
   cases).
   Scorecard: 590/600 projects.
+- Provider parser stress net finds and
+  fixes empty tool-call ids: first cycle
+  under the stress-test-or-discard
+  mission. Research via the configured
+  `websearch` + webfetch: Anthropic,
+  Demystifying evals for AI agents
+  (2026-01-09) — capability vs regression
+  suites, eval saturation (our 98%
+  dogfood suite is regression signal;
+  SWE-bench stays the capability
+  signal), balanced should/should-not
+  cases, grade outcomes not paths. A
+  deterministic 4000-case mutation fuzz
+  over `parse_chat_response` (byte
+  flips, truncations, insertions,
+  numeric mangling) plus 2000
+  Retry-After tokens found a real bug:
+  a tool call with missing/empty `id`
+  parsed with `id=""`, risking
+  within-turn result-pairing ambiguity
+  before send-side sanitize runs. The
+  parser now synthesizes `call-{n}` ids
+  for missing/empty ids through the
+  existing dedupe path. Test
+  `parse_chat_response_survives_mutation_fuzz`
+  RED (empty-id invariant) -> GREEN
+  after fix; full parse suite green.
+  Suites: 574 default / 608 http green
+  (one warning from the new test fixed);
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 600 recorded:
+  Base58 codec CLI from scratch (tools
+  5, errors 0, tok 46146+17805, cached
+  25272) — PASS vs a hidden oracle
+  checker (agent suite 23 green; exact
+  output incl. 120 randomized
+  round-trips and 230 mutated strings).
+  Scorecard: 591/601 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

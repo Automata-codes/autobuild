@@ -626,15 +626,22 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
             if name.is_empty() {
                 continue;
             }
-            // Dedupe non-empty ids within the reply (some providers
+            // Dedupe ids within the reply (some providers
             // repeat one id for every call): duplicates break
             // tool_call/result pairing when history is re-sent.
+            // Missing/empty ids are synthesized (cycle 600
+            // fuzz finding): several id-less calls would
+            // otherwise pair results ambiguously within the
+            // turn, before send-side sanitize ever runs.
             let mut id = c["id"]
                 .as_str()
                 .or_else(|| c["call_id"].as_str())
                 .unwrap_or("")
                 .to_string();
-            if !id.is_empty() && !seen_ids.insert(id.clone()) {
+            if id.is_empty() {
+                id = format!("call-{}", calls.len());
+            }
+            if !seen_ids.insert(id.clone()) {
                 let base = id.clone();
                 let mut n = 2usize;
                 loop {
@@ -3117,6 +3124,74 @@ mod tests {
         assert_eq!(r.tool_calls.len(), 1, "{:?}", r.tool_calls);
         assert_eq!(r.tool_calls[0].name, "read_file");
         assert_eq!(r.tool_calls[0].id, "c");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn parse_chat_response_survives_mutation_fuzz() {
+        // Stress net (cycle 600): mutated/truncated provider
+        // bodies must never panic the parser, and any Ok
+        // reply keeps basic invariants (tool calls always
+        // carry a name - nameless calls are dropped by
+        // design - and a non-empty id). Deterministic
+        // xorshift PRNG, no external fuzz dependency.
+        let base = r#"{"choices":[{"message":{"content":"hi there","tool_calls":[{"id":"c1","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"a.txt\"}"}}]},"finish_reason":"tool_calls"}],"usage":{"prompt_tokens":100,"completion_tokens":50,"reasoning_tokens":12,"cost_usd":0.01,"prompt_tokens_details":{"cached_tokens":40}}}"#;
+        let ok = parse_chat_response(base).expect("base body parses");
+        assert_eq!(ok.content, "hi there");
+        assert_eq!(ok.tool_calls.len(), 1);
+        let mut state: u64 = 0x1234_5678_9abc_def0;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let alphabet: &[u8] = b"{}[]\",:0123456789truefalsn\\eE+-. \xff\xfe";
+        for _ in 0..4000 {
+            let mut bytes = base.as_bytes().to_vec();
+            match next() % 4 {
+                0 => {
+                    for _ in 0..(1 + next() % 8) {
+                        let i = (next() as usize) % bytes.len();
+                        bytes[i] = alphabet[(next() as usize) % alphabet.len()];
+                    }
+                }
+                1 => {
+                    let cut = (next() as usize) % bytes.len();
+                    bytes.truncate(cut);
+                }
+                2 => {
+                    let at = (next() as usize) % bytes.len();
+                    let ins: Vec<u8> = (0..(1 + next() % 12))
+                        .map(|_| alphabet[(next() as usize) % alphabet.len()])
+                        .collect();
+                    let tail: Vec<u8> = bytes.split_off(at);
+                    bytes.extend_from_slice(&ins);
+                    bytes.extend_from_slice(&tail);
+                }
+                _ => {
+                    for _ in 0..(1 + next() % 6) {
+                        let i = (next() as usize) % bytes.len();
+                        bytes[i] = b"0123456789.eE+-"[(next() as usize) % 15];
+                    }
+                }
+            }
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            if let Ok(reply) = parse_chat_response(&text) {
+                for call in &reply.tool_calls {
+                    assert!(!call.name.is_empty(), "nameless tool call survived: {text}");
+                    assert!(!call.id.is_empty(), "empty tool call id: {text}");
+                }
+            }
+        }
+        // Retry-After parser under random tokens: never panics.
+        for i in 0..2000u64 {
+            let len = (next() as usize) % 24;
+            let s: String = (0..len)
+                .map(|_| alphabet[(next() as usize) % alphabet.len()] as char)
+                .collect();
+            let _ = parse_retry_after(&s, 1_700_000_000 + (i % 7) * 86_400);
+        }
     }
 
     #[cfg(feature = "http")]
