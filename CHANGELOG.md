@@ -16224,6 +16224,39 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/708 projects.
+- Recorder validation gains per-rule
+  refusal pins (benchmarks test-only, no
+  production change): the cycle-631
+  mutation net asserted only that
+  validated records render without
+  bidi/ESC/BEL smuggling; each documented
+  validate() rule is now pinned by name
+  — every required key missing refused,
+  unknown keys refused (tool_errors the
+  one allowed optional), bool/float/
+  negative refused per int key including
+  tool_errors, cost NaN/inf/negative/bool
+  refused and int accepted, dates exact
+  zero-padded real calendar days
+  (2026-1-5, 2026-02-30, 2023-02-29
+  refused; 2024-02-29 accepted), result
+  enum exact, empty/whitespace text
+  fields refused, EVERY Unicode Cc
+  character refused in each text field,
+  every bidi control refused in each
+  text field, tool_errors
+  absent-vs-present semantics; plus
+  esc() pins and wilson() cross-checked
+  value-for-value against compare.py
+  over a grid. Bench suites: 101 tests
+  OK (was 91); mock oracles OK then 0/2.
+  Dogfood cycle 708 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/709 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -115,5 +115,136 @@ class ValidateMutationNetTests(unittest.TestCase):
         self.assertTrue(refusals > 100, f"barely refused: {refusals}")
 
 
+class ValidateRulePinTests(unittest.TestCase):
+    """Per-rule refusal pins (cycle 708 supplement to the
+    631 mutation net): every documented validate() rule is
+    pinned by name - missing/unknown keys, bool-as-int per
+    numeric key, negatives, non-finite cost, exact calendar
+    dates, result enum, full Cc and bidi sweeps per text
+    field, optional tool_errors - plus esc()/wilson()
+    rendering pins cross-checked against compare.py."""
+
+    def assertRefused(self, rec, needle=None):
+        with self.assertRaises(SystemExit) as cm:
+            record_dogfood.validate(rec)
+        if needle is not None:
+            self.assertIn(needle, str(cm.exception))
+
+    def test_missing_and_unknown_keys_refused_by_name(self):
+        for key in record_dogfood.REQUIRED:
+            rec = valid_record()
+            rec.pop(key)
+            self.assertRefused(rec, "missing")
+        rec = valid_record()
+        rec["surprise"] = 1
+        self.assertRefused(rec, "unknown")
+        rec = valid_record()
+        rec["tool_errors"] = 0  # the one allowed optional
+        record_dogfood.validate(rec)
+
+    def test_bool_and_float_and_negative_ints_refused_per_key(self):
+        for key in record_dogfood.INT_KEYS + ["tool_errors"]:
+            for bad in (True, False, 1.5, 631.0, -1, "3", None):
+                rec = valid_record()
+                rec[key] = bad
+                self.assertRefused(rec)
+            rec = valid_record()
+            rec[key] = 0
+            record_dogfood.validate(rec)
+
+    def test_cost_rules(self):
+        for bad in (True, False, float("nan"), float("inf"),
+                    float("-inf"), -0.01, -1, "0", None, []):
+            rec = valid_record()
+            rec["cost_usd"] = bad
+            self.assertRefused(rec, "cost_usd")
+        for good in (0, 3, 0.0, 0.25, 1e6):
+            rec = valid_record()
+            rec["cost_usd"] = good
+            record_dogfood.validate(rec)
+
+    def test_date_rules(self):
+        for bad in ("2026-1-5", "2026-13-01", "2026-02-30",
+                    "2023-02-29", "2026/01/05", "2026-01-05 ",
+                    " 2026-01-05", "20260105", "", None, 20261212):
+            rec = valid_record()
+            rec["date"] = bad
+            self.assertRefused(rec, "date")
+        for good in ("2026-12-12", "2024-02-29", "0001-01-01", "9999-12-31"):
+            rec = valid_record()
+            rec["date"] = good
+            record_dogfood.validate(rec)
+
+    def test_result_enum(self):
+        for bad in ("PASS", "passed", "Pass", "", " pass", None, 1, True):
+            rec = valid_record()
+            rec["result"] = bad
+            self.assertRefused(rec, "result")
+        for good in ("pass", "fail"):
+            rec = valid_record()
+            rec["result"] = good
+            record_dogfood.validate(rec)
+
+    def test_text_field_empty_and_whitespace_refused(self):
+        for key in ("project", "checker", "commit", "features"):
+            for bad in ("", "   ", "\t", None, 7, []):
+                rec = valid_record()
+                rec[key] = bad
+                self.assertRefused(rec, key)
+
+    def test_every_cc_char_refused_in_each_text_field(self):
+        import unicodedata
+
+        cc_chars = [chr(cp) for cp in range(0x110000)
+                    if unicodedata.category(chr(cp)) == "Cc"]
+        self.assertTrue(cc_chars)
+        for key in ("project", "checker", "commit", "features"):
+            for ch in cc_chars:
+                rec = valid_record()
+                rec[key] = f"a{ch}b"
+                self.assertRefused(rec, "control")
+
+    def test_every_bidi_control_refused_in_each_text_field(self):
+        for key in ("project", "checker", "commit", "features"):
+            for ch in BIDI_CONTROLS:
+                rec = valid_record()
+                rec[key] = f"a{ch}b"
+                self.assertRefused(rec, "bidi")
+
+    def test_tool_errors_optional_semantics(self):
+        rec = valid_record()
+        record_dogfood.validate(rec)  # absent: legacy-ok
+        rec["tool_errors"] = 5
+        record_dogfood.validate(rec)
+        for bad in (None, True, -1, 1.5, "0"):
+            rec = valid_record()
+            rec["tool_errors"] = bad
+            self.assertRefused(rec, "tool_errors")
+
+    def test_esc_and_wilson_pins(self):
+        esc = record_dogfood.esc
+        self.assertEqual(esc("a|b"), "a\\|b")
+        self.assertEqual(esc("a\nb"), "a b")
+        self.assertEqual(esc("||\n\n"), "\\|\\|  ")
+        self.assertEqual(esc("plain"), "plain")
+        self.assertEqual(record_dogfood.wilson(0, 0), (0.0, 0.0))
+        lo, hi = record_dogfood.wilson(0, 10)
+        self.assertEqual(lo, 0.0)
+        self.assertLess(hi, 0.5)
+        lo, hi = record_dogfood.wilson(10, 10)
+        self.assertEqual(hi, 1.0)
+        self.assertGreater(lo, 0.5)
+        # Cross-check the duplicated formula against compare.py.
+        spec = importlib.util.spec_from_file_location(
+            "bench_compare", Path(__file__).with_name("compare.py"))
+        compare = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(compare)
+        for k in range(0, 12):
+            for n in range(k, 14):
+                self.assertEqual(
+                    record_dogfood.wilson(k, n), compare.wilson(k, n),
+                    f"k={k} n={n}")
+
+
 if __name__ == "__main__":
     unittest.main()
