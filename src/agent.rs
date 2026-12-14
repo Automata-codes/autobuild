@@ -19507,6 +19507,137 @@ mod tests {
     }
 
     #[test]
+    fn lessons_path_resolution_differential_fuzz() {
+        // Lessons-path differential net (cycle 669):
+        // resolve_lessons_path trust branching (trusted:
+        // absolute as-is or workspace-joined untrimmed;
+        // untrusted: workspace jail only) and
+        // lessons_unloaded_state classification were
+        // hand-spot-checked. Generated path strings over a
+        // generated tree (symlink escape inside the jail,
+        // dangling link, nested dirs) are cross-checked
+        // against an independent jail model (absolute or
+        // any ParentDir refuses; longest existing ancestor
+        // must canonicalize inside the canonical workspace).
+        fn resolve_ref(
+            workspace: &Path,
+            file: &str,
+            trusted: bool,
+        ) -> Option<std::path::PathBuf> {
+            if file.trim().is_empty() {
+                return None;
+            }
+            if trusted {
+                let p = std::path::PathBuf::from(file);
+                return Some(if p.is_absolute() {
+                    p
+                } else {
+                    workspace.join(p)
+                });
+            }
+            let candidate = std::path::Path::new(file);
+            if candidate.is_absolute() {
+                return None;
+            }
+            let mut segs: Vec<String> = Vec::new();
+            for comp in candidate.components() {
+                match comp {
+                    std::path::Component::Normal(part) => {
+                        segs.push(part.to_string_lossy().into_owned())
+                    }
+                    std::path::Component::CurDir => {}
+                    _ => return None,
+                }
+            }
+            let ws_canon = std::fs::canonicalize(workspace).ok()?;
+            let mut out = workspace.to_path_buf();
+            for s in &segs {
+                out.push(s);
+            }
+            for len in (0..=segs.len()).rev() {
+                let mut prefix = workspace.to_path_buf();
+                for s in &segs[..len] {
+                    prefix.push(s);
+                }
+                if let Ok(canon) = std::fs::canonicalize(&prefix) {
+                    return if canon.starts_with(&ws_canon) {
+                        Some(out)
+                    } else {
+                        None
+                    };
+                }
+            }
+            Some(out)
+        }
+        fn unloaded_ref(
+            workspace: &Path,
+            file: &str,
+            trusted: bool,
+        ) -> Option<&'static str> {
+            if file.trim().is_empty() {
+                return None;
+            }
+            Some(match resolve_ref(workspace, file, trusted) {
+                None => "outside workspace jail",
+                Some(p) if p.symlink_metadata().is_ok() => "unreadable or empty",
+                Some(_) => "missing",
+            })
+        }
+        let base = std::env::temp_dir().join(format!("ab-lesspath-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let ws = base.join("ws");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(ws.join("sub")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(ws.join("sub/lessons.md"), "x").unwrap();
+        std::fs::write(outside.join("evil.md"), "x").unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&outside, ws.join("link")).unwrap();
+            std::os::unix::fs::symlink("nowhere-missing", ws.join("dangling")).unwrap();
+        }
+        let abs_outside = outside.join("evil.md").display().to_string();
+        let abs_inside = ws.join("sub/lessons.md").display().to_string();
+        let paths: Vec<String> = vec![
+            "lessons.md".into(),
+            "sub/lessons.md".into(),
+            "./lessons.md".into(),
+            "sub//lessons.md".into(),
+            "../escape.md".into(),
+            "a/../../x.md".into(),
+            "sub/../lessons.md".into(),
+            "/abs/path.md".into(),
+            abs_outside.clone(),
+            abs_inside.clone(),
+            "  spaced.md  ".into(),
+            "".into(),
+            "   ".into(),
+            "link/evil.md".into(),
+            "link/new.md".into(),
+            "dangling".into(),
+            "sub".into(),
+            "-".into(),
+            "a b.md".into(),
+            "sub/missing.md".into(),
+        ];
+        for f in &paths {
+            for trusted in [false, true] {
+                assert_eq!(
+                    resolve_lessons_path(&ws, f, trusted),
+                    resolve_ref(&ws, f, trusted),
+                    "resolve f={f:?} trusted={trusted}"
+                );
+                assert_eq!(
+                    lessons_unloaded_state(&ws, f, trusted),
+                    unloaded_ref(&ws, f, trusted),
+                    "unloaded f={f:?} trusted={trusted}"
+                );
+            }
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn lessons_excerpt_differential_fuzz() {
         // Lessons-excerpt differential net (cycle 665):
         // dedup_lesson_lines (keep-last occurrence per lesson

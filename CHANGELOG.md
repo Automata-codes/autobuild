@@ -14839,6 +14839,42 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/669 projects.
+- Lessons-path trust resolution gains a
+  differential fuzz net (test-only, no
+  production change):
+  `resolve_lessons_path` (trusted
+  absolute-as-is or workspace-joined
+  untrimmed vs untrusted
+  workspace-jail-only) and
+  `lessons_unloaded_state` classification
+  were hand-spot-checked. Over generated
+  path strings (absolute inside/outside,
+  dotdot escapes including net-inside
+  a/../b, blank/whitespace, spaced names,
+  symlink-to-outside inside the jail,
+  dangling link) against a generated
+  tree, resolution is cross-checked
+  against an independent jail model
+  (absolute or any ParentDir refuses;
+  longest existing ancestor must
+  canonicalize inside the canonical
+  workspace) in both trust modes, and
+  unloaded-state classification including
+  dangling-symlink-counts-as-present
+  semantics. Result: clean — all
+  generated cases agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-668 precedent). Suites: 696
+  default / 733 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 669 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/670 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
