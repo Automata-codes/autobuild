@@ -12455,6 +12455,47 @@
   re-run once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/607 projects.
+- `list_files` gains inode filter: mapped
+  from `find -inum` (GNU findutils manual
+  via the configured websearch; verified
+  locally: own inode matches its file,
+  a nonexistent inode matches nothing).
+  Agent and MCP list now accept `inum`
+  (inode-number equality via
+  `invalid_u64_arg`) and the direct
+  grammar a trailing `inum=<n>` token
+  (any order with the existing list
+  tokens; malformed values fail by name):
+  entries with a different inode are
+  skipped after `group` with a twentieth
+  exact count in
+  `list_files_capped_filtered` and a
+  shared `list_inum_marker` disclosure;
+  the inode comes from the entry's own
+  `symlink_metadata` (unreadable metadata
+  counts as non-matching). Schema
+  property, description, and `/tools`
+  syntax updated. Tests
+  `list_inum_option`,
+  `list_files_inum_argument`,
+  `list_inum_tool`, and
+  `direct_list_inum_token` RED->GREEN
+  (targeted list suite 97 passed; several
+  arity iterations from the scripted
+  24-arg update fixed by exact line
+  positions). Suites: 590 default / 625
+  http green after one transient
+  `billing_429` failure on the first http
+  run (targeted rerun and full http rerun
+  both green, disclosed here); release
+  http build ok; mock oracles OK then
+  0/2. Dogfood cycle 607 recorded as FAIL
+  on infrastructure again (expired key,
+  401 before any tool call): code lands
+  on unit-suite evidence; dogfood must be
+  re-run once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/608 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

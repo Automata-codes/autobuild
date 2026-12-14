@@ -433,8 +433,10 @@ impl<'a> Agent<'a> {
         let mut list_user_err: Option<String> = None;
         let mut list_group: Option<u64> = None;
         let mut list_group_err: Option<String> = None;
+        let mut list_inum: Option<u64> = None;
+        let mut list_inum_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..32 {
+        for _ in 0..34 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -875,6 +877,28 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_inum.is_none() && list_inum_err.is_none() {
+                if let Some(v) = last.strip_prefix("inum=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    if !v.is_empty() && v.len() <= 19 && v.chars().all(|c| c.is_ascii_digit()) {
+                        list_inum = v.parse::<u64>().ok();
+                        if list_inum.is_none() {
+                            list_inum_err = Some(format!(
+                                "invalid inum value {v:?} (expected inum=<inode>)"
+                            ));
+                        }
+                    } else {
+                        list_inum_err = Some(format!(
+                            "invalid inum value {v:?} (expected inum=<inode>)"
+                        ));
+                    }
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -932,6 +956,8 @@ impl<'a> Agent<'a> {
             || list_user_err.is_some()
             || list_group.is_some()
             || list_group_err.is_some()
+            || list_inum.is_some()
+            || list_inum_err.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -1058,6 +1084,8 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_group_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_inum_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else {
                     match &list_path_rest {
                         None => Ok(ws.to_path_buf()),
@@ -1066,9 +1094,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -1184,6 +1212,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_group_marker(list_group, group_skipped)
+                        ));
+                    }
+                    if inum_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_inum_marker(list_inum, inum_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -3076,7 +3110,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -3233,6 +3267,12 @@ impl<'a> Agent<'a> {
                         "group",
                         "{\"group\":1000}",
                     )?;
+                    let inum = invalid_u64_arg(
+                        args,
+                        "list_files",
+                        "inum",
+                        "{\"inum\":1704923}",
+                    )?;
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let depth_opt = if let Some(d) = depth {
@@ -3242,7 +3282,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -3267,6 +3307,7 @@ impl<'a> Agent<'a> {
                             newer_than.as_deref(),
                             user,
                             group,
+                            inum,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -3378,6 +3419,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_group_marker(group, group_skipped)
+                        ));
+                    }
+                    if inum_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_inum_marker(inum, inum_skipped)
                         ));
                     }
                     Ok(body)
@@ -11352,6 +11399,40 @@ mod tests {
     }
 
     #[test]
+    fn list_files_inum_argument() {
+        // Inode listing (cycle 607): inum keeps only the
+        // entry with that inode number with disclosure;
+        // wrong-typed values refuse by name.
+        use std::os::unix::fs::MetadataExt;
+        let dir = std::env::temp_dir().join(format!("ab-listinumagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        std::fs::write(dir.join("sub/inner.txt"), "x").unwrap();
+        let own = std::fs::symlink_metadata(dir.join("a.txt")).unwrap().ino();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(&format!(r#"{{"inum":{own}}}"#)), true, &mut cache);
+        assert!(out.contains("a.txt"), "inum kept missing:\n{out}");
+        assert!(!out.contains("inner.txt"), "inum leaked other inode:\n{out}");
+        assert!(out.contains("not inode"), "inum exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"inum":"1000"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: inum"), "wrong-type inum not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_reverse_argument() {
         // Reverse-order listing (cycle 571): reverse=true
         // flips the sorted order for any sort key (the ls -r
@@ -14651,6 +14732,38 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("group"),
             "direct group=x summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_inum_token() {
+        // Direct-grammar inum parity for list (cycle 607):
+        // trailing inum=<n> scopes to one inode; malformed
+        // values fail by name.
+        use std::os::unix::fs::MetadataExt;
+        let dir = std::env::temp_dir().join(format!("ab-listdirectinum-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        std::fs::write(dir.join("b.txt"), "x").unwrap();
+        let own = std::fs::symlink_metadata(dir.join("a.txt")).unwrap().ino();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run(&format!("list inum={own}"), true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("a.txt"), "direct inum kept missing:\n{out}");
+        assert!(out.contains("not inode"), "direct inum exclusion undisclosed:\n{out}");
+        let r = agent.run("list inum=x", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("inum"),
+            "direct inum=x summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

@@ -8733,6 +8733,21 @@
       "cost_usd": 0,
       "commit": "7b3053b",
       "features": "list_files gains group-ownership filter: optional group (gid equality, the find -group sense) on agent+MCP list via invalid_u64_arg plus trailing group=<gid> token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after user with a nineteenth exact count in list_files_capped_filtered and a shared list_group_marker disclosure; gid from the entry own symlink_metadata (unreadable metadata counts as non-matching) - completing the ownership pair with cycle 601 user. Schema property, description, and /tools syntax updated. Tests list_group_option, list_files_group_argument, list_group_tool, direct_list_group_token RED->GREEN (several compile-iteration fixes from scripted arity updates). Suites green: 586 default / 621 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 607,
+      "date": "2026-12-12",
+      "project": "Roman numeral converter roman.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 64,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "763ad09",
+      "features": "list_files gains inode filter: optional inum (inode-number equality, the find -inum sense) on agent+MCP list via invalid_u64_arg plus trailing inum=<n> token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after group with a twentieth exact count in list_files_capped_filtered and a shared list_inum_marker disclosure; inode from the entry own symlink_metadata (unreadable metadata counts as non-matching). Schema property, description, and /tools syntax updated. Tests list_inum_option, list_files_inum_argument, list_inum_tool, direct_list_inum_token RED->GREEN (targeted list suite 97 passed; several arity iterations from scripted 24-arg updates fixed by exact line positions). Suites green: 590 default / 625 http after one transient billing_429 failure on the first http run (targeted rerun and full http rerun both green, disclosed); release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
