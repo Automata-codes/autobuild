@@ -1834,5 +1834,174 @@ class RunInstanceStagePinTests(unittest.TestCase):
         self.assertTrue(rec["patch_apply_ok"])
 
 
+class RunInstanceEvalPinTests(unittest.TestCase):
+    """run_instance eval-stage pins (cycle 735 supplement to
+    cycle 734 early stages): test-patch apply failure,
+    test-file reset probes (cat-file unlink rule), JUnit
+    verdict aggregation (all_passed from xml, None when no
+    parseable statuses, xml cleanup), p2p sampling cap and
+    empty-sample shortcut, per-instance eval timeout
+    hand-off, resolved conjunction (rc and not-False), and
+    the Django runtests.py label path."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="run-instance-eval-"))
+        self.work = self.tmp / "work"
+        self.inst = {
+            "instance_id": "demo-1", "repo": "owner/name",
+            "base_commit": "0123abc",
+            "problem_statement": "fix",
+            "test_patch": ("diff --git a/tests/test_x.py "
+                           "b/tests/test_x.py\n@@\n+x\n"),
+            "FAIL_TO_PASS": ["tests/test_x.py::test_one"],
+            "PASS_TO_PASS": [],
+        }
+        (self.work / "demo-1" / "repo" / ".git").mkdir(parents=True)
+        self.repo = self.work / "demo-1" / "repo"
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def args(self, **kw):
+        import types
+
+        base = dict(work_root=self.work, agent="autobuild",
+                    binary="stub-bin", timeout=60, max_turns=15,
+                    trial=1, setup_timeout=900, eval_timeout=300)
+        base.update(kw)
+        return types.SimpleNamespace(**base)
+
+    def scripted(self, patch="diff --git a/x.py b/x.py\n+x\n",
+                 test_apply_rc=0, catfile_rc=0, pytest_xml=None,
+                 pytest_rc=0, django_out=None):
+        calls = []
+
+        def fake(cmd, cwd=None, timeout=None, env=None, **kw):
+            calls.append((list(cmd), timeout, env))
+            joined = " ".join(cmd)
+            if "diff" in joined and "--cached" in joined:
+                return (0, patch)
+            if "apply" in joined and "test_patch" in joined:
+                return (test_apply_rc, "tp-out")
+            if "apply" in joined:
+                return (0, "")
+            if "cat-file" in joined:
+                return (catfile_rc, "")
+            if "runtests.py" in joined:
+                return (pytest_rc, django_out or "")
+            if "-m" in cmd and "pytest" in joined:
+                if pytest_xml is not None:
+                    for tok in cmd:
+                        if tok.startswith("--junitxml="):
+                            Path(tok.split("=", 1)[1]).write_text(
+                                pytest_xml, encoding="utf-8")
+                return (pytest_rc, "pytest-out")
+            return (0, "")
+
+        return fake, calls
+
+    def run_inst(self, fake, inst=None, **argkw):
+        from unittest import mock
+
+        with mock.patch.object(run_official, "run", fake), \
+             mock.patch.object(run_official, "make_venv",
+                               return_value=(True, "v", "editable")), \
+             mock.patch.object(run_official, "run_autobuild",
+                               lambda *a, **k: (0, "agent")):
+            import contextlib
+            import io
+
+            with contextlib.redirect_stdout(io.StringIO()):
+                return run_official.run_instance(inst or self.inst,
+                                                 self.args(**argkw))
+
+    def test_test_patch_apply_failure(self):
+        fake, _calls = self.scripted(test_apply_rc=1)
+        rec = self.run_inst(fake)
+        self.assertEqual(rec["status"], "infra_fail")
+        self.assertEqual(rec["stage"], "test_patch_apply")
+        self.assertEqual(rec["tail"], "tp-out")
+
+    def test_test_file_probe_unlinks_only_when_absent_upstream(self):
+        target = self.repo / "tests" / "test_x.py"
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text("agent copy\n", encoding="utf-8")
+        fake, _calls = self.scripted(catfile_rc=1)
+        rec = self.run_inst(fake)
+        self.assertFalse(target.exists(), rec)
+        target.write_text("agent copy\n", encoding="utf-8")
+        fake, _calls = self.scripted(catfile_rc=0)
+        rec = self.run_inst(fake)
+        self.assertTrue(target.exists(), rec)
+
+    def test_junit_verdicts_drive_resolved(self):
+        xml_pass = ('<testsuites><testsuite>'
+                    '<testcase classname="tests.test_x" name="test_one"/>'
+                    "</testsuite></testsuites>")
+        fake, calls = self.scripted(pytest_xml=xml_pass)
+        rec = self.run_inst(fake)
+        self.assertTrue(rec["resolved"])
+        self.assertEqual(rec["status"], "resolved")
+        self.assertIs(rec["f2p_all_passed"], True)
+        # JUnit temp file cleaned up in finally.
+        self.assertFalse(
+            list((self.work / "demo-1").glob("junit-*.xml")))
+        # Empty p2p sample: no second pytest call.
+        pytest_calls = [c for c in calls if "pytest" in " ".join(c[0])]
+        self.assertEqual(len(pytest_calls), 1)
+        self.assertEqual(rec["p2p_sampled"], 0)
+        self.assertEqual(rec["p2p_total"], 0)
+        self.assertIs(rec["p2p_all_passed"], True)
+
+    def test_junit_skipped_blocks_resolved_despite_rc0(self):
+        xml_skip = ('<testsuites><testsuite>'
+                    '<testcase classname="tests.test_x" name="test_one">'
+                    "<skipped/></testcase></testsuite></testsuites>")
+        fake, _calls = self.scripted(pytest_xml=xml_skip, pytest_rc=0)
+        rec = self.run_inst(fake)
+        self.assertIs(rec["f2p_all_passed"], False)
+        self.assertFalse(rec["resolved"])
+
+    def test_junit_missing_xml_falls_back_to_rc(self):
+        fake, _calls = self.scripted(pytest_xml=None, pytest_rc=0)
+        rec = self.run_inst(fake)
+        self.assertIsNone(rec["f2p_all_passed"])
+        self.assertTrue(rec["resolved"])  # rc 0 and not False
+
+    def test_p2p_sample_capped_at_ten_and_timeout_handoff(self):
+        inst = dict(self.inst)
+        inst["PASS_TO_PASS"] = [f"tests/test_x.py::p{i}" for i in range(15)]
+        inst["eval_timeout_sec"] = 123
+        fake, calls = self.scripted(pytest_rc=0)
+        rec = self.run_inst(fake, inst=inst)
+        self.assertEqual(rec["p2p_sampled"], 10)
+        self.assertEqual(rec["p2p_total"], 15)
+        self.assertEqual(rec["eval_timeout_sec"], 123)
+        pytest_calls = [c for c in calls if "pytest" in " ".join(c[0])]
+        self.assertEqual(len(pytest_calls), 2)
+        for _cmd, timeout, _env in pytest_calls:
+            self.assertEqual(timeout, 123)
+        p2p_cmd = pytest_calls[1][0]
+        p_ids = [t for t in p2p_cmd if "::p" in t]
+        self.assertEqual(len(p_ids), 10)
+
+    def test_django_runtests_path(self):
+        inst = dict(self.inst)
+        inst["repo"] = "django/django"
+        inst["FAIL_TO_PASS"] = ["test_one (mod.Class.test_one)"]
+        out = "test_one (mod.Class.test_one) ... ok\n"
+        fake, calls = self.scripted(django_out=out, pytest_rc=0)
+        rec = self.run_inst(fake, inst=inst)
+        self.assertTrue(rec["resolved"])
+        self.assertIs(rec["f2p_all_passed"], True)
+        joined = [" ".join(c[0]) for c in calls]
+        self.assertTrue(any("runtests.py" in j for j in joined))
+        self.assertTrue(any("mod.Class.test_one" in j for j in joined))
+
+
 if __name__ == "__main__":
     unittest.main()

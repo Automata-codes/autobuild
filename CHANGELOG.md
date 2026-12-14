@@ -17203,6 +17203,44 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/735 projects.
+- run_instance eval stages gain pin
+  tests (benchmarks test-only, no
+  production change): cycle 734 pinned
+  early stages through the tamper stop;
+  the verdict stages after it were
+  unpinned. Pinned with a scripted
+  run() stand-in: test-patch apply
+  failure is infra_fail/test_patch_apply
+  with redacted tail; test-file reset
+  probes unlink agent copies of test
+  files absent upstream (cat-file probe
+  fails) and keep them when present
+  upstream; JUnit verdicts drive
+  f2p_all_passed (all-passed xml
+  resolves, skipped xml blocks resolved
+  despite rc 0, missing xml leaves
+  all_passed None and falls back to rc)
+  with the junit temp file cleaned up;
+  empty PASS_TO_PASS sample shortcuts to
+  p2p_all_passed True with no second
+  pytest call and p2p_total recorded;
+  PASS_TO_PASS sampling capped at 10 ids
+  with per-instance eval_timeout handed
+  to both pytest calls and recorded;
+  resolved requires both rcs 0 and
+  neither verdict False; Django repos
+  route through runtests.py with dotted
+  labels extracted from paren ids and
+  verdicts from label output. Bench
+  suites: 229 tests OK across six modules
+  (was 222); mock oracles OK then 0/2.
+  Dogfood cycle 735 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/736 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
