@@ -16729,6 +16729,44 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/722 projects.
+- run_official.main() pre-flight guards
+  gain pin tests (benchmarks test-only,
+  no production change): load_instances
+  rules were pinned (cycle 712) and jobs
+  execution was tested with stub
+  instances, but the main() guard chain
+  was unpinned — a cohort could burn
+  setup work before refusing on typo'd
+  inputs. Pinned on planted temp data:
+  argparse positive-int refusals for
+  --max-turns/--trial/--timeout/
+  --setup-timeout/--eval-timeout
+  (0/negative/non-numeric exit 2) and
+  --agent choice validation; unknown
+  --instances ids refused by name with
+  the data count; missing API key BLOCKED
+  rc=2 with nothing written; missing/
+  non-executable/directory agent binary
+  refused; git missing from PATH refused
+  (which-spy); blank and
+  whitespace/control AUTOBUILD_MODEL
+  refused by name; output-is-directory,
+  uncreatable output parent and
+  uncreatable work root refused by name
+  in production order; happy path with
+  fake instances pinning summary shape,
+  --instances subset filtering, and
+  strict exit semantics (0 without
+  --strict on unresolved, 1 with). Bench
+  suites: 179 tests OK across six modules
+  (was 173); mock oracles OK then 0/2.
+  Dogfood cycle 722 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/723 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

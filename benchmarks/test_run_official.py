@@ -938,5 +938,217 @@ class PerfMetricsTests(unittest.TestCase):
         self.assertFalse(run_official.perf_metrics(out)["reasoning_dropped"])
 
 
+class OfficialMainGuardTests(unittest.TestCase):
+    """run_official.main() guard pins (cycle 722): the
+    cohort runner's pre-flight chain refuses by name before
+    any instance work - unknown --instances ids, missing API
+    key (rc 2 BLOCKED), missing/non-executable agent binary,
+    missing alternate agent on PATH, missing git, blank or
+    spaced AUTOBUILD_MODEL, output-is-directory, uncreatable
+    output parent / work root - plus argparse positive-int
+    validators and strict exit semantics on a fake-instance
+    happy path. Flag-combination and jobs refusals live in
+    JobsTests; load_instances rules in cycle 712."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="official-main-"))
+        insts = []
+        for iid in ("demo-a", "demo-b"):
+            insts.append({
+                "instance_id": iid, "repo": "owner/name",
+                "base_commit": "0123abc",
+                "problem_statement": "fix it",
+                "test_patch": "diff", "FAIL_TO_PASS": ["t1"],
+                "PASS_TO_PASS": [],
+            })
+        self.data = self.tmp / "instances.json"
+        self.data.write_text(json.dumps(insts), encoding="utf-8")
+        self.binary = self.tmp / "autobuild-stub"
+        self.binary.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        self.binary.chmod(0o755)
+        self.out = self.tmp / "official.json"
+        self.work = self.tmp / "work"
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def argv(self, *extra, binary=None, out=None):
+        return ["run_official.py", "--data", str(self.data),
+                "--binary", str(binary or self.binary),
+                "--out", str(out or self.out),
+                "--work-root", str(self.work), *extra]
+
+    def run_main(self, argv, env_extra=None, fake=None, which=None):
+        from unittest import mock
+
+        env = {**run_official.os.environ,
+               "AUTOBUILD_API_KEY": "test-key"}
+        env.pop("AUTOBUILD_MODEL", None)
+        if env_extra:
+            env.update(env_extra)
+        ctxs = [mock.patch.object(run_official.os, "environ", env),
+                mock.patch.object(run_official.sys, "argv", argv)]
+        if fake is not None:
+            ctxs.append(mock.patch.object(run_official, "run_instance", fake))
+        if which is not None:
+            ctxs.append(mock.patch.object(run_official.shutil, "which", which))
+        for c in ctxs:
+            c.start()
+        try:
+            return run_official.main()
+        finally:
+            for c in reversed(ctxs):
+                c.stop()
+
+    def assertMainRefused(self, needle, argv, **kw):
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(argv, **kw)
+        self.assertIn(needle, str(cm.exception))
+
+    def test_argparse_positive_ints_and_choices(self):
+        for flag in ("--max-turns", "--trial", "--timeout",
+                     "--setup-timeout", "--eval-timeout"):
+            for bad in ("0", "-1", "x"):
+                with self.assertRaises(SystemExit) as cm:
+                    self.run_main(self.argv(flag, bad))
+                self.assertEqual(cm.exception.code, 2, (flag, bad))
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(self.argv("--agent", "bogus"))
+        self.assertEqual(cm.exception.code, 2)
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(self.argv("--jobs", "0"))
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_unknown_instances_refused_by_name(self):
+        self.assertMainRefused(
+            "unknown instance id(s) in --instances: ['nope']",
+            self.argv("--instances", "demo-a", "nope"))
+        self.assertMainRefused(
+            "unknown instance id(s) in --instances: ['zzz', 'aaa']",
+            self.argv("--instances", "zzz", "aaa"))
+
+    def test_missing_api_key_blocks_rc2(self):
+        import contextlib
+        import io
+
+        from unittest import mock
+
+        env = {k: v for k, v in run_official.os.environ.items()
+               if k != "AUTOBUILD_API_KEY"}
+        buf = io.StringIO()
+        with mock.patch.object(run_official.os, "environ", env), \
+             mock.patch.object(run_official.sys, "argv", self.argv()), \
+             contextlib.redirect_stdout(buf):
+            rc = run_official.main()
+        self.assertEqual(rc, 2)
+        self.assertIn("BLOCKED: AUTOBUILD_API_KEY not set", buf.getvalue())
+        self.assertFalse(self.out.exists())
+
+    def test_binary_git_and_model_guards(self):
+        self.assertMainRefused(
+            "agent binary not executable",
+            self.argv(binary=self.tmp / "missing"))
+        self.assertMainRefused(
+            "agent binary not executable",
+            self.argv(binary=self.tmp))  # directory
+        nonexec = self.tmp / "plain-file"
+        nonexec.write_text("x", encoding="utf-8")
+        nonexec.chmod(0o644)
+        self.assertMainRefused(
+            "agent binary not executable",
+            self.argv(binary=nonexec))
+        import shutil as _sh
+
+        def no_git(name, path=None):
+            return None if name == "git" else _sh.which(name, path=path)
+
+        self.assertMainRefused(
+            "git not found on PATH", self.argv(), which=no_git)
+        self.assertMainRefused(
+            "empty model", self.argv(),
+            env_extra={"AUTOBUILD_MODEL": "  "})
+        self.assertMainRefused(
+            "malformed model", self.argv(),
+            env_extra={"AUTOBUILD_MODEL": "a b"})
+        self.assertMainRefused(
+            "malformed model", self.argv(),
+            env_extra={"AUTOBUILD_MODEL": "a\tb"})
+
+    def test_out_and_workroot_guards(self):
+        self.assertMainRefused(
+            "output path is a directory",
+            self.argv(out=self.tmp))
+        blocker = self.tmp / "afile"
+        blocker.write_text("x", encoding="utf-8")
+        self.assertMainRefused(
+            "cannot create output directory",
+            self.argv(out=blocker / "sub" / "official.json"))
+        # Work root uncreatable while out parent is fine.
+        self.assertMainRefused(
+            "cannot create work root",
+            ["run_official.py", "--data", str(self.data),
+             "--binary", str(self.binary), "--out", str(self.out),
+             "--work-root", str(blocker / "work")])
+
+    def test_happy_path_and_strict_semantics(self):
+        seen = []
+
+        def fake(inst, args):
+            seen.append(inst["instance_id"])
+            return {
+                "instance_id": inst["instance_id"],
+                "agent": args.agent, "trial": args.trial,
+                "status": "resolved", "resolved": True,
+                "agent_seconds": 1.5, "tool_calls": 2,
+                "prompt_tokens": 10, "completion_tokens": 5,
+                "cost_usd": 0.25,
+            }
+
+        import contextlib
+        import io
+
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = self.run_main(self.argv(), fake=fake)
+        self.assertEqual(rc, 0)
+        self.assertEqual(seen, ["demo-a", "demo-b"])
+        self.assertIn("resolved 2/2 (100%", buf.getvalue())
+        doc = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(doc["instances"], 2)
+        self.assertEqual(doc["resolved"], 2)
+        self.assertEqual(doc["total_tokens"], 30)
+        # Subset filter runs only the named instance.
+        seen.clear()
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = self.run_main(self.argv("--instances", "demo-b"),
+                               fake=fake)
+        self.assertEqual(rc, 0)
+        self.assertEqual(seen, ["demo-b"])
+        # Unresolved + --strict exits 1; without strict exits 0.
+        def fake_fail(inst, args):
+            return {
+                "instance_id": inst["instance_id"],
+                "agent": args.agent, "trial": args.trial,
+                "status": "unresolved", "resolved": False,
+                "agent_seconds": 1.0, "tool_calls": 1,
+                "prompt_tokens": 1, "completion_tokens": 1,
+                "cost_usd": 0.0,
+            }
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = self.run_main(self.argv("--instances", "demo-a"),
+                               fake=fake_fail)
+        self.assertEqual(rc, 0)
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = self.run_main(
+                self.argv("--instances", "demo-a", "--strict"),
+                fake=fake_fail)
+        self.assertEqual(rc, 1)
+
+
 if __name__ == "__main__":
     unittest.main()
