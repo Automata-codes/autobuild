@@ -16636,6 +16636,53 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/720 projects.
+- merge_official main() flow gains pin
+  tests (benchmarks test-only, no
+  production change): candidate validation
+  was pinned (cycles 402+/632 mutation
+  nets) but the merge flow itself —
+  append, exact-duplicate skip,
+  supersede refusal/allowance, summary
+  recomputation, unwritten-on-refusal —
+  had no tests. Pinned on temp stores:
+  valid append recomputes summary
+  (trial-1 only, tokens summed with
+  absent-as-0, agent_seconds 1dp and
+  cost 6dp rounding) and writes indent=2
+  JSON without trailing newline; exact
+  duplicates skip key-order-insensitively
+  with counts in stdout; superseding
+  records refuse rc=1 with the
+  destination byte-identical unless
+  --allow-supersede, which appends with a
+  stderr warning and last-wins summary;
+  missing candidate files refuse by name
+  unwritten; invalid candidates refuse
+  unwritten through BOTH paths (dict-form
+  via load_doc SystemExit invalid
+  existing record, bare-list via main
+  rc=1 naming the reason); bare-list
+  candidates accepted; bare run
+  recomputes a stale summary; corrupt
+  existing destination records refuse at
+  load; recompute_summary direct pins
+  (None numerics count as 0, infra_fail
+  counting, trial>1 exclusion, supersede
+  last-wins, half-even rounding). One
+  test-oracle error found and fixed in
+  the new net (dict-form invalid
+  candidates raise SystemExit from
+  load_doc rather than returning rc=1 —
+  production semantics pinned as-is,
+  disclosed). Bench suites: 166 tests OK
+  across six modules (was 159); mock
+  oracles OK then 0/2. Dogfood cycle 720
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid
+  key is restored to /tmp/opencode/or_key.
+  Scorecard: 591/721 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

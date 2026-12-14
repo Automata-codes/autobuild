@@ -184,5 +184,184 @@ class MergeMutationNetTests(unittest.TestCase):
         self.assertTrue(refusals > 50, f"barely refused: {refusals}")
 
 
+class MergeMainFlowTests(unittest.TestCase):
+    """merge_official.main() flow pins (cycle 720): valid
+    appends land with a recomputed summary; exact duplicates
+    skip (canonical key-order-insensitive); superseding
+    records refuse unwritten without --allow-supersede and
+    append with a warning with it (summary last-wins);
+    missing/invalid candidates refuse with the destination
+    byte-identical; bare-list candidates accepted; a bare
+    run recomputes a stale summary; corrupt existing
+    destination records refuse at load."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="merge-main-"))
+        self.out = self.tmp / "official.json"
+        self.cand = self.tmp / "cand.json"
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def write_out(self, records, summary=None):
+        doc = {"records": records}
+        if summary is not None:
+            doc["summary_by_agent"] = summary
+        self.out.write_text(json.dumps(doc, indent=2), encoding="utf-8")
+
+    def write_cand(self, obj):
+        self.cand.write_text(json.dumps(obj), encoding="utf-8")
+
+    def run_main(self, *extra):
+        import contextlib
+        import io
+
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_buf), \
+             contextlib.redirect_stderr(err_buf):
+            rc = merge_official.main(
+                [str(self.cand), "--out", str(self.out), *extra])
+        return rc, out_buf.getvalue(), err_buf.getvalue()
+
+    def test_valid_append_and_summary_recompute(self):
+        self.write_out([])
+        self.write_cand({"records": [
+            base(prompt_tokens=100, completion_tokens=23,
+                 total_tokens_reported=7, agent_seconds=12.55,
+                 cost_usd=0.1234567),
+            base(instance_id="x-2", resolved=False, trial=2,
+                 prompt_tokens=999),
+        ]})
+        rc, out, _err = self.run_main()
+        self.assertEqual(rc, 0)
+        self.assertIn("merged 2 record(s), skipped 0 exact duplicate(s); "
+                      "2 total", out)
+        doc = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(len(doc["records"]), 2)
+        s = doc["summary_by_agent"]["autobuild"]
+        # Trial-1 only: trial-2 record excluded from summary.
+        self.assertEqual(s["instances"], 1)
+        self.assertEqual(s["resolved"], 1)
+        self.assertEqual(s["tokens"], 130)
+        self.assertEqual(s["agent_seconds"], 12.6)  # round 1dp
+        self.assertEqual(s["cost_usd"], 0.123457)  # round 6dp
+        self.assertEqual(
+            s["note"],
+            "trial-1 records only; repeat trials stored separately in records[]")
+        # merge writes indent=2 JSON without trailing newline.
+        self.assertFalse(self.out.read_text(encoding="utf-8").endswith("\n"))
+
+    def test_exact_duplicate_skipped_key_order_insensitive(self):
+        rec = base()
+        self.write_out([rec])
+        # Same record, keys in a different file order.
+        shuffled = {k: rec[k] for k in reversed(list(rec))}
+        self.write_cand({"records": [shuffled, base(instance_id="x-2")]})
+        rc, out, _err = self.run_main()
+        self.assertEqual(rc, 0)
+        self.assertIn("merged 1 record(s), skipped 1 exact duplicate(s); "
+                      "2 total", out)
+        self.assertEqual(len(json.loads(self.out.read_text(encoding="utf-8"))["records"]), 2)
+
+    def test_supersede_refused_then_allowed_last_wins(self):
+        self.write_out([base(resolved=True)])
+        before = self.out.read_bytes()
+        self.write_cand({"records": [base(resolved=False)]})
+        rc, _out, err = self.run_main()
+        self.assertEqual(rc, 1)
+        self.assertIn("already exists with different content", err)
+        self.assertIn("--allow-supersede", err)
+        self.assertEqual(self.out.read_bytes(), before)
+        rc, _out, err = self.run_main("--allow-supersede")
+        self.assertEqual(rc, 0)
+        self.assertIn("warning: appending superseding record", err)
+        doc = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(len(doc["records"]), 2)
+        s = doc["summary_by_agent"]["autobuild"]
+        self.assertEqual((s["instances"], s["resolved"]), (1, 0))
+
+    def test_missing_and_invalid_candidates_refuse_unwritten(self):
+        import contextlib
+        import io
+
+        self.write_out([base()])
+        before = self.out.read_bytes()
+        err_buf = io.StringIO()
+        with contextlib.redirect_stderr(err_buf):
+            rc = merge_official.main(
+                [str(self.tmp / "nope.json"), "--out", str(self.out)])
+        self.assertEqual(rc, 1)
+        self.assertIn("candidate not found", err_buf.getvalue())
+        self.assertEqual(self.out.read_bytes(), before)
+        # Invalid record in dict-form candidate: load_doc
+        # validates at load and refuses via SystemExit.
+        self.write_cand({"records": [base(trial=0)]})
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main()
+        self.assertIn("invalid existing record", str(cm.exception))
+        self.assertEqual(self.out.read_bytes(), before)
+        # Invalid record in bare-list candidate: load_doc wraps
+        # without validating; main()'s candidate check refuses
+        # with rc=1 and the reason printed.
+        self.write_cand([base(trial=0)])
+        rc2, _o, err2 = self.run_main()
+        self.assertEqual(rc2, 1)
+        self.assertIn("refusing to merge", err2)
+        self.assertIn("trial must be an int >= 1", err2)
+        self.assertEqual(self.out.read_bytes(), before)
+
+    def test_bare_list_candidate_and_bare_run_recompute(self):
+        self.write_out([base(resolved=True)],
+                       summary={"autobuild": {"instances": 99}})
+        self.write_cand([base(instance_id="x-2", resolved=False)])
+        rc, _out, _err = self.run_main()
+        self.assertEqual(rc, 0)
+        doc = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(len(doc["records"]), 2)
+        self.assertEqual(
+            doc["summary_by_agent"]["autobuild"]["instances"], 2)
+        # Bare run (no candidates) recomputes a stale summary.
+        doc["summary_by_agent"]["autobuild"]["instances"] = 99
+        self.out.write_text(json.dumps(doc), encoding="utf-8")
+        import contextlib
+        import io
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = merge_official.main(["--out", str(self.out)])
+        self.assertEqual(rc, 0)
+        fixed = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(
+            fixed["summary_by_agent"]["autobuild"]["instances"], 2)
+
+    def test_corrupt_existing_destination_refused_at_load(self):
+        self.out.write_text(
+            json.dumps({"records": [base(trial=0)]}), encoding="utf-8")
+        self.write_cand({"records": [base(instance_id="x-2")]})
+        with self.assertRaises(SystemExit) as cm:
+            merge_official.main([str(self.cand), "--out", str(self.out)])
+        self.assertIn("invalid existing record", str(cm.exception))
+
+    def test_recompute_summary_direct_pins(self):
+        records = [
+            base(instance_id="a", agent_seconds=None, cost_usd=None,
+                 prompt_tokens=None),
+            base(instance_id="b", status="infra_fail", resolved=False,
+                 agent_seconds=2.25, cost_usd=0.0000004),
+            base(instance_id="a", resolved=False),  # supersedes first
+            base(instance_id="c", trial=3, resolved=True),
+        ]
+        s = merge_official.recompute_summary(records)["autobuild"]
+        self.assertEqual(s["instances"], 2)
+        self.assertEqual(s["resolved"], 0)
+        self.assertEqual(s["infra_fail"], 1)
+        self.assertEqual(s["tokens"], 0)  # None tokens count as 0
+        self.assertEqual(s["agent_seconds"], 2.2)  # round-half-even 1dp
+        self.assertEqual(s["cost_usd"], 0.0)  # 4e-7 rounds to 0.0 at 6dp
+
+
 if __name__ == "__main__":
     unittest.main()
