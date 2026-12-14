@@ -740,5 +740,101 @@ class RedactStripControlTests(unittest.TestCase):
                 self.assertNotIn("K3Y", run_bench.redact(text))
 
 
+class WriteAtomicAgreementTests(unittest.TestCase):
+    """write_atomic agreement/behavior net (cycle 717): five
+    verbatim copies (run_bench, run_official, compare,
+    merge_official, record_dogfood) implement temp+fsync+
+    rename so an interrupted write never truncates the
+    source-of-truth JSON/markdown. Pin per copy: exact
+    round-trip (incl. unicode), overwrite replaces, no .tmp
+    residue on success, failure to open the temp propagates
+    with the original target byte-identical, missing parent
+    propagates, and fsync happens before the rename with
+    the expected (tmp, path) replace pair."""
+
+    def modules(self):
+        import importlib.util
+        from pathlib import Path as _P
+
+        mods = []
+        for name in ("run_bench", "run_official", "compare",
+                     "merge_official", "record_dogfood"):
+            spec = importlib.util.spec_from_file_location(
+                name, _P(__file__).with_name(name + ".py"))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mods.append((name, mod))
+        return mods
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="write-atomic-"))
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_roundtrip_overwrite_and_no_residue(self):
+        for name, mod in self.modules():
+            target = self.tmp / f"{name}.out"
+            mod.write_atomic(target, "héllo 𝄞\nsecond line\n")
+            self.assertEqual(
+                target.read_text(encoding="utf-8"),
+                "héllo 𝄞\nsecond line\n", name)
+            self.assertFalse(
+                (self.tmp / f"{name}.out.tmp").exists(), name)
+            mod.write_atomic(target, "replaced")
+            self.assertEqual(target.read_text(encoding="utf-8"), "replaced", name)
+            mod.write_atomic(target, "")
+            self.assertEqual(target.read_text(encoding="utf-8"), "", name)
+
+    def test_temp_open_failure_preserves_original(self):
+        for name, mod in self.modules():
+            target = self.tmp / f"{name}-keep.out"
+            target.write_text("original\n", encoding="utf-8")
+            tmp_blocker = self.tmp / f"{name}-keep.out.tmp"
+            tmp_blocker.mkdir()
+            with self.assertRaises(OSError, msg=name):
+                mod.write_atomic(target, "new content")
+            self.assertEqual(
+                target.read_text(encoding="utf-8"), "original\n", name)
+
+    def test_missing_parent_propagates(self):
+        for name, mod in self.modules():
+            target = self.tmp / "no-such-dir" / "x.out"
+            with self.assertRaises(OSError, msg=name):
+                mod.write_atomic(target, "data")
+            self.assertFalse(target.exists(), name)
+
+    def test_fsync_before_replace_pairing(self):
+        import os
+        from unittest import mock
+
+        for name, mod in self.modules():
+            target = self.tmp / f"{name}-sync.out"
+            tmp = self.tmp / f"{name}-sync.out.tmp"
+            order = []
+            real_fsync = os.fsync
+            real_replace = os.replace
+
+            def fsync_spy(fd, _real=real_fsync, _order=order):
+                _order.append("fsync")
+                return _real(fd)
+
+            def replace_spy(a, b, _real=real_replace, _order=order):
+                _order.append(("replace", str(a), str(b)))
+                return _real(a, b)
+
+            with mock.patch.object(os, "fsync", fsync_spy), \
+                 mock.patch.object(os, "replace", replace_spy):
+                mod.write_atomic(target, "payload")
+            self.assertEqual(order[0], "fsync", name)
+            self.assertEqual(
+                order[1], ("replace", str(tmp), str(target)), name)
+            self.assertEqual(target.read_text(encoding="utf-8"), "payload", name)
+
+
 if __name__ == "__main__":
     unittest.main()

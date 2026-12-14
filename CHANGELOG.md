@@ -16539,6 +16539,33 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/717 projects.
+- write_atomic copies gain an agreement
+  and behavior pin net (benchmarks
+  test-only, no production change): five
+  verbatim copies (run_bench,
+  run_official, compare, merge_official,
+  record_dogfood) implement
+  temp+fsync+rename so interrupted
+  writes never truncate source-of-truth
+  files, and none had tests. Pinned per
+  copy: exact round-trip including
+  unicode and empty text, overwrite
+  replaces, no .tmp residue on success,
+  temp-open failure propagates with the
+  original target byte-identical,
+  missing parent propagates with nothing
+  created, and fsync-before-rename
+  ordering with the exact (tmp, target)
+  replace pair (spy-wrapped). Bench
+  suites: 149 tests OK across six
+  modules (was 145); mock oracles OK
+  then 0/2. Dogfood cycle 717 recorded
+  as FAIL on infrastructure again
+  (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid
+  key is restored to /tmp/opencode/or_key.
+  Scorecard: 591/718 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
