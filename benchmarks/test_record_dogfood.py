@@ -11,6 +11,7 @@ control characters (CWE-150 class) in text fields.
 """
 
 import importlib.util
+import json
 import unittest
 from pathlib import Path
 
@@ -244,6 +245,90 @@ class ValidateRulePinTests(unittest.TestCase):
                 self.assertEqual(
                     record_dogfood.wilson(k, n), compare.wilson(k, n),
                     f"k={k} n={n}")
+
+
+class LoadIntegrityTests(unittest.TestCase):
+    """load() integrity net (cycle 714): every load (not only
+    --add) re-validates the whole scorecard file - corrupt
+    bytes, wrong document shape, non-object records, invalid
+    member records and duplicate cycle ids must refuse by
+    name instead of crashing render() or silently rendering
+    duplicates. Missing file loads as an empty doc."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="dogfood-load-"))
+        self.path = self.tmp / "dogfood.json"
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def load_patched(self):
+        from unittest import mock
+
+        with mock.patch.object(record_dogfood, "JSON_PATH", self.path):
+            return record_dogfood.load()
+
+    def assertLoadRefused(self, needle):
+        with self.assertRaises(SystemExit) as cm:
+            self.load_patched()
+        self.assertIn(needle, str(cm.exception))
+
+    def test_missing_file_loads_empty(self):
+        doc = self.load_patched()
+        self.assertEqual(doc, {"records": []})
+
+    def test_corrupt_bytes_refused_by_name(self):
+        self.path.write_bytes(b"\xff\xfe{}")
+        self.assertLoadRefused("invalid UTF-8")
+        self.path.write_bytes(b"{not json")
+        self.assertLoadRefused("invalid JSON")
+        self.path.write_bytes(b"")
+        self.assertLoadRefused("invalid JSON")
+
+    def test_document_shape_refusals(self):
+        for payload in ('[]', '"x"', '7', '{}', '{"records": {}}',
+                        '{"records": null}', '{"other": []}'):
+            self.path.write_text(payload, encoding="utf-8")
+            self.assertLoadRefused("records list")
+        self.path.write_text('{"records": [7]}', encoding="utf-8")
+        self.assertLoadRefused("not a JSON object")
+        self.path.write_text('{"records": [null]}', encoding="utf-8")
+        self.assertLoadRefused("not a JSON object")
+
+    def test_member_record_validation_on_load(self):
+        bad = valid_record()
+        bad["result"] = "maybe"
+        self.path.write_text(json.dumps({"records": [bad]}), encoding="utf-8")
+        self.assertLoadRefused("result must be pass|fail")
+        bad2 = valid_record()
+        bad2["features"] = "bad\x1b[31mred"
+        self.path.write_text(json.dumps({"records": [bad2]}), encoding="utf-8")
+        self.assertLoadRefused("control characters")
+        bad3 = valid_record()
+        del bad3["tools"]
+        self.path.write_text(json.dumps({"records": [bad3]}), encoding="utf-8")
+        self.assertLoadRefused("missing keys")
+
+    def test_duplicate_cycle_refused_and_valid_file_loads(self):
+        rec = valid_record()
+        self.path.write_text(
+            json.dumps({"records": [rec, dict(rec)]}), encoding="utf-8")
+        self.assertLoadRefused("duplicate cycle 631")
+        other = valid_record()
+        other["cycle"] = 632
+        self.path.write_text(
+            json.dumps({"records": [rec, other]}), encoding="utf-8")
+        doc = self.load_patched()
+        self.assertEqual([r["cycle"] for r in doc["records"]], [631, 632])
+        # Order preserved as stored (append-only history).
+        self.path.write_text(
+            json.dumps({"records": [other, rec]}), encoding="utf-8")
+        doc = self.load_patched()
+        self.assertEqual([r["cycle"] for r in doc["records"]], [632, 631])
 
 
 if __name__ == "__main__":

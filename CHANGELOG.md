@@ -16446,6 +16446,35 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/714 projects.
+- Recorder load() integrity gains a pin
+  net (benchmarks test-only, no
+  production change): every load
+  re-validates the whole scorecard so
+  corrupt/hand-edited files refuse by
+  name instead of crashing render or
+  silently duplicating cycle ids.
+  Pinned on patched-path temp files:
+  missing file loads empty; invalid
+  UTF-8, invalid JSON (including empty
+  file) refused by name; document shape
+  (non-object, records missing/not-a-list)
+  refused; non-object member records
+  refused; member records re-validated on
+  load (bad result enum, ESC-bearing
+  features, missing key all refuse at
+  load time); duplicate cycle ids refused
+  with the id named; valid multi-record
+  files load in stored order. One
+  missing-import fix in the test file
+  (json). Bench suites: 136 tests OK
+  across six modules (was 131); mock
+  oracles OK then 0/2. Dogfood cycle 714
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid
+  key is restored to /tmp/opencode/or_key.
+  Scorecard: 591/715 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
