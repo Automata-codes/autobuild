@@ -14394,6 +14394,46 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/658 projects.
+- Theme module gains a differential
+  fuzz net (test-only, no production
+  change): hex parsing, ANSI wrapping,
+  color gating and palette/splash were
+  hand-spot-checked only. Over 3000
+  generated hex strings (valid
+  mixed-case encodings, wrong lengths,
+  non-hex chars, multibyte boundary
+  characters) `hex_to_rgb` is
+  cross-checked against a reference
+  nibble decoder and `fg` output asserted
+  byte-exact for valid and invalid inputs
+  over varied texts; 500 random byte
+  triples round-trip in both cases; the
+  color_enabled matrix is asserted over
+  all 40 combinations of NO_COLOR shapes,
+  TERM shapes (including uppercase DUMB
+  which does not disable) and tty state;
+  palette asserted 16 unique roles with
+  every value valid lowercase hex and
+  every brand constant mirrored by role;
+  splash asserted to reconstruct every
+  art line verbatim after stripping ANSI
+  escapes. One compile fix during
+  development (multibyte char moved out
+  of a byte-string pool into a char
+  push). Result: clean — all generated
+  cases agreed. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-657 precedent). Suites: 685
+  default / 722 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 658 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/659 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

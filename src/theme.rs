@@ -143,6 +143,151 @@ mod tests {
     use super::*;
 
     #[test]
+    fn theme_differential_fuzz() {
+        // Theme differential net (cycle 658): hex parsing,
+        // ANSI wrapping, color gating and palette/splash
+        // invariants were hand-spot-checked only. Generated
+        // hex strings (valid encodings in mixed case,
+        // wrong lengths, non-hex and multibyte-boundary
+        // inputs) are cross-checked against a reference
+        // nibble decoder; fg output, the color_enabled
+        // matrix over generated env shapes, palette
+        // well-formedness/mirroring, and splash art
+        // reconstruction after stripping escapes are
+        // asserted exactly.
+        fn nibble(c: u8) -> Option<u8> {
+            match c {
+                b'0'..=b'9' => Some(c - b'0'),
+                b'a'..=b'f' => Some(c - b'a' + 10),
+                b'A'..=b'F' => Some(c - b'A' + 10),
+                _ => None,
+            }
+        }
+        fn hex_ref(hex: &str) -> Option<(u8, u8, u8)> {
+            let h: &[u8] = hex.strip_prefix('#')?.as_bytes();
+            if h.len() != 6 {
+                return None;
+            }
+            let mut out = [0u8; 3];
+            for i in 0..3 {
+                out[i] = nibble(h[2 * i])? * 16 + nibble(h[2 * i + 1])?;
+            }
+            Some((out[0], out[1], out[2]))
+        }
+        let mut state: u64 = 0x7468_656d_6566_7a7a;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let hexchars: &[u8] = b"0123456789abcdefABCDEFxyzG# ";
+        let texts = ["", "x", "héllo\nworld", "\x1b[31mred\x1b[0m", "  padded  "];
+        for _ in 0..3000 {
+            let len = (next() % 10) as usize;
+            let mut s = String::new();
+            if next() % 3 != 0 {
+                s.push('#');
+            }
+            for _ in 0..len {
+                if next() % 10 == 0 {
+                    s.push('é');
+                } else {
+                    s.push(hexchars[(next() as usize) % hexchars.len()] as char);
+                }
+            }
+            let want = hex_ref(&s);
+            assert_eq!(hex_to_rgb(&s), want, "hex={s:?}");
+            let text = texts[(next() as usize) % texts.len()];
+            let want_fg = match want {
+                Some((r, g, b)) => format!("\x1b[38;2;{r};{g};{b}m{text}\x1b[0m"),
+                None => text.to_string(),
+            };
+            assert_eq!(fg(&s, text), want_fg, "fg hex={s:?} text={text:?}");
+        }
+        // Valid encodings round-trip exact bytes in both cases.
+        for _ in 0..500 {
+            let bytes = [
+                (next() % 256) as u8,
+                (next() % 256) as u8,
+                (next() % 256) as u8,
+            ];
+            let lower = format!("#{:02x}{:02x}{:02x}", bytes[0], bytes[1], bytes[2]);
+            let upper = format!("#{:02X}{:02X}{:02X}", bytes[0], bytes[1], bytes[2]);
+            assert_eq!(hex_to_rgb(&lower), Some((bytes[0], bytes[1], bytes[2])));
+            assert_eq!(hex_to_rgb(&upper), Some((bytes[0], bytes[1], bytes[2])));
+        }
+        // Color gating matrix over generated env shapes.
+        let no_colors: [Option<&str>; 4] = [None, Some(""), Some("1"), Some(" ")];
+        let terms: [Option<&str>; 5] = [None, Some("dumb"), Some("DUMB"), Some("xterm"), Some("")];
+        for nc in no_colors {
+            for term in terms {
+                for tty in [true, false] {
+                    let want = !nc.map(|v| !v.is_empty()).unwrap_or(false)
+                        && term.map(|t| t != "dumb").unwrap_or(true)
+                        && tty;
+                    let got = color_enabled(
+                        nc.map(std::ffi::OsStr::new),
+                        term.map(|t| t.to_string()),
+                        tty,
+                    );
+                    assert_eq!(got, want, "nc={nc:?} term={term:?} tty={tty}");
+                }
+            }
+        }
+        // Palette: 16 unique roles, every value valid hex,
+        // constants mirrored by role.
+        let pal = palette();
+        assert_eq!(pal.len(), 16);
+        let mut roles: Vec<&str> = pal.iter().map(|(r, _)| *r).collect();
+        roles.sort();
+        roles.dedup();
+        assert_eq!(roles.len(), 16, "duplicate palette roles");
+        for (_, v) in pal {
+            assert!(hex_to_rgb(v).is_some(), "palette value invalid: {v}");
+            assert!(v.starts_with('#') && v.len() == 7 && v == v.to_ascii_lowercase());
+        }
+        let by_role: std::collections::HashMap<&str, &str> = pal.iter().cloned().collect();
+        for (role, konst) in [
+            ("bg", BG), ("bg-elev", BG_ELEV), ("bg-card", BG_CARD),
+            ("bg-hover", BG_HOVER), ("border", BORDER),
+            ("border-strong", BORDER_STRONG), ("text", TEXT),
+            ("text-dim", TEXT_DIM), ("text-faint", TEXT_FAINT),
+            ("accent", ACCENT), ("accent-strong", ACCENT_STRONG),
+            ("accent-ink", ACCENT_INK), ("ok", OK), ("warn", WARN),
+            ("err", ERR), ("antenna-red", ANTENNA_RED),
+        ] {
+            assert_eq!(by_role.get(role), Some(&konst), "role {role}");
+        }
+        // Splash: stripping ANSI escapes reconstructs every
+        // non-empty art line verbatim.
+        let raw = splash();
+        let mut stripped = String::new();
+        let mut chars = raw.chars().peekable();
+        while let Some(c) = chars.next() {
+            if c == '\x1b' {
+                if chars.peek() == Some(&'[') {
+                    chars.next();
+                    for c2 in chars.by_ref() {
+                        if c2 == 'm' {
+                            break;
+                        }
+                    }
+                }
+            } else {
+                stripped.push(c);
+            }
+        }
+        for line in SPLASH.lines() {
+            if !line.trim().is_empty() {
+                assert!(stripped.contains(line), "splash line lost: {line:?}");
+            }
+        }
+        assert!(stripped.contains("AUTOBUILD"));
+        assert!(stripped.contains("Automata"));
+    }
+
+    #[test]
     fn palette_matches_automata_system() {
         assert_eq!(BG, "#0c0e10");
         assert_eq!(BG_CARD, "#181b1f");
