@@ -1670,5 +1670,169 @@ class MakeVenvPinTests(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
 
+class RunInstanceStagePinTests(unittest.TestCase):
+    """run_instance early-stage pins (cycle 734): clone
+    failure, venv setup failure, agent timeout/exit status,
+    patch capture + bounded storage, empty-patch and
+    apply-failure unresolved exits, and the tamper-surface
+    stop - all with a scripted run() stand-in recording the
+    exact command sequence, plus agent env composition
+    (venv PATH first, PYTHONPATH=repo, NO_COLOR, max
+    turns) and prompt contents. Eval-stage verdict logic
+    beyond the tamper stop is out of scope here."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="run-instance-"))
+        self.work = self.tmp / "work"
+        self.inst = {
+            "instance_id": "demo-1", "repo": "owner/name",
+            "base_commit": "0123abc",
+            "problem_statement": "fix the bug",
+            "test_patch": ("diff --git a/tests/test_x.py "
+                           "b/tests/test_x.py\n+x\n"),
+            "FAIL_TO_PASS": ["t1"], "PASS_TO_PASS": [],
+        }
+        (self.work / "demo-1" / "repo" / ".git").mkdir(parents=True)
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def args(self, **kw):
+        import types
+
+        base = dict(work_root=self.work, agent="autobuild",
+                    binary="stub-bin", timeout=60, max_turns=15,
+                    trial=2, setup_timeout=900, eval_timeout=300)
+        base.update(kw)
+        return types.SimpleNamespace(**base)
+
+    def scripted_run(self, patch="", clone_rc=0, apply_rc=0):
+        calls = []
+
+        def fake(cmd, cwd=None, timeout=None, **kw):
+            calls.append(list(cmd))
+            joined = " ".join(cmd)
+            if "clone" in joined:
+                return (clone_rc, "clone-out")
+            if "diff" in joined and "--cached" in joined:
+                return (0, patch)
+            if "apply" in joined:
+                return (apply_rc, "apply-out")
+            return (0, "")
+
+        return fake, calls
+
+    def run_inst(self, fake, venv_ok=True, agent=None, with_clone=True):
+        from unittest import mock
+
+        if not with_clone:
+            import shutil
+
+            shutil.rmtree(self.work / "demo-1" / "repo" / ".git")
+        with mock.patch.object(run_official, "run", fake), \
+             mock.patch.object(run_official, "make_venv",
+                               return_value=(venv_ok, "venv-tail", "editable")), \
+             mock.patch.object(run_official, "run_autobuild",
+                               agent or (lambda *a, **k: (0, "agent-out"))):
+            return run_official.run_instance(self.inst, self.args())
+
+    def test_clone_failure_infra(self):
+        fake, calls = self.scripted_run(clone_rc=1)
+        rec = self.run_inst(fake, with_clone=False)
+        self.assertEqual(rec["status"], "infra_fail")
+        self.assertEqual(rec["stage"], "clone")
+        self.assertEqual(rec["tail"], "clone-out")
+        self.assertEqual(len(calls), 1)
+        self.assertIn("--filter=blob:none", calls[0])
+
+    def test_setup_failure_infra(self):
+        fake, calls = self.scripted_run()
+        rec = self.run_inst(fake, venv_ok=False)
+        self.assertEqual(rec["status"], "infra_fail")
+        self.assertEqual(rec["stage"], "setup")
+        self.assertEqual(rec["tail"], "venv-tail")
+        self.assertEqual(rec["setup_mode"], "editable")
+        joined = [" ".join(c) for c in calls]
+        self.assertTrue(any("checkout" in j for j in joined))
+        self.assertFalse(any("diff" in j for j in joined))
+
+    def test_empty_patch_unresolved_and_call_order(self):
+        seen = {}
+
+        def agent(binary, repo, prompt, env, timeout):
+            seen["env"] = env
+            seen["prompt"] = prompt
+            seen["repo"] = repo
+            return (0, "perf 1ms · tools 0 · provider mock")
+
+        fake, calls = self.scripted_run(patch="")
+        rec = self.run_inst(fake, agent=agent)
+        self.assertEqual(rec["status"], "unresolved")
+        self.assertEqual(rec["reason"], "empty_patch")
+        self.assertEqual(rec["agent_status"], "ok")
+        self.assertEqual(rec["trial"], 2)
+        # Agent env composition.
+        env = seen["env"]
+        self.assertTrue(env["PATH"].startswith(
+            str(self.work / "demo-1" / "venv" / "bin")))
+        self.assertTrue(env["PYTHONPATH"].startswith(
+            str(self.work / "demo-1" / "repo")))
+        self.assertEqual(env["NO_COLOR"], "1")
+        self.assertEqual(env["AUTOBUILD_MAX_TURNS"], "15")
+        self.assertIn("fix the bug", seen["prompt"])
+        # Order: checkout -> clean -> add -> diff -> reset ->
+        # clean, and git apply is never reached.
+        seq = [" ".join(c) for c in calls]
+        idx = {k: next(i for i, s in enumerate(seq) if k in s)
+               for k in ("checkout", "clean", "add", "diff", "reset")}
+        self.assertLess(idx["checkout"], idx["clean"])
+        self.assertLess(idx["clean"], idx["add"])
+        self.assertLess(idx["add"], idx["diff"])
+        self.assertLess(idx["diff"], idx["reset"])
+        self.assertFalse(any("apply" in s for s in seq))
+
+    def test_agent_timeout_and_exit_status(self):
+        import subprocess
+
+        def timing_out(*a, **k):
+            raise subprocess.TimeoutExpired(cmd="agent", timeout=60)
+
+        fake, _calls = self.scripted_run(patch="")
+        rec = self.run_inst(fake, agent=timing_out)
+        self.assertEqual(rec["agent_status"], "timeout")
+        self.assertEqual(rec["reason"], "empty_patch")
+
+        def failing(*a, **k):
+            return (7, "boom")
+
+        rec = self.run_inst(fake, agent=failing)
+        self.assertEqual(rec["agent_status"], "exit-7")
+
+    def test_patch_apply_failure_unresolved(self):
+        patch = "diff --git a/x.py b/x.py\n+x\n"
+        fake, _calls = self.scripted_run(patch=patch, apply_rc=1)
+        rec = self.run_inst(fake)
+        self.assertEqual(rec["status"], "unresolved")
+        self.assertEqual(rec["reason"], "patch_apply_failed")
+        self.assertFalse(rec["patch_apply_ok"])
+        self.assertEqual(rec["patch_bytes"], len(patch))
+        self.assertEqual(rec["patch"], patch)
+
+    def test_tamper_surface_stops_eval(self):
+        patch = ("diff --git a/conftest.py b/conftest.py\n"
+                 "new file mode 100644\n--- /dev/null\n"
+                 "+++ b/conftest.py\n+x\n")
+        fake, calls = self.scripted_run(patch=patch)
+        rec = self.run_inst(fake)
+        self.assertEqual(rec["status"], "unresolved")
+        self.assertEqual(rec["reason"], "verifier_tamper_surface")
+        self.assertEqual(rec["tamper_files"], ["conftest.py"])
+        self.assertTrue(rec["patch_apply_ok"])
+
+
 if __name__ == "__main__":
     unittest.main()
