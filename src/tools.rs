@@ -4848,6 +4848,90 @@ mod tests {
     use super::*;
 
     #[test]
+    fn shell_timeout_and_status_differential_fuzz() {
+        // Shell timeout/status differential net
+        // (cycle 698): shell_timeout_effective passes the
+        // config default through unclamped and clamps
+        // requested values to 1..=600; run_shell_status_in
+        // kills the whole process group at the deadline
+        // (partial output kept, exact timeout marker, None
+        // code), reports exact [exit N] / killed-by-signal
+        // trailers with the stderr-glue rule, and refuses
+        // disabled/empty commands with exact messages.
+        // Scripted sh commands pin the exact composed
+        // strings; a background grandchild proves group
+        // kill (its late side-effect never lands).
+        for (req, def, want) in [
+            (None, 0u64, 0u64),
+            (None, 30, 30),
+            (None, 9999, 9999),
+            (Some(0), 30, 1),
+            (Some(1), 30, 1),
+            (Some(45), 30, 45),
+            (Some(600), 30, 600),
+            (Some(601), 30, 600),
+            (Some(u64::MAX), 30, 600),
+        ] {
+            assert_eq!(
+                shell_timeout_effective(req, def),
+                want,
+                "req={req:?} def={def}"
+            );
+        }
+        let dir = std::env::temp_dir().join(format!("ab-shellto-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Denied paths (exact messages).
+        let e = run_shell_status_in(&dir, "", "true", false, 5).unwrap_err();
+        assert!(e.to_string().contains("shell is disabled"), "{e}");
+        let e = run_shell_status_in(&dir, "", "   ", true, 5).unwrap_err();
+        assert!(e.to_string().contains("empty shell command"), "{e}");
+        let e = run_shell_status_in(&dir, "", "", true, 5).unwrap_err();
+        assert!(e.to_string().contains("empty shell command"), "{e}");
+        // cwd jail.
+        assert!(run_shell_status_in(&dir, "../outside", "true", true, 5).is_err());
+        // Exact composition: stdout glue, stderr section, exit.
+        let (s, code) = run_shell_status_in(&dir, "", "printf out", true, 5).unwrap();
+        assert_eq!(s, "out\n[exit 0]\n");
+        assert_eq!(code, Some(0));
+        let (s, code) =
+            run_shell_status_in(&dir, "", "printf out; printf err >&2; exit 3", true, 5).unwrap();
+        assert_eq!(s, "out\n[stderr]\nerr\n[exit 3]\n");
+        assert_eq!(code, Some(3));
+        let (s, code) =
+            run_shell_status_in(&dir, "", "printf 'line\\n'", true, 5).unwrap();
+        assert_eq!(s, "line\n[exit 0]\n");
+        assert_eq!(code, Some(0));
+        // Killed by signal: no code, exact trailer.
+        let (s, code) = run_shell_status_in(&dir, "", "kill -9 $$", true, 5).unwrap();
+        assert_eq!(s, "[exit: killed by signal]\n");
+        assert_eq!(code, None);
+        // Timeout: partial output kept, exact marker, prompt return.
+        let t0 = std::time::Instant::now();
+        let (s, code) =
+            run_shell_status_in(&dir, "", "printf early; sleep 5", true, 1).unwrap();
+        let elapsed = t0.elapsed();
+        assert_eq!(s, "early\n[timed out after 1s; process killed]\n");
+        assert_eq!(code, None);
+        assert!(elapsed < std::time::Duration::from_secs(4), "elapsed={elapsed:?}");
+        // Timeout 0 clamps to 1s.
+        let (s, code) = run_shell_status_in(&dir, "", "sleep 5", true, 0).unwrap();
+        assert_eq!(s, "\n[timed out after 1s; process killed]\n");
+        assert_eq!(code, None);
+        // Process-group kill: a backgrounded grandchild that
+        // would touch a marker at 2s must not survive the 1s
+        // timeout.
+        let marker = dir.join("grandchild-touched");
+        let cmd = format!("(sleep 2; touch {}) & sleep 10", marker.display());
+        let (s, code) = run_shell_status_in(&dir, "", &cmd, true, 1).unwrap();
+        assert_eq!(code, None);
+        assert!(s.contains("[timed out after 1s; process killed]"), "{s}");
+        std::thread::sleep(std::time::Duration::from_millis(2500));
+        assert!(!marker.exists(), "grandchild survived the group kill");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn temp_files_guard_removes_on_drop() {
         // Shell capture temps were removed only on the success/
         // timeout paths; spawn/try_wait error returns leaked

@@ -10098,6 +10098,21 @@
       "cost_usd": 0,
       "commit": "07eab0a",
       "features": "Session append torn-tail repair and clear gain a differential fuzz net (test-only, no production change): append refuses symlinked or non-regular session paths with exact messages, creates parent dirs, terminates a torn final line before writing so the new entry is not glued onto the fragment, serializes via json_escape and fsyncs; clear mirrors the symlink refusal and tolerates a missing file. Web research (append-only JSONL torn-line notes; journal-recovery issues) confirms the failure mode. Over 10 seed shapes (empty, newline-only, terminated, unterminated-valid, torn-mid-string, garbage, invalid-UTF8 tails) x randomized append sequences, file bytes and load() are cross-checked against a byte-level model; symlink-file, symlink-dir and directory-path refusals pinned with exact messages and target-intact checks. Result: clean - all generated cases agreed. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-696 precedent). Suites green: 724 default / 761 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 698,
+      "date": "2026-12-12",
+      "project": "Eulerian number CLI eulerian.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 81,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "784d47e",
+      "features": "Shell timeout and status composition gains a differential fuzz net (test-only, no production change): shell_timeout_effective passes the config default through unclamped and clamps requested values to 1..=600; run_shell_status_in kills the whole process group at the deadline (partial output kept, exact timeout marker, None code), reports exact exit-N and killed-by-signal trailers with the stderr-glue rule, and refuses disabled/empty commands with exact messages. Scripted sh commands pin exact composed strings for stdout-only, stdout+stderr+exit-3, trailing-newline, and self-signal cases; timeout 0 clamps to 1s; a backgrounded grandchild that would touch a marker at 2s proves group kill (marker never lands after the 1s timeout); cwd jail refusal pinned; elapsed-time bound proves prompt kill. Result: clean - all cases agreed. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-697 precedent). Suites green: 725 default / 762 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

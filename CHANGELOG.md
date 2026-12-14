@@ -15874,6 +15874,42 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/698 projects.
+- Shell timeout and status composition
+  gains a differential fuzz net
+  (test-only, no production change):
+  `shell_timeout_effective` passes the
+  config default through unclamped and
+  clamps requested values to 1..=600;
+  `run_shell_status_in` kills the whole
+  process group at the deadline (partial
+  output kept, exact timeout marker, None
+  code), reports exact exit-N and
+  killed-by-signal trailers with the
+  stderr-glue rule, and refuses
+  disabled/empty commands with exact
+  messages. Scripted sh commands pin
+  exact composed strings for
+  stdout-only, stdout+stderr+exit-3,
+  trailing-newline, and self-signal
+  cases; timeout 0 clamps to 1s; a
+  backgrounded grandchild that would
+  touch a marker at 2s proves group kill
+  (marker never lands after the 1s
+  timeout); cwd jail refusal pinned;
+  elapsed-time bound proves prompt kill.
+  Result: clean — all cases agreed. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-697 precedent). Suites: 725
+  default / 762 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 698 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/699 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
