@@ -8658,6 +8658,21 @@
       "cost_usd": 0,
       "commit": "5723b63",
       "features": "list_files gains ownership filter: optional user (uid equality, the find -user sense) on agent+MCP list via invalid_u64_arg plus trailing user=<uid> token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after newer_than with an eighteenth exact count in list_files_capped_filtered and a shared list_user_marker disclosure; uid from the entry own symlink_metadata (unreadable metadata counts as non-matching, never a guessed uid). Schema property, description, and /tools syntax updated. Tests list_user_option, list_files_user_argument, list_user_tool, direct_list_user_token RED->GREEN (several compile-iteration fixes from scripted arity updates). Suites green: 578 default / 613 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure, not product code: server restart wiped /tmp (including the API key file and the first dogfood workspace), restored candidate key from ~/.config/openrouter.env is expired (401 API key expired, after fixing a quote-stripping extraction bug); code lands on unit-suite evidence, dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 602,
+      "date": "2026-12-12",
+      "project": "ISO 8601 timestamp converter ts.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored after cycle 601 restart loss); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 69,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "1515a8f",
+      "features": "Compaction stress net finds and fixes over-budget growth (cycle 602): a deterministic 3000-case mutation fuzz over compact_head_tail (unicode, decisive markers, control chars, empty/huge inputs, budgets 0..600) plus 600 randomized compact_messages histories found that inputs marginally over budget GROW under compaction (382 chars out vs 362 in at budget 352) because marker overhead exceeds elided chars; compact_messages already shrink-guarded its call site (cycle 502) but the seam itself did not. compact_head_tail now returns the input unchanged when the rendered form would not shrink. Test compaction_survives_mutation_fuzz RED (growth invariant) -> GREEN after fix; all 21 compaction tests pass. Suites green: 579 default / 614 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on fuzz+suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

@@ -12313,6 +12313,34 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/602 projects.
+- Compaction stress net finds over-budget
+  growth: a deterministic 3000-case
+  mutation fuzz over `compact_head_tail`
+  (unicode, decisive markers, control
+  chars, empty/huge inputs, budgets
+  0..600) plus 600 randomized
+  `compact_messages` histories found that
+  inputs marginally over budget GROW under
+  compaction (382 chars out vs 362 in at
+  budget 352) because marker overhead
+  exceeds the elided chars.
+  `compact_messages` already shrink-guarded
+  its call site (cycle 502), but the seam
+  itself did not. `compact_head_tail` now
+  returns the input unchanged when the
+  rendered form would not shrink. Test
+  `compaction_survives_mutation_fuzz`
+  RED (growth invariant) -> GREEN after
+  fix; all 21 compaction tests pass.
+  Suites: 579 default / 614 http green;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 602 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): code
+  lands on fuzz+suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/603 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

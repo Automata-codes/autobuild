@@ -4351,10 +4351,21 @@ fn compact_head_tail(s: &str, budget: usize) -> String {
     // 100k chars were dropped, which decides re-read vs move on.
     let kept = head_n + tail_n + seg_chars;
     let elided = count - kept;
-    if segment.is_empty() {
+    let rendered = if segment.is_empty() {
         format!("{head}…[compacted: {elided} chars elided]…{tail}")
     } else {
         format!("{head}\n{segment}\n…[compacted: {elided} chars elided]…{tail}")
+    };
+    // Never grow (cycle 602 fuzz finding): when the input is
+    // only marginally over budget, marker overhead exceeds
+    // the elided chars and the "compacted" form is larger
+    // than the original. Return the input unchanged instead;
+    // callers already shrink-guard, this keeps the seam safe
+    // for every caller.
+    if rendered.chars().count() >= count {
+        s.to_string()
+    } else {
+        rendered
     }
 }
 
@@ -7126,6 +7137,100 @@ mod tests {
             "escaping cwd not refused by name: {tools:?}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn compaction_survives_mutation_fuzz() {
+        // Stress net (cycle 602): randomized tool-output
+        // contents (unicode, markers, control chars, empty,
+        // huge) at randomized budgets must never panic
+        // compact_head_tail, must return the input unchanged
+        // at/under budget, and must shrink oversized inputs.
+        // compact_messages invariants: same message count,
+        // non-tool and newest-6 tool messages untouched, and
+        // a true return strictly shrinks total chars.
+        let mut state: u64 = 0x2545_F491_4F6C_DD1D;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let fragments: Vec<String> = vec![
+            "hello world ".to_string(),
+            "error: something broke\n".to_string(),
+            "x".repeat(300),
+            "panic at src/main.rs:42\n".to_string(),
+            "café \u{4e2d}\u{6587} \u{1f600}\n".to_string(),
+            String::new(),
+            "\u{1b}[31mred\u{1b}[0m ".to_string(),
+            "TODO fixme unresolved\n".to_string(),
+            "line\n".repeat(40),
+            "é".repeat(200),
+        ];
+        for _ in 0..3000 {
+            let mut s = String::new();
+            for _ in 0..(next() % 12) {
+                s.push_str(&fragments[(next() as usize) % fragments.len()]);
+            }
+            if next() % 3 == 0 {
+                s.push_str(&"y".repeat((next() as usize) % 5000));
+            }
+            let budget = (next() % 600) as usize;
+            let count = s.chars().count();
+            let out = compact_head_tail(&s, budget);
+            if count <= budget {
+                assert_eq!(out, s, "at/under budget must be identity (budget {budget})");
+            } else {
+                let oc = out.chars().count();
+                assert!(oc < count || out == s, "oversized input must shrink or stay identical: {oc} vs {count} (budget {budget})");
+                assert!(oc <= budget + 64, "output {oc} exceeds budget {budget} + marker allowance");
+            }
+        }
+        for _ in 0..600 {
+            let n_tools = (next() % 20) as usize;
+            let mut msgs = vec![Message::system("sys"), Message::user("ask")];
+            for i in 0..n_tools {
+                let mut body = String::new();
+                for _ in 0..(next() % 5) {
+                    body.push_str(&fragments[(next() as usize) % fragments.len()]);
+                }
+                if next() % 2 == 0 {
+                    body.push_str(&"z".repeat((next() as usize) % 2000));
+                }
+                msgs.push(Message::tool(body, &format!("c{i}"), "read_file"));
+                if next() % 3 == 0 {
+                    msgs.push(Message::assistant("intermediate"));
+                }
+            }
+            let before: Vec<(String, String)> =
+                msgs.iter().map(|m| (m.role.clone(), m.content.clone())).collect();
+            let total_before: usize = msgs.iter().map(|m| m.content.chars().count()).sum();
+            let changed = compact_messages(&mut msgs);
+            assert_eq!(msgs.len(), before.len(), "message count preserved");
+            let tool_positions: Vec<usize> = msgs
+                .iter()
+                .enumerate()
+                .filter(|(_, m)| m.role == "tool")
+                .map(|(i, _)| i)
+                .collect();
+            for (i, m) in msgs.iter().enumerate() {
+                assert_eq!(m.role, before[i].0, "roles preserved at {i}");
+                let is_recent_tool = {
+                    let rank = tool_positions.iter().position(|&p| p == i);
+                    matches!(rank, Some(r) if tool_positions.len().saturating_sub(6) <= r)
+                };
+                if m.role != "tool" || is_recent_tool {
+                    assert_eq!(m.content, before[i].1, "message {i} must be untouched");
+                }
+            }
+            let total_after: usize = msgs.iter().map(|m| m.content.chars().count()).sum();
+            if changed {
+                assert!(total_after < total_before, "true return must shrink total chars");
+            } else {
+                assert_eq!(total_after, total_before, "false return must not mutate");
+            }
+        }
     }
 
     #[test]
