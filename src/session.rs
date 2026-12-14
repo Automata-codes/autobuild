@@ -1252,6 +1252,75 @@ mod tests {
     }
 
     #[test]
+    fn repl_splash_undo_notes_resumed_pins() {
+        // Splash undo/notes/resumed pins (cycle 744): the
+        // startup lines beyond the store label - undo depth
+        // from the on-disk journal (or its blocked variant),
+        // the NOTES.md checklist suffix, and the resumed-
+        // turns line - pinned end-to-end through
+        // run_session_io on an empty cursor.
+        fn splash_output(workspace: &std::path::Path) -> String {
+            let mut cfg = Config::default();
+            cfg.workspace = workspace.to_path_buf();
+            let mut input = std::io::Cursor::new(Vec::new());
+            let mut out: Vec<u8> = Vec::new();
+            run_session_io(&mut input, &mut out, &cfg, false);
+            String::from_utf8_lossy(&out).into_owned()
+        }
+        let base = std::env::temp_dir().join(format!("ab-splash2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join(".autobuild")).unwrap();
+        // No journal, no notes, no sessions: no undo line.
+        let text = splash_output(&base);
+        assert!(!text.contains("undo:"), "{text}");
+        assert!(!text.contains("resumed"), "{text}");
+        // Two journal frames -> depth line.
+        let frame = "{\"path\":\"a.txt\",\"exists\":false}\n{\"frame\":true}\n";
+        std::fs::write(
+            base.join(".autobuild").join("undo.jsonl"),
+            format!("{frame}{frame}"),
+        )
+        .unwrap();
+        let text = splash_output(&base);
+        assert!(
+            text.contains("undo: 2 turn(s) undoable — /undo restores the last turn's edits"),
+            "{text}");
+        // NOTES.md with unchecked items: notes suffix names
+        // the next unchecked item.
+        std::fs::write(
+            base.join("NOTES.md"),
+            "# NOTES\n\n- [ ] task one\n- [x] done\n- [ ] task two\n",
+        )
+        .unwrap();
+        let text = splash_output(&base);
+        assert!(text.contains("notes:"), "{text}");
+        assert!(text.contains("task one"), "{text}");
+        // Resumed turns: one user/assistant pair in the store.
+        let store = crate::session_store::SessionStore::new(&base);
+        store.append("user", "hello").unwrap();
+        store.append("assistant", "hi").unwrap();
+        let text = splash_output(&base);
+        assert!(text.contains("resumed 1 previous turn(s) from disk"), "{text}");
+        // Blocked journal (.autobuild symlinked away): the
+        // blocked undo line replaces the depth line.
+        #[cfg(unix)]
+        {
+            let elsewhere = base.join("ab-elsewhere");
+            std::fs::create_dir_all(&elsewhere).unwrap();
+            let ab = base.join(".autobuild");
+            let _ = std::fs::remove_dir_all(&ab);
+            std::os::unix::fs::symlink(&elsewhere, &ab).unwrap();
+            let text = splash_output(&base);
+            assert!(
+                text.contains("undo: blocked (journal unavailable) — /undo disabled"),
+                "{text}");
+            assert!(!text.contains("turn(s) undoable"), "{text}");
+            let _ = std::fs::remove_file(&ab);
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn repl_splash_store_label_pins() {
         // Splash store-label pins (cycle 743): the startup
         // session line appears only when .autobuild exists;

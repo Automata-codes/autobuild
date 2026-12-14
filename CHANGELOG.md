@@ -17508,6 +17508,39 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/744 projects.
+- REPL splash undo/notes/resumed lines
+  gain pin tests (test-only, no
+  production change): cycle 743 pinned
+  the store-count label variants; the
+  remaining startup lines were
+  unpinned. Pinned end-to-end through
+  run_session_io on an empty cursor: no
+  journal and no notes prints no undo
+  line; a two-frame on-disk journal
+  prints the depth line with the exact
+  undoable wording; a NOTES.md with
+  unchecked items prints the notes
+  suffix naming the next unchecked item;
+  one persisted user/assistant pair
+  prints the resumed-turns line; a
+  symlinked .autobuild (blocked journal)
+  prints the blocked undo line and no
+  undoable-depth line. No test-harness
+  fixes needed this cycle (attribute
+  discipline from cycle 743 applied).
+  Result: clean — all pins agreed. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-743 precedent). Suites: 741
+  default / 778 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 744 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/745 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
