@@ -13848,6 +13848,36 @@
   be re-run once a valid key is restored
   to /tmp/opencode/or_key.
   Scorecard: 591/644 projects.
+- Grep differential net extended to cap
+  semantics (test-only extension of
+  cycles 638-643, no production change):
+  global max and max_per_file caps
+  cross-check against a walk-order room
+  simulation (a file whose raw match
+  count exceeds remaining room probes
+  past the cap even when per-file
+  display would fit, so truncation
+  follows the probe; per-file suppression
+  alone never marks global truncation and
+  discloses via its own marker). One
+  initial disagreement was the reference
+  simplification (truncation iff
+  per-file-capped total exceeds cap);
+  modeling the room simulation resolved
+  it with all 6720 searches (5400 prior
+  modes + 1320 cap) agreeing on shown
+  counts, subset validity, per-file
+  bounds and truncation flags. Suites:
+  670 default / 705 http green (test
+  extended, counts unchanged); release
+  http build ok; mock oracles OK then
+  0/2. Dogfood cycle 644 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net
+  lands on suite evidence; dogfood must
+  be re-run once a valid key is restored
+  to /tmp/opencode/or_key.
+  Scorecard: 591/645 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

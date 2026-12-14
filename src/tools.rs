@@ -6156,6 +6156,74 @@ mod tests {
                     checked += 1;
                 }
             }
+            // Cap semantics (cycle 644): global max counts
+            // matches with probed truncation, max_per_file
+            // caps shown per file without marking global
+            // truncation (its own marker discloses instead).
+            for &nd in needles {
+                let all = ref_matches(&files, nd, false, false, false);
+                for (cap, mpf) in [(0usize, 0usize), (3, 0), (100000, 1), (2, 1)] {
+                    let (hits, truncated, n) = grep_capped(
+                        &dir, nd, cap, false, 0, false, false, false, mpf, 0, 0,
+                        false, false, false, false, false, false, None, None,
+                        false, None, Vec::new(), false,
+                    )
+                    .unwrap();
+                    let shown = real_hits(&dir, &hits);
+                    let per_file: std::collections::HashMap<&str, usize> = {
+                        let mut m: std::collections::HashMap<&str, usize> = Default::default();
+                        for t in &shown {
+                            *m.entry(t.0.as_str()).or_insert(0) += 1;
+                        }
+                        m
+                    };
+                    for t in &shown {
+                        assert!(all.contains(t), "cap showed non-match {t:?} nd={nd:?}");
+                    }
+                    // Walk-order room simulation: a file whose raw
+                    // match count exceeds the remaining global room
+                    // probes past the cap even when the per-file
+                    // display cap would fit (the truncation flag
+                    // follows the probe, per the emission code).
+                    let mut sim_emitted = 0usize;
+                    let mut sim_probed = false;
+                    let mut sim_per_file_total = 0usize;
+                    for (rel, _) in &files {
+                        let fm = all.iter().filter(|t| &t.0 == rel).count();
+                        sim_per_file_total +=
+                            fm.min(if mpf > 0 { mpf } else { usize::MAX });
+                        let room = cap.saturating_sub(sim_emitted);
+                        if fm > room {
+                            sim_probed = true;
+                        }
+                        let shown_f = room
+                            .min(if mpf > 0 { mpf } else { usize::MAX })
+                            .min(fm);
+                        sim_emitted += shown_f;
+                        if sim_probed {
+                            break;
+                        }
+                    }
+                    assert_eq!(n, sim_emitted, "cap count nd={nd:?} cap={cap} mpf={mpf}");
+                    assert_eq!(shown.len(), sim_emitted, "cap shown nd={nd:?} cap={cap} mpf={mpf}");
+                    assert_eq!(
+                        truncated, sim_probed,
+                        "cap truncated nd={nd:?} cap={cap} mpf={mpf}"
+                    );
+                    if mpf > 0 {
+                        for (f, c) in &per_file {
+                            assert!(*c <= mpf, "per-file cap exceeded in {f}");
+                        }
+                        if all.len() > sim_per_file_total {
+                            assert!(
+                                hits.iter().any(|h| h.starts_with("[per-file cap:")),
+                                "per-file suppression undisclosed nd={nd:?}: {hits:?}"
+                            );
+                        }
+                    }
+                    checked += 1;
+                }
+            }
         }
         assert!(checked >= 300, "checked only {checked}");
         assert!(total_matches > 100, "corpus barely matched: {total_matches}");
