@@ -17241,6 +17241,41 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/736 projects.
+- Agent subprocess wrappers gain
+  invocation pin tests (benchmarks
+  test-only, no production change): the
+  two agent subprocess wrappers had no
+  direct tests (run_instance tests stub
+  them). Pinned with a recording
+  run_group stand-in: exact argv for ours
+  (binary, --provider http, --model from
+  AUTOBUILD_MODEL with the
+  stealth/tinsel-alpha default and
+  empty-string passthrough, --endpoint
+  chat-completions URL, --unattended
+  --allow-shell, prompt last),
+  cwd/timeout/env identity hand-off,
+  pass_key=True (only agent runs receive
+  the provider key), verbatim result
+  passthrough; alternate agent writes
+  its alternate-home config.toml
+  byte-exact (openrouter provider,
+  responses wire, danger-full-access
+  sandbox), creates parent dirs, invokes
+  exec -s danger-full-access with bypass
+  flags and prompt last, injects its
+  home env var into a COPY of the env
+  leaving the caller dict unmutated,
+  also pass_key=True. Bench suites: 232
+  tests OK across six modules (was 229);
+  mock oracles OK then 0/2. Dogfood
+  cycle 736 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/737 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

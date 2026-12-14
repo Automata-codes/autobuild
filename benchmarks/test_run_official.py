@@ -2003,5 +2003,102 @@ class RunInstanceEvalPinTests(unittest.TestCase):
         self.assertTrue(any("mod.Class.test_one" in j for j in joined))
 
 
+class AgentInvocationPinTests(unittest.TestCase):
+    """run_autobuild/run_codex invocation pins (cycle 736):
+    exact argv shapes, model resolution from AUTOBUILD_MODEL
+    with the stealth default, endpoint/flags order,
+    pass_key=True hand-off to run_group (only agent runs
+    receive the provider key), the alternate agent's
+    CODEX_HOME config file byte content and env copy
+    semantics (caller env unmutated)."""
+
+    def recorder(self):
+        calls = []
+
+        def fake(cmd, timeout=None, cwd=None, env=None, pass_key=False):
+            calls.append((list(cmd), timeout, cwd, env, pass_key))
+            return (7, "agent-out")
+
+        return fake, calls
+
+    def test_run_autobuild_invocation_shape(self):
+        from unittest import mock
+
+        fake, calls = self.recorder()
+        env = {"PATH": "/x"}
+        with mock.patch.object(run_official, "run_group", fake), \
+             mock.patch.dict(run_official.os.environ, {}, clear=True):
+            rc, out = run_official.run_autobuild(
+                "BIN", Path("/repo"), "the prompt", env, 42)
+        self.assertEqual((rc, out), (7, "agent-out"))
+        self.assertEqual(len(calls), 1)
+        cmd, timeout, cwd, cenv, pass_key = calls[0]
+        self.assertEqual(cmd, [
+            "BIN", "--provider", "http", "--model",
+            "stealth/tinsel-alpha", "--endpoint",
+            "https://openrouter.ai/api/v1/chat/completions",
+            "--unattended", "--allow-shell", "the prompt"])
+        self.assertEqual(timeout, 42)
+        self.assertEqual(cwd, Path("/repo"))
+        self.assertIs(cenv, env)
+        self.assertTrue(pass_key)
+
+    def test_run_autobuild_model_from_env(self):
+        from unittest import mock
+
+        fake, calls = self.recorder()
+        with mock.patch.object(run_official, "run_group", fake), \
+             mock.patch.dict(run_official.os.environ,
+                             {"AUTOBUILD_MODEL": "custom/model"}):
+            run_official.run_autobuild("BIN", Path("/r"), "p", {}, 1)
+        self.assertEqual(calls[0][0][4], "custom/model")
+        # Empty env value passes through verbatim (the main()
+        # guard refuses it earlier in the pipeline).
+        fake, calls = self.recorder()
+        with mock.patch.object(run_official, "run_group", fake), \
+             mock.patch.dict(run_official.os.environ,
+                             {"AUTOBUILD_MODEL": ""}):
+            run_official.run_autobuild("BIN", Path("/r"), "p", {}, 1)
+        self.assertEqual(calls[0][0][4], "")
+
+    def test_run_codex_config_and_invocation(self):
+        import tempfile
+
+        from unittest import mock
+
+        fake, calls = self.recorder()
+        home = Path(tempfile.mkdtemp(prefix="codex-home-")) / "deep" / "home"
+        env = {"PATH": "/x", "KEEP": "1"}
+        with mock.patch.object(run_official, "run_group", fake):
+            rc, out = run_official.run_codex(
+                Path("/repo"), "the prompt", env, 9, home)
+        self.assertEqual((rc, out), (7, "agent-out"))
+        expected_config = (
+            'model_provider = "openrouter"\n'
+            'model = "stealth/tinsel-alpha"\n'
+            '[model_providers.openrouter]\n'
+            'name = "OpenRouter"\n'
+            'base_url = "https://openrouter.ai/api/v1"\n'
+            'env_key = "AUTOBUILD_API_KEY"\n'
+            'wire_api = "responses"\n'
+            '[sandbox]\n'
+            'mode = "danger-full-access"\n')
+        self.assertEqual(
+            (home / "config.toml").read_text(encoding="utf-8"),
+            expected_config)
+        cmd, timeout, cwd, cenv, pass_key = calls[0]
+        self.assertEqual(cmd, [
+            "codex", "exec", "-s", "danger-full-access",
+            "--dangerously-bypass-approvals-and-sandbox", "the prompt"])
+        self.assertEqual(timeout, 9)
+        self.assertEqual(cwd, Path("/repo"))
+        self.assertTrue(pass_key)
+        # Env is copied then CODEX_HOME injected; caller dict
+        # untouched.
+        self.assertEqual(cenv["CODEX_HOME"], str(home))
+        self.assertEqual(cenv["KEEP"], "1")
+        self.assertNotIn("CODEX_HOME", env)
+
+
 if __name__ == "__main__":
     unittest.main()
