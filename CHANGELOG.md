@@ -12496,6 +12496,47 @@
   re-run once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/608 projects.
+- `list_files` gains readable filter:
+  mapped from `find -readable` (GNU
+  findutils manual via the configured
+  websearch; verified locally: a
+  chmod-000 file is excluded, readable
+  entries and directories kept). Agent
+  and MCP list now accept `readable_only`
+  (via `invalid_bool_arg`) and the direct
+  grammar bare `readable_only` plus
+  `readable_only=true/false` tokens (any
+  order with the existing list tokens;
+  malformed values fail by name): entries
+  with no read permission bit are skipped
+  after `inum` with a twenty-first exact
+  count in `list_files_capped_filtered`
+  and a shared `list_readable_marker`
+  disclosure. The check is any of the
+  three read bits in the entry's own
+  mode (the mode-bit form, like cycle
+  583's `executable_only`; not
+  access(2)/ACL aware, disclosed in the
+  doc comment), so fixtures are
+  deterministic regardless of the caller.
+  Schema property, description, and
+  `/tools` syntax updated. Tests
+  `list_readable_option`,
+  `list_files_readable_argument`,
+  `list_readable_tool`, and
+  `direct_list_readable_token`
+  RED->GREEN (targeted list suite 101
+  passed; one test-expectation fix for
+  name-sort order). Suites: 594 default /
+  629 http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 608 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): code lands on
+  unit-suite evidence; dogfood must be
+  re-run once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/609 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

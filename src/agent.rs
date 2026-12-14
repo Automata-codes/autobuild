@@ -419,6 +419,8 @@ impl<'a> Agent<'a> {
         let mut list_empty_err: Option<String> = None;
         let mut list_exec_only: Option<bool> = None;
         let mut list_exec_err: Option<String> = None;
+        let mut list_readable_only: Option<bool> = None;
+        let mut list_readable_err: Option<String> = None;
         let mut list_min_links: Option<u64> = None;
         let mut list_links_err: Option<String> = None;
         let mut list_mode: Option<u32> = None;
@@ -436,7 +438,7 @@ impl<'a> Agent<'a> {
         let mut list_inum: Option<u64> = None;
         let mut list_inum_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..34 {
+        for _ in 0..36 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -740,6 +742,34 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_readable_only.is_none() && list_readable_err.is_none() {
+                if last == "readable_only" {
+                    list_readable_only = Some(true);
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    continue;
+                }
+                if let Some(v) = last.strip_prefix("readable_only=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    match v {
+                        "true" => list_readable_only = Some(true),
+                        "false" => list_readable_only = Some(false),
+                        _ => {
+                            list_readable_err = Some(format!(
+                                "invalid readable_only value {v:?} (expected readable_only=true or readable_only=false)"
+                            ));
+                        }
+                    }
+                    continue;
+                }
+            }
             if list_min_links.is_none() && list_links_err.is_none() {
                 if let Some(v) = last.strip_prefix("min_links=") {
                     list_path_part = if head.is_empty() {
@@ -942,6 +972,8 @@ impl<'a> Agent<'a> {
             || list_empty_err.is_some()
             || list_exec_only.is_some()
             || list_exec_err.is_some()
+            || list_readable_only.is_some()
+            || list_readable_err.is_some()
             || list_min_links.is_some()
             || list_links_err.is_some()
             || list_mode.is_some()
@@ -1086,6 +1118,8 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_inum_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_readable_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else {
                     match &list_path_rest {
                         None => Ok(ws.to_path_buf()),
@@ -1094,9 +1128,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum, list_readable_only.unwrap_or(false)) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -1218,6 +1252,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_inum_marker(list_inum, inum_skipped)
+                        ));
+                    }
+                    if readable_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_readable_marker(readable_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -3110,7 +3150,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -3240,6 +3280,12 @@ impl<'a> Agent<'a> {
                         "executable_only",
                         "{\"executable_only\":true}",
                     )?;
+                    let readable_only = invalid_bool_arg(
+                        args,
+                        "list_files",
+                        "readable_only",
+                        "{\"readable_only\":true}",
+                    )?;
                     let min_links = invalid_u64_arg(
                         args,
                         "list_files",
@@ -3282,7 +3328,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -3308,6 +3354,7 @@ impl<'a> Agent<'a> {
                             user,
                             group,
                             inum,
+                            readable_only,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -3425,6 +3472,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_inum_marker(inum, inum_skipped)
+                        ));
+                    }
+                    if readable_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_readable_marker(readable_skipped)
                         ));
                     }
                     Ok(body)
@@ -11144,6 +11197,43 @@ mod tests {
     }
 
     #[test]
+    fn list_files_readable_argument() {
+        // Readable listing (cycle 608): readable_only
+        // keeps entries with any read permission bit
+        // (directories count) with disclosure;
+        // wrong-typed values refuse.
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ab-listreadableagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("doc.txt"), "x").unwrap();
+        std::fs::set_permissions(dir.join("doc.txt"), std::fs::Permissions::from_mode(0o644)).unwrap();
+        std::fs::write(dir.join("locked.txt"), "x").unwrap();
+        std::fs::set_permissions(dir.join("locked.txt"), std::fs::Permissions::from_mode(0o000)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"readable_only":true}"#), true, &mut cache);
+        assert!(out.contains("doc.txt"), "readable_only kept missing:\n{out}");
+        assert!(out.lines().any(|l| l.ends_with("sub/")), "readable dir missing:\n{out}");
+        assert!(!out.contains("locked.txt"), "readable_only leaked locked:\n{out}");
+        assert!(out.contains("readable filter"), "readable exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"readable_only":"yes"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: readable_only"), "wrong-type readable_only not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_links_argument() {
         // Hardlink-count listing (cycle 585): min_links
         // keeps entries at or above the link-count bound
@@ -14490,6 +14580,41 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("executable_only"),
             "direct executable_only=x summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_readable_token() {
+        // Direct-grammar readable parity for list (cycle
+        // 608): trailing bare readable_only scopes to
+        // entries with any read permission bit; malformed
+        // values fail by name.
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ab-listdirectreadable-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("doc.txt"), "x").unwrap();
+        std::fs::set_permissions(dir.join("doc.txt"), std::fs::Permissions::from_mode(0o644)).unwrap();
+        std::fs::write(dir.join("locked.txt"), "x").unwrap();
+        std::fs::set_permissions(dir.join("locked.txt"), std::fs::Permissions::from_mode(0o000)).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list readable_only", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("doc.txt"), "direct readable_only kept missing:\n{out}");
+        assert!(!out.contains("locked.txt"), "direct readable_only leaked locked:\n{out}");
+        assert!(out.contains("readable filter"), "direct readable exclusion undisclosed:\n{out}");
+        let r = agent.run("list readable_only=x", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("readable_only"),
+            "direct readable_only=x summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
