@@ -9918,6 +9918,21 @@
       "cost_usd": 0,
       "commit": "c92a24f",
       "features": "Session-store string extraction gains an exactness differential net (test-only, no production change): extract_string (depth-aware top-level scan with raw key comparison, session decoder with lenient unknown escapes, bad or short unicode hex becoming replacement char while decoding continues, surrogate pairing) was panic-fuzzed at cycle 603 but never compared key-for-key on mutated documents. Over 1800 generated valid documents (hand-escaped contents incl. controls and astral chars, nested decoy keys, duplicates, whitespace variants incl. NBSP) extraction round-trips exactly for content and role; over mutated variants both extractors are cross-checked against a char-level reference scanner sharing only the value-start semantics, with session-decoder specifics pinned (backslash-b/f decode as literal b/f, short unicode escape yields None via consumed closing quote, non-string values refuse). One index-paren warning fixed in the new test. Result: clean - all generated cases agreed. Net kept as regression protection (cycles 600/603/604/605/610/611/623/626/627/633/634/636/638-684 precedent). Suites green: 712 default / 749 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 686,
+      "date": "2026-12-12",
+      "project": "Josephus CLI josephus.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 64,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "9a8ccac",
+      "features": "Turn rendering gains a differential fuzz net (test-only, no production change): render_turn_to composes prompt echo (control-stripped, clipped at 200), plan steps, bounded diff preview (40 lines), bounded tool output, summary, and the perf line (optional reasoning count, optional dropped mark) whose shape benchmark parsers ground on; hand tests pin only fragments. Over 1200 generated TurnResults (controls/unicode/overlong lines, previews and outputs crossing the 40-line bound, cost values incl. NaN/inf formatting, reasoning/dropped combinations) rendered output is cross-checked byte-exact (after ANSI paint stripping, environment-independent) against a reference composition, with a no-escape-leak assertion whenever the provider name itself is clean. One temporary-lifetime compile fix in test data during development. Result: clean - all generated cases agreed. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-685 precedent). Suites green: 713 default / 750 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

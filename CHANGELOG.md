@@ -15473,6 +15473,43 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/686 projects.
+- Turn rendering gains a differential
+  fuzz net (test-only, no production
+  change): `render_turn_to` composes
+  prompt echo (control-stripped, clipped
+  at 200), plan steps, bounded diff
+  preview (40 lines), bounded tool
+  output, summary, and the perf line
+  (optional reasoning count, optional
+  dropped mark) whose shape benchmark
+  parsers ground on; hand tests pin only
+  fragments. Over 1200 generated
+  TurnResults (controls/unicode/overlong
+  lines, previews and outputs crossing
+  the 40-line bound, cost values
+  including NaN/inf formatting,
+  reasoning/dropped combinations)
+  rendered output is cross-checked
+  byte-exact (after ANSI paint stripping,
+  environment-independent) against a
+  reference composition, with a
+  no-escape-leak assertion whenever the
+  provider name itself is clean. One
+  temporary-lifetime compile fix in test
+  data during development. Result: clean
+  — all generated cases agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-685 precedent). Suites: 713
+  default / 750 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 686 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/687 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

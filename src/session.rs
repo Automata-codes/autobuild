@@ -1942,6 +1942,190 @@ mod tests {
     }
 
     #[test]
+    fn render_turn_differential_fuzz() {
+        // Turn-render differential net (cycle 686):
+        // render_turn_to composes prompt echo (control-
+        // stripped, clipped 200), plan steps, bounded diff
+        // preview (40 lines, +- coloring by first char),
+        // bounded tool output, summary, and the perf line
+        // (optional reasoning count, optional dropped mark)
+        // whose shape the benchmark parsers ground on.
+        // Generated TurnResults are cross-checked against a
+        // reference composition after stripping ANSI paint
+        // (paint is a no-op without a TTY; stripping keeps
+        // the comparison environment-independent).
+        fn strip_ref(s: &str) -> String {
+            s.chars()
+                .filter(|c| *c == '\n' || *c == '\t' || !c.is_control())
+                .collect()
+        }
+        fn clip_ref(s: &str, max_chars: usize) -> String {
+            let s = strip_ref(s);
+            let count = s.chars().count();
+            if count <= max_chars {
+                s
+            } else {
+                let kept: String = s.chars().take(max_chars).collect();
+                format!("{kept}… (+{} chars)", count - max_chars)
+            }
+        }
+        fn bounded_ref(text: &str, max: usize) -> Vec<String> {
+            let max = max.max(3);
+            let lines: Vec<&str> = text.lines().collect();
+            if lines.len() <= max {
+                return lines.iter().map(|s| s.to_string()).collect();
+            }
+            let head = max / 2;
+            let tail = max - head - 1;
+            let omitted = lines.len() - head - tail;
+            let mut out: Vec<String> =
+                lines[..head].iter().map(|s| s.to_string()).collect();
+            out.push(format!("… ({omitted} lines elided in display)"));
+            out.extend(lines[lines.len() - tail..].iter().map(|s| s.to_string()));
+            out
+        }
+        fn strip_ansi(s: &str) -> String {
+            let mut out = String::new();
+            let mut chars = s.chars().peekable();
+            while let Some(c) = chars.next() {
+                if c == '\x1b' {
+                    if chars.peek() == Some(&'[') {
+                        chars.next();
+                        for c2 in chars.by_ref() {
+                            if c2 == 'm' {
+                                break;
+                            }
+                        }
+                    }
+                } else {
+                    out.push(c);
+                }
+            }
+            out
+        }
+        fn render_ref(prompt: &str, r: &crate::agent::TurnResult) -> String {
+            let mut lines: Vec<String> = Vec::new();
+            lines.push(format!(
+                "› {}",
+                clip_ref(&strip_ref(prompt), 200)
+            ));
+            for (i, step) in r.plan.iter().enumerate() {
+                lines.push(format!(
+                    "  [{}/{}] {}",
+                    i + 1,
+                    r.plan.len(),
+                    clip_ref(&strip_ref(step), 200)
+                ));
+            }
+            if let Some(preview) = &r.preview {
+                lines.push("  diff preview:".to_string());
+                for line in bounded_ref(preview, 40) {
+                    lines.push(format!("    {}", strip_ref(&line)));
+                }
+            }
+            if let Some(out) = &r.tool_output {
+                for line in bounded_ref(out, 40) {
+                    lines.push(format!("    {}", strip_ref(&line)));
+                }
+            }
+            lines.push(format!("  {}", strip_ref(&r.summary)));
+            let mut perf = format!(
+                "perf {}ms · tools {} · provider {} · tok {}+{} ${:.4} cached {}",
+                r.elapsed_ms,
+                r.tool_calls,
+                r.provider_name,
+                r.prompt_tokens,
+                r.completion_tokens,
+                r.cost_usd,
+                r.cached_tokens
+            );
+            if r.reasoning_tokens > 0 {
+                perf = format!("{perf} reasoning {}", r.reasoning_tokens);
+            }
+            if r.reasoning_dropped {
+                perf = format!("{perf} · reasoning=dropped");
+            }
+            lines.push(format!("  {perf}"));
+            format!("{}\n", lines.join("\n"))
+        }
+        let mut state: u64 = 0x7265_6e64_6572_7475;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let frags_owned: Vec<String> = vec![
+            "text".into(), "é𝄞".into(), "\u{1b}[31mred".into(),
+            "a".repeat(150), "line\nbreak".into(), "  pad  ".into(),
+        ];
+        let gen = |next: &mut dyn FnMut() -> u64, frags: &Vec<String>, maxn: usize| -> String {
+            let n = (next() % (maxn as u64 + 1)) as usize;
+            let mut s = String::new();
+            for _ in 0..n {
+                s.push_str(&frags[(next() as usize) % frags.len()]);
+                if next() % 3 == 0 {
+                    s.push(' ');
+                }
+            }
+            s
+        };
+        let costs = [0.0f64, 0.25, 1.5, 1234.56789, f64::NAN, f64::INFINITY, 1e20];
+        let mut clean_provider_cases = 0usize;
+        for _ in 0..1200 {
+            let plan: Vec<String> = (0..(next() % 5) as usize)
+                .map(|_| gen(&mut next, &frags_owned, 4))
+                .collect();
+            let preview = match next() % 3 {
+                0 => None,
+                1 => Some(gen(&mut next, &frags_owned, 10)),
+                _ => Some(
+                    (0..(next() % 70) as usize)
+                        .map(|i| format!("{}line{i}", if i % 3 == 0 { "+" } else if i % 3 == 1 { "-" } else { " " }))
+                        .collect::<Vec<_>>()
+                        .join("\n"),
+                ),
+            };
+            let tool_output = match next() % 3 {
+                0 => None,
+                _ => Some(gen(&mut next, &frags_owned, 60)),
+            };
+            let reasoning_tokens = if next() % 2 == 0 { 0 } else { (next() % 1000) as u64 };
+            let provider_name = gen(&mut next, &frags_owned, 2);
+            let result = crate::agent::TurnResult {
+                plan,
+                summary: gen(&mut next, &frags_owned, 6),
+                tool_output,
+                preview,
+                elapsed_ms: next() % 200000,
+                tool_calls: (next() % 50) as usize,
+                provider_name: provider_name.clone(),
+                prompt_tokens: next() % 1_000_000,
+                completion_tokens: next() % 1_000_000,
+                cached_tokens: next() % 1_000_000,
+                reasoning_tokens,
+                reasoning_dropped: next() % 3 == 0,
+                cost_usd: costs[(next() as usize) % costs.len()],
+            };
+            let prompt = gen(&mut next, &frags_owned, 6);
+            let mut out: Vec<u8> = Vec::new();
+            render_turn_to(&mut out, &prompt, &result).unwrap();
+            let got_raw = String::from_utf8_lossy(&out).into_owned();
+            assert_eq!(
+                strip_ansi(&got_raw),
+                strip_ansi(&render_ref(&prompt, &result)),
+                "render prompt={prompt:?} provider={provider_name:?} reasoning={reasoning_tokens} dropped={}",
+                result.reasoning_dropped
+            );
+            if !provider_name.contains('\u{1b}') {
+                clean_provider_cases += 1;
+                assert!(!got_raw.contains('\u{1b}'), "escape leaked with clean provider: {got_raw:?}");
+            }
+        }
+        assert!(clean_provider_cases > 500, "barely clean: {clean_provider_cases}");
+    }
+
+    #[test]
     fn slash_dispatch_differential_fuzz() {
         // Slash differential net (cycle 661): suggest_command
         // (edit-distance <= 2 over the command table, tokens
