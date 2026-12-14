@@ -1851,6 +1851,111 @@ mod tests {
     }
 
     #[test]
+    fn provider_routing_predicates_differential_fuzz() {
+        // Routing-predicate differential net (cycle 672):
+        // openrouter_session_id must pin only endpoints whose
+        // authority host is exactly openrouter.ai (userinfo
+        // tricks and lookalike hosts never receive the sticky
+        // session id), and reasoning_effort_for must request
+        // max effort exactly for muse-ember models. Generated
+        // endpoints/models are cross-checked against
+        // independent host/effort restatements; the session
+        // id itself is process-stable across matching calls.
+        fn host_is_openrouter_ref(endpoint: &str) -> bool {
+            let Some((_, rest)) = endpoint.split_once("://") else {
+                return false;
+            };
+            let authority = rest.split('/').next().unwrap_or("");
+            let hostport = authority.rsplit('@').next().unwrap_or("");
+            let host = hostport.split(':').next().unwrap_or("");
+            host.eq_ignore_ascii_case("openrouter.ai")
+        }
+        let authorities = [
+            "openrouter.ai", "openrouter.ai:443", "OPENROUTER.AI",
+            "user@openrouter.ai", "user:pass@openrouter.ai:8443",
+            "openrouter.ai@evil.com", "user@openrouter.ai@evil.com",
+            "sub.openrouter.ai", "openrouter.ai.evil.com", "evilopenrouter.ai",
+            "openrouter.ai.", "[::1]", "", "@", "openrouter.ai:bad",
+        ];
+        let schemes = ["https://", "http://", "", "https:/", "HTTPS://"];
+        let tails = ["", "/api/v1/chat", "?x=1", "/"];
+        let mut matching = 0usize;
+        let mut first_id: Option<String> = None;
+        for scheme in schemes {
+            for auth in authorities {
+                for tail in tails {
+                    let ep = format!("{scheme}{auth}{tail}");
+                    let got = openrouter_session_id(&ep);
+                    assert_eq!(
+                        got.is_some(),
+                        host_is_openrouter_ref(&ep),
+                        "endpoint={ep:?}"
+                    );
+                    if let Some(id) = &got {
+                        matching += 1;
+                        if let Some(prev) = &first_id {
+                            assert_eq!(id.as_str(), prev.as_str(), "session id not stable");
+                        } else {
+                            first_id = Some(id.clone());
+                            let want_prefix =
+                                format!("autobuild-{}-", std::process::id());
+                            assert!(id.starts_with(&want_prefix), "id shape: {id}");
+                            assert!(
+                                id[want_prefix.len()..]
+                                    .chars()
+                                    .all(|c| c.is_ascii_hexdigit()),
+                                "id suffix not hex: {id}"
+                            );
+                        }
+                    }
+                }
+            }
+        }
+        assert!(matching > 20, "barely matching: {matching}");
+        assert!(first_id.is_some());
+        // reasoning_effort_for: case-insensitive muse-ember substring.
+        fn effort_ref(model: &str) -> &'static str {
+            if model.to_ascii_lowercase().contains("muse-ember") {
+                "max"
+            } else {
+                "default"
+            }
+        }
+        let models = [
+            "meta/muse-ember-1.1:free", "MUSE-EMBER", "xMuse-Emberx", "muse-ember",
+            "muse", "ember", "meta/llama-3", "", " muse-ember ", "muse_ember",
+            "muse-ember-1.1", "notmuse-emberx",
+        ];
+        for m in models {
+            assert_eq!(reasoning_effort_for(m), effort_ref(m), "model={m:?}");
+        }
+        let frags = [
+            "muse", "MUSE", "ember", "EMBER", "-", "_", "x", "/", "meta/", ":free", " ",
+            "muse-ember", "MUSE-EMBER", "x-muse-ember-y", "muse-", "-ember",
+        ];
+        let mut state: u64 = 0x6573_7369_6f6e_5f69;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let mut max_cases = 0usize;
+        for _ in 0..1500 {
+            let n = 1 + (next() % 5) as usize;
+            let mut s = String::new();
+            for _ in 0..n {
+                s.push_str(frags[(next() as usize) % frags.len()]);
+            }
+            assert_eq!(reasoning_effort_for(&s), effort_ref(&s), "model={s:?}");
+            if effort_ref(&s) == "max" {
+                max_cases += 1;
+            }
+        }
+        assert!(max_cases > 50, "barely max: {max_cases}");
+    }
+
+    #[test]
     fn sendable_predicates_differential_fuzz() {
         // Sendable-predicate differential net (cycle 671):
         // api_key_sendable / model_sendable (trimmed non-empty,

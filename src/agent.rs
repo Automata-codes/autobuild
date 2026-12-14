@@ -9354,6 +9354,196 @@ mod tests {
     }
 
     #[test]
+    fn argument_keys_exact_differential_fuzz() {
+        // Argument-keys exactness net (cycle 673): the
+        // cycle-604 net proved argument_keys never panics
+        // and is exact on generated valid docs, but mutated
+        // documents (escapes, braces in strings, depth
+        // drift, duplicate keys) were never compared
+        // key-for-key. A char-level reference scanner
+        // (sharing only the string decoder) re-derives the
+        // depth-1 key extraction; unknown_argument first-
+        // unknown selection and invalid_u64/i64 presence
+        // semantics are asserted on constructed docs.
+        fn keys_ref(json: &str) -> Vec<String> {
+            let mut keys = Vec::new();
+            let mut depth: i32 = 0;
+            let mut in_str = false;
+            let mut esc = false;
+            let mut str_start = 0usize;
+            let mut it = json.char_indices().peekable();
+            while let Some((i, c)) = it.next() {
+                let clen = c.len_utf8();
+                if in_str {
+                    if esc {
+                        esc = false;
+                    } else if c == '\\' {
+                        esc = true;
+                    } else if c == '"' {
+                        in_str = false;
+                        if depth == 1 {
+                            let mut j = i + clen;
+                            let rest = &json[j..];
+                            let trimmed_len = rest.len() - rest.trim_start().len();
+                            j += trimmed_len;
+                            if json[j..].starts_with(':') {
+                                if let Some(k) = parse_json_string(&json[str_start..=i + clen - 1]) {
+                                    keys.push(k);
+                                }
+                            }
+                            let _ = &mut it;
+                        }
+                    }
+                    continue;
+                }
+                match c {
+                    '"' => {
+                        in_str = true;
+                        str_start = i;
+                    }
+                    '{' | '[' => depth += 1,
+                    '}' | ']' => depth -= 1,
+                    _ => {}
+                }
+            }
+            keys
+        }
+        let mut state: u64 = 0x6172_6773_6b65_7973;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let key_frags = [
+            "\"path\"", "\"limit\"", "\"limt\"", "\"a:b\"", "\"a{b}\"", "\"a\\\"b\"",
+            "\"\\u0061\"", "\"nested\"", "\"\"", "\"content\"", "\"path\"",
+        ];
+        let val_frags = [
+            "1", "\"text{b}:[}\"", "[1,{\"deep\":true}]", "{\"inner\":2}", "null",
+            "\"esc\\\"aped\"", "2.5", "\"\\u00e9\"",
+        ];
+        let mut total_keys = 0usize;
+        for _ in 0..2500 {
+            // Build a JSON-ish document, then mutate chars.
+            let nk = (next() % 5) as usize;
+            let mut doc = String::from("{");
+            for i in 0..nk {
+                if i > 0 {
+                    doc.push(',');
+                }
+                doc.push_str(key_frags[(next() as usize) % key_frags.len()]);
+                if next() % 5 != 0 {
+                    doc.push_str(" : ");
+                }
+                doc.push_str(val_frags[(next() as usize) % val_frags.len()]);
+            }
+            doc.push('}');
+            if next() % 3 == 0 {
+                let mut chars: Vec<char> = doc.chars().collect();
+                for _ in 0..(1 + (next() % 3)) {
+                    if chars.is_empty() {
+                        break;
+                    }
+                    let i = (next() as usize) % chars.len();
+                    match next() % 3 {
+                        0 => chars[i] = ['"', '{', '}', '\\', ':', ','][(next() % 6) as usize],
+                        1 => {
+                            chars.remove(i);
+                        }
+                        _ => chars.insert(i, '"'),
+                    }
+                }
+                doc = chars.into_iter().collect();
+            }
+            let got = argument_keys(&doc);
+            assert_eq!(got, keys_ref(&doc), "keys doc={doc:?}");
+            total_keys += got.len();
+            // unknown_argument: first key outside allowed.
+            let allowed: &[&str] = &["path", "limit", "content"];
+            let want_unknown = keys_ref(&doc)
+                .into_iter()
+                .find(|k| !allowed.contains(&k.as_str()));
+            assert_eq!(
+                unknown_argument(&doc, allowed),
+                want_unknown,
+                "unknown doc={doc:?}"
+            );
+        }
+        assert!(total_keys > 1000, "barely keys: {total_keys}");
+        // invalid_u64_arg / invalid_i64_arg on constructed docs.
+        let raw_vals = [
+            "5", "0", "007", "-1", "2.5", "\"5\"", "true", "null", " 42 ",
+            "99999999999999999999999", "5x", "", "18446744073709551615",
+        ];
+        for raw in raw_vals {
+            let doc = format!("{{\"n\":{raw}}}");
+            let digits: String = raw
+                .trim_start()
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
+            let rest_ok = {
+                let after = raw.trim_start()[digits.len()..].trim_start();
+                after.is_empty() || after.starts_with('}') || after.starts_with(',')
+            };
+            let want_u64: Result<Option<u64>, String> = if digits.is_empty() || !rest_ok {
+                Err("invalid arg: n (tool_t n must be a non-negative integer; e.g. n=5)".to_string())
+            } else {
+                match digits.parse::<u64>() {
+                    Ok(v) => Ok(Some(v)),
+                    Err(_) => Err("invalid arg: n (tool_t n must be a non-negative integer; e.g. n=5)".to_string()),
+                }
+            };
+            assert_eq!(invalid_u64_arg(&doc, "tool_t", "n", "n=5"), want_u64, "u64 raw={raw:?} doc={doc:?}");
+            // i64: optional leading '-'.
+            let signed = raw.trim_start();
+            let (neg, digs) = match signed.strip_prefix('-') {
+                Some(r) => (true, r.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()),
+                None => (false, signed.chars().take_while(|c| c.is_ascii_digit()).collect::<String>()),
+            };
+            let want_i64: Result<Option<i64>, String> = {
+                let after_digs = signed
+                    .strip_prefix('-')
+                    .unwrap_or(signed)[digs.len()..]
+                    .trim_start();
+                let boundary_ok = after_digs.is_empty()
+                    || after_digs.starts_with('}')
+                    || after_digs.starts_with(',');
+                let parsed: Option<i64> = if digs.is_empty() || !boundary_ok {
+                    None
+                } else {
+                    match digs.parse::<u64>() {
+                        Ok(mag) => {
+                            if neg {
+                                if mag == (i64::MAX as u64) + 1 {
+                                    Some(i64::MIN)
+                                } else if mag <= i64::MAX as u64 {
+                                    Some(-(mag as i64))
+                                } else {
+                                    None
+                                }
+                            } else if mag <= i64::MAX as u64 {
+                                Some(mag as i64)
+                            } else {
+                                None
+                            }
+                        }
+                        Err(_) => None,
+                    }
+                };
+                match parsed {
+                    Some(v) => Ok(Some(v)),
+                    None => Err("invalid arg: n (tool_t n must be an integer; e.g. n=5)".to_string()),
+                }
+            };
+            assert_eq!(invalid_i64_arg(&doc, "tool_t", "n", "n=5"), want_i64, "i64 raw={raw:?} doc={doc:?}");
+        }
+        assert_eq!(invalid_u64_arg("{\"x\":1}", "tool_t", "n", "n=5"), Ok(None));
+        assert_eq!(invalid_i64_arg("{\"x\":1}", "tool_t", "n", "n=5"), Ok(None));
+    }
+
+    #[test]
     fn argument_keys_survives_mutation_fuzz_and_generation() {
         // Stress net (cycle 604): argument_keys drives the
         // closed-schema unknown-argument rejection, so its

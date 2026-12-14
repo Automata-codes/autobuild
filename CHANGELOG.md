@@ -14952,6 +14952,86 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/672 projects.
+- Provider routing predicates gain a
+  differential fuzz net (test-only, no
+  production change):
+  `openrouter_session_id` (sticky session
+  pinned only when the authority host is
+  exactly openrouter.ai; userinfo tricks
+  and lookalikes never match) and
+  `reasoning_effort_for` (max exactly for
+  muse-ember models) were
+  hand-spot-checked. Over generated
+  endpoints (schemes x authorities
+  including userinfo, ports, bracketed
+  IPv6, lookalike hosts x tails) the host
+  gate is cross-checked against an
+  independent authority parser and the
+  session id asserted process-stable and
+  correctly shaped across matching calls;
+  over 1500 generated model strings plus
+  pinned forms, effort selection is
+  cross-checked against the
+  case-insensitive substring rule. One
+  type fix and one coverage bias during
+  development (fragment pool biased so
+  max-effort cases actually occur).
+  Result: clean — all generated cases
+  agreed in both feature sets. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-671 precedent). Suites: 699
+  default / 736 http green after one
+  transient billing-429 provider-test
+  failure superseded by targeted and full
+  reruns (disclosed here); release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 672 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/673 projects.
+- Argument-keys extraction gains an
+  exactness differential net (test-only,
+  no production change): the cycle-604
+  net proved `argument_keys` never
+  panics and is exact on generated valid
+  docs, but mutated documents were never
+  compared key-for-key. Over 2500
+  generated JSON-ish documents
+  (constructed objects, char-level
+  mutations including quotes/braces/
+  backslashes, duplicate keys, nested
+  values, escaped keys) `argument_keys`
+  is cross-checked against a char-level
+  reference scanner sharing only the
+  string decoder; `unknown_argument`
+  first-unknown selection asserted over
+  the same docs; `invalid_u64_arg`/
+  `invalid_i64_arg` presence and
+  strict-boundary semantics asserted on
+  constructed single-key docs including
+  overflow and i64::MIN magnitude. Two
+  reference corrections during
+  development (strict token-boundary and
+  i64 magnitude rules) and one paren
+  warning fixed. Result: clean — all
+  generated cases agreed in both feature
+  sets. Kept as regression protection
+  (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-672 precedent). Suites: 700
+  default / 737 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 673 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/674 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
