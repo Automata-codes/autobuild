@@ -17347,6 +17347,33 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/739 projects.
+- perf_metrics alternate-agent accounting
+  gains pins (benchmarks test-only, no
+  production change): shared perf-line
+  fields were agreement-netted against
+  run_bench.parse_perf (cycle 626), but
+  the alternate agent tokens used total
+  is perf_metrics-only accounting.
+  Pinned: last tokens used report wins,
+  comma grouping stripped, newline form
+  accepted, absent/malformed report
+  reads 0 (colon form does not match),
+  trailing comma captured then stripped,
+  a perf line alone leaves
+  total_tokens_reported at 0 (never the
+  prompt+completion sum — the channels
+  are independent), mixed outputs keep
+  both channels separate, tool_errors
+  counts ERROR: occurrences. Bench
+  suites: 247 tests OK across six modules
+  (was 242); mock oracles OK then 0/2.
+  Dogfood cycle 739 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/740 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

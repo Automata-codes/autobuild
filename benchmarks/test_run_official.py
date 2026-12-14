@@ -1177,6 +1177,64 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(data["reasoning_dropped_runs"], 1)
 
 
+class PerfMetricsAlternatePinTests(unittest.TestCase):
+    """perf_metrics alternate-agent pins (cycle 739): the
+    shared perf-line fields agree with run_bench.parse_perf
+    (cycle 626 net), but the alternate agent's single
+    'tokens used' total is perf_metrics-only accounting:
+    last report wins, comma grouping stripped, newline
+    form accepted, absent report reads 0 (never the
+    prompt+completion sum), and tool_errors counts ERROR:
+    occurrences. Mixed outputs keep the two accounting
+    channels independent."""
+
+    def metrics(self, out):
+        return run_official.perf_metrics(out)
+
+    def test_tokens_used_last_wins_and_commas_stripped(self):
+        m = self.metrics("tokens used\n1,234\nnoise\ntokens used\n5,678,901\n")
+        self.assertEqual(m["total_tokens_reported"], 5678901)
+        m = self.metrics("tokens used 42")
+        self.assertEqual(m["total_tokens_reported"], 42)
+        m = self.metrics("tokens used\n42")
+        self.assertEqual(m["total_tokens_reported"], 42)
+
+    def test_tokens_used_absent_and_malformed(self):
+        self.assertEqual(self.metrics("nothing here")
+                         ["total_tokens_reported"], 0)
+        self.assertEqual(self.metrics("tokens used")
+                         ["total_tokens_reported"], 0)
+        self.assertEqual(self.metrics("tokens used\n")
+                         ["total_tokens_reported"], 0)
+        # Trailing comma is captured then stripped by replace.
+        self.assertEqual(self.metrics("tokens used 42,")
+                         ["total_tokens_reported"], 42)
+        # Digits must follow the label (whitespace only apart).
+        self.assertEqual(self.metrics("tokens used: 42")
+                         ["total_tokens_reported"], 0)
+
+    def test_perf_line_does_not_feed_total_reported(self):
+        out = ("perf 9ms · tools 3 · provider http · tok 100+50 $0.25 "
+               "cached 7 reasoning 2")
+        m = self.metrics(out)
+        self.assertEqual(m["prompt_tokens"], 100)
+        self.assertEqual(m["completion_tokens"], 50)
+        self.assertEqual(m["total_tokens_reported"], 0)
+
+    def test_mixed_channels_independent(self):
+        out = ("perf 9ms · tools 3 · provider http · tok 100+50 $0.25\n"
+               "tokens used\n999\n")
+        m = self.metrics(out)
+        self.assertEqual(m["prompt_tokens"], 100)
+        self.assertEqual(m["total_tokens_reported"], 999)
+        self.assertEqual(m["tool_calls"], 3)
+
+    def test_tool_errors_counted(self):
+        m = self.metrics("ERROR: one\nok\nERROR: two ERROR: three")
+        self.assertEqual(m["tool_errors"], 3)
+        self.assertEqual(self.metrics("clean")["tool_errors"], 0)
+
+
 class PerfMetricsTests(unittest.TestCase):
     def test_reasoning_captured_after_cached_segment(self):
         # Same current-format fix as run_bench (cycle 593):
