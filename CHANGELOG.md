@@ -14725,6 +14725,43 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/666 projects.
+- TUI frame/status rendering gains a
+  differential fuzz net (test-only, no
+  production change): `fit()` width
+  accounting (wide and combining chars,
+  control dropping, suffix popping to
+  fund the quantified (+N) elision
+  marker, degenerate widths), `frame()`
+  assembly (20..1000 width clamp, 24-line
+  body bound with quantified middle
+  elision, empty-body line), `char_width`
+  range table, and
+  `status_bar_with_usage` marks were
+  hand-spot-checked. Over 2500 generated
+  strings/widths `fit()` is byte-exact
+  vs a reference model; over 800
+  generated frames exact assembly plus
+  the invariant that every line display
+  width equals the clamped width and no
+  control chars leak; status bar asserted
+  over provider/model/usage/dropped
+  combinations including NaN cost
+  formatting. One compile fix during
+  development (temporary lifetime in
+  test data). Result: clean — all
+  generated cases agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-665 precedent). Suites: 693
+  default / 730 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 666 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/667 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

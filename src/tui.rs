@@ -170,6 +170,229 @@ mod tests {
     use super::*;
 
     #[test]
+    fn tui_fit_frame_differential_fuzz() {
+        // TUI differential net (cycle 666): fit() width
+        // accounting (wide/combining/control chars, suffix
+        // popping to fund the quantified elision marker,
+        // degenerate widths), frame() assembly (width clamp
+        // 20..1000, 24-line body bound), and
+        // status_bar_with_usage marks were hand-spot-checked.
+        // Generated strings/widths/bodies are cross-checked
+        // against reference restatements plus the invariant
+        // that every framed line's display width equals the
+        // clamped frame width.
+        fn width_ref(c: char) -> usize {
+            let cp = c as u32;
+            if (0x0300..=0x036F).contains(&cp) {
+                0
+            } else if (0x1100..=0x115F).contains(&cp)
+                || (0x2E80..=0x9FFF).contains(&cp)
+                || (0xAC00..=0xD7A3).contains(&cp)
+                || (0xF900..=0xFAFF).contains(&cp)
+                || (0xFE30..=0xFE6F).contains(&cp)
+                || (0xFF00..=0xFF60).contains(&cp)
+                || (0xFFE0..=0xFFE6).contains(&cp)
+                || (0x1F300..=0x1FAFF).contains(&cp)
+                || (0x20000..=0x3FFFD).contains(&cp)
+            {
+                2
+            } else {
+                1
+            }
+        }
+        fn fit_ref(s: &str, width: usize) -> String {
+            let inner = width.saturating_sub(4);
+            let mut clipped = String::new();
+            let mut used = 0usize;
+            let mut kept = 0usize;
+            let mut truncated = false;
+            for c in s.chars() {
+                if c.is_control() {
+                    continue;
+                }
+                let cw = width_ref(c);
+                if used + cw > inner {
+                    truncated = true;
+                    break;
+                }
+                clipped.push(c);
+                kept += 1;
+                used += cw;
+            }
+            if truncated {
+                let total = s.chars().filter(|c| !c.is_control()).count();
+                let mut dropped = total - kept;
+                let mut suffix = format!("…(+{dropped})");
+                let suffix_w = |sfx: &str| sfx.chars().map(width_ref).sum::<usize>();
+                while used + suffix_w(&suffix) > inner {
+                    match clipped.pop() {
+                        Some(last) => {
+                            used -= width_ref(last);
+                            dropped += 1;
+                            suffix = format!("…(+{dropped})");
+                        }
+                        None => break,
+                    }
+                }
+                let sw = suffix_w(&suffix);
+                if used + sw <= inner {
+                    clipped.push_str(&suffix);
+                    used += sw;
+                } else {
+                    while used > inner.saturating_sub(1) {
+                        match clipped.pop() {
+                            Some(last) => used -= width_ref(last),
+                            None => break,
+                        }
+                    }
+                    clipped.push('…');
+                    used += 1;
+                }
+            }
+            let pad = inner.saturating_sub(used);
+            format!("| {clipped}{} |", " ".repeat(pad))
+        }
+        fn frame_ref(title: &str, body: &str, status: &str, width: usize) -> String {
+            let width = width.max(20).min(1000);
+            let bar = format!("+{}+", "-".repeat(width - 2));
+            let mut out = vec![
+                bar.clone(),
+                fit_ref(title, width),
+                fit_ref(&"-".repeat(width - 4), width),
+            ];
+            const MAX_BODY: usize = 24;
+            let body_lines: Vec<&str> = body.lines().collect();
+            if body_lines.len() > MAX_BODY {
+                let head = MAX_BODY / 2;
+                let tail = MAX_BODY - head - 1;
+                let omitted = body_lines.len() - head - tail;
+                for line in &body_lines[..head] {
+                    out.push(fit_ref(line, width));
+                }
+                out.push(fit_ref(&format!("… ({omitted} lines elided in display)"), width));
+                for line in &body_lines[body_lines.len() - tail..] {
+                    out.push(fit_ref(line, width));
+                }
+            } else {
+                for line in body.lines() {
+                    out.push(fit_ref(line, width));
+                }
+            }
+            if body.is_empty() {
+                out.push(fit_ref("", width));
+            }
+            out.push(fit_ref(status, width));
+            out.push(bar);
+            out.join("\n")
+        }
+        let mut state: u64 = 0x7475_6966_6974_6669;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let pool: &[char] = &[
+            'a', 'B', ' ', '漢', '字', '🎉', '\u{301}', '\u{1b}', '\x07', '\t', 'é', '…', '-',
+        ];
+        let gen = |next: &mut dyn FnMut() -> u64, maxn: usize| -> String {
+            let n = (next() % (maxn as u64 + 1)) as usize;
+            (0..n).map(|_| pool[(next() as usize) % pool.len()]).collect()
+        };
+        let widths = [0usize, 1, 2, 3, 4, 5, 6, 7, 8, 10, 19, 20, 21, 24, 40, 72, 100];
+        for _ in 0..2500 {
+            let s = gen(&mut next, 80);
+            let w = widths[(next() as usize) % widths.len()];
+            assert_eq!(fit(&s, w), fit_ref(&s, w), "fit w={w} s={s:?}");
+            assert_eq!(char_width('\u{301}'), 0);
+        }
+        // Frame-level: exact assembly + width invariant.
+        let frame_widths = [0usize, 5, 19, 20, 21, 40, 72, 1000, 1001, 9999];
+        for _ in 0..800 {
+            let title = gen(&mut next, 40);
+            let nlines = (next() % 60) as usize;
+            let mut body = String::new();
+            for i in 0..nlines {
+                if i > 0 {
+                    body.push('\n');
+                }
+                body.push_str(&gen(&mut next, 50));
+            }
+            if next() % 6 == 0 {
+                body = String::new();
+            }
+            let status = gen(&mut next, 40);
+            let w = frame_widths[(next() as usize) % frame_widths.len()];
+            let got = frame(&title, &body, &status, w);
+            assert_eq!(got, frame_ref(&title, &body, &status, w), "frame w={w}");
+            let clamped = w.max(20).min(1000);
+            for line in got.lines() {
+                let disp: usize = line.chars().map(width_ref).sum();
+                assert_eq!(disp, clamped, "line width w={w} line={line:?}");
+                assert!(!line.chars().any(|c| c.is_control()), "control leaked: {line:?}");
+            }
+        }
+        // status_bar_with_usage reference over combos.
+        fn status_ref(
+            provider: &str,
+            model: &str,
+            turns: usize,
+            usage: Option<(u64, u64, f64)>,
+            dropped: bool,
+        ) -> String {
+            let model = if model.trim().is_empty() { "(empty)" } else { model };
+            let shown = if provider.trim().is_empty() {
+                "(default)".to_string()
+            } else {
+                let normalized = provider.trim().to_ascii_lowercase();
+                if matches!(normalized.as_str(), "http" | "mock" | "") {
+                    normalized
+                } else {
+                    format!("{provider} (unknown)")
+                }
+            };
+            let base = format!("autobuild · {shown} · {model} · turns {turns}");
+            let mut out = match usage {
+                Some((p, c, cost)) => format!("{base} · tok {p}+{c} ${cost:.4}"),
+                None => base,
+            };
+            if dropped {
+                out.push_str(" · reasoning dropped");
+            }
+            out
+        }
+        let providers_owned: Vec<String> = vec![
+            String::new(), " ".into(), "http".into(), "HTTP".into(),
+            " Http ".into(), "mock".into(), "bogus".into(), "x".repeat(50),
+        ];
+        let models_owned: Vec<String> = vec![
+            String::new(), " ".into(), "m1".into(),
+            "meta/muse-ember-1.1:free".into(), "x".repeat(80),
+        ];
+        let usages: [Option<(u64, u64, f64)>; 5] = [
+            None,
+            Some((0, 0, 0.0)),
+            Some((100, 50, 0.25)),
+            Some((u64::MAX, 1, 1.5)),
+            Some((7, 8, f64::NAN)),
+        ];
+        for p in &providers_owned {
+            for m in &models_owned {
+                for u in usages {
+                    for d in [false, true] {
+                        assert_eq!(
+                            status_bar_with_usage(p, m, 3, u, d),
+                            status_ref(p, m, 3, u, d),
+                            "status p={p:?} m={m:?} u={u:?} d={d}"
+                        );
+                    }
+                }
+            }
+        }
+        assert_eq!(status_bar("http", "m", 0), status_ref("http", "m", 0, None, false));
+    }
+
+    #[test]
     fn status_bar_marks_empty_model() {
         // Doctor//model mark blank models "(empty)" (cycles
         // 270-271); the TUI bar rendered a blank segment instead.
