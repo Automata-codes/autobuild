@@ -1455,6 +1455,143 @@ mod tests {
     }
 
     #[test]
+    fn sanitize_tool_arguments_differential_fuzz() {
+        // Send-side sanitize differential net (cycle 667):
+        // sanitize_tool_arguments guards every resend of
+        // tool-call arguments; hand tests cover a few shapes.
+        // Generated valid objects, mutated objects and
+        // fragment soup are cross-checked against the
+        // documented rule (trim; brace-delimited; under the
+        // http feature also a real JSON object) plus the
+        // invariant that output is either "{}" or the
+        // trimmed input unchanged.
+        fn expected(args: &str) -> String {
+            let t = args.trim();
+            if !(t.starts_with('{') && t.ends_with('}') && t.len() >= 2) {
+                return "{}".to_string();
+            }
+            #[cfg(feature = "http")]
+            {
+                match serde_json::from_str::<serde_json::Value>(t) {
+                    Ok(v) if v.is_object() => t.to_string(),
+                    _ => "{}".to_string(),
+                }
+            }
+            #[cfg(not(feature = "http"))]
+            {
+                t.to_string()
+            }
+        }
+        let mut state: u64 = 0x7361_6e69_7469_7a65;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let values = [
+            "1", "-2.5", "1e10", "\"text\"", "\"é𝄞\"", "true", "false", "null",
+            "[1,2,3]", "{\"nested\":[true,null]}", "[]", "{}", "\"a\\nb\"",
+        ];
+        let keys = ["path", "x", "count", "ékey", ""];
+        let mut kept = 0usize;
+        let mut replaced = 0usize;
+        for _ in 0..2000 {
+            let mut s = String::new();
+            if next() % 4 == 0 {
+                s.push_str("  \n\t");
+            }
+            match next() % 5 {
+                0 => {
+                    // Valid object construction.
+                    s.push('{');
+                    let nk = 1 + (next() % 3) as usize;
+                    for i in 0..nk {
+                        if i > 0 {
+                            s.push(',');
+                        }
+                        s.push_str(&format!(
+                            "\"{}\":{}",
+                            keys[(next() as usize) % keys.len()],
+                            values[(next() as usize) % values.len()]
+                        ));
+                    }
+                    s.push('}');
+                }
+                1 => {
+                    // Valid object then mutated.
+                    s.push_str(&format!(
+                        "{{\"k\":{}}}",
+                        values[(next() as usize) % values.len()]
+                    ));
+                    let ops = 1 + (next() % 3) as usize;
+                    for _ in 0..ops {
+                        if s.is_empty() {
+                            break;
+                        }
+                        let mut chars: Vec<char> = s.chars().collect();
+                        let i = (next() as usize) % chars.len();
+                        match next() % 3 {
+                            0 => {
+                                chars[i] = 'x';
+                            }
+                            1 => {
+                                chars.remove(i);
+                            }
+                            _ => {
+                                chars.insert(i, '}');
+                            }
+                        }
+                        s = chars.into_iter().collect();
+                    }
+                }
+                2 => {
+                    // Deep nesting around the serde recursion cap.
+                    let depth = [10usize, 50, 127, 128, 200][(next() as usize) % 5];
+                    s.push_str("{\"a\":");
+                    for _ in 0..depth {
+                        s.push('[');
+                    }
+                    for _ in 0..depth {
+                        s.push(']');
+                    }
+                    s.push('}');
+                }
+                3 => {
+                    let frags = ["{", "}", "{invalid}", "{}{}", "[1,2]", "", " ", "not json", "{\"a\":}", "{'a':1}", "{\"a\":1,}", "}{", "{\"a\":1}extra", "{}"];
+                    s.push_str(frags[(next() as usize) % frags.len()]);
+                }
+                _ => {
+                    let alphabet: &[u8] = b"{}[]\",:0123456789truefalsn\\eE+-. ";
+                    let n = (next() % 24) as usize;
+                    for _ in 0..n {
+                        s.push(alphabet[(next() as usize) % alphabet.len()] as char);
+                    }
+                }
+            }
+            if next() % 4 == 0 {
+                s.push_str("  ");
+            }
+            let got = sanitize_tool_arguments(&s);
+            assert_eq!(got, expected(&s), "args={s:?}");
+            assert!(got == "{}" || got == s.trim(), "output neither replaced nor verbatim: {s:?} -> {got:?}");
+            #[cfg(feature = "http")]
+            {
+                let v: serde_json::Value =
+                    serde_json::from_str(&got).expect("sanitized output must parse as JSON");
+                assert!(v.is_object(), "sanitized output not an object: {s:?} -> {got:?}");
+            }
+            if got == "{}" {
+                replaced += 1;
+            } else {
+                kept += 1;
+            }
+        }
+        assert!(kept > 200, "barely kept: {kept}");
+        assert!(replaced > 200, "barely replaced: {replaced}");
+    }
+
+    #[test]
     fn sanitizes_tool_arguments() {
         assert_eq!(sanitize_tool_arguments(r#"{"path":"x"}"#), r#"{"path":"x"}"#);
         assert_eq!(sanitize_tool_arguments(""), "{}");

@@ -14762,6 +14762,42 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/667 projects.
+- Send-side argument sanitize gains a
+  differential fuzz net (test-only, no
+  production change):
+  `sanitize_tool_arguments` guards every
+  resend of tool-call arguments and was
+  hand-spot-checked. Over 2000 generated
+  strings (constructed valid objects,
+  mutated objects, deep nesting around
+  the serde recursion cap, fragment
+  soup, whitespace padding) it is
+  cross-checked against the documented
+  rule in both feature modes
+  (brace-delimited trim under default
+  features; additionally a real JSON
+  object under http) plus the invariant
+  that output is either the empty-object
+  replacement or the trimmed input
+  unchanged, and parses as a JSON object
+  under http. One generator bug found
+  and fixed during development
+  (byte-index mutation panic on
+  multibyte text; switched to char-index
+  mutation). Result: clean — all 2000
+  cases agreed in both feature sets. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-666 precedent). Suites: 694
+  default / 731 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 667 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/668 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

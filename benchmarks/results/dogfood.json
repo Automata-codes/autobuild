@@ -9633,6 +9633,21 @@
       "cost_usd": 0,
       "commit": "db9a1d0",
       "features": "TUI frame/status rendering gains a differential fuzz net (test-only, no production change): fit() width accounting (wide and combining chars, control dropping, suffix popping to fund the quantified (+N) elision marker, degenerate widths), frame() assembly (20..1000 width clamp, 24-line body bound with quantified middle elision, empty-body line), char_width range table, and status_bar_with_usage marks were hand-spot-checked. Over 2500 generated strings/widths fit() is byte-exact vs a reference model; over 800 generated frames exact assembly plus the invariant that every line display width equals the clamped width and no control chars leak; status bar asserted over provider/model/usage/dropped combinations incl. NaN cost formatting. One compile fix during development (temporary lifetime in test data). Result: clean - all generated cases agreed. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-665 precedent). Suites green: 693 default / 730 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 667,
+      "date": "2026-12-12",
+      "project": "Squarefree CLI squarefree.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 68,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "fd1fcc4",
+      "features": "Send-side argument sanitize gains a differential fuzz net (test-only, no production change): sanitize_tool_arguments guards every resend of tool-call arguments and was hand-spot-checked. Over 2000 generated strings (constructed valid objects, mutated objects, deep nesting around the serde recursion cap, fragment soup, whitespace padding) it is cross-checked against the documented rule in both feature modes (brace-delimited trim under default features; additionally a real JSON object under http) plus the invariant that output is either the empty-object replacement or the trimmed input unchanged, and parses as a JSON object under http. One generator bug found and fixed during development (byte-index mutation panic on multibyte text; switched to char-index mutation). Result: clean - all 2000 cases agreed in both feature sets. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-666 precedent). Suites green: 694 default / 731 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
