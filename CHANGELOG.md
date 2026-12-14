@@ -15256,6 +15256,46 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/680 projects.
+- Atomic write gains a differential
+  fuzz net (test-only, no production
+  change) plus a cycle-679 test-flake
+  fix: `write_atomic` (followed-metadata
+  readonly refusal, mode preservation on
+  rename, create-only hard-link race
+  guard, temp cleanup on every path) and
+  `create_exclusive_temp` (8-attempt
+  collision sweep) were covered only
+  through `write_file` shapes. Over 80
+  generated cases (absent/nested parents,
+  mode-preserved rewrites, readonly
+  refusals, directory targets, dangling
+  and file symlinks with
+  replacement-vs-target-intact semantics,
+  binary/empty/large contents,
+  create-only variants) outcomes, final
+  bytes/modes and zero temp litter are
+  asserted; exclusive-temp collision
+  exhaustion pinned. Also fixed the
+  cycle-679 stat test atime capture
+  (metadata now captured before
+  `stat_file` reads the file; relatime
+  refresh across a second boundary under
+  parallel load had flaked once in the
+  full default suite, targeted 10/10
+  passes after). Result: clean — all
+  generated cases agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-679 precedent). Suites: 707
+  default / 744 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 680 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/681 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

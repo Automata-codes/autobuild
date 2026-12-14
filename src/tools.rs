@@ -8794,6 +8794,190 @@ mod tests {
     }
 
     #[test]
+    fn write_atomic_differential_fuzz() {
+        // write_atomic differential net (cycle 680): the
+        // atomic layer under write_file (temp+rename, mode
+        // preservation from followed metadata, readonly
+        // refusal, create-only hard-link race guard, temp
+        // cleanup on every failure) was covered only through
+        // write_file shapes. Direct cases over generated
+        // setups pin exact outcomes, final bytes/modes,
+        // symlink replacement semantics, and zero temp litter.
+        #[cfg(unix)]
+        use std::os::unix::fs::PermissionsExt as _;
+        fn mode_of(p: &Path) -> u32 {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::MetadataExt as _;
+                std::fs::metadata(p).map(|m| m.mode() & 0o7777).unwrap_or(0)
+            }
+            #[cfg(not(unix))]
+            {
+                let _ = p;
+                0
+            }
+        }
+        fn litter(dir: &Path) -> Vec<String> {
+            let mut v = Vec::new();
+            if let Ok(rd) = std::fs::read_dir(dir) {
+                for e in rd.flatten() {
+                    let name = e.file_name().to_string_lossy().into_owned();
+                    if name.contains(".tmp") {
+                        v.push(name);
+                    }
+                }
+            }
+            v
+        }
+        let base = std::env::temp_dir().join(format!("ab-atomicfuzz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let mut state: u64 = 0x6174_6f6d_6963_6666;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        for case in 0..80 {
+            let cdir = base.join(format!("c{case}"));
+            std::fs::create_dir_all(&cdir).unwrap();
+            let target = cdir.join(if next() % 4 == 0 { "sub/deep.txt" } else { "a.txt" });
+            let content: Vec<u8> = (0..(next() % 5000) as usize)
+                .map(|_| (next() % 256) as u8)
+                .collect();
+            let create_only = next() % 3 == 0;
+            let setup = next() % 6;
+            let mut want_err: Option<&str> = None;
+            match setup {
+                0 => {
+                    // absent (parent may be missing)
+                    if create_only {
+                        // ok: created
+                    }
+                }
+                1 => {
+                    if let Some(p) = target.parent() {
+                        std::fs::create_dir_all(p).unwrap();
+                    }
+                    std::fs::write(&target, b"old").unwrap();
+                    #[cfg(unix)]
+                    std::fs::set_permissions(
+                        &target,
+                        std::fs::Permissions::from_mode(0o600),
+                    )
+                    .unwrap();
+                    if create_only {
+                        want_err = Some("already exists");
+                    }
+                }
+                2 => {
+                    if let Some(p) = target.parent() {
+                        std::fs::create_dir_all(p).unwrap();
+                    }
+                    std::fs::write(&target, b"old").unwrap();
+                    #[cfg(unix)]
+                    std::fs::set_permissions(
+                        &target,
+                        std::fs::Permissions::from_mode(0o444),
+                    )
+                    .unwrap();
+                    want_err = Some("read-only");
+                }
+                3 => {
+                    std::fs::create_dir_all(&target).unwrap();
+                    want_err = Some("Io");
+                }
+                4 => {
+                    if let Some(p) = target.parent() {
+                        std::fs::create_dir_all(p).unwrap();
+                    }
+                    #[cfg(unix)]
+                    std::os::unix::fs::symlink("missing-target", &target).unwrap();
+                    if create_only {
+                        want_err = Some("already exists");
+                    }
+                }
+                _ => {
+                    if let Some(p) = target.parent() {
+                        std::fs::create_dir_all(p).unwrap();
+                    }
+                    std::fs::write(cdir.join("real.txt"), b"real-old").unwrap();
+                    #[cfg(unix)]
+                    std::fs::set_permissions(
+                        cdir.join("real.txt"),
+                        std::fs::Permissions::from_mode(0o640),
+                    )
+                    .unwrap();
+                    #[cfg(unix)]
+                    std::os::unix::fs::symlink(cdir.join("real.txt"), &target).unwrap();
+                    if create_only {
+                        want_err = Some("already exists");
+                    }
+                }
+            }
+            let before_bytes = std::fs::read(&target).ok();
+            let result = write_atomic(&target, &content, create_only);
+            match want_err {
+                None => {
+                    assert!(result.is_ok(), "case={case} setup={setup} co={create_only}: {result:?}");
+                    assert_eq!(std::fs::read(&target).unwrap(), content, "case={case}");
+                    if setup == 1 {
+                        #[cfg(unix)]
+                        assert_eq!(mode_of(&target), 0o600, "mode preserved case={case}");
+                    }
+                    if setup == 5 {
+                        // Symlink replaced by regular file; target intact.
+                        assert!(!std::fs::symlink_metadata(&target)
+                            .unwrap()
+                            .file_type()
+                            .is_symlink());
+                        assert_eq!(std::fs::read(cdir.join("real.txt")).unwrap(), b"real-old");
+                        #[cfg(unix)]
+                        assert_eq!(mode_of(&target), 0o640, "mode from followed target case={case}");
+                    }
+                }
+                Some(tag) => {
+                    let err = result.expect_err(&format!("case={case} setup={setup}"));
+                    let msg = err.to_string();
+                    match tag {
+                        "already exists" => assert!(msg.contains("already exists"), "case={case}: {msg}"),
+                        "read-only" => assert!(msg.contains("read-only"), "case={case}: {msg}"),
+                        _ => {}
+                    }
+                    // Original state intact on refusal.
+                    if setup == 1 || setup == 2 {
+                        assert_eq!(std::fs::read(&target).unwrap(), b"old", "case={case}");
+                    }
+                    if setup == 3 {
+                        assert!(target.is_dir(), "case={case}");
+                    }
+                    let _ = before_bytes;
+                }
+            }
+            let parent = target.parent().unwrap();
+            assert!(litter(parent).is_empty(), "litter case={case}: {:?}", litter(parent));
+        }
+        // create_exclusive_temp collision sweep.
+        let tdir = base.join("temps");
+        std::fs::create_dir_all(&tdir).unwrap();
+        for i in 0..3 {
+            std::fs::write(tdir.join(format!("stem.{i}")), "").unwrap();
+        }
+        let (p, _f) = create_exclusive_temp(&tdir, "stem").unwrap();
+        assert_eq!(p, tdir.join("stem.3"));
+        for i in 3..8 {
+            std::fs::write(tdir.join(format!("stem.{i}")), "").unwrap();
+        }
+        let err = create_exclusive_temp(&tdir, "stem").unwrap_err();
+        assert!(
+            err.to_string().contains("could not create a unique temp file after 8 attempts"),
+            "{err}"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn stat_file_differential_fuzz() {
         // stat_file differential net (cycle 679): kind/size/
         // lines derivation (binary = NUL in first 8192 bytes,
@@ -8828,8 +9012,12 @@ mod tests {
         }
         fn check(dir: &Path, rel: &str) {
             let path = dir.join(rel);
-            let got = stat_file(dir, rel);
+            // Capture metadata BEFORE stat_file reads the file:
+            // the read itself may refresh atime (relatime), and
+            // under load a second boundary can pass between
+            // creation and the check (cycle 680 flake).
             let md = std::fs::symlink_metadata(&path);
+            let got = stat_file(dir, rel);
             match (got, md) {
                 (Err(e), Err(_)) => {
                     assert!(
