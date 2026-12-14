@@ -15396,6 +15396,42 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/684 projects.
+- Marker helpers gain a differential
+  fuzz net (test-only, no production
+  change): `cap_marker` and the
+  read-disclosure markers (page EOF, line
+  EOF, line page, empty file) are
+  exact-format strings, and
+  `real_hit_count` must exclude only
+  skipped/hint accounting lines
+  (case-sensitive, trailing space
+  required). Over 1500 generated
+  count/cap/what combinations formats
+  are asserted byte-exact including zero
+  and usize::MAX edges; over 2000
+  generated line sets `real_hit_count`
+  is cross-checked against the
+  documented prefix filter including
+  near-miss prefixes (glued, uppercase,
+  leading-space). Erratum: cycle 683
+  commit landed the append-lesson net
+  under a lessons-loader title/record
+  mismatch (verified against HEAD tree;
+  both nets exist in tree, titles
+  corrected here). Result: clean — all
+  generated cases agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-683 precedent). Suites: 711
+  default / 748 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 684 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/685 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

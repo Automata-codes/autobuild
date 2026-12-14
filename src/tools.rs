@@ -8978,6 +8978,86 @@ mod tests {
     }
 
     #[test]
+    fn marker_helpers_differential_fuzz() {
+        // Marker-helper differential net (cycle 684):
+        // cap_marker and the read-disclosure markers are
+        // exact-format strings, and real_hit_count must
+        // exclude only "[skipped " / "[hint: " prefixed
+        // accounting lines (case-sensitive, space required).
+        // Generated counts/lines are cross-checked against
+        // reference restatements of the documented formats.
+        let mut state: u64 = 0x6d61_726b_6572_0731;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let whats = ["matches", "entries", "", "x y", "é matches"];
+        for _ in 0..1500 {
+            let count = (next() % 100000) as usize;
+            let cap = (next() % 1000) as usize;
+            let what = whats[(next() as usize) % whats.len()];
+            assert_eq!(
+                cap_marker(count, cap, what),
+                format!("[truncated: showing first {cap} of at least {count} {what}; narrow the search or page through results]"),
+                "cap_marker count={count} cap={cap} what={what:?}"
+            );
+            let offset = (next() % 100000) as usize;
+            assert_eq!(
+                read_page_eof_marker(offset),
+                format!("[… no characters at offset={offset} (file is empty, or offset is at/past end of file) — re-read with offset=0 to see the start …]")
+            );
+            let line = (next() % 10000) as usize;
+            let total = (next() % 10000) as usize;
+            assert_eq!(
+                read_line_eof_marker(line, total),
+                format!("[… no line {line} (file has {total} lines) — re-read with line=1 to see the start …]")
+            );
+            let shown = (next() % 20000) as usize;
+            let next_line = (next() % 10000) as usize;
+            assert_eq!(
+                read_line_page_marker(shown, next_line),
+                format!("[… {shown} chars shown; more available — read again with line={next_line} …]")
+            );
+        }
+        assert_eq!(read_empty_file_marker(), "[… file is empty (0 characters) …]");
+        assert_eq!(cap_marker(0, 0, ""), "[truncated: showing first 0 of at least 0 ; narrow the search or page through results]");
+        assert_eq!(
+            read_page_eof_marker(usize::MAX),
+            format!("[… no characters at offset={} (file is empty, or offset is at/past end of file) — re-read with offset=0 to see the start …]", usize::MAX)
+        );
+        // real_hit_count over generated line sets.
+        let line_pool = [
+            "hit one",
+            "[skipped 3 entrie(s) not shown]",
+            "[skipped]",
+            "[hint: narrow the search]",
+            "[HINT: uppercase not excluded]",
+            " [skipped leading space]",
+            "[skippedx glued]",
+            "",
+            "[truncated: showing first 5 of at least 9 matches; narrow the search or page through results]",
+            "another hit",
+        ];
+        let mut counted = 0usize;
+        for _ in 0..2000 {
+            let n = (next() % 12) as usize;
+            let lines: Vec<String> = (0..n)
+                .map(|_| line_pool[(next() as usize) % line_pool.len()].to_string())
+                .collect();
+            let want = lines
+                .iter()
+                .filter(|l| !l.starts_with("[skipped ") && !l.starts_with("[hint: "))
+                .count();
+            assert_eq!(real_hit_count(&lines), want, "lines={lines:?}");
+            counted += want;
+        }
+        assert!(counted > 1000, "barely counted: {counted}");
+        assert_eq!(real_hit_count(&[]), 0);
+    }
+
+    #[test]
     fn stat_file_differential_fuzz() {
         // stat_file differential net (cycle 679): kind/size/
         // lines derivation (binary = NUL in first 8192 bytes,
