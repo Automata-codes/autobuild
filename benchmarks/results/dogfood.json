@@ -9123,6 +9123,21 @@
       "cost_usd": 0,
       "commit": "983cc82",
       "features": "merge_official gains a mutation stress net AND a non-finite intake fix (real bug found): MergeMutationNetTests drives 600 mutated candidate merges through the real main() (exact dupes, new keys, superseding records, mutated typed and unknown/nested fields incl. NaN/Infinity), asserting refusals leave the destination byte-identical and successful merges stay strict-JSON-clean with every record re-validating, summary matching recompute_summary, and no exact duplicates. The net immediately found that non-finite floats in UNKNOWN or nested fields bypassed validate_candidate (only known numeric fields were finite-checked) and were written into official.json as Infinity/NaN tokens - invalid strict JSON in the append-only source of truth, against the module docstring guard intent. Fix: validate_candidate now recursively refuses any non-finite float anywhere in the record. Bench suites green: 89 tests; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): fix lands on fuzz+suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 633,
+      "date": "2026-12-12",
+      "project": "Kaprekar routine CLI kaprekar.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 2730,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "66825c6",
+      "features": "Cross-validator agreement net (test-only, no production change): the two record validators that claim to mirror each other (compare.load records section and merge_official.validate_candidate) now face 1200 seeded mutations on their shared typed fields (trial, resolved, token counts, patch fields, verdicts, tamper_files, timeouts, seconds/cost) driven through both gates, asserting accept/refuse agreement on every shared field, plus a separate test pinning the two known intentional asymmetries (merge refuses empty/blank agent or instance_id and non-string status; compare.load accepts both because its aggregations are type-safe there). Result: clean - no drift found on shared fields today; the net stands as regression protection against future one-sided validator edits (cycles 631/632 precedent of intake gaps). Bench suites green: 91 tests; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call, perf line 2730ms after provider retries): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

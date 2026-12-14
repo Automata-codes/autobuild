@@ -13485,6 +13485,41 @@
   re-run once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/633 projects.
+- Cross-validator agreement net
+  (test-only, no production change): the
+  two record validators that claim to
+  mirror each other (`compare.load`
+  records section and
+  `merge_official.validate_candidate`)
+  are separate implementations that can
+  drift as fields are added (the intake
+  gaps of cycles 631-632 were found in
+  exactly this seam). New
+  `CrossValidatorAgreementTests` drives
+  1200 seeded mutations on the shared
+  typed fields (trial, resolved, token
+  counts, patch fields, verdicts,
+  tamper_files, timeouts, seconds/cost)
+  through both gates, asserting
+  accept/refuse agreement on every
+  shared field, plus a separate test
+  pinning the two known intentional
+  asymmetries (merge refuses empty/blank
+  agent or instance_id and non-string
+  status; compare.load accepts both
+  because its aggregations are type-safe
+  there). Result: clean — no drift found
+  on shared fields today; the net stands
+  as regression protection against
+  future one-sided validator edits.
+  Bench suites: 91 tests green; mock
+  oracles OK then 0/2. Dogfood cycle 633
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/634 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

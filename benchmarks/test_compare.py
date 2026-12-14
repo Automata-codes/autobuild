@@ -19,6 +19,12 @@ _spec = importlib.util.spec_from_file_location(
 compare = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(compare)
 
+_spec_merge = importlib.util.spec_from_file_location(
+    "merge_official", Path(__file__).with_name("merge_official.py")
+)
+merge_official = importlib.util.module_from_spec(_spec_merge)
+_spec_merge.loader.exec_module(merge_official)
+
 
 def rec(agent, inst, resolved=False, status=None, trial=1):
     r = {"agent": agent, "instance_id": inst, "resolved": resolved, "trial": trial}
@@ -456,6 +462,105 @@ class CompareMutationNetTests(unittest.TestCase):
             self.assertTrue(0.0 <= agg["pass_rate"] <= 1.0)
         self.assertTrue(successes > 200, f"barely loaded: {successes}")
         self.assertTrue(refusals > 200, f"barely refused: {refusals}")
+
+
+class CrossValidatorAgreementTests(unittest.TestCase):
+    """Cross-validator agreement net (cycle 633): compare.py's
+    load() and merge_official.validate_candidate claim to
+    mirror each other's record field checks (both docstrings
+    say so), but they are separate implementations that can
+    drift. Mutated records on the shared typed fields must
+    be accepted by both or refused by both; the two known
+    intentional asymmetries (merge refuses empty agent /
+    instance names and non-string status, compare accepts)
+    are asserted separately."""
+
+    SHARED_FIELDS = [
+        "trial", "resolved", "prompt_tokens", "completion_tokens",
+        "total_tokens_reported", "tool_calls", "patch_bytes",
+        "reasoning_tokens", "patch", "patch_truncated",
+        "reasoning_dropped", "eval_timeout_sec", "f2p_all_passed",
+        "p2p_all_passed", "tamper_files", "p2p_total",
+        "agent_seconds", "cost_usd",
+    ]
+
+    def setUp(self):
+        import tempfile
+
+        self._old = compare.RESULTS
+        self.tmp = Path(tempfile.mkdtemp(prefix="compare-xval-"))
+        compare.RESULTS = self.tmp
+
+    def tearDown(self):
+        import shutil
+
+        compare.RESULTS = self._old
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _compare_accepts(self, records):
+        path = self.tmp / "official.json"
+        path.write_text(json.dumps({"records": records}), encoding="utf-8")
+        try:
+            compare.load("official.json")
+            return True
+        except SystemExit:
+            return False
+
+    def test_shared_field_mutations_agree(self):
+        import random
+
+        rng = random.Random(633633)
+        wrong_pool = [None, True, False, 1, 1.5, -1, "x", [], {},
+                      float("nan"), float("inf"), 0, 86401]
+        base_rec = {
+            "agent": "autobuild", "instance_id": "x-1", "trial": 1,
+            "resolved": True, "status": "ok",
+            "prompt_tokens": 10, "completion_tokens": 5,
+            "total_tokens_reported": 15, "tool_calls": 2,
+            "patch_bytes": 30, "reasoning_tokens": 0,
+            "patch": "diff", "patch_truncated": False,
+            "reasoning_dropped": False, "eval_timeout_sec": 900,
+            "f2p_all_passed": True, "p2p_all_passed": None,
+            "tamper_files": [], "p2p_total": 50,
+            "agent_seconds": 1.5, "cost_usd": 0.25,
+        }
+        both_accept = both_refuse = 0
+        for _ in range(1200):
+            rec = dict(base_rec)
+            field = rng.choice(self.SHARED_FIELDS)
+            if rng.random() < 0.15:
+                rec.pop(field, None)
+            else:
+                rec[field] = rng.choice(wrong_pool)
+            merge_ok = merge_official.validate_candidate(rec) is None
+            compare_ok = self._compare_accepts([rec])
+            self.assertEqual(
+                merge_ok, compare_ok,
+                f"validators disagree on {field}={rec.get(field)!r}: "
+                f"merge_accepts={merge_ok} compare_accepts={compare_ok}",
+            )
+            if merge_ok:
+                both_accept += 1
+            else:
+                both_refuse += 1
+        self.assertTrue(both_accept > 50, f"barely accepted: {both_accept}")
+        self.assertTrue(both_refuse > 50, f"barely refused: {both_refuse}")
+
+    def test_merge_stricter_asymmetries_are_intentional(self):
+        # Documented asymmetries: merge refuses empty/blank
+        # agent or instance_id and non-string status;
+        # compare.load accepts both (its aggregations are
+        # type-safe on those fields).
+        for extra in [
+            {"agent": ""}, {"agent": "  "}, {"instance_id": ""},
+            {"status": 123}, {"status": None},
+        ]:
+            rec = {"agent": "autobuild", "instance_id": "x-1",
+                   "trial": 1, "resolved": True}
+            rec.update(extra)
+            self.assertIsNotNone(
+                merge_official.validate_candidate(rec), repr(extra))
+            self.assertTrue(self._compare_accepts([rec]), repr(extra))
 
 
 if __name__ == "__main__":
