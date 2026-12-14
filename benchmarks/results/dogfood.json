@@ -8823,6 +8823,21 @@
       "cost_usd": 0,
       "commit": "0d68e3e",
       "features": "list_files gains samefile filter: optional samefile (workspace-relative reference path resolved once via resolve_inside like cycle 599 newer_than) keeping only entries whose own device+inode equal the reference own symlink_metadata dev+ino (the find -samefile sense, own-metadata form), on agent+MCP list via typed_string_arg plus samefile=<path> token on the direct grammar (empty value fails by name; missing reference refuses by name at the seam), applied after writable_only with a twenty-third exact count in list_files_capped_filtered and a shared list_samefile_marker disclosure. Schema property, description, and /tools syntax updated. Tests list_samefile_option, list_files_samefile_argument, list_samefile_tool, direct_list_samefile_token RED->GREEN (targeted list suite 110 passed; one test-expectation fix: skipped count is 3 including the sub directory). Suites green: 604 default / 639 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 613,
+      "date": "2026-12-12",
+      "project": "Greedy word-wrap CLI wrap.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 33,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "501e6fe",
+      "features": "list_files gains minimum-depth filter: optional min_depth (workspace-relative depth at least n, root children depth 1, the find -mindepth sense) on agent+MCP list via invalid_u64_arg plus min_depth=<n> token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after samefile with a twenty-fourth exact count in list_files_capped_filtered and a shared list_min_depth_marker disclosure; entry depth is the component count of the workspace-relative path (walk already produces workspace-rooted paths, so no walk change), and min_depth beyond the max depth refuses by name at the seam like the other conflict validations. Schema property, description, and /tools syntax updated. Tests list_min_depth_option, list_files_min_depth_argument, list_min_depth_tool, direct_list_min_depth_token RED->GREEN (targeted list suite 114 passed). Suites green: 608 default / 643 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

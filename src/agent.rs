@@ -441,8 +441,10 @@ impl<'a> Agent<'a> {
         let mut list_group_err: Option<String> = None;
         let mut list_inum: Option<u64> = None;
         let mut list_inum_err: Option<String> = None;
+        let mut list_min_depth: Option<u64> = None;
+        let mut list_min_depth_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..40 {
+        for _ in 0..42 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -978,6 +980,28 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_min_depth.is_none() && list_min_depth_err.is_none() {
+                if let Some(v) = last.strip_prefix("min_depth=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    if !v.is_empty() && v.len() <= 19 && v.chars().all(|c| c.is_ascii_digit()) {
+                        list_min_depth = v.parse::<u64>().ok();
+                        if list_min_depth.is_none() {
+                            list_min_depth_err = Some(format!(
+                                "invalid min_depth value {v:?} (expected min_depth=<depth>)"
+                            ));
+                        }
+                    } else {
+                        list_min_depth_err = Some(format!(
+                            "invalid min_depth value {v:?} (expected min_depth=<depth>)"
+                        ));
+                    }
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -1043,6 +1067,8 @@ impl<'a> Agent<'a> {
             || list_group_err.is_some()
             || list_inum.is_some()
             || list_inum_err.is_some()
+            || list_min_depth.is_some()
+            || list_min_depth_err.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -1173,6 +1199,8 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_inum_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_min_depth_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_readable_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_writable_err {
@@ -1185,9 +1213,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum, list_readable_only.unwrap_or(false), list_writable_only.unwrap_or(false), list_samefile.as_deref()) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum, list_readable_only.unwrap_or(false), list_writable_only.unwrap_or(false), list_samefile.as_deref(), list_min_depth) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -1327,6 +1355,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_samefile_marker(list_samefile.as_deref(), samefile_skipped)
+                        ));
+                    }
+                    if min_depth_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_min_depth_marker(list_min_depth, min_depth_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -3219,7 +3253,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -3400,6 +3434,12 @@ impl<'a> Agent<'a> {
                         "inum",
                         "{\"inum\":1704923}",
                     )?;
+                    let min_depth = invalid_u64_arg(
+                        args,
+                        "list_files",
+                        "min_depth",
+                        "{\"min_depth\":2}",
+                    )?;
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let depth_opt = if let Some(d) = depth {
@@ -3409,7 +3449,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -3438,6 +3478,7 @@ impl<'a> Agent<'a> {
                             readable_only,
                             writable_only,
                             samefile.as_deref(),
+                            min_depth,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -3573,6 +3614,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_samefile_marker(samefile.as_deref(), samefile_skipped)
+                        ));
+                    }
+                    if min_depth_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_min_depth_marker(min_depth, min_depth_skipped)
                         ));
                     }
                     Ok(body)
@@ -11400,6 +11447,38 @@ mod tests {
     }
 
     #[test]
+    fn list_files_min_depth_argument() {
+        // Minimum-depth listing (cycle 613): min_depth
+        // keeps only entries at depth at least n with
+        // disclosure; wrong-typed values refuse.
+        let dir = std::env::temp_dir().join(format!("ab-listmindepthagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        std::fs::write(dir.join("sub/inner.txt"), "x").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"min_depth":2}"#), true, &mut cache);
+        assert!(out.contains("inner.txt"), "min_depth kept missing:\n{out}");
+        assert!(!out.contains("a.txt"), "min_depth leaked shallow file:\n{out}");
+        assert!(out.contains("shallower than depth"), "min_depth exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"min_depth":"2"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: min_depth"), "wrong-type min_depth not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_links_argument() {
         // Hardlink-count listing (cycle 585): min_links
         // keeps entries at or above the link-count bound
@@ -14916,6 +14995,38 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("samefile"),
             "direct samefile= summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_min_depth_token() {
+        // Direct-grammar min-depth parity for list (cycle
+        // 613): trailing min_depth=<n> scopes to entries
+        // at depth at least n; malformed values fail by
+        // name.
+        let dir = std::env::temp_dir().join(format!("ab-listdirectmindepth-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        std::fs::write(dir.join("sub/inner.txt"), "x").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list min_depth=2", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("inner.txt"), "direct min_depth kept missing:\n{out}");
+        assert!(!out.contains("a.txt"), "direct min_depth leaked shallow file:\n{out}");
+        assert!(out.contains("shallower than depth"), "direct min_depth exclusion undisclosed:\n{out}");
+        let r = agent.run("list min_depth=x", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("min_depth"),
+            "direct min_depth=x summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

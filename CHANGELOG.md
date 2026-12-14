@@ -12695,6 +12695,48 @@
   valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/613 projects.
+- `list_files` gains minimum-depth
+  filter: mapped from `find -mindepth`
+  (GNU findutils manual via the configured
+  websearch; verified locally: `-mindepth
+  2` keeps depth-2-and-deeper entries,
+  `-mindepth 3` only the deepest). Agent
+  and MCP list now accept `min_depth`
+  (via `invalid_u64_arg`) and the direct
+  grammar a `min_depth=<n>` token (any
+  order with the existing list tokens;
+  malformed values fail by name): entries
+  whose workspace-relative depth (root
+  children are depth 1) is below n are
+  skipped after `samefile` with a
+  twenty-fourth exact count in
+  `list_files_capped_filtered` and a
+  shared `list_min_depth_marker`
+  disclosure. Entry depth is the
+  component count of the
+  workspace-relative path — the walk
+  already yields workspace-rooted paths,
+  so no walk change is needed — and
+  `min_depth` beyond the max `depth`
+  refuses by name at the seam like the
+  other conflict validations. Schema
+  property, description, and `/tools`
+  syntax updated. Tests
+  `list_min_depth_option`,
+  `list_files_min_depth_argument`,
+  `list_min_depth_tool`, and
+  `direct_list_min_depth_token`
+  RED->GREEN (targeted list suite 114
+  passed). Suites: 608 default / 643 http
+  green; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 613
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): code lands on unit-suite
+  evidence; dogfood must be re-run once a
+  valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/614 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
