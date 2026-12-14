@@ -14561,6 +14561,47 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/662 projects.
+- Display helpers gain a differential
+  fuzz net (test-only, no production
+  change): `clip_display_line`,
+  `bounded_display_lines`,
+  `strip_terminal_controls` and
+  `redact_url_credentials` were
+  hand-spot-checked only. Over 2000
+  generated strings (C0 and C1 controls,
+  ESC, unicode, newlines/tabs) the
+  strip/clip/bounded helpers are
+  cross-checked against reference
+  restatements including max-clamp-to-3
+  line bounding and exact elision
+  markers; structured line counts 0..40
+  across bounds 0..10 pin head/tail
+  splits; over 1500 generated URLs
+  (scheme/userinfo/host/query/filler
+  shapes, sensitive and benign keys,
+  fragments, empty pairs)
+  `redact_url_credentials` is
+  cross-checked against a reference
+  model and asserted never to leak
+  password or sensitive values under a
+  scheme. One invariant scoping during
+  development (userinfo redaction
+  applies only under a scheme separator,
+  matching the documented behavior).
+  Result: clean — all generated cases
+  agreed. Kept as regression protection
+  (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-661 precedent). Suites: 689
+  default / 726 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 662 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/663 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

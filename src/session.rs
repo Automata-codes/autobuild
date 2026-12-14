@@ -1367,6 +1367,172 @@ mod tests {
     }
 
     #[test]
+    fn display_helpers_differential_fuzz() {
+        // Display-helper differential net (cycle 662):
+        // clip_display_line, bounded_display_lines,
+        // strip_terminal_controls and redact_url_credentials
+        // were hand-spot-checked; generated shapes (control
+        // characters, boundary line counts, credentialed
+        // URLs with sensitive and benign query keys) are
+        // cross-checked against reference restatements of
+        // the documented rules, plus the invariant that no
+        // sensitive value survives redaction.
+        fn strip_ref(s: &str) -> String {
+            s.chars()
+                .filter(|c| *c == '\n' || *c == '\t' || !c.is_control())
+                .collect()
+        }
+        fn clip_ref(s: &str, max_chars: usize) -> String {
+            let s = strip_ref(s);
+            let count = s.chars().count();
+            if count <= max_chars {
+                s
+            } else {
+                let kept: String = s.chars().take(max_chars).collect();
+                format!("{kept}… (+{} chars)", count - max_chars)
+            }
+        }
+        fn bounded_ref(text: &str, max: usize) -> Vec<String> {
+            let max = max.max(3);
+            let lines: Vec<&str> = text.lines().collect();
+            if lines.len() <= max {
+                return lines.iter().map(|s| s.to_string()).collect();
+            }
+            let head = max / 2;
+            let tail = max - head - 1;
+            let omitted = lines.len() - head - tail;
+            let mut out: Vec<String> =
+                lines[..head].iter().map(|s| s.to_string()).collect();
+            out.push(format!("… ({omitted} lines elided in display)"));
+            out.extend(lines[lines.len() - tail..].iter().map(|s| s.to_string()));
+            out
+        }
+        const SENSITIVE: [&str; 10] = [
+            "api_key", "apikey", "key", "token", "access_token", "password",
+            "passwd", "secret", "auth", "authorization",
+        ];
+        fn redact_ref(url: &str) -> String {
+            let mut out = url.to_string();
+            if let Some(scheme_end) = out.find("://") {
+                let auth_start = scheme_end + 3;
+                let auth_end = out[auth_start..]
+                    .find(|c| c == '/' || c == '?' || c == '#')
+                    .map(|i| auth_start + i)
+                    .unwrap_or(out.len());
+                if let Some(at) = out[auth_start..auth_end].rfind('@') {
+                    let at = auth_start + at;
+                    if let Some(colon) = out[auth_start..at].find(':') {
+                        out.replace_range(auth_start + colon + 1..at, "***");
+                    }
+                }
+            }
+            if let Some(q) = out.find('?') {
+                let (head, rest) = out.split_at(q + 1);
+                let (query, frag) = match rest.find('#') {
+                    Some(h) => (&rest[..h], &rest[h..]),
+                    None => (rest, ""),
+                };
+                let redacted: Vec<String> = query
+                    .split('&')
+                    .map(|pair| {
+                        let key = pair.split('=').next().unwrap_or(pair);
+                        let lk = key.to_ascii_lowercase();
+                        if pair.contains('=') && SENSITIVE.contains(&lk.as_str()) {
+                            format!("{key}=***")
+                        } else {
+                            pair.to_string()
+                        }
+                    })
+                    .collect();
+                out = format!("{head}{}{frag}", redacted.join("&"));
+            }
+            out
+        }
+        let mut state: u64 = 0x6469_7370_6c61_7931;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let char_pool: Vec<char> = {
+            let mut v: Vec<char> = "abé𝄞 \t\n".chars().collect();
+            v.extend((0u8..32).map(char::from));
+            v.push('\u{7f}');
+            v.push('\u{85}');
+            v.push('\u{9b}');
+            v
+        };
+        for _ in 0..2000 {
+            let n = (next() % 300) as usize;
+            let s: String = (0..n)
+                .map(|_| char_pool[(next() as usize) % char_pool.len()])
+                .collect();
+            assert_eq!(strip_terminal_controls(&s), strip_ref(&s), "strip len={n}");
+            let maxc = [0usize, 1, 5, 200][(next() as usize) % 4];
+            assert_eq!(clip_display_line(&s, maxc), clip_ref(&s, maxc), "clip max={maxc}");
+            let maxl = (next() % 12) as usize;
+            assert_eq!(
+                bounded_display_lines(&s, maxl),
+                bounded_ref(&s, maxl),
+                "bounded max={maxl}"
+            );
+        }
+        // Structured line counts around every small bound.
+        for total in 0..40usize {
+            let text: Vec<String> = (0..total).map(|i| format!("line{i}")).collect();
+            let joined = text.join("\n");
+            for maxl in 0..10usize {
+                assert_eq!(bounded_display_lines(&joined, maxl), bounded_ref(&joined, maxl));
+            }
+            let with_nl = format!("{joined}\n");
+            assert_eq!(bounded_display_lines(&with_nl, 3), bounded_ref(&with_nl, 3));
+        }
+        // URL redaction over generated shapes + invariant.
+        let schemes = ["https://", "http://", "", "ftp://"];
+        let userinfos = [
+            "user:s3cr3tpass@", "user@", "user:@", ":s3cr3tpass@",
+            "us@er:s3cr3tpass@", "user:p:ss@", "",
+        ];
+        let hosts = ["example.com", "h:8080"];
+        let queries = [
+            "api_key=TOPSECRET&x=1",
+            "x=1&Token=TOPSECRET&y=2",
+            "password=TOPSECRET",
+            "key=TOPSECRET&ok=visible",
+            "auth=TOPSECRET#frag",
+            "noequals&api_key",
+            "api_key=",
+            "a=1&&secret=TOPSECRET&",
+            "",
+        ];
+        let mut redacted_cases = 0usize;
+        for _ in 0..1500 {
+            let mut url = String::new();
+            url.push_str(schemes[(next() as usize) % schemes.len()]);
+            url.push_str(userinfos[(next() as usize) % userinfos.len()]);
+            url.push_str(hosts[(next() as usize) % hosts.len()]);
+            if next() % 3 != 0 {
+                url.push_str("/path");
+            }
+            if next() % 4 != 0 {
+                url.push('?');
+                url.push_str(queries[(next() as usize) % queries.len()]);
+            }
+            let got = redact_url_credentials(&url);
+            assert_eq!(got, redact_ref(&url), "url={url:?}");
+            if url.contains("://") {
+                assert!(!got.contains("s3cr3tpass"), "password survived: {url:?} -> {got:?}");
+            }
+            assert!(!got.contains("TOPSECRET"), "secret survived: {url:?} -> {got:?}");
+            if got != url {
+                redacted_cases += 1;
+            }
+        }
+        assert!(redacted_cases > 300, "barely redacted: {redacted_cases}");
+    }
+
+    #[test]
     fn slash_dispatch_differential_fuzz() {
         // Slash differential net (cycle 661): suggest_command
         // (edit-distance <= 2 over the command table, tokens
