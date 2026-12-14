@@ -312,7 +312,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath", "ilname", "anewer", "cnewer", "min_atime", "max_atime", "min_ctime", "max_ctime", "bnewer", "min_btime", "max_btime", "min_used_days", "max_used_days"],
+        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath", "ilname", "anewer", "cnewer", "min_atime", "max_atime", "min_ctime", "max_ctime", "bnewer", "min_btime", "max_btime", "min_used_days", "max_used_days", "max_links"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_stat" => &["path"],
         "autobuild_write" => &["path", "content", "create_only"],
@@ -455,6 +455,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "autobuild_list",
                 "min_links",
                 "{\"min_links\":2}",
+            )?;
+            let max_links = invalid_u64_arg(
+                args,
+                "autobuild_list",
+                "max_links",
+                "{\"max_links\":2}",
             )?;
             let mode = octal_arg(args, "autobuild_list", "mode")?;
             let mode_any = octal_arg(args, "autobuild_list", "mode_any")?;
@@ -647,6 +653,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                     max_btime,
                     min_used_days,
                     max_used_days,
+                    max_links,
                 )
                 .map_err(|e| e.to_string())?;
             let mut body = if f.is_empty() {
@@ -721,7 +728,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             if links_skipped > 0 {
                 body.push_str(&format!(
                     "\n{}",
-                    crate::tools::list_links_marker(min_links, links_skipped)
+                    crate::tools::list_links_marker(min_links, max_links, links_skipped)
                 ));
             }
             if mode_skipped > 0 {
@@ -3879,6 +3886,29 @@ mod tests {
         assert!(r.contains("two.txt"), "{r}");
         assert!(!r.contains("neg.txt"), "{r}");
         assert!(r.contains("outside used-days range"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_max_links_tool() {
+        // MCP parity for maximum hardlink count (cycle
+        // 637): only entries with link count at most the
+        // bound.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listmaxlinks-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        std::fs::hard_link(dir.join("a.txt"), dir.join("b.txt")).unwrap();
+        std::fs::write(dir.join("solo.txt"), "x").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"max_links":1}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("solo.txt"), "{r}");
+        assert!(!r.contains("a.txt"), "{r}");
         assert!(!r.contains("\"isError\":true"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }

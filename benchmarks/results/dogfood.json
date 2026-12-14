@@ -9183,6 +9183,21 @@
       "cost_usd": 0,
       "commit": "3928518",
       "features": "Read windows gain a differential fuzz net (test-only, no production change): the streaming read_window_capped decoder backs char-offset paging, 1-based line windows and tail windows, but had only hand cases per mode. New test read_windows_differential_fuzz cross-checks all three public entry points (read_range_capped, read_line_range_capped, read_line_tail_capped) against an independent whole-content reference model over 60 generated valid-UTF-8 contents (random lines with unicode and astral chars, missing trailing newline, empty files, one >8KiB line straddling chunk refills) with 2400 random windows, asserting exact text, has_more, total-lines and tail start-line agreement. Malformed UTF-8 is excluded by design (streaming boundaries there are documented approximate). Result: clean - streaming and reference agreed on all 2400 windows. Net kept as regression protection (cycles 604/605/610/611/623/626/627/633/634 precedent). Suites green: 665 default / 700 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 637,
+      "date": "2026-12-12",
+      "project": "Prime sieve CLI sieve.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 1151,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "75fff12",
+      "features": "list_files gains maximum hardlink-count filter: optional max_links (at most the bound, the find -links range sense pairing cycle 585 min_links like the size pair) on agent+MCP list via invalid_u64_arg plus max_links=<n> token on the direct grammar (any order with existing list tokens, malformed values fail by name, inverted min/max ranges refuse by name at the seam), applied after min_links sharing the existing links_skipped counter (no new tuple element; marker signature extended to (min, max, count) with outside-range wording for the both-bounds case while preserving the legacy fewer-than wording for min-only). Schema property, description, and /tools syntax updated. Tests list_max_links_option, list_files_max_links_argument, list_max_links_tool, direct_list_max_links_token RED->GREEN (targeted list suite 170 passed). Suites green: 669 default / 704 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

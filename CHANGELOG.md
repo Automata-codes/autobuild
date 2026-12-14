@@ -13635,6 +13635,44 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/637 projects.
+- `list_files` gains maximum hardlink
+  filter: mapped from `find -links`
+  (GNU findutils manual, verified via
+  the system man page and live runs:
+  exact-count and greater-than forms).
+  Agent and MCP list now accept
+  `max_links` (via `invalid_u64_arg`)
+  and the direct grammar a
+  `max_links=<n>` token (any order with
+  the existing list tokens; malformed
+  values fail by name, inverted ranges
+  refuse by name at the seam): only
+  entries whose hardlink count is at
+  most the bound are kept — applied
+  after `min_links` sharing the existing
+  `links_skipped` counter (no new tuple
+  element), with `list_links_marker`
+  extended to `(min, max, count)`
+  (outside-range wording for the
+  both-bounds case, legacy fewer-than
+  wording preserved for min-only).
+  Schema property, description, and
+  `/tools` syntax updated. Tests
+  `list_max_links_option`,
+  `list_files_max_links_argument`,
+  `list_max_links_tool`, and
+  `direct_list_max_links_token`
+  RED->GREEN (targeted list suite 170
+  passed). Suites: 669 default / 704
+  http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 637 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): code lands on
+  unit-suite evidence; dogfood must be
+  re-run once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/638 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
