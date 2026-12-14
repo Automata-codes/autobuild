@@ -435,6 +435,8 @@ impl<'a> Agent<'a> {
         let mut list_mode_all_err: Option<String> = None;
         let mut list_newer_than: Option<String> = None;
         let mut list_newer_err: Option<String> = None;
+        let mut list_anewer: Option<String> = None;
+        let mut list_anewer_err: Option<String> = None;
         let mut list_samefile: Option<String> = None;
         let mut list_samefile_err: Option<String> = None;
         let mut list_lname: Option<String> = None;
@@ -456,7 +458,7 @@ impl<'a> Agent<'a> {
         let mut list_min_depth: Option<u64> = None;
         let mut list_min_depth_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..54 {
+        for _ in 0..56 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -937,6 +939,23 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_anewer.is_none() && list_anewer_err.is_none() {
+                if let Some(v) = last.strip_prefix("anewer=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    if v.is_empty() {
+                        list_anewer_err = Some(format!(
+                            "invalid anewer value {v:?} (expected anewer=<path>)"
+                        ));
+                    } else {
+                        list_anewer = Some(v.to_string());
+                    }
+                    continue;
+                }
+            }
             if list_samefile.is_none() && list_samefile_err.is_none() {
                 if let Some(v) = last.strip_prefix("samefile=") {
                     list_path_part = if head.is_empty() {
@@ -1186,6 +1205,8 @@ impl<'a> Agent<'a> {
             || list_mode_all_err.is_some()
             || list_newer_than.is_some()
             || list_newer_err.is_some()
+            || list_anewer.is_some()
+            || list_anewer_err.is_some()
             || list_samefile.is_some()
             || list_samefile_err.is_some()
             || list_lname.is_some()
@@ -1328,6 +1349,8 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_newer_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_anewer_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_samefile_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_lname_err {
@@ -1362,9 +1385,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum, list_readable_only.unwrap_or(false), list_writable_only.unwrap_or(false), list_samefile.as_deref(), list_min_depth, list_lname.as_deref(), list_symlinks_only.unwrap_or(false), list_iname.as_deref(), list_relpath.as_deref(), list_ipath.as_deref(), list_ilname.as_deref()) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum, list_readable_only.unwrap_or(false), list_writable_only.unwrap_or(false), list_samefile.as_deref(), list_min_depth, list_lname.as_deref(), list_symlinks_only.unwrap_or(false), list_iname.as_deref(), list_relpath.as_deref(), list_ipath.as_deref(), list_ilname.as_deref(), list_anewer.as_deref()) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -1546,6 +1569,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_ilname_marker(list_ilname.as_deref(), ilname_skipped)
+                        ));
+                    }
+                    if anewer_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_anewer_marker(list_anewer.as_deref(), anewer_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -3438,7 +3467,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath", "ilname"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath", "ilname", "anewer"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -3601,6 +3630,12 @@ impl<'a> Agent<'a> {
                         "newer_than",
                         "{\"newer_than\":\"marker.txt\"}",
                     )?;
+                    let anewer = typed_string_arg(
+                        args,
+                        "list_files",
+                        "anewer",
+                        "{\"anewer\":\"marker.txt\"}",
+                    )?;
                     let samefile = typed_string_arg(
                         args,
                         "list_files",
@@ -3670,7 +3705,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -3706,6 +3741,7 @@ impl<'a> Agent<'a> {
                             relpath.as_deref(),
                             ipath.as_deref(),
                             ilname.as_deref(),
+                            anewer.as_deref(),
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -3883,6 +3919,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_ilname_marker(ilname.as_deref(), ilname_skipped)
+                        ));
+                    }
+                    if anewer_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_anewer_marker(anewer.as_deref(), anewer_skipped)
                         ));
                     }
                     Ok(body)
@@ -11947,6 +11989,51 @@ mod tests {
     }
 
     #[test]
+    fn list_files_anewer_argument() {
+        // Access-time listing (cycle 620): anewer keeps
+        // only entries accessed strictly after the
+        // reference atime with disclosure; wrong-typed
+        // values refuse.
+        fn set_atime(path: &std::path::Path, secs: u64) {
+            let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            f.set_times(
+                std::fs::FileTimes::new()
+                    .set_accessed(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs)),
+            )
+            .unwrap();
+        }
+        let dir = std::env::temp_dir().join(format!("ab-listaneweragent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ref.txt"), "x").unwrap();
+        std::fs::write(dir.join("new.txt"), "x").unwrap();
+        std::fs::write(dir.join("old.txt"), "x").unwrap();
+        set_atime(&dir.join("ref.txt"), 1_700_000_000);
+        set_atime(&dir.join("new.txt"), 1_700_000_100);
+        set_atime(&dir.join("old.txt"), 1_699_999_900);
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"anewer":"ref.txt"}"#), true, &mut cache);
+        assert!(out.contains("new.txt"), "anewer kept missing:\n{out}");
+        assert!(!out.lines().any(|l| l.ends_with("old.txt")), "anewer leaked older file:\n{out}");
+        assert!(out.contains("not accessed after"), "anewer exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"anewer":123}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: anewer"), "wrong-type anewer not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_links_argument() {
         // Hardlink-count listing (cycle 585): min_links
         // keeps entries at or above the link-count bound
@@ -15690,6 +15777,50 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("ilname"),
             "direct ilname= summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_anewer_token() {
+        // Direct-grammar access-time parity for list
+        // (cycle 620): trailing anewer=<path> scopes to
+        // entries accessed strictly after the reference
+        // atime; empty values fail by name.
+        fn set_atime(path: &std::path::Path, secs: u64) {
+            let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            f.set_times(
+                std::fs::FileTimes::new()
+                    .set_accessed(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs)),
+            )
+            .unwrap();
+        }
+        let dir = std::env::temp_dir().join(format!("ab-listdirectanewer-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ref.txt"), "x").unwrap();
+        std::fs::write(dir.join("new.txt"), "x").unwrap();
+        std::fs::write(dir.join("old.txt"), "x").unwrap();
+        set_atime(&dir.join("ref.txt"), 1_700_000_000);
+        set_atime(&dir.join("new.txt"), 1_700_000_100);
+        set_atime(&dir.join("old.txt"), 1_699_999_900);
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list anewer=ref.txt", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("new.txt"), "direct anewer kept missing:\n{out}");
+        assert!(!out.lines().any(|l| l.ends_with("old.txt")), "direct anewer leaked older file:\n{out}");
+        assert!(out.contains("not accessed after"), "direct anewer exclusion undisclosed:\n{out}");
+        let r = agent.run("list anewer=", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("anewer"),
+            "direct anewer= summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

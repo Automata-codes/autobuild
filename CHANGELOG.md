@@ -12972,6 +12972,49 @@
   re-run once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/620 projects.
+- `list_files` gains access-time
+  reference filter: mapped from
+  `find -anewer` (GNU findutils manual,
+  verified locally with the system man
+  page and live runs: only the file with
+  atime strictly after the reference
+  matches). Agent and MCP list now accept
+  `anewer` (a workspace-relative
+  reference path via `typed_string_arg`)
+  and the direct grammar an
+  `anewer=<path>` token (any order with
+  the existing list tokens; empty values
+  fail by name, a missing reference
+  refuses by name at the seam): the
+  reference is resolved once through
+  `resolve_inside` like cycle 599's
+  `newer_than`, and entries are kept only
+  when their own `accessed()` time is
+  strictly after the reference's own
+  atime — applied after `newer_than`
+  with a thirty-first exact count in
+  `list_files_capped_filtered` and a
+  shared `list_anewer_marker`
+  disclosure; entry atime is read only
+  when the filter is set. Schema
+  property, description, and `/tools`
+  syntax updated. Tests
+  `list_anewer_option`,
+  `list_files_anewer_argument`,
+  `list_anewer_tool`, and
+  `direct_list_anewer_token` RED->GREEN
+  (targeted list suite 142 passed; atime
+  fixtures set via `File::set_times`).
+  Suites: 636 default / 671 http green;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 620 recorded
+  as FAIL on infrastructure again
+  (expired key, 401 before any tool
+  call): code lands on unit-suite
+  evidence; dogfood must be re-run once a
+  valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/621 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
