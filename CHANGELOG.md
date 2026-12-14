@@ -17468,6 +17468,46 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/743 projects.
+- REPL splash store-label variants gain
+  pin tests (test-only, no production
+  change): startup splash prints the
+  session-store line only when
+  .autobuild exists (clean count,
+  blocked-store wording instead of a
+  misleading zero, or the 16MiB-capped
+  lower-bound disclosure); the loop-level
+  surfaces were unpinned (slash dispatch
+  and doctor composition were netted at
+  unit level). Pinned end-to-end through
+  run_session_io on an empty cursor: no
+  .autobuild prints no store label;
+  empty store prints 0 entr(ies); three
+  appended entries print 3 entr(ies); a
+  symlinked session file prints the
+  blocked/resume-disabled label; a
+  >16MiB transcript prints the
+  capped-count label with the
+  first-16MiB-counted disclosure
+  (expected count taken from
+  count_capped itself). One test-harness
+  fix in the new net (inserted test
+  initially lost its #[test] attribute
+  in the edit anchor; restored,
+  neighbouring broken-writer test
+  verified still collected). Result:
+  clean — all pins agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-742 precedent). Suites: 740
+  default / 777 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 743 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/744 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

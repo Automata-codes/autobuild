@@ -1252,6 +1252,74 @@ mod tests {
     }
 
     #[test]
+    fn repl_splash_store_label_pins() {
+        // Splash store-label pins (cycle 743): the startup
+        // session line appears only when .autobuild exists;
+        // a blocked store says blocked (not a misleading 0),
+        // a normal store shows the capped-scan count, and a
+        // store past the 16MiB counting cap shows the lower
+        // bound with the first-16MiB-counted disclosure.
+        fn splash_output(workspace: &std::path::Path) -> String {
+            let mut cfg = Config::default();
+            cfg.workspace = workspace.to_path_buf();
+            let mut input = std::io::Cursor::new(Vec::new());
+            let mut out: Vec<u8> = Vec::new();
+            run_session_io(&mut input, &mut out, &cfg, false);
+            String::from_utf8_lossy(&out).into_owned()
+        }
+        let base = std::env::temp_dir().join(format!("ab-splash-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        // No .autobuild: no store label at all.
+        let text = splash_output(&base);
+        assert!(!text.contains("session store:"), "{text}");
+        // .autobuild present, empty store: zero count.
+        std::fs::create_dir_all(base.join(".autobuild")).unwrap();
+        let text = splash_output(&base);
+        assert!(text.contains("session store: 0 entr(ies) on disk"), "{text}");
+        // Three entries.
+        let store = crate::session_store::SessionStore::new(&base);
+        store.append("user", "one").unwrap();
+        store.append("assistant", "two").unwrap();
+        store.append("user", "three").unwrap();
+        let text = splash_output(&base);
+        assert!(text.contains("session store: 3 entr(ies) on disk"), "{text}");
+        // Blocked store (symlinked session file): blocked
+        // label, never a zero count.
+        #[cfg(unix)]
+        {
+            let sdir = base.join(".autobuild").join("sessions");
+            let file = sdir.join("session.jsonl");
+            std::fs::write(sdir.join("real.jsonl"), "{}\n").unwrap();
+            let _ = std::fs::remove_file(&file);
+            std::os::unix::fs::symlink(sdir.join("real.jsonl"), &file).unwrap();
+            let text = splash_output(&base);
+            assert!(
+                text.contains("session store: blocked (symlinked, non-regular, or unreadable path); resume disabled"),
+                "{text}");
+            let _ = std::fs::remove_file(&file);
+        }
+        // Capped count: >16MiB of valid entries; label shows
+        // the capped lower bound with its disclosure.
+        let big_dir = base.join(".autobuild").join("sessions");
+        std::fs::create_dir_all(&big_dir).unwrap();
+        let line = "{\"role\":\"user\",\"content\":\"0123456789abcdef\"}\n";
+        let mut content = String::new();
+        while content.len() <= 16 * 1024 * 1024 + 1024 {
+            content.push_str(line);
+        }
+        std::fs::write(big_dir.join("session.jsonl"), &content).unwrap();
+        let (n, capped) = store.count_capped(16 * 1024 * 1024);
+        assert!(capped, "fixture must exceed the counting cap");
+        let text = splash_output(&base);
+        assert!(
+            text.contains(&format!(
+                "session store: {n}+ entr(ies) on disk (first 16MiB counted)")),
+            "{text}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn run_session_io_survives_broken_writer() {
         // The REPL loop's own println!/print! sites (splash,
         // prompt, slash commands, frames) panicked on EPIPE like
