@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""End-to-end tests for scripts/sweep.py (cycle 713).
+
+The sweep is the brand/originality guard for the product
+surface: upstream names must never survive in shipped code,
+copy or assets, and every scanning failure must fail closed
+(SWEEP INCOMPLETE / FAILED exit 1) rather than print CLEAN
+over unscanned entries. These tests run the real script as
+a subprocess against planted temp trees.
+"""
+
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SWEEP = Path(__file__).resolve().parent.parent / "scripts" / "sweep.py"
+
+
+class SweepEndToEndTests(unittest.TestCase):
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sweep-test-"))
+        self.root = self.tmp / "tree"
+        self.root.mkdir()
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_sweep(self):
+        proc = subprocess.run(
+            [sys.executable, str(SWEEP), str(self.root)],
+            capture_output=True, text=True, timeout=120,
+        )
+        return proc.returncode, proc.stdout + proc.stderr
+
+    def write(self, rel, data):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(data, bytes):
+            p.write_bytes(data)
+        else:
+            p.write_text(data, encoding="utf-8")
+        return p
+
+    def test_empty_and_clean_trees_pass(self):
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 0, out)
+        self.assertIn("SWEEP CLEAN", out)
+        self.write("src/main.rs", "fn main() { println!(\"hello\"); }\n")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 0, out)
+
+    def test_banned_terms_fail_by_name_case_insensitive(self):
+        self.write("src/a.rs", "powered by Codex\n")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP FAILED", out)
+        self.assertIn("a.rs", out)
+        self.assertIn("codex", out)
+        self.write("src/a.rs", "OPENAI stuff\n")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("openai", out)
+        self.write("src/a.rs", "see chatgpt.com/codex/cli\n")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("chatgpt.com/codex", out)
+
+    def test_banned_term_split_by_invalid_bytes_still_hits(self):
+        # decode(errors="ignore") drops the bad byte, joining
+        # "cod" + "ex" into a hit rather than hiding it.
+        self.write("bin.dat", b"xxcod\xffexyy")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("bin.dat", out)
+
+    def test_skipped_dirs_and_files_never_flag(self):
+        for rel in ("docs/notes.md", "benchmarks/eval.py",
+                    "target/build/out.rs", "node_modules/pkg/index.js",
+                    "official-work/x.txt", ".git/config",
+                    "NOTICE", "sub/NOTICE", "sub/sweep.py",
+                    "deep/target/nested.rs"):
+            self.write(rel, "codex openai chatgpt.com/codex\n")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 0, out)
+
+    def test_fifo_fails_closed_incomplete(self):
+        self.write("ok.txt", "clean\n")
+        fifo = self.root / "pipe"
+        proc = subprocess.run(["mkfifo", str(fifo)],
+                              capture_output=True, timeout=30)
+        if proc.returncode != 0:
+            self.skipTest("mkfifo unavailable")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP INCOMPLETE", out)
+        self.assertIn("pipe", out)
+
+    def test_dangling_symlink_fails_closed(self):
+        (self.root / "dangling").symlink_to(self.root / "missing-target")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP INCOMPLETE", out)
+        self.assertIn("dangling", out)
+
+    def test_symlink_to_banned_file_is_scanned(self):
+        self.write("real.rs", "codex inside\n")
+        (self.root / "link.rs").symlink_to(self.root / "real.rs")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP FAILED", out)
+
+    def test_symlinked_dir_not_descended(self):
+        outside = self.tmp / "outside"
+        outside.mkdir()
+        (outside / "evil.rs").write_text("codex\n", encoding="utf-8")
+        (self.root / "linkeddir").symlink_to(outside, target_is_directory=True)
+        self.write("ok.rs", "clean\n")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 0, out)
+
+    def test_oversize_file_fails_closed(self):
+        p = self.root / "huge.bin"
+        with open(p, "wb") as fh:
+            fh.seek(32 * 1024 * 1024)  # sparse: size over cap, cheap
+            fh.write(b"x")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP INCOMPLETE", out)
+        self.assertIn("huge.bin", out)
+        self.assertIn("too large to scan", out)
+
+    def test_hostile_filename_cannot_inject_verdict_lines(self):
+        # ESC + newline in a filename must be stripped from
+        # printed verdicts (CWE-150) while detection still hits.
+        evil = self.root / "bad\x1b[31mname\nforged.rs"
+        evil.write_text("codex here\n", encoding="utf-8")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP FAILED", out)
+        self.assertNotIn("\x1b", out)
+        # The forged extra line must not appear as its own line.
+        self.assertNotIn("\nforged.rs", out)
+
+
+if __name__ == "__main__":
+    unittest.main()

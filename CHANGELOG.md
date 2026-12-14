@@ -16410,6 +16410,42 @@
   be re-run once a valid key is restored
   to /tmp/opencode/or_key.
   Scorecard: 591/713 projects.
+- Brand sweep gains an end-to-end
+  subprocess pin net (new
+  benchmarks/test_sweep.py, +10 tests;
+  no production change): scripts/
+  sweep.py is the fail-closed guard
+  keeping upstream names out of the
+  product surface, executed on import so
+  only subprocess tests can pin it.
+  Pinned on planted temp trees: clean/
+  empty trees pass; each banned term
+  fails by name case-insensitively; a term
+  split by an invalid UTF-8 byte still
+  hits (decode-ignore joins cod+ex);
+  banned content in docs/benchmarks/
+  target/node_modules/official-work/
+  .git and in NOTICE/sweep.py at any
+  depth never flags; a FIFO fails closed
+  SWEEP INCOMPLETE exit 1 (never hangs,
+  never CLEAN); dangling symlink fails
+  closed; symlink-to-banned-file is
+  scanned and fails; symlinked dirs are
+  not descended; a sparse >32MiB file
+  fails closed too-large-to-scan; a
+  filename carrying ESC+newline still
+  detects but its printed verdict
+  contains no ESC and no forged extra
+  line (CWE-150 display strip). Bench
+  suites: 131 tests OK across six
+  modules (was 121); mock oracles OK
+  then 0/2. Dogfood cycle 713 recorded
+  as FAIL on infrastructure again
+  (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid
+  key is restored to /tmp/opencode/or_key.
+  Scorecard: 591/714 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

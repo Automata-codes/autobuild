@@ -10323,6 +10323,21 @@
       "cost_usd": 0,
       "commit": "a25ff4d",
       "features": "load_instances gains a named-refusal pin net (benchmarks test-only, no production change): the official-cohort data loader validates operator-supplied instances up front (file-level: unreadable/invalid-UTF8/invalid-JSON/non-list/empty; entry shape: object-ness, every required key, string types incl. the string-FAIL_TO_PASS char-iteration trap, list-of-strings test ids; content: non-empty problem statement, non-empty FAIL_TO_PASS, non-blank test ids; set semantics: duplicate test ids within a list and FAIL/PASS overlap refused; instance_id single path component refusing traversal spellings; repo owner/name slug shape; 7..64 hex base_commit) with duplicate instance_ids refused across entries and errors naming index and field. Only eval_timeout_sec had pins before. The 256MiB size cap is not physically exercised (disclosed). Bench suites: 121 tests OK (was 113); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 713,
+      "date": "2026-12-12",
+      "project": "Star number counting CLI starnum.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 303,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "3f9faf0",
+      "features": "Brand sweep gains an end-to-end subprocess pin net (new benchmarks/test_sweep.py, +10 tests; no production change): scripts/sweep.py is the fail-closed guard keeping upstream names out of the product surface, executed on import so only subprocess tests can pin it. Pinned on planted temp trees: clean/empty trees pass; each banned term fails by name case-insensitively (incl. chatgpt.com/codex); a term split by an invalid UTF-8 byte still hits (decode-ignore joins cod+ex); banned content in docs/benchmarks/target/node_modules/official-work/.git and in NOTICE/sweep.py at any depth never flags; a FIFO fails closed SWEEP INCOMPLETE exit 1 (never hangs, never CLEAN); dangling symlink fails closed; symlink-to-banned-file is scanned and fails; symlinked dirs are not descended; a sparse >32MiB file fails closed too-large-to-scan; a filename carrying ESC+newline still detects but its printed verdict contains no ESC and no forged extra line (CWE-150 display strip). Bench suites: 131 tests OK across six modules (was 121); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
