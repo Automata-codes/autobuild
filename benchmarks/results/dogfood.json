@@ -8868,6 +8868,21 @@
       "cost_usd": 0,
       "commit": "c164c5b",
       "features": "list_files gains symlink filter: optional symlinks_only (entry own non-followed type is a symbolic link, the find -type l sense under no-follow; verified locally that -xtype follows targets unlike this walk, so -type l is the honest analog) on agent+MCP list via invalid_bool_arg plus bare symlinks_only and symlinks_only=true/false tokens on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after lname with a twenty-sixth exact count in list_files_capped_filtered and a shared list_symlinks_marker disclosure. Schema property, description, and /tools syntax updated. Tests list_symlinks_option, list_files_symlinks_argument, list_symlinks_tool, direct_list_symlinks_token RED->GREEN (targeted list suite 122 passed). Suites green: 616 default / 651 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 616,
+      "date": "2026-12-12",
+      "project": "Hamming distance CLI hamming.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 100,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "a3add69",
+      "features": "list_files gains case-insensitive name filter: optional iname (glob matched against the entry name with pattern and name both lowercased, the find -iname sense) on agent+MCP list via typed_string_arg plus iname=<glob> token on the direct grammar (any order with existing list tokens, empty value fails by name, unterminated character class refused by name at the seam), applied after symlinks_only with a twenty-seventh exact count in list_files_capped_filtered and a shared list_iname_marker disclosure. Schema property, description, and /tools syntax updated. Tests list_iname_option, list_files_iname_argument, list_iname_tool, direct_list_iname_token RED->GREEN (targeted list suite 126 passed). Suites green: 620 default / 655 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

@@ -12812,6 +12812,42 @@
   valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/616 projects.
+- `list_files` gains case-insensitive
+  name filter: mapped from `find -iname`
+  (GNU findutils manual via the configured
+  websearch; verified locally: `-iname
+  '*.txt'` matches both UPPER.TXT and
+  lower.txt while `-name` is exact-case).
+  Agent and MCP list now accept `iname`
+  (a glob via `typed_string_arg`) and the
+  direct grammar an `iname=<glob>` token
+  (any order with the existing list
+  tokens; empty values fail by name, an
+  unterminated character class refuses by
+  name at the seam): only entries whose
+  name matches the glob ignoring case are
+  kept — pattern and name are both folded
+  with `to_lowercase`, so character-class
+  ranges fold consistently — applied after
+  `symlinks_only` with a twenty-seventh
+  exact count in `list_files_capped_filtered`
+  and a shared `list_iname_marker`
+  disclosure. Schema property,
+  description, and `/tools` syntax
+  updated. Tests `list_iname_option`,
+  `list_files_iname_argument`,
+  `list_iname_tool`, and
+  `direct_list_iname_token` RED->GREEN
+  (targeted list suite 126 passed).
+  Suites: 620 default / 655 http green;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 616 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): code
+  lands on unit-suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/617 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

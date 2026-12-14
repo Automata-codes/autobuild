@@ -439,6 +439,8 @@ impl<'a> Agent<'a> {
         let mut list_samefile_err: Option<String> = None;
         let mut list_lname: Option<String> = None;
         let mut list_lname_err: Option<String> = None;
+        let mut list_iname: Option<String> = None;
+        let mut list_iname_err: Option<String> = None;
         let mut list_user: Option<u64> = None;
         let mut list_user_err: Option<String> = None;
         let mut list_group: Option<u64> = None;
@@ -448,7 +450,7 @@ impl<'a> Agent<'a> {
         let mut list_min_depth: Option<u64> = None;
         let mut list_min_depth_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..46 {
+        for _ in 0..48 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -963,6 +965,23 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_iname.is_none() && list_iname_err.is_none() {
+                if let Some(v) = last.strip_prefix("iname=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    if v.is_empty() {
+                        list_iname_err = Some(format!(
+                            "invalid iname value {v:?} (expected iname=<glob>)"
+                        ));
+                    } else {
+                        list_iname = Some(v.to_string());
+                    }
+                    continue;
+                }
+            }
             if list_user.is_none() && list_user_err.is_none() {
                 if let Some(v) = last.strip_prefix("user=") {
                     list_path_part = if head.is_empty() {
@@ -1114,6 +1133,8 @@ impl<'a> Agent<'a> {
             || list_samefile_err.is_some()
             || list_lname.is_some()
             || list_lname_err.is_some()
+            || list_iname.is_some()
+            || list_iname_err.is_some()
             || list_user.is_some()
             || list_user_err.is_some()
             || list_group.is_some()
@@ -1248,6 +1269,8 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_lname_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_iname_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_user_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_group_err {
@@ -1270,9 +1293,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum, list_readable_only.unwrap_or(false), list_writable_only.unwrap_or(false), list_samefile.as_deref(), list_min_depth, list_lname.as_deref(), list_symlinks_only.unwrap_or(false)) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum, list_readable_only.unwrap_or(false), list_writable_only.unwrap_or(false), list_samefile.as_deref(), list_min_depth, list_lname.as_deref(), list_symlinks_only.unwrap_or(false), list_iname.as_deref()) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -1430,6 +1453,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_symlinks_marker(symlinks_skipped)
+                        ));
+                    }
+                    if iname_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_iname_marker(list_iname.as_deref(), iname_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -3322,7 +3351,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -3497,6 +3526,12 @@ impl<'a> Agent<'a> {
                         "lname",
                         "{\"lname\":\"*.txt\"}",
                     )?;
+                    let iname = typed_string_arg(
+                        args,
+                        "list_files",
+                        "iname",
+                        "{\"iname\":\"*.txt\"}",
+                    )?;
                     let user = invalid_u64_arg(
                         args,
                         "list_files",
@@ -3530,7 +3565,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -3562,6 +3597,7 @@ impl<'a> Agent<'a> {
                             min_depth,
                             lname.as_deref(),
                             symlinks_only,
+                            iname.as_deref(),
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -3715,6 +3751,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_symlinks_marker(symlinks_skipped)
+                        ));
+                    }
+                    if iname_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_iname_marker(iname.as_deref(), iname_skipped)
                         ));
                     }
                     Ok(body)
@@ -11643,6 +11685,41 @@ mod tests {
     }
 
     #[test]
+    fn list_files_iname_argument() {
+        // Case-insensitive name listing (cycle 616):
+        // iname keeps only entries whose name matches
+        // the glob ignoring case with disclosure;
+        // wrong-typed values refuse.
+        let dir = std::env::temp_dir().join(format!("ab-listinameagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("UPPER.TXT"), "x").unwrap();
+        std::fs::write(dir.join("lower.txt"), "x").unwrap();
+        std::fs::write(dir.join("notes.md"), "x").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"iname":"*.txt"}"#), true, &mut cache);
+        assert!(out.contains("UPPER.TXT"), "iname kept missing:\n{out}");
+        assert!(out.contains("lower.txt"), "iname kept missing:\n{out}");
+        assert!(!out.lines().any(|l| l.ends_with("notes.md")), "iname leaked md file:\n{out}");
+        assert!(out.contains("does not match"), "iname exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"iname":123}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: iname"), "wrong-type iname not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_links_argument() {
         // Hardlink-count listing (cycle 585): min_links
         // keeps entries at or above the link-count bound
@@ -15256,6 +15333,38 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("symlinks_only"),
             "direct symlinks_only=x summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_iname_token() {
+        // Direct-grammar case-insensitive name parity
+        // for list (cycle 616): trailing iname=<glob>
+        // scopes to names matching ignoring case; empty
+        // values fail by name.
+        let dir = std::env::temp_dir().join(format!("ab-listdirectiname-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("UPPER.TXT"), "x").unwrap();
+        std::fs::write(dir.join("notes.md"), "x").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list iname=*.txt", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("UPPER.TXT"), "direct iname kept missing:\n{out}");
+        assert!(!out.lines().any(|l| l.ends_with("notes.md")), "direct iname leaked md file:\n{out}");
+        assert!(out.contains("does not match"), "direct iname exclusion undisclosed:\n{out}");
+        let r = agent.run("list iname=", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("iname"),
+            "direct iname= summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
