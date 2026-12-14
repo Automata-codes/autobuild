@@ -294,6 +294,230 @@ mod tests {
     }
 
     #[test]
+    fn parse_args_differential_fuzz() {
+        // CLI differential net (cycle 654): parse_args has
+        // many hand tests, but its precedence rules (early
+        // help/version return, `--` prompt-only mode, value
+        // consumption and rejection, case-folded subcommands
+        // gated on empty prompt parts, sole-word bare
+        // help/version, post-loop flag/action validation
+        // ordering) were never cross-checked over generated
+        // argv. A reference model re-derives the documented
+        // semantics; Ok results must equal the full
+        // ParsedArgs and Err strings must match exactly.
+        fn need_value(flag: &str, v: &str) -> Result<String, String> {
+            if v.trim().is_empty() || v.starts_with("--") {
+                Err(format!("{flag} needs a value"))
+            } else {
+                Ok(v.to_string())
+            }
+        }
+        fn expected(args: &[String]) -> Result<ParsedArgs, String> {
+            let mut out = ParsedArgs::default();
+            let mut prompt_parts: Vec<String> = Vec::new();
+            let mut prompt_only = false;
+            let mut prompt_only_consumed = false;
+            let mut i = 0usize;
+            while i < args.len() {
+                let a = &args[i];
+                if a == "--" && !prompt_only {
+                    prompt_only = true;
+                } else if prompt_only {
+                    prompt_only_consumed = true;
+                    prompt_parts.push(a.clone());
+                } else if a == "--help" || a == "-h" {
+                    out.action = Action::Help;
+                    return Ok(out);
+                } else if a == "--version" || a == "-V" {
+                    out.action = Action::Version;
+                    return Ok(out);
+                } else if a == "--yes" || a == "-y" {
+                    out.approved = true;
+                } else if a == "--allow-shell" {
+                    out.allow_shell = true;
+                } else if a == "--unattended" {
+                    out.unattended = true;
+                } else if a == "--tui" {
+                    out.tui = true;
+                } else if a == "--model" || a == "--provider" || a == "--endpoint"
+                    || a == "--verify" || a == "--lessons"
+                {
+                    i += 1;
+                    let v = args.get(i).cloned().ok_or(format!("{a} needs a value"))?;
+                    let v = need_value(a, &v)?;
+                    match a.as_str() {
+                        "--model" => out.model = Some(v),
+                        "--provider" => out.provider = Some(v),
+                        "--endpoint" => out.endpoint = Some(v),
+                        "--verify" => out.verify_command = Some(v),
+                        _ => out.lessons_file = Some(v),
+                    }
+                } else if a == "--max-turns" {
+                    i += 1;
+                    let v = args.get(i).cloned().ok_or("--max-turns needs a value")?;
+                    out.max_turns = Some(
+                        v.parse::<usize>()
+                            .map_err(|_| format!("--max-turns needs a number, got: {v}"))?,
+                    );
+                } else if let Some(val) =
+                    a.strip_prefix("--model=").or_else(|| a.strip_prefix("--provider="))
+                        .or_else(|| a.strip_prefix("--endpoint="))
+                        .or_else(|| a.strip_prefix("--verify="))
+                        .or_else(|| a.strip_prefix("--lessons="))
+                {
+                    let v = need_value(
+                        if a.starts_with("--model=") {
+                            "--model"
+                        } else if a.starts_with("--provider=") {
+                            "--provider"
+                        } else if a.starts_with("--endpoint=") {
+                            "--endpoint"
+                        } else if a.starts_with("--verify=") {
+                            "--verify"
+                        } else {
+                            "--lessons"
+                        },
+                        val,
+                    )?;
+                    if a.starts_with("--model=") {
+                        out.model = Some(v);
+                    } else if a.starts_with("--provider=") {
+                        out.provider = Some(v);
+                    } else if a.starts_with("--endpoint=") {
+                        out.endpoint = Some(v);
+                    } else if a.starts_with("--verify=") {
+                        out.verify_command = Some(v);
+                    } else {
+                        out.lessons_file = Some(v);
+                    }
+                } else if let Some(v) = a.strip_prefix("--max-turns=") {
+                    out.max_turns = Some(
+                        v.parse::<usize>()
+                            .map_err(|_| format!("--max-turns needs a number, got: {v}"))?,
+                    );
+                } else if a.starts_with("--") {
+                    return Err(format!("unknown flag: {a}"));
+                } else if a.starts_with('-') && a.len() > 1 {
+                    return Err(format!("unknown flag: {a}"));
+                } else if prompt_parts.is_empty() && a.eq_ignore_ascii_case("doctor") {
+                    out.action = Action::Doctor;
+                } else if prompt_parts.is_empty() && a.eq_ignore_ascii_case("traces") {
+                    out.action = Action::Traces;
+                } else if prompt_parts.is_empty() && a.eq_ignore_ascii_case("init") {
+                    out.action = Action::Init;
+                } else if prompt_parts.is_empty()
+                    && (a.eq_ignore_ascii_case("serve") || a.eq_ignore_ascii_case("mcp-serve"))
+                {
+                    out.action = Action::McpServe;
+                } else {
+                    prompt_parts.push(a.clone());
+                }
+                i += 1;
+            }
+            if matches!(out.action, Action::Doctor | Action::Init | Action::McpServe | Action::Traces)
+                && !prompt_parts.is_empty()
+            {
+                return Err(format!("unexpected arguments: {}", prompt_parts.join(" ")));
+            }
+            if out.action == Action::Interactive && prompt_parts.len() == 1 && !prompt_only_consumed {
+                let only = &prompt_parts[0];
+                if only.eq_ignore_ascii_case("help") {
+                    out.action = Action::Help;
+                } else if only.eq_ignore_ascii_case("version") {
+                    out.action = Action::Version;
+                }
+            }
+            if !prompt_parts.is_empty() && out.action == Action::Interactive {
+                out.action = Action::Once(prompt_parts.join(" "));
+            }
+            if out.tui && out.action != Action::Interactive {
+                return Err("--tui is only for interactive sessions (drop it for one-shot and subcommand runs)".into());
+            }
+            if out.approved
+                && matches!(out.action, Action::Doctor | Action::Init | Action::McpServe | Action::Traces | Action::Help | Action::Version)
+            {
+                return Err("--yes only approves writes/edits for interactive and one-shot runs (drop it for subcommands)".into());
+            }
+            let run_only_flag = if out.verify_command.is_some() {
+                Some("--verify")
+            } else if out.lessons_file.is_some() {
+                Some("--lessons")
+            } else {
+                None
+            };
+            if let Some(flag) = run_only_flag {
+                if matches!(out.action, Action::Init | Action::McpServe | Action::Traces | Action::Help | Action::Version) {
+                    return Err(format!("{flag} only applies to interactive, one-shot, and doctor runs (drop it here)"));
+                }
+            }
+            let config_flag = if out.model.is_some() {
+                Some("--model")
+            } else if out.provider.is_some() {
+                Some("--provider")
+            } else if out.endpoint.is_some() {
+                Some("--endpoint")
+            } else if out.max_turns.is_some() {
+                Some("--max-turns")
+            } else {
+                None
+            };
+            if let Some(flag) = config_flag {
+                if matches!(out.action, Action::Init | Action::McpServe | Action::Traces | Action::Help | Action::Version) {
+                    return Err(format!("{flag} only applies to interactive, one-shot, and doctor runs (drop it here)"));
+                }
+            }
+            let gate_flag = if out.allow_shell {
+                Some("--allow-shell")
+            } else if out.unattended {
+                Some("--unattended")
+            } else {
+                None
+            };
+            if let Some(flag) = gate_flag {
+                if matches!(out.action, Action::Init | Action::Traces | Action::Help | Action::Version) {
+                    return Err(format!("{flag} only applies to interactive, one-shot, doctor, and mcp-serve runs (drop it here)"));
+                }
+            }
+            Ok(out)
+        }
+        let mut state: u64 = 0x636c_6961_7267_7331;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let pool = [
+            "--help", "-h", "--version", "-V", "--yes", "-y", "--allow-shell",
+            "--unattended", "--tui", "--model", "--provider", "--endpoint",
+            "--verify", "--lessons", "--max-turns", "--model=m1", "--model=",
+            "--model=--x", "--provider=mock", "--max-turns=5", "--max-turns=abc",
+            "--max-turns=", "--endpoint=http://e", "--verify=make test",
+            "--lessons=lessons.md", "--bogus", "-x", "-", "--", "doctor",
+            "Doctor", "DOCTOR", "traces", "init", "serve", "mcp-serve",
+            "help", "version", "fix", "the", "bug", "m1", "", " ", "5", "0",
+            "-1", "abc", "99999999999999999999999", "--flaglike", "-h",
+        ];
+        let mut ok_cases = 0usize;
+        let mut err_cases = 0usize;
+        for _ in 0..4000 {
+            let n = (next() % 9) as usize;
+            let args: Vec<String> = (0..n)
+                .map(|_| pool[(next() as usize) % pool.len()].to_string())
+                .collect();
+            let want = expected(&args);
+            let got = parse_args(&args);
+            assert_eq!(got, want, "argv={args:?}");
+            match got {
+                Ok(_) => ok_cases += 1,
+                Err(_) => err_cases += 1,
+            }
+        }
+        assert!(ok_cases > 300, "barely ok: {ok_cases}");
+        assert!(err_cases > 300, "barely err: {err_cases}");
+    }
+
+    #[test]
     fn parses_prompt_flags_and_subcommands() {
         let a = parse_args(&v(&["--yes", "list", "files"])).unwrap();
         assert_eq!(a.action, Action::Once("list files".into()));

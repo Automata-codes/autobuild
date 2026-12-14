@@ -9438,6 +9438,21 @@
       "cost_usd": 0,
       "commit": "c129168",
       "features": "Config loader gains a parse and trust differential net (test-only, no production change): parse_kv and merge_file trust filtering were hand-tested but never cross-checked over generated inputs. Phase 1 compares parse_kv against a reference line model over 2000 generated texts (comments, both delimiters with first-occurrence splitting, mixed case keys, orphan delimiters, tabs, single and double BOM). Phase 2 merges 600 generated config files trusted and untrusted and compares every typed field plus the raw values map against a reference model of the documented rules (untrusted sources cannot set endpoint or enable allow_shell/auto_approve/unattended under any boolean spelling, blank identity values keep current values, numeric values clamp 1..200 and 1..600 with fallback to current on parse failure, lessons keys record source trust). Result: clean - all 2600 cases agreed. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-652 precedent). Suites green: 681 default / 717 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 654,
+      "date": "2026-12-12",
+      "project": "Derangement CLI derange.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 63,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "9ef5936",
+      "features": "CLI argument parser gains a differential fuzz net (test-only, no production change): parse_args precedence rules were hand-tested but never cross-checked over generated argv. Over 4000 generated argument vectors (flags in separate and equals forms, value-like and blank tokens, subcommand words in mixed case, bare help/version words, double-dash separator, single dash, unknown short and long flags, numeric overflow tokens), parse_args is compared against a reference model of the documented semantics: early help/version return preserving accumulated fields, prompt-only mode after double dash, value consumption with blank and double-dash-prefixed rejection (max-turns parses instead), unknown-flag refusal, case-folded subcommands only while prompt parts are empty, sole-word bare help/version dispatch only when not consumed after the separator, and the post-loop validation order (unexpected arguments, tui scope, yes scope, verify/lessons scope, config-flag scope, gate-flag scope) with exact error strings. Ok results must equal the full ParsedArgs. Result: clean - all 4000 cases agreed. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-653 precedent). Suites green: 682 default / 718 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
