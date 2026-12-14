@@ -1354,6 +1354,130 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn read_line_tail_differential_fuzz() {
+        // Line-tail composition differential net
+        // (cycle 695): read_line_tail_capped counts total
+        // lines streaming (newlines plus unterminated tail),
+        // derives start_line (total 0 -> 1; tail 0 -> total+1;
+        // else total-tail+1 saturating), then delegates to
+        // the line-window reader. Generated contents
+        // (line counts, trailing-newline variants, malformed
+        // and binary bytes) x tail/max parameters are
+        // cross-checked against an independent total/start
+        // model with the delegate as text oracle.
+        fn total_ref(content: &[u8]) -> usize {
+            if content.is_empty() {
+                return 0;
+            }
+            let newlines = content.iter().filter(|&&b| b == b'\n').count();
+            if content[content.len() - 1] == b'\n' {
+                newlines
+            } else {
+                newlines + 1
+            }
+        }
+        fn start_ref(total: usize, tail: usize) -> usize {
+            if total == 0 {
+                1
+            } else if tail == 0 {
+                total + 1
+            } else {
+                total.saturating_sub(tail) + 1
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("ab-tailfuzz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut state: u64 = 0x7461_696c_6675_7a7a;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let mut ok_cases = 0usize;
+        let mut err_cases = 0usize;
+        for case in 0..250 {
+            let mut content: Vec<u8> = Vec::new();
+            match next() % 5 {
+                0 => {
+                    let n = (next() % 40) as usize;
+                    for i in 0..n {
+                        content.extend_from_slice(format!("line{i}").as_bytes());
+                        content.push(b'\n');
+                    }
+                    if next() % 2 == 0 {
+                        content.extend_from_slice(b"tail-no-newline");
+                    }
+                }
+                1 => {
+                    content = vec![b'\n'; (next() % 30) as usize];
+                }
+                2 => {
+                    for _ in 0..(next() % 200) as usize {
+                        content.push((next() % 256) as u8);
+                    }
+                }
+                3 => {
+                    content = vec![b'a'; (next() % 100) as usize];
+                    if next() % 2 == 0 && !content.is_empty() {
+                        let p = (next() as usize) % content.len();
+                        content[p] = 0;
+                    }
+                }
+                _ => {
+                    content = "héllo\nwörld\n".repeat((next() % 20) as usize).into_bytes();
+                    if next() % 2 == 0 {
+                        content.extend_from_slice(&[0xff, b'\n']);
+                    }
+                }
+            }
+            let name = format!("f{case}.bin");
+            std::fs::write(dir.join(&name), &content).unwrap();
+            let binary_early = crate::sandbox::looks_binary(&content);
+            for tail in [0usize, 1, 2, 5, 100, usize::MAX] {
+                for mx in [0usize, 10, 10000] {
+                    let got = read_line_tail_capped(&dir, &name, tail, mx);
+                    if binary_early {
+                        assert!(got.is_err(), "binary case={case} tail={tail} mx={mx}");
+                        err_cases += 1;
+                        continue;
+                    }
+                    let (text, has_more, total, start_line) =
+                        got.unwrap_or_else(|e| panic!("case={case} tail={tail} mx={mx} err={e}"));
+                    let want_total = total_ref(&content);
+                    let want_start = start_ref(want_total, tail);
+                    assert_eq!(total, want_total, "total case={case}");
+                    assert_eq!(start_line, want_start, "start case={case} tail={tail}");
+                    let (wtext, wmore, _) =
+                        read_line_range_capped(&dir, &name, want_start, mx).unwrap();
+                    assert_eq!(text, wtext, "text case={case} tail={tail} mx={mx}");
+                    assert_eq!(has_more, wmore, "more case={case} tail={tail} mx={mx}");
+                    ok_cases += 1;
+                }
+            }
+        }
+        assert!(ok_cases > 1000, "barely ok: {ok_cases}");
+        assert!(err_cases > 20, "barely err: {err_cases}");
+        // Structural refusals.
+        assert!(matches!(
+            read_line_tail_capped(&dir, "missing.txt", 1, 100),
+            Err(ToolError::NotFound(_))
+        ));
+        std::fs::create_dir_all(dir.join("adir")).unwrap();
+        let derr = read_line_tail_capped(&dir, "adir", 1, 100).unwrap_err();
+        assert!(derr.to_string().contains("not a regular file"), "{derr}");
+        #[cfg(unix)]
+        {
+            std::fs::write(dir.join("real.txt"), "one\ntwo\n").unwrap();
+            std::os::unix::fs::symlink(dir.join("real.txt"), dir.join("link")).unwrap();
+            let lerr = read_line_tail_capped(&dir, "link", 1, 100).unwrap_err();
+            assert!(lerr.to_string().contains("not a regular file"), "{lerr}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn read_window_malformed_differential_fuzz() {
         // Malformed-UTF8 read-window net (cycle 694): the
         // cycle-636 net covered valid UTF-8 only and flagged

@@ -10053,6 +10053,21 @@
       "cost_usd": 0,
       "commit": "3c577c3",
       "features": "Malformed-UTF8 read windows gain a differential net (test-only, no production change): the cycle 636 net covered valid UTF-8 only and flagged malformed boundaries as documented-approximate. The streaming decoder (lead-byte expected lengths, 8192-byte chunk straddle refill, invalid sequence to one replacement char consuming 1 byte, incomplete-at-EOF single replacement, binary probe on first fill only) is now cross-checked against a faithful byte-level simulation over generated malformed contents (lone continuations, bad leads, truncated sequences at EOF, multibyte straddling the 8192 chunk edge, NUL early vs late) in both char and line window modes. Result: clean - all generated cases agreed. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-693 precedent). Suites green: 721 default / 758 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 695,
+      "date": "2026-12-12",
+      "project": "Frobenius number CLI frobenius.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 142,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "27e322c",
+      "features": "Line-tail composition gains a differential fuzz net (test-only, no production change): read_line_tail_capped counts total lines streaming (newlines plus unterminated tail), derives start_line (total 0 to 1; tail 0 to total+1; else total-tail+1 saturating), then delegates to the line-window reader. Over 250 generated contents (line counts, trailing-newline variants, malformed and binary bytes) x tail/max parameters (incl. tail 0 and usize::MAX) returned total/start_line are cross-checked against an independent model with the delegate as text oracle; structural refusals (missing, directory, symlink) pinned. Result: clean - all generated cases agreed. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-694 precedent). Suites green: 722 default / 759 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
