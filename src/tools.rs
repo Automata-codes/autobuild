@@ -8794,6 +8794,186 @@ mod tests {
     }
 
     #[test]
+    fn stat_file_differential_fuzz() {
+        // stat_file differential net (cycle 679): kind/size/
+        // lines derivation (binary = NUL in first 8192 bytes,
+        // line count = newlines plus unterminated-tail),
+        // identity fields from own metadata, and the exact
+        // format_stat layout were spot-checked. Generated
+        // fs shapes (contents around the binary window,
+        // symlink/dir/fifo/dangling/hardlink) are
+        // cross-checked field-by-field against metadata
+        // read independently in the test.
+        #[cfg(unix)]
+        use std::os::unix::fs::MetadataExt as _;
+        fn secs_of(t: std::io::Result<std::time::SystemTime>) -> u64 {
+            t.ok()
+                .and_then(|x| x.duration_since(std::time::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0)
+        }
+        fn lines_ref(content: &[u8]) -> Option<usize> {
+            if content[..content.len().min(8192)].contains(&0) {
+                return None;
+            }
+            if content.is_empty() {
+                return Some(0);
+            }
+            let newlines = content.iter().filter(|&&b| b == b'\n').count();
+            if content[content.len() - 1] == b'\n' {
+                Some(newlines)
+            } else {
+                Some(newlines + 1)
+            }
+        }
+        fn check(dir: &Path, rel: &str) {
+            let path = dir.join(rel);
+            let got = stat_file(dir, rel);
+            let md = std::fs::symlink_metadata(&path);
+            match (got, md) {
+                (Err(e), Err(_)) => {
+                    assert!(
+                        matches!(e, ToolError::NotFound(_)),
+                        "rel={rel} err={e:?}"
+                    );
+                }
+                (Ok(info), Ok(md)) => {
+                    let ft = md.file_type();
+                    let want_kind = if ft.is_symlink() {
+                        "symlink"
+                    } else if ft.is_dir() {
+                        "directory"
+                    } else if ft.is_file() {
+                        "file"
+                    } else {
+                        "other"
+                    };
+                    assert_eq!(info.kind, want_kind, "kind rel={rel}");
+                    assert_eq!(info.path, path, "path rel={rel}");
+                    if ft.is_file() {
+                        assert_eq!(info.size, Some(md.len()), "size rel={rel}");
+                        let content = std::fs::read(&path).unwrap();
+                        assert_eq!(info.lines, lines_ref(&content), "lines rel={rel}");
+                    } else {
+                        assert_eq!(info.size, None, "size rel={rel}");
+                        assert_eq!(info.lines, None, "lines rel={rel}");
+                    }
+                    assert_eq!(info.modified_secs, secs_of(md.modified()), "mtime rel={rel}");
+                    let born = md
+                        .created()
+                        .ok()
+                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                        .map(|d| d.as_secs())
+                        .unwrap_or(0);
+                    assert_eq!(info.born_secs, born, "born rel={rel}");
+                    #[cfg(unix)]
+                    {
+                        assert_eq!(info.mode, md.mode() & 0o7777, "mode rel={rel}");
+                        assert_eq!(info.changed_secs, md.ctime(), "ctime rel={rel}");
+                        assert_eq!(info.uid, md.uid() as u64, "uid rel={rel}");
+                        assert_eq!(info.gid, md.gid() as u64, "gid rel={rel}");
+                        assert_eq!(info.ino, md.ino(), "ino rel={rel}");
+                        assert_eq!(info.dev, md.dev(), "dev rel={rel}");
+                        assert_eq!(info.nlink, md.nlink(), "nlink rel={rel}");
+                    }
+                    // atime may be refreshed by the read inside
+                    // stat_file (relatime): accept before/after.
+                    let after = secs_of(std::fs::symlink_metadata(&path).unwrap().accessed());
+                    assert!(
+                        info.accessed_secs == secs_of(md.accessed())
+                            || info.accessed_secs == after,
+                        "atime rel={rel} got={} before={} after={after}",
+                        info.accessed_secs,
+                        secs_of(md.accessed())
+                    );
+                    // format_stat layout pinned against the
+                    // documented field order/format.
+                    let want_fmt = format!(
+                        "{}\ntype: {}\nsize: {}\nlines: {}\nmodified: {}\naccessed: {}\nchanged: {}\nborn: {}\nmode: 0{:o}\nuid: {} gid: {}\ninode: {} dev: {}\nlinks: {}",
+                        info.path.display(),
+                        info.kind,
+                        info.size.map(|n| n.to_string()).unwrap_or_else(|| "-".to_string()),
+                        info.lines.map(|n| n.to_string()).unwrap_or_else(|| "-".to_string()),
+                        info.modified_secs,
+                        info.accessed_secs,
+                        info.changed_secs,
+                        info.born_secs,
+                        info.mode,
+                        info.uid,
+                        info.gid,
+                        info.ino,
+                        info.dev,
+                        info.nlink
+                    );
+                    assert_eq!(format_stat(&info), want_fmt, "format rel={rel}");
+                }
+                (g, w) => panic!("outcome mismatch rel={rel} got_ok={} md_ok={}", g.is_ok(), w.is_ok()),
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("ab-statfuzz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut state: u64 = 0x7374_6174_6675_7a7a;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        for case in 0..120 {
+            let mut content: Vec<u8>;
+            match next() % 5 {
+                0 => {
+                    let n = (next() % 2000) as usize;
+                    content = vec![b'a'; n];
+                    if next() % 2 == 0 && n > 0 {
+                        content.push(b'\n');
+                    }
+                }
+                1 => {
+                    let nul_at = [0usize, 100, 8191, 8192, 8193, 9000][(next() as usize) % 6];
+                    content = vec![b'a'; nul_at + 100];
+                    content[nul_at] = 0;
+                }
+                2 => {
+                    content = (0..(next() % 500) as usize)
+                        .map(|_| (next() % 256) as u8)
+                        .collect();
+                }
+                3 => {
+                    content = "héllo\nwörld\n".repeat((next() % 50) as usize).into_bytes();
+                }
+                _ => {
+                    content = vec![b'\n'; (next() % 100) as usize];
+                }
+            }
+            let name = format!("f{case}.bin");
+            std::fs::write(dir.join(&name), &content).unwrap();
+            check(&dir, &name);
+        }
+        std::fs::create_dir_all(dir.join("subdir")).unwrap();
+        check(&dir, "subdir");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(dir.join("f0.bin"), dir.join("filelink")).unwrap();
+            std::os::unix::fs::symlink(dir.join("subdir"), dir.join("dirlink")).unwrap();
+            std::os::unix::fs::symlink("nowhere-missing", dir.join("dangling")).unwrap();
+            let _ = std::process::Command::new("mkfifo").arg(dir.join("pipe")).status();
+            check(&dir, "filelink");
+            check(&dir, "dirlink");
+            check(&dir, "dangling");
+            check(&dir, "pipe");
+            std::fs::hard_link(dir.join("f1.bin"), dir.join("hardlink")).unwrap();
+            check(&dir, "hardlink");
+        }
+        check(&dir, "missing.txt");
+        // Escape refusal.
+        let esc = stat_file(&dir, "../outside-secret");
+        assert!(matches!(esc, Err(ToolError::OutsideWorkspace(_))), "escape not refused");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_mode_any_option() {
         // Any-permission listing (cycle 597): mode_any
         // keeps entries sharing at least one permission

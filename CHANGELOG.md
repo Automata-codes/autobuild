@@ -15219,6 +15219,43 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/679 projects.
+- stat_file gains a differential fuzz
+  net (test-only, no production change):
+  kind/size/lines derivation (binary iff
+  NUL in first 8192 bytes, line count =
+  newlines plus unterminated tail),
+  identity fields from own metadata, and
+  the exact format_stat layout were
+  spot-checked. Over 120 generated files
+  (contents around the binary window
+  including NUL at 8191/8192/8193,
+  random bytes, unicode) every StatInfo
+  field is cross-checked against
+  metadata read independently in the
+  test (atime accepts before/after
+  values for relatime refresh),
+  format_stat asserted byte-exact
+  against the documented layout, plus
+  structural shapes (directory, file/dir
+  symlinks, dangling symlink, FIFO as
+  other, hardlink nlink, missing
+  NotFound, jail escape refusal). One
+  compile fix and one unused-assignment
+  warning fix during development.
+  Result: clean — all generated cases
+  agreed. Kept as regression protection
+  (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-678 precedent). Suites: 706
+  default / 743 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 679 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/680 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
