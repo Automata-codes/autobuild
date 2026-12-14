@@ -16851,6 +16851,37 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/725 projects.
+- regrade_results edge semantics gain
+  pin tests (benchmarks test-only, no
+  production change): pass/fail/skip
+  basics and load refusals existed; edge
+  semantics were unpinned. Now pinned:
+  missing pass key reads was=None without
+  refusal and still grades; non-bool pass
+  (1/string/None) refused by name; bad
+  task shapes (empty/non-string/missing,
+  non-dict records) refused by name;
+  document shapes (invalid UTF-8,
+  invalid JSON, non-object, results
+  missing/not-a-list) refused; non-string
+  workspace values (int/list),
+  file-valued workspace, absent workspace
+  key all skip with seconds 0.0 and the
+  raw field preserved; missing checker
+  for the task skips with its distinct
+  printed reason (no retained workspace
+  vs no checker counted separately);
+  checker TimeoutExpired counts as fail
+  with was preserved. Bench suites: 195
+  tests OK across six modules (was 190);
+  mock oracles OK then 0/2. Dogfood
+  cycle 725 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/726 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

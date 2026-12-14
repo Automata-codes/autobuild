@@ -397,6 +397,120 @@ class RegradeTests(unittest.TestCase):
             run_bench.regrade_results(path)
 
 
+class RegradeEdgePinTests(unittest.TestCase):
+    """regrade_results edge pins (cycle 725 supplement):
+    missing pass reads was=None without refusal, non-bool
+    pass refused by name, task key shape refusals, invalid
+    UTF-8 and non-object documents refused, non-string or
+    file-valued workspace skips (never crashes), missing
+    checker skips by name, checker timeout counts as fail,
+    skip reasons printed distinctly, elapsed recorded."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="bench-regrade-edge-"))
+        self._old_tasks = run_bench.TASKS_DIR
+        run_bench.TASKS_DIR = self.tmp / "tasks"
+        (run_bench.TASKS_DIR / "demo").mkdir(parents=True)
+        (run_bench.TASKS_DIR / "demo" / "check.py").write_text(
+            "from pathlib import Path\n"
+            "assert Path('a.txt').read_text() == 'fixed\\n'\n",
+            encoding="utf-8",
+        )
+        self.ws = self.tmp / "ws"
+        self.ws.mkdir()
+        (self.ws / "a.txt").write_text("fixed\n", encoding="utf-8")
+
+    def tearDown(self):
+        import shutil
+
+        run_bench.TASKS_DIR = self._old_tasks
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def write_raw(self, raw: bytes):
+        path = self.tmp / "results.json"
+        path.write_bytes(raw)
+        return path
+
+    def write_results(self, records):
+        return self.write_raw(json.dumps({"results": records}).encode("utf-8"))
+
+    def test_missing_pass_reads_was_none(self):
+        import contextlib
+        import io
+
+        path = self.write_results([{"task": "demo",
+                                    "workspace": str(self.ws)}])
+        with contextlib.redirect_stdout(io.StringIO()):
+            out = run_bench.regrade_results(path)
+        self.assertEqual(out[0]["was"], None)
+        self.assertEqual(out[0]["now"], "pass")
+        self.assertGreaterEqual(out[0]["seconds"], 0)
+
+    def test_non_bool_pass_and_bad_task_refused(self):
+        for rec in ({"task": "demo", "pass": 1},
+                    {"task": "demo", "pass": "true"},
+                    {"task": "demo", "pass": None},
+                    {"task": ""},
+                    {"task": 7},
+                    {"pass": True},
+                    7,
+                    "x"):
+            path = self.write_results([rec])
+            with self.assertRaises(SystemExit, msg=repr(rec)):
+                run_bench.regrade_results(path)
+
+    def test_document_shape_refusals(self):
+        for raw in (b"\xff\xfe{}", b"[1,2]", b'{"results": {}}',
+                    b'{"nope": []}', b"not json"):
+            with self.assertRaises(SystemExit, msg=repr(raw)):
+                run_bench.regrade_results(self.write_raw(raw))
+
+    def test_workspace_shape_skips_and_reasons(self):
+        import contextlib
+        import io
+
+        ws_file = self.tmp / "afile"
+        ws_file.write_text("x", encoding="utf-8")
+        path = self.write_results([
+            {"task": "demo", "pass": True, "workspace": 7},
+            {"task": "demo", "pass": True, "workspace": ["x"]},
+            {"task": "demo", "pass": True, "workspace": str(ws_file)},
+            {"task": "demo", "pass": True},
+            {"task": "no-such-task", "pass": True, "workspace": str(self.ws)},
+        ])
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            out = run_bench.regrade_results(path)
+        self.assertEqual([o["now"] for o in out], ["skipped"] * 5)
+        self.assertEqual(
+            buf.getvalue().count("skipped (no retained workspace)"), 4)
+        self.assertIn("no-such-task: skipped (no checker for task)",
+                      buf.getvalue())
+        # Skipped rows keep was + seconds 0.0 and the raw field.
+        self.assertEqual(out[0]["workspace"], 7)
+        self.assertEqual(out[0]["seconds"], 0.0)
+
+    def test_checker_timeout_counts_as_fail(self):
+        import contextlib
+        import io
+        import subprocess
+        from unittest import mock
+
+        path = self.write_results([
+            {"task": "demo", "pass": True, "workspace": str(self.ws)}])
+
+        def boom(*a, **k):
+            raise subprocess.TimeoutExpired(cmd="checker", timeout=660)
+
+        with mock.patch.object(run_bench, "run_group", boom):
+            with contextlib.redirect_stdout(io.StringIO()):
+                out = run_bench.regrade_results(path)
+        self.assertEqual(out[0]["now"], "fail")
+        self.assertEqual(out[0]["was"], True)
+
+
 class JobsTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="bench-jobs-"))
