@@ -16337,6 +16337,48 @@
   a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/711 projects.
+- bounded_patch gains a boundary pin
+  net (benchmarks test-only, no
+  production change): the official-record
+  patch store is key-redacted then
+  capped at MAX_PATCH_BYTES (256KiB)
+  with the cut backed off to a UTF-8
+  boundary; basics existed (small/empty/
+  oversize/one straddle/redact-inside)
+  but the exact-cap contract was
+  unpinned. Now pinned: at-cap verbatim
+  vs cap+1 truncated, multibyte chars
+  ending exactly at the cap (kept) vs
+  straddling at cap-1/cap-3 (dropped
+  whole, stored text a clean
+  char-boundary prefix), redaction-
+  before-truncation interplay (shrinkage
+  pulls a patch under the cap
+  untruncated; a key straddling the cap
+  leaves a single-asterisk residue; a key
+  beyond the cap never reaches storage),
+  lone-surrogate semantics (under-cap
+  text stored verbatim including the
+  surrogate — the errors=replace encode
+  drives only length check and cut path;
+  over-cap the replacement byte counts
+  at the seam). One test-oracle bug
+  found and fixed in the new net
+  (expected ?-replacement under-cap;
+  production stores verbatim —
+  expectation corrected to pin actual
+  semantics, disclosed). Randomized
+  oracle agreement over 120
+  boundary-straddling patches. Bench
+  suites: 113 tests OK (was 109); mock
+  oracles OK then 0/2. Dogfood cycle 711
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any
+  tool call): net lands on suite
+  evidence; dogfood must be re-run once
+  a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/712 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

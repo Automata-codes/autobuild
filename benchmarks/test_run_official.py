@@ -459,6 +459,125 @@ class BoundedPatchTests(unittest.TestCase):
         self.assertNotIn("test-key-value", text)
 
 
+class BoundedPatchBoundaryTests(unittest.TestCase):
+    """bounded_patch boundary net (cycle 711 supplement):
+    pins the exact byte-cap contract - at-cap verbatim,
+    cap+1 truncated, multibyte chars ending exactly at /
+    straddling the cap (dropped whole, never split),
+    redaction-before-truncation interplay (replacement can
+    pull a patch under the cap, or itself be cut), lone
+    surrogates replaced at encode time - plus a randomized
+    oracle over boundary-positioned multibyte content."""
+
+    CAP = run_official.MAX_PATCH_BYTES
+
+    def oracle(self, patch, key):
+        text = patch.replace(key, "***") if key else patch
+        raw = text.encode("utf-8", errors="replace")
+        if len(raw) <= self.CAP:
+            return text, False
+        return raw[:self.CAP].decode("utf-8", errors="ignore"), True
+
+    def test_exact_cap_boundaries(self):
+        cap = self.CAP
+        for n, want_trunc in ((cap - 1, False), (cap, False), (cap + 1, True)):
+            text, truncated = run_official.bounded_patch("x" * n)
+            self.assertEqual(truncated, want_trunc, n)
+            self.assertEqual(text, "x" * min(n, cap))
+        # Multibyte char ending exactly at the cap fits whole.
+        text, truncated = run_official.bounded_patch("a" * (cap - 2) + "é")
+        self.assertFalse(truncated)
+        self.assertTrue(text.endswith("é"))
+        # Starting 1 byte before the cap: dropped whole.
+        text, truncated = run_official.bounded_patch("a" * (cap - 1) + "é" + "tail")
+        self.assertTrue(truncated)
+        self.assertEqual(text, "a" * (cap - 1))
+        # 4-byte char straddling at cap-3: dropped whole;
+        # stored length is cap-3, a clean char-boundary prefix.
+        text, truncated = run_official.bounded_patch(
+            "a" * (cap - 3) + "\U0001F600" + "tail")
+        self.assertTrue(truncated)
+        self.assertEqual(text, "a" * (cap - 3))
+
+    def test_redaction_before_truncation_interplay(self):
+        import os
+        from unittest import mock
+
+        cap = self.CAP
+        key = "K" * 100
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": key}):
+            # Redaction shrinks below the cap: not truncated,
+            # and the stored text is the redacted full text.
+            patch = "a" * (cap - 50) + key + "b" * 40
+            # raw redacted len = cap-50 + 3 + 40 = cap-7 <= cap
+            text, truncated = run_official.bounded_patch(patch)
+            self.assertFalse(truncated)
+            self.assertEqual(text, "a" * (cap - 50) + "***" + "b" * 40)
+            self.assertNotIn(key, text)
+            # Key straddling the cap: replacement happens on
+            # the full text first (*** is ASCII, cut may split
+            # the asterisks themselves - pin the residue).
+            patch2 = "a" * (cap - 1) + key + "tail"
+            text2, truncated2 = run_official.bounded_patch(patch2)
+            self.assertTrue(truncated2)
+            self.assertEqual(text2, "a" * (cap - 1) + "*")
+            # Key entirely beyond the cap: cut first wins by
+            # construction order - stored prefix has no key.
+            patch3 = "a" * cap + key
+            text3, truncated3 = run_official.bounded_patch(patch3)
+            self.assertTrue(truncated3)
+            self.assertEqual(text3, "a" * cap)
+            self.assertNotIn(key, text3)
+
+    def test_lone_surrogates_replaced_at_encode(self):
+        # Under the cap the stored text is the redacted patch
+        # VERBATIM (lone surrogate preserved); the
+        # errors="replace" encode only drives the length
+        # check and the over-cap cut path.
+        patch = "a\ud800b" + "x" * 10
+        text, truncated = run_official.bounded_patch(patch)
+        self.assertFalse(truncated)
+        self.assertEqual(text, patch)
+        # Over the cap the cut works on replace-encoded
+        # bytes: a surrogate at cap-1 becomes "?" (1 byte,
+        # fits exactly) in the stored prefix.
+        cap = self.CAP
+        patch2 = "a" * (cap - 1) + "\ud800" + "tail"
+        text2, truncated2 = run_official.bounded_patch(patch2)
+        self.assertTrue(truncated2)
+        self.assertEqual(text2, "a" * (cap - 1) + "?")
+
+    def test_randomized_oracle_agreement(self):
+        import os
+        import random
+        from unittest import mock
+
+        rng = random.Random(711711)
+        cap = self.CAP
+        key = "sekret-key-123"
+        pieces = ["a", "é", "𝄞", "\U0001F600", "diff --git a/x b/x\n",
+                  "+", "\n", "中", key, "***", "b" * 37]
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": key}):
+            for trial in range(120):
+                # Sizes straddling the cap within a few pieces.
+                target = cap + rng.randrange(-4000, 4001)
+                chunks = []
+                size = 0
+                while size < target:
+                    p = rng.choice(pieces)
+                    chunks.append(p)
+                    size += len(p.encode("utf-8", errors="replace"))
+                patch = "".join(chunks)
+                got = run_official.bounded_patch(patch)
+                want = self.oracle(patch, key)
+                self.assertEqual(got, want, f"trial={trial}")
+                text, truncated = got
+                encoded = text.encode("utf-8")  # must never raise
+                self.assertLessEqual(len(encoded), cap)
+                raw = patch.replace(key, "***").encode("utf-8", errors="replace")
+                self.assertEqual(truncated, len(raw) > cap)
+
+
 class InstanceEvalTimeoutTests(unittest.TestCase):
     def setUp(self):
         import tempfile
