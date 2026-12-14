@@ -14798,6 +14798,47 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/668 projects.
+- Retry policy gains a differential
+  fuzz net (test-only, no production
+  change): `retry_delay_ms`
+  (per-request budget, deterministic-
+  client fail-fast, 402 credit handling,
+  429 Retry-After with 30s cap and
+  exponential fallback, transient
+  backoff) and `parse_retry_after`
+  (delay-seconds integer and
+  fractional-ceil forms, three RFC 9110
+  HTTP-date shapes, saturating past
+  dates) were spot-checked and
+  panic-fuzzed only. `retry_delay_ms` is
+  asserted over the full status x
+  attempt x Retry-After grid against a
+  reference table; `parse_retry_after`
+  over simple forms plus 1500 generated
+  valid dates in all three shapes at
+  multiple now values with the epoch
+  computed by an independent
+  leap-year-loop algorithm (not
+  days_from_civil), mutated dates, and
+  pinned invalid calendar dates (Feb
+  29/30, Apr 31, day 0, hour 24, minute
+  60, second 61 refusal with leap-second
+  60 accepted). One index-paren warning
+  fixed in the new test. Result: clean —
+  all generated cases agreed in both
+  feature sets. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-667 precedent). Suites: 695
+  default / 732 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 668 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/669 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

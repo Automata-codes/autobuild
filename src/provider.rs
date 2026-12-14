@@ -1455,6 +1455,265 @@ mod tests {
     }
 
     #[test]
+    fn retry_policy_differential_fuzz() {
+        // Retry-policy differential net (cycle 668):
+        // retry_delay_ms (status/attempt/Retry-After table)
+        // and parse_retry_after (delay-seconds, fractional
+        // ceil, three HTTP-date shapes per RFC 9110) were
+        // spot-checked and mutation-fuzzed for panics only.
+        // Generated statuses and header values are
+        // cross-checked against reference restatements; the
+        // date epoch is computed by an independent
+        // leap-year-loop algorithm (not days_from_civil).
+        fn leap(y: i64) -> bool {
+            y % 4 == 0 && (y % 100 != 0 || y % 400 == 0)
+        }
+        fn dim_ref(y: i64, m: u64) -> u64 {
+            match m {
+                1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
+                4 | 6 | 9 | 11 => 30,
+                2 => {
+                    if leap(y) {
+                        29
+                    } else {
+                        28
+                    }
+                }
+                _ => 0,
+            }
+        }
+        fn epoch_ref(y: i64, m: u64, d: u64, hms: u64) -> i64 {
+            let mut days: i64 = 0;
+            if y >= 1970 {
+                for yr in 1970..y {
+                    days += if leap(yr) { 366 } else { 365 };
+                }
+            } else {
+                let mut yr = y;
+                while yr < 1970 {
+                    days -= if leap(yr) { 366 } else { 365 };
+                    yr += 1;
+                }
+            }
+            for mm in 1..m {
+                days += dim_ref(y, mm) as i64;
+            }
+            days += (d - 1) as i64;
+            days * 86_400 + hms as i64
+        }
+        fn month_ref(s: &str) -> Option<u64> {
+            const MONTHS: [&str; 12] = [
+                "jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec",
+            ];
+            let lower = s.to_ascii_lowercase();
+            MONTHS.iter().position(|m| *m == lower).map(|i| i as u64 + 1)
+        }
+        fn hms_ref(s: &str) -> Option<u64> {
+            let mut it = s.split(':');
+            let h: u64 = it.next()?.parse().ok()?;
+            let m: u64 = it.next()?.parse().ok()?;
+            let sec: u64 = it.next()?.parse().ok()?;
+            if it.next().is_some() || h >= 24 || m >= 60 || sec > 60 {
+                return None;
+            }
+            Some(h * 3600 + m * 60 + sec)
+        }
+        fn date_ref(s: &str) -> Option<u64> {
+            let (day, month, year, hms) =
+                if s.len() == 29 && s.ends_with(" GMT") {
+                    (
+                        s.get(5..7)?.parse::<u64>().ok()?,
+                        month_ref(s.get(8..11)?)?,
+                        s.get(12..16)?.parse::<i64>().ok()?,
+                        s.get(17..25)?,
+                    )
+                } else if let Some(rest) =
+                    s.split_once(", ").map(|p| p.1).filter(|r| r.ends_with(" GMT"))
+                {
+                    let yy = rest.get(7..9)?.parse::<i64>().ok()?;
+                    (
+                        rest.get(0..2)?.parse::<u64>().ok()?,
+                        month_ref(rest.get(3..6)?)?,
+                        if yy >= 50 { 1900 + yy } else { 2000 + yy },
+                        rest.get(10..18)?,
+                    )
+                } else if s.len() == 24
+                    && s.as_bytes()[3] == b' '
+                    && s.as_bytes()[7] == b' '
+                    && s.as_bytes()[10] == b' '
+                    && s.as_bytes()[19] == b' '
+                    && s.get(0..3)?.chars().all(|c| c.is_ascii_alphabetic())
+                {
+                    (
+                        s.get(8..10)?.trim().parse::<u64>().ok()?,
+                        month_ref(s.get(4..7)?)?,
+                        s.get(20..24)?.parse::<i64>().ok()?,
+                        s.get(11..19)?,
+                    )
+                } else {
+                    return None;
+                };
+            if day == 0 || day > dim_ref(year, month) {
+                return None;
+            }
+            let epoch = epoch_ref(year, month, day, hms_ref(hms)?);
+            Some(epoch.max(0) as u64)
+        }
+        fn retry_ref(value: &str, now: u64) -> Option<u64> {
+            let v = value.trim();
+            if v.is_empty() {
+                return None;
+            }
+            if let Ok(secs) = v.parse::<u64>() {
+                return Some(secs);
+            }
+            if let Ok(f) = v.parse::<f64>() {
+                return if f.is_finite() && f >= 0.0 {
+                    Some(f.ceil() as u64)
+                } else {
+                    None
+                };
+            }
+            date_ref(v).map(|t| t.saturating_sub(now))
+        }
+        fn delay_ref(status: Option<u16>, attempt: usize, ra: Option<u64>) -> Option<u64> {
+            if attempt >= 2 {
+                return None;
+            }
+            match status {
+                Some(400 | 401 | 403 | 404 | 422) => None,
+                Some(402) => ra.map(|s| s.saturating_mul(1000).min(30_000)),
+                Some(429) => Some(match ra {
+                    Some(s) => s.saturating_mul(1000).min(30_000),
+                    None => [2_000, 8_000][attempt],
+                }),
+                _ => Some([1_000, 4_000][attempt]),
+            }
+        }
+        let mut state: u64 = 0x7265_7472_7946_7a7a;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        // retry_delay_ms table.
+        let statuses: [Option<u16>; 12] = [
+            None,
+            Some(200), Some(400), Some(401), Some(403), Some(404),
+            Some(408), Some(422), Some(402), Some(429), Some(500), Some(503),
+        ];
+        let ras: [Option<u64>; 5] = [None, Some(0), Some(1), Some(31), Some(u64::MAX)];
+        for st in statuses {
+            for attempt in 0..4usize {
+                for ra in ras {
+                    assert_eq!(
+                        retry_delay_ms(st, attempt, ra),
+                        delay_ref(st, attempt, ra),
+                        "delay status={st:?} attempt={attempt} ra={ra:?}"
+                    );
+                }
+            }
+        }
+        // Header values: delay forms + generated dates + mutations.
+        let now = 1_700_000_000u64;
+        let simple = [
+            "0", "5", " 42 ", "+7", "007", "1.5", "0.1", "2.0", "-3", "1e3",
+            "abc", "", "  ", "inf", "NaN", "99999999999999999999999999",
+            "18446744073709551615", "3.99", ".5", "5.", "0x10",
+        ];
+        for v in simple {
+            assert_eq!(parse_retry_after(v, now), retry_ref(v, now), "simple={v:?}");
+        }
+        const MONS: [&str; 12] = [
+            "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec",
+        ];
+        let years = [1969i64, 1970, 1994, 1999, 2000, 2023, 2024, 2100];
+        let mut datelike = 0usize;
+        for _ in 0..1500 {
+            let y = years[(next() as usize) % years.len()];
+            let m = 1 + (next() % 12) as u64;
+            let d = 1 + (next() % dim_ref(y, m)) as u64;
+            let hh = (next() % 24) as u64;
+            let mi = (next() % 60) as u64;
+            let ss = (next() % 61) as u64;
+            let epoch = epoch_ref(y, m, d, hh * 3600 + mi * 60 + ss);
+            let variants = [
+                format!(
+                    "Sun, {:02} {} {} {:02}:{:02}:{:02} GMT",
+                    d, MONS[(m - 1) as usize], y, hh, mi, ss
+                ),
+                format!(
+                    "Sunday, {:02}-{}-{:02} {:02}:{:02}:{:02} GMT",
+                    d,
+                    MONS[(m - 1) as usize],
+                    y.rem_euclid(100),
+                    hh,
+                    mi,
+                    ss
+                ),
+                format!(
+                    "Sun {} {:2} {:02}:{:02}:{:02} {}",
+                    MONS[(m - 1) as usize],
+                    d,
+                    hh,
+                    mi,
+                    ss,
+                    y
+                ),
+            ];
+            for v in &variants {
+                for now2 in [now, (epoch.max(0) as u64) / 2, epoch.max(0) as u64] {
+                    assert_eq!(
+                        parse_retry_after(v, now2),
+                        retry_ref(v, now2),
+                        "date={v:?} now={now2}"
+                    );
+                    datelike += 1;
+                }
+            }
+            // Mutations of the IMF variant.
+            let mut chars: Vec<char> = variants[0].chars().collect();
+            for _ in 0..(1 + (next() % 3)) {
+                if chars.is_empty() {
+                    break;
+                }
+                let i = (next() as usize) % chars.len();
+                chars[i] = ['x', '9', ':', ' ', ','][(next() % 5) as usize];
+            }
+            let mutated: String = chars.into_iter().collect();
+            assert_eq!(
+                parse_retry_after(&mutated, now),
+                retry_ref(&mutated, now),
+                "mutated={mutated:?}"
+            );
+        }
+        assert!(datelike > 5000, "barely dates: {datelike}");
+        // Invalid calendar dates must refuse (None) in both.
+        for bad in [
+            "Sun, 30 Feb 2024 08:00:00 GMT",
+            "Sun, 29 Feb 2023 08:00:00 GMT",
+            "Sun, 29 Feb 1900 08:00:00 GMT",
+            "Sun, 31 Apr 2024 08:00:00 GMT",
+            "Sun, 00 Jan 2024 08:00:00 GMT",
+            "Sun, 01 Foo 2024 08:00:00 GMT",
+            "Sun, 01 Jan 2024 24:00:00 GMT",
+            "Sun, 01 Jan 2024 00:60:00 GMT",
+            "Sun, 01 Jan 2024 00:00:61 GMT",
+            "Sun, 01 Jan 2024 00:00:00",
+            "Sun, 1 Jan 2024 00:00:00 GMT",
+        ] {
+            assert_eq!(parse_retry_after(bad, now), None, "bad={bad}");
+            assert_eq!(retry_ref(bad, now), None, "badref={bad}");
+        }
+        // Leap second 60 is accepted by both.
+        assert_eq!(
+            parse_retry_after("Sun, 01 Jan 2024 00:00:60 GMT", now),
+            retry_ref("Sun, 01 Jan 2024 00:00:60 GMT", now)
+        );
+    }
+
+    #[test]
     fn sanitize_tool_arguments_differential_fuzz() {
         // Send-side sanitize differential net (cycle 667):
         // sanitize_tool_arguments guards every resend of
