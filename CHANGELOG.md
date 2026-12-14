@@ -15570,6 +15570,39 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/689 projects.
+- Doctor composition gains a
+  differential fuzz net (test-only, no
+  production change): `doctor_with_usage`
+  glues independently netted segments
+  (key line, effort-sent predicate chain,
+  verify consent marks, lessons state,
+  config-file notes, notes/sessions/undo
+  suffixes, usage segment) into one line
+  and was spot-checked per segment. Over
+  generated configs/workspaces (provider/
+  model/endpoint shapes, verify and
+  lessons variants including jailed-out
+  untrusted paths, session store shapes,
+  notes present/absent, invalid workspace
+  config bytes) the full line is
+  cross-checked byte-exact against a
+  reference composition calling the same
+  segment oracles (ambient env key read
+  identically on both sides). Result:
+  clean — all generated cases agreed in
+  both feature sets. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-688 precedent). Suites: 716
+  default / 753 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 689 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/690 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

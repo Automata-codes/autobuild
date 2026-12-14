@@ -2192,6 +2192,247 @@ mod tests {
     }
 
     #[test]
+    fn doctor_composition_differential_fuzz() {
+        // Doctor composition differential net (cycle 689):
+        // doctor_with_usage glues independently netted
+        // segments (key line, effort-sent predicate chain,
+        // verify consent, lessons state, config-file notes,
+        // notes/sessions/undo suffixes, usage segment) into
+        // one line. Generated configs/workspaces are
+        // cross-checked against a reference composition
+        // calling the same segment oracles, pinning order,
+        // conditions and the exact final format.
+        fn doctor_ref(
+            cfg: &Config,
+            usage: Option<(usize, u64, u64, f64)>,
+            reasoning_dropped: bool,
+        ) -> String {
+            let api_key = std::env::var("AUTOBUILD_API_KEY")
+                .ok()
+                .and_then(crate::config::clean_api_key);
+            let has_key = api_key.is_some();
+            let key_sendable = api_key
+                .as_deref()
+                .map(crate::provider::api_key_sendable)
+                .unwrap_or(false);
+            let effective_http = matches!(
+                crate::provider::normalize_provider_name(&cfg.provider).as_str(),
+                "http" | ""
+            ) && cfg!(feature = "http");
+            let key = doctor_key_line(has_key, effective_http, key_sendable);
+            let verify = if cfg.verify_command.trim().is_empty() {
+                "off".to_string()
+            } else {
+                let cmd = clip_display_line(&cfg.verify_command, 60);
+                if cfg.verify_trusted {
+                    format!("{cmd} (trusted)")
+                } else if cfg.allow_shell {
+                    format!("{cmd} (shell allowed)")
+                } else {
+                    format!("{cmd} (needs shell consent)")
+                }
+            };
+            let lessons_path = clip_display_line(&cfg.lessons_file, 120);
+            let lessons_trust = if cfg.lessons_trusted { "trusted" } else { "untrusted" };
+            let lessons = if cfg.lessons_file.trim().is_empty() {
+                "off".to_string()
+            } else {
+                match crate::agent::load_lessons_excerpt(
+                    &cfg.workspace,
+                    &cfg.lessons_file,
+                    cfg.lessons_trusted,
+                ) {
+                    Some(ex) => format!(
+                        "{} ({} chars loaded) ({})",
+                        lessons_path,
+                        ex.chars().count(),
+                        lessons_trust
+                    ),
+                    None => {
+                        let state = crate::agent::lessons_unloaded_state(
+                            &cfg.workspace,
+                            &cfg.lessons_file,
+                            cfg.lessons_trusted,
+                        )
+                        .unwrap_or("missing");
+                        format!("{lessons_path} ({state}) ({lessons_trust})")
+                    }
+                }
+            };
+            let provider_display = provider_display_for(&cfg.provider);
+            let provider = if matches!(
+                crate::provider::normalize_provider_name(&cfg.provider).as_str(),
+                "http" | "mock" | ""
+            ) {
+                provider_display
+            } else {
+                format!("{provider_display} (unknown: expected http or mock)")
+            };
+            let effort = crate::provider::reasoning_effort_for(&cfg.model);
+            let effort_sent = effective_http
+                && key_sendable
+                && crate::provider::model_sendable(&cfg.model)
+                && crate::provider::endpoint_sendable(&cfg.endpoint);
+            let effort_display = if effort_sent {
+                effort.to_string()
+            } else {
+                format!("{effort} (not sent)")
+            };
+            let endpoint_display = endpoint_display_for(&cfg.endpoint, effort_sent);
+            let mut config_notes: Vec<String> = Vec::new();
+            if let Some(home) = crate::config::home_dir() {
+                if let Some(reason) =
+                    config_file_note(&home.join(".autocodes").join("config"))
+                {
+                    config_notes.push(format!("home config: {reason}"));
+                }
+            }
+            if let Some(reason) =
+                config_file_note(&cfg.workspace.join(".autobuild").join("config"))
+            {
+                config_notes.push(format!("workspace config: {reason}"));
+            }
+            let config_suffix = if config_notes.is_empty() {
+                String::new()
+            } else {
+                format!(" config_files: {}", config_notes.join("; "))
+            };
+            let notes_suffix = notes_suffix_for(&cfg.workspace);
+            let sessions_suffix = if cfg.workspace.join(".autobuild").exists() {
+                let store = crate::session_store::SessionStore::new(&cfg.workspace);
+                if store.blocked() {
+                    " sessions=blocked (resume disabled)".to_string()
+                } else {
+                    let (n, capped) = store.count_capped(16 * 1024 * 1024);
+                    if capped {
+                        format!(" sessions={n}+ entr(ies) on disk (first 16MiB counted)")
+                    } else {
+                        format!(" sessions={n} entr(ies) on disk")
+                    }
+                }
+            } else {
+                String::new()
+            };
+            let undo_depth = crate::agent::load_undo_frames(&cfg.workspace).len();
+            let undo_suffix = if undo_depth > 0 {
+                format!(" undo={undo_depth} turn(s) undoable (/undo)")
+            } else if crate::agent::undo_journal_blocked(&cfg.workspace) {
+                " undo: blocked (journal unavailable) (/undo)".to_string()
+            } else {
+                String::new()
+            };
+            let usage_suffix = match usage {
+                Some((turns, p, c, cost)) if turns > 0 => {
+                    format!(" usage={turns} turn(s) tok {p}+{c} (${cost:.4}) (/usage)")
+                }
+                _ => String::new(),
+            };
+            let reasoning_suffix = if reasoning_dropped {
+                " reasoning=dropped (sticky after empty replies)".to_string()
+            } else {
+                String::new()
+            };
+            format!(
+                "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}",
+                workspace_display_for(&cfg.workspace),
+                provider,
+                model_display_for(&cfg.model),
+                endpoint_display,
+                cfg.max_turns,
+                cfg.auto_approve,
+                if cfg.allow_shell { "allowed" } else { "disabled" },
+                effort_display,
+                verify,
+                lessons,
+                crate::provider::tool_definitions().len(),
+                if cfg!(feature = "http") { "on" } else { "off" },
+                cfg.shell_timeout
+            )
+        }
+        let base = std::env::temp_dir().join(format!("ab-doctorcomp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let mut state: u64 = 0x646f_6374_6f72_636f;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let providers = ["http", "mock", "", "bogus", "HTTP"];
+        let models = ["meta/muse-ember-1.1:free", "other-model", ""];
+        let endpoints = [
+            "https://openrouter.ai/api/v1/chat/completions",
+            "http://localhost:9/x",
+            "",
+        ];
+        let verifies = ["", "cargo test", "make check --long-command-that-exceeds-sixty-characters-in-total-length-for-clipping", " x "];
+        let lessons_opts = ["", "lessons.md", "../escape.md", "sub/lessons.md"];
+        let usages: [Option<(usize, u64, u64, f64)>; 3] =
+            [None, Some((0, 10, 5, 0.5)), Some((3, 100, 50, 0.25))];
+        let mut combos = 0usize;
+        for variant in 0..6 {
+            let ws = base.join(format!("w{variant}"));
+            std::fs::create_dir_all(&ws).unwrap();
+            match variant {
+                1 => {
+                    let store = crate::session_store::SessionStore::new(&ws);
+                    let _ = store.append("user", "q");
+                    let _ = store.append("assistant", "a");
+                }
+                2 => {
+                    std::fs::write(ws.join("NOTES.md"), "- [ ] pending thing\n").unwrap();
+                }
+                3 => {
+                    std::fs::create_dir_all(ws.join("sub")).unwrap();
+                    std::fs::write(ws.join("sub/lessons.md"), "be concise\n").unwrap();
+                    std::fs::create_dir_all(ws.join(".autobuild")).unwrap();
+                    std::fs::write(ws.join(".autobuild/config"), [0xffu8, b'x']).unwrap();
+                }
+                4 => {
+                    std::fs::create_dir_all(ws.join(".autobuild")).unwrap();
+                    std::fs::write(ws.join(".autobuild/sessions.jsonl"), "not a store").unwrap();
+                }
+                5 => {
+                    std::fs::write(ws.join("NOTES.md"), "plain notes\n").unwrap();
+                    std::fs::create_dir_all(ws.join(".autobuild")).unwrap();
+                }
+                _ => {}
+            }
+            for _ in 0..60 {
+                let mut cfg = Config::default();
+                cfg.workspace = ws.clone();
+                cfg.provider =
+                    providers[(next() as usize) % providers.len()].to_string();
+                cfg.model = models[(next() as usize) % models.len()].to_string();
+                cfg.endpoint =
+                    endpoints[(next() as usize) % endpoints.len()].to_string();
+                cfg.verify_command =
+                    verifies[(next() as usize) % verifies.len()].to_string();
+                cfg.verify_trusted = next() % 2 == 0;
+                cfg.lessons_file =
+                    lessons_opts[(next() as usize) % lessons_opts.len()].to_string();
+                cfg.lessons_trusted = next() % 2 == 0;
+                cfg.allow_shell = next() % 2 == 0;
+                cfg.auto_approve = next() % 2 == 0;
+                cfg.max_turns = (next() % 500) as usize;
+                cfg.shell_timeout = (next() % 1000) as u64;
+                let usage = usages[(next() as usize) % usages.len()];
+                let dropped = next() % 2 == 0;
+                assert_eq!(
+                    doctor_with_usage(&cfg, usage, dropped),
+                    doctor_ref(&cfg, usage, dropped),
+                    "variant={variant} provider={} model={} ep={} verify={:?} lessons={:?}/{} usage={usage:?} dropped={dropped}",
+                    cfg.provider, cfg.model, cfg.endpoint, cfg.verify_command, cfg.lessons_file, cfg.lessons_trusted
+                );
+                combos += 1;
+            }
+        }
+        assert!(combos >= 300, "barely combos: {combos}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn slash_dispatch_differential_fuzz() {
         // Slash differential net (cycle 661): suggest_command
         // (edit-distance <= 2 over the command table, tokens
