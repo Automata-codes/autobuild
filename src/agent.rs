@@ -14711,6 +14711,72 @@ mod tests {
     }
 
     #[test]
+    fn direct_list_grammar_mutation_never_panics() {
+        // Direct-grammar list mutation net (cycle 610):
+        // structure-aware generated inputs (valid tokens,
+        // malformed values, unknown tokens, unicode,
+        // duplicate tokens, odd separators) must never
+        // panic the hand-written token-peeling parser,
+        // and the corpus must exercise both the success
+        // and the List-failed paths. Deterministic seed.
+        let dir = std::env::temp_dir().join(format!("ab-listfuzz-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        std::fs::write(dir.join("ref.txt"), "x").unwrap();
+        std::fs::write(dir.join("sub/inner.txt"), "x").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let alphabet: &[&str] = &[
+            "sub", "a.txt", "depth=1", "depth=2", "include=*.txt", "exclude=*.md",
+            "exclude_dir=sub", "sort=size", "sort=mtime", "reverse", "min_size=0",
+            "min_size=2", "max_size=100", "files_only", "dirs_only", "min_mtime=0",
+            "max_mtime=9999999999", "empty_only", "executable_only", "readable_only",
+            "writable_only", "min_links=1", "mode=644", "mode_any=111", "mode_all=444",
+            "newer_than=ref.txt", "user=1000", "group=1000", "inum=1", "depth=0",
+            "depth=", "depth=-1", "depth=999999999999", "sort=bogus", "min_size=-3",
+            "min_size=x", "empty_only=x", "user=", "user=99999999999999999999",
+            "group=12x", "inum=x", "mode=999", "mode=abc", "newer_than=", "=weird",
+            "depth", "sort=", "unknown_token", "dépth=2", "🎉",
+            "min_links=9999999999999999999999", "readable_only=false",
+            "writable_only=true", "executable_only=yes",
+        ];
+        let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let mut failed = 0usize;
+        let mut succeeded = 0usize;
+        for _ in 0..2000 {
+            let n_tokens = (next() % 7) as usize;
+            let sep = [" ", "  ", "\t"][(next() % 3) as usize];
+            let mut input = String::from(if next() % 5 == 0 { "ls" } else { "list" });
+            for _ in 0..n_tokens {
+                input.push_str(sep);
+                input.push_str(alphabet[(next() as usize) % alphabet.len()]);
+            }
+            let r = agent.run(&input, true);
+            assert!(!r.summary.is_empty(), "empty summary for input {input:?}");
+            if r.summary.contains("List failed") {
+                failed += 1;
+            } else {
+                succeeded += 1;
+            }
+        }
+        assert!(failed > 50, "mutation corpus barely exercised failure path: failed={failed}");
+        assert!(succeeded > 50, "mutation corpus barely exercised success path: succeeded={succeeded}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn direct_list_writable_token() {
         // Direct-grammar writable parity for list (cycle
         // 609): trailing bare writable_only scopes to

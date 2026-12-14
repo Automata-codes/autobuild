@@ -8778,6 +8778,21 @@
       "cost_usd": 0,
       "commit": "c9ecc90",
       "features": "list_files gains writable filter: optional writable_only (any write permission bit in the entry own mode, the find -writable sense in mode-bit form like cycles 583/608; not access/ACL aware, disclosed in doc comment) on agent+MCP list via invalid_bool_arg plus bare writable_only and writable_only=true/false tokens on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after readable_only with a twenty-second exact count in list_files_capped_filtered and a shared list_writable_marker disclosure - completing the find access trio (executable 583, readable 608, writable 609). Schema property, description, and /tools syntax updated. Tests list_writable_option, list_files_writable_argument, list_writable_tool, direct_list_writable_token RED->GREEN (targeted list suite 105 passed). Suites green: 598 default / 633 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 610,
+      "date": "2026-12-12",
+      "project": "ISBN check-digit CLI isbn.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 171,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "3b0212f",
+      "features": "Direct-grammar list parser gains a structure-aware mutation stress net (no production code change): seeded generator builds 2000 list/ls inputs from a 57-token alphabet mixing valid filter tokens, malformed values (empty, negative, overflow, wrong-type), unknown tokens, unicode, duplicate tokens, and space/double-space/tab separators, asserting the hand-written token-peeling parser never panics and that both success and List-failed paths are exercised (>50 each). Research basis: Rust Fuzz Book structure-aware fuzzing guidance (rust-fuzz.github.io/book/cargo-fuzz/structure-aware-fuzzing.md via configured websearch). Result: clean - no panic found in 2000 cases; parser uses rsplit_once(char::is_whitespace) so token slicing is char-boundary safe. Net kept as regression protection (cycles 604/605 precedent). Suites green: 599 default / 634 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

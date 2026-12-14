@@ -12578,6 +12578,43 @@
   re-run once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/610 projects.
+- Direct-grammar list parser gains a
+  structure-aware mutation stress net
+  (test-only, no production change):
+  mapped from the Rust Fuzz Book's
+  structure-aware fuzzing guidance
+  (rust-fuzz.github.io/book — cargo-fuzz
+  chapter, via the configured websearch).
+  The hand-written token-peeling parser
+  grew by one token family per cycle for
+  ~80 cycles with no adversarial input
+  net. Test
+  `direct_list_grammar_mutation_never_panics`
+  builds 2000 deterministic seeded
+  `list`/`ls` inputs from a 57-token
+  alphabet mixing valid filter tokens,
+  malformed values (empty, negative,
+  overflow, wrong-type), unknown tokens,
+  unicode, duplicate tokens, and
+  space/double-space/tab separators, and
+  asserts no panic plus both outcomes
+  exercised (>50 successes and >50
+  `List failed` summaries, so the net
+  cannot pass vacuously). Result: clean
+  — no panic in 2000 cases (the parser
+  splits with `rsplit_once` on whitespace
+  chars, so token slicing is
+  char-boundary safe). Kept as regression
+  protection (cycles 604/605 precedent).
+  Suites: 599 default / 634 http green;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 610 recorded
+  as FAIL on infrastructure again
+  (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/611 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
