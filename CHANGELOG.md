@@ -16915,6 +16915,44 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/727 projects.
+- usage_totals saturation gains a
+  differential net (test-only, no
+  production change): session usage
+  accumulates saturating per token field
+  (no wrap, no panic) and the cost total
+  guards non-finite sums to f64::MAX
+  (sticky once tripped); basic two-turn
+  accumulation existed. Driven
+  end-to-end through sequenced mock
+  replies against a saturating model:
+  overflow on prompt/completion/cached/
+  reasoning fields stays at u64::MAX,
+  infinite and NaN costs clamp the total
+  to f64::MAX and it stays clamped after
+  further finite costs, MAX+MAX cost
+  stays MAX, negative finite costs are
+  accepted into the total as-is (pinned
+  current semantics), signed-zero cost
+  contributes 0, empty reply sequence
+  leaves zeroes, multi-turn exact
+  accumulation including cached/reasoning
+  field mapping. One compile fix in the
+  new test (reply builder helper was
+  local to the existing usage test;
+  duplicated locally). Result: clean —
+  all cases agreed. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-726 precedent). Suites: 737
+  default / 774 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 727 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/728 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

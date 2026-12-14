@@ -8983,6 +8983,93 @@ mod tests {
     }
 
     #[test]
+    fn usage_totals_saturation_differential_fuzz() {
+        // Usage-totals saturation net (cycle 727): session
+        // usage accumulates saturating per field (no wrap,
+        // no panic) and the cost total guards non-finite
+        // sums to f64::MAX (sticky once tripped). Driven
+        // end-to-end through sequenced mock replies with
+        // boundary token counts and non-finite/negative
+        // costs, checked against a saturating model.
+        fn tok_reply(
+            text: &str, p: u64, c: u64, cached: u64, reasoning: u64, cost: f64,
+        ) -> crate::provider::AssistantReply {
+            crate::provider::AssistantReply {
+                content: text.to_string(),
+                tool_calls: vec![],
+                prompt_tokens: p,
+                completion_tokens: c,
+                cached_tokens: cached,
+                reasoning_tokens: reasoning,
+                cost_usd: cost,
+                finish_reason: None,
+            }
+        }
+        fn run_seq(replies: Vec<(u64, u64, f64, u64, u64)>) -> (u64, u64, u64, u64, f64) {
+            let dir = std::env::temp_dir().join(format!(
+                "ab-usagesat-{}-{:p}",
+                std::process::id(),
+                &replies as *const _
+            ));
+            std::fs::create_dir_all(&dir).unwrap();
+            let provider = SequencedProvider {
+                replies: std::cell::RefCell::new(
+                    std::collections::VecDeque::from(
+                        replies
+                            .iter()
+                            .map(|(p, c, cost, cached, reasoning)| {
+                                tok_reply("t", *p, *c, *cached, *reasoning, *cost)
+                            })
+                            .collect::<Vec<_>>(),
+                    ),
+                ),
+                seen: std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
+            };
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+            for i in 0..replies.len() {
+                let _ = agent.run(&format!("task {i}"), true);
+            }
+            let totals = agent.usage_totals();
+            let _ = std::fs::remove_dir_all(&dir);
+            totals
+        }
+        fn model(replies: &[(u64, u64, f64, u64, u64)]) -> (u64, u64, u64, u64, f64) {
+            let (mut p, mut c, mut cached, mut reasoning, mut cost) =
+                (0u64, 0u64, 0u64, 0u64, 0.0f64);
+            for &(rp, rc, rcost, rcached, rreason) in replies {
+                p = p.saturating_add(rp);
+                c = c.saturating_add(rc);
+                cached = cached.saturating_add(rcached);
+                reasoning = reasoning.saturating_add(rreason);
+                let total = cost + rcost;
+                cost = if total.is_finite() { total } else { f64::MAX };
+            }
+            (p, c, cached, reasoning, cost)
+        }
+        let cases: Vec<Vec<(u64, u64, f64, u64, u64)>> = vec![
+            vec![(u64::MAX, 1, 0.5, 0, 0), (5, 1, 0.5, 0, 0)],
+            vec![(1, u64::MAX, 0.0, u64::MAX, u64::MAX), (1, 1, 0.0, 1, 1)],
+            vec![(0, 0, f64::INFINITY, 0, 0), (0, 0, 1.0, 0, 0)],
+            vec![(0, 0, f64::NAN, 0, 0)],
+            vec![(0, 0, -5.0, 0, 0), (0, 0, 2.5, 0, 0)],
+            vec![(10, 20, -0.0, 30, 40)],
+            vec![(0, 0, f64::MAX, 0, 0), (0, 0, f64::MAX, 0, 0)],
+            vec![],
+            vec![(7, 8, 0.125, 9, 10), (1, 2, 0.25, 3, 4), (5, 5, 0.5, 5, 5)],
+        ];
+        for (i, replies) in cases.iter().enumerate() {
+            let got = run_seq(replies.clone());
+            let want = model(replies);
+            assert_eq!(got, want, "case {i}: {replies:?}");
+        }
+        // Spot-pin the sticky MAX cost explicitly.
+        let got = run_seq(vec![(0, 0, f64::INFINITY, 0, 0), (0, 0, 1.0, 0, 0)]);
+        assert_eq!(got.4, f64::MAX);
+    }
+
+    #[test]
     fn undo_journal_differential_fuzz() {
         // Undo differential net (cycle 648): push/pop/reload
         // operations on a real Agent are cross-checked
