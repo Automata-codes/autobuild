@@ -363,5 +363,76 @@ class MergeMainFlowTests(unittest.TestCase):
         self.assertEqual(s["cost_usd"], 0.0)  # 4e-7 rounds to 0.0 at 6dp
 
 
+class LoadDocPinTests(unittest.TestCase):
+    """merge_official.load_doc pins (cycle 738): missing
+    file loads empty; bare-list documents wrap unvalidated
+    (candidate validation happens in main), dict documents
+    validate every existing record at load; BOM accepted;
+    invalid UTF-8/JSON and wrong shapes refused by name."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="merge-loaddoc-"))
+        self.path = self.tmp / "doc.json"
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def load_raw(self, raw: bytes):
+        self.path.write_bytes(raw)
+        return merge_official.load_doc(self.path)
+
+    def load_obj(self, obj):
+        return self.load_raw(json.dumps(obj).encode("utf-8"))
+
+    def assertRefused(self, needle, fn):
+        with self.assertRaises(SystemExit) as cm:
+            fn()
+        self.assertIn(needle, str(cm.exception))
+
+    def test_missing_file_loads_empty(self):
+        self.assertEqual(merge_official.load_doc(self.path),
+                         {"records": []})
+
+    def test_bare_list_wraps_unvalidated(self):
+        # Even a record main() would refuse loads fine here:
+        # bare lists are candidate-shaped (validated later).
+        doc = self.load_obj([{"trial": 0}])
+        self.assertEqual(doc, {"records": [{"trial": 0}]})
+        doc = self.load_obj([])
+        self.assertEqual(doc, {"records": []})
+
+    def test_dict_form_validates_existing_records(self):
+        doc = self.load_obj({"records": [base()]})
+        self.assertEqual(len(doc["records"]), 1)
+        self.assertRefused(
+            "invalid existing record",
+            lambda: self.load_obj({"records": [base(trial=0)]}))
+        self.assertRefused(
+            "invalid existing record",
+            lambda: self.load_obj({"records": [base(resolved="yes")]}))
+        self.assertRefused(
+            "invalid existing record",
+            lambda: self.load_obj({"records": [7]}))
+
+    def test_shape_and_encoding_refusals(self):
+        self.assertRefused("invalid UTF-8",
+                           lambda: self.load_raw(b"\xff\xfe{}"))
+        self.assertRefused("invalid JSON",
+                           lambda: self.load_raw(b"{no"))
+        for payload in ('"x"', '7', '{}', '{"records": {}}',
+                        '{"records": null}', '{"other": []}'):
+            self.assertRefused(
+                "records list",
+                lambda p=payload: self.load_raw(p.encode("utf-8")))
+        # BOM-prefixed dict documents load (utf-8-sig).
+        raw = b"\xef\xbb\xbf" + json.dumps(
+            {"records": [base()]}).encode("utf-8")
+        self.assertEqual(len(self.load_raw(raw)["records"]), 1)
+
+
 if __name__ == "__main__":
     unittest.main()

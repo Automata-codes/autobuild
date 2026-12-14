@@ -17318,6 +17318,35 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/738 projects.
+- merge_official.load_doc gains pin
+  tests (benchmarks test-only, no
+  production change): the bounded ingest
+  shared by destination and candidate
+  docs had no direct tests (main-flow
+  pins at cycle 720 exercised it
+  indirectly). Pinned: missing file
+  loads as empty records doc; bare-list
+  documents wrap UNVALIDATED (even
+  records main would refuse load fine —
+  candidate validation happens later in
+  main, which is exactly the asymmetry
+  the merge flow relies on); dict
+  documents validate every existing
+  record at load (bad trial, string
+  resolved, non-object entries refused
+  by name); invalid UTF-8 and invalid
+  JSON refused by name; non-object/
+  non-list shapes refused; BOM-prefixed
+  documents load (utf-8-sig). Bench
+  suites: 242 tests OK across six modules
+  (was 238); mock oracles OK then 0/2.
+  Dogfood cycle 738 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/739 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
