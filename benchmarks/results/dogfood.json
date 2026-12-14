@@ -9588,6 +9588,21 @@
       "cost_usd": 0,
       "commit": "1e96ea2",
       "features": "Doctor display lines gain a differential fuzz net (test-only, no production change): provider_display_for, model_display_for, endpoint_display_for, workspace_display_for, doctor_key_line and the composed model_line were hand-spot-checked only. Over generated name/endpoint/model shapes (blank, whitespace, case variants, overlong, control-bearing, credentialed, every scheme variant) each helper is cross-checked against reference restatements (blank marks, 120-char clipping after control stripping, credential redaction composition, unused/plaintext marks, unknown-provider suffix on the normalized name), and model_line is asserted byte-exact over provider x effective x endpoint x model x reasoning-dropped combinations (2000+ combos). doctor_key_line asserted over its full boolean matrix; workspace_display_for over generated fs shapes (directory, file, missing, ESC-bearing name, overlong missing path). Result: clean - all generated cases agreed. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-662 precedent). Suites green: 690 default / 727 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 664,
+      "date": "2026-12-12",
+      "project": "Untouchable number CLI untouchable.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 94,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "67c70ab",
+      "features": "Doctor file-notes gain a differential fuzz net (test-only, no production change): config_file_note (absent vs not-a-regular-file vs unreadable vs truncated-at-256KiB vs invalid-UTF-8 classification) and notes_suffix_for (absent/not-regular/nothing-loaded/loaded composition) were hand-spot-checked. Generated filesystem shapes cross-checked against reference restatements: absent, directory, FIFO, symlinks (valid and dangling), empty/valid/binary/invalid-UTF-8 files, exact 256KiB boundary (valid), one byte over (truncated, taking precedence over invalid UTF-8 beyond the cap), permissions-000 unreadable, and 11 NOTES.md workspace shapes (absent, directory, empty, whitespace-only, plain, binary, checklist with/without items, lossy UTF-8, oversized with buried unchecked item, symlinked notes) with expected suffixes composed from load_notes as oracle for the loaded branch. One unused-mut warning fixed in the new test. Result: clean - all generated cases agreed. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-663 precedent). Suites green: 691 default / 728 http after one transient embedded-billing provider-test failure on the first full http run (targeted rerun and full rerun green, disclosed; same transient seen at cycles 618/635); release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

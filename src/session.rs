@@ -1367,6 +1367,193 @@ mod tests {
     }
 
     #[test]
+    fn doctor_file_notes_differential_fuzz() {
+        // Doctor file-notes differential net (cycle 664):
+        // config_file_note (absent vs not-regular vs
+        // unreadable vs truncated-at-256KiB vs invalid-UTF-8
+        // classification) and notes_suffix_for (absent /
+        // not-regular / nothing-loaded / loaded-with-
+        // unchecked-count composition over load_notes) are
+        // cross-checked over generated filesystem shapes
+        // against reference restatements, with load_notes
+        // itself as the oracle for the loaded branch (the
+        // suffix formatter is the unit under test).
+        fn strip_ref(s: &str) -> String {
+            s.chars()
+                .filter(|c| *c == '\n' || *c == '\t' || !c.is_control())
+                .collect()
+        }
+        fn clip_ref(s: &str, max_chars: usize) -> String {
+            let s = strip_ref(s);
+            let count = s.chars().count();
+            if count <= max_chars {
+                s
+            } else {
+                let kept: String = s.chars().take(max_chars).collect();
+                format!("{kept}… (+{} chars)", count - max_chars)
+            }
+        }
+        fn config_note_ref(path: &std::path::Path) -> Option<&'static str> {
+            const MAX: u64 = 256 * 1024;
+            let meta = std::fs::metadata(path).ok()?;
+            if !meta.is_file() {
+                return Some("not a regular file");
+            }
+            use std::io::Read as _;
+            let file = match std::fs::File::open(path) {
+                Ok(f) => f,
+                Err(_) => return Some("unreadable"),
+            };
+            let mut bytes = Vec::new();
+            if file.take(MAX + 1).read_to_end(&mut bytes).is_err() {
+                return Some("unreadable");
+            }
+            if bytes.len() as u64 > MAX {
+                return Some("truncated at 256KiB");
+            }
+            if std::str::from_utf8(&bytes).is_err() {
+                return Some("invalid UTF-8 (ignored)");
+            }
+            None
+        }
+        const CAP: usize = 256 * 1024;
+        let base = std::env::temp_dir().join(format!("ab-docnotes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let check = |path: &std::path::Path| {
+            assert_eq!(
+                config_file_note(path),
+                config_note_ref(path),
+                "path={path:?}"
+            );
+        };
+        check(&base.join("absent"));
+        std::fs::create_dir_all(base.join("adir")).unwrap();
+        check(&base.join("adir"));
+        let write = |name: &str, bytes: &[u8]| {
+            let p = base.join(name);
+            std::fs::write(&p, bytes).unwrap();
+            p
+        };
+        check(&write("empty", b""));
+        check(&write("valid", b"model=x\n"));
+        check(&write("invalid", &[0xff, 0xfe, b'a']));
+        check(&write("nul", b"a\0b"));
+        check(&write("atcap", &vec![b'a'; CAP]));
+        check(&write("overcap", &vec![b'a'; CAP + 1]));
+        let mut over_invalid = vec![b'a'; CAP];
+        over_invalid.push(0xff);
+        check(&write("overcapinvalid", &over_invalid));
+        let mut invalid_early = vec![0xffu8];
+        invalid_early.extend(vec![b'a'; 100]);
+        check(&write("invalidearly", &invalid_early));
+        check(&write("bigvalid", &vec![b'b'; CAP - 10]));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let p = write("noperm", b"model=x\n");
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o000)).unwrap();
+            check(&p);
+            std::fs::set_permissions(&p, std::fs::Permissions::from_mode(0o644)).unwrap();
+            std::os::unix::fs::symlink(base.join("valid"), base.join("linkvalid")).unwrap();
+            check(&base.join("linkvalid"));
+            std::os::unix::fs::symlink(base.join("missing-target"), base.join("linkdangling")).unwrap();
+            check(&base.join("linkdangling"));
+            let fifo = base.join("afifo");
+            if std::process::Command::new("mkfifo").arg(&fifo).status().map(|s| s.success()).unwrap_or(false) {
+                check(&fifo);
+            }
+        }
+        // notes_suffix_for over generated workspace shapes,
+        // expected composed from load_notes as oracle.
+        fn notes_ref(ws: &std::path::Path) -> String {
+            let path = ws.join("NOTES.md");
+            let Ok(meta) = std::fs::metadata(&path) else {
+                return String::new();
+            };
+            if !meta.is_file() {
+                return " notes: NOTES.md (not a regular file)".to_string();
+            }
+            match crate::agent::load_notes(ws) {
+                Some(loaded) => {
+                    let ex = &loaded.excerpt;
+                    let unchecked = loaded.unchecked;
+                    if unchecked > 0 {
+                        let next = loaded.first_unchecked.clone().unwrap_or_default();
+                        let next_shown = if next.is_empty() {
+                            "(empty item)".to_string()
+                        } else {
+                            clip_ref(&next, 60)
+                        };
+                        let unchecked_shown = if loaded.unchecked_at_least {
+                            format!("{unchecked}+")
+                        } else {
+                            unchecked.to_string()
+                        };
+                        format!(
+                            " notes: NOTES.md ({} chars loaded, {unchecked_shown} unchecked) next: {next_shown}",
+                            ex.chars().count()
+                        )
+                    } else {
+                        format!(" notes: NOTES.md ({} chars loaded)", ex.chars().count())
+                    }
+                }
+                None => " notes: NOTES.md (present, nothing loaded)".to_string(),
+            }
+        }
+        let ws_base = base.join("wsx");
+        std::fs::create_dir_all(&ws_base).unwrap();
+        let mk_ws = |name: &str, setup: &dyn Fn(&std::path::Path)| {
+            let ws = ws_base.join(name);
+            std::fs::create_dir_all(&ws).unwrap();
+            setup(&ws);
+            assert_eq!(notes_suffix_for(&ws), notes_ref(&ws), "ws={name}");
+            ws
+        };
+        mk_ws("absent", &|_| {});
+        mk_ws("dirnotes", &|ws| {
+            std::fs::create_dir_all(ws.join("NOTES.md")).unwrap();
+        });
+        mk_ws("empty", &|ws| {
+            std::fs::write(ws.join("NOTES.md"), "").unwrap();
+        });
+        mk_ws("ws_only", &|ws| {
+            std::fs::write(ws.join("NOTES.md"), "  \n\n").unwrap();
+        });
+        mk_ws("plain", &|ws| {
+            std::fs::write(ws.join("NOTES.md"), "hello notes\n").unwrap();
+        });
+        mk_ws("binary", &|ws| {
+            std::fs::write(ws.join("NOTES.md"), b"a\0b").unwrap();
+        });
+        mk_ws("checklist", &|ws| {
+            std::fs::write(
+                ws.join("NOTES.md"),
+                "- [ ] first task\n- [x] done\n- [ ] second task here\ntext\n",
+            )
+            .unwrap();
+        });
+        mk_ws("checklist_empty_item", &|ws| {
+            std::fs::write(ws.join("NOTES.md"), "- [ ]\n- [ ] later\n").unwrap();
+        });
+        mk_ws("lossy", &|ws| {
+            std::fs::write(ws.join("NOTES.md"), [0xffu8, b'a']).unwrap();
+        });
+        mk_ws("huge", &|ws| {
+            let mut s = "head\n".repeat(2000);
+            s.push_str("- [ ] buried task\n");
+            s.push_str(&"filler line\n".repeat(30000));
+            std::fs::write(ws.join("NOTES.md"), s).unwrap();
+        });
+        #[cfg(unix)]
+        mk_ws("symlink_notes", &|ws| {
+            std::fs::write(ws.join("real.md"), "- [ ] via link\n").unwrap();
+            std::os::unix::fs::symlink(ws.join("real.md"), ws.join("NOTES.md")).unwrap();
+        });
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn doctor_display_differential_fuzz() {
         // Doctor display differential net (cycle 663):
         // provider/model/endpoint/workspace display lines

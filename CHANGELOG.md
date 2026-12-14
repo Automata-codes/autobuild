@@ -14644,6 +14644,51 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/664 projects.
+- Doctor file-notes gain a differential
+  fuzz net (test-only, no production
+  change): `config_file_note` (absent vs
+  not-a-regular-file vs unreadable vs
+  truncated-at-256KiB vs invalid-UTF-8
+  classification) and `notes_suffix_for`
+  (absent/not-regular/nothing-loaded/
+  loaded composition) were
+  hand-spot-checked. Generated
+  filesystem shapes cross-checked
+  against reference restatements:
+  absent, directory, FIFO, symlinks
+  (valid and dangling), empty/valid/
+  binary/invalid-UTF-8 files, exact
+  256KiB boundary (valid), one byte over
+  (truncated, taking precedence over
+  invalid UTF-8 beyond the cap),
+  permissions-000 unreadable, and 11
+  NOTES.md workspace shapes (absent,
+  directory, empty, whitespace-only,
+  plain, binary, checklist with/without
+  items, lossy UTF-8, oversized with
+  buried unchecked item, symlinked
+  notes) with expected suffixes composed
+  from `load_notes` as oracle for the
+  loaded branch. One unused-mut warning
+  fixed in the new test. Result: clean —
+  all generated cases agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-663 precedent). Suites: 691
+  default / 728 http green after one
+  transient embedded-billing
+  provider-test failure on the first
+  full http run (targeted rerun and full
+  rerun green, disclosed here; same
+  transient seen at cycles 618/635);
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 664 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net
+  lands on suite evidence; dogfood must
+  be re-run once a valid key is restored
+  to /tmp/opencode/or_key.
+  Scorecard: 591/665 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
