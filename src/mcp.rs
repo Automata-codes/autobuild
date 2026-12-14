@@ -1399,6 +1399,110 @@ mod tests {
     use super::*;
 
     #[test]
+    fn mcp_line_mutation_never_panics() {
+        // MCP line-handler mutation net (cycle 611):
+        // structure-aware generated JSON-RPC lines
+        // (valid envelopes, truncations at char
+        // boundaries, token soup, batch arrays,
+        // notification-shaped requests) must never
+        // panic the hand-rolled scanner, and every
+        // answered response must keep the JSON-RPC
+        // 2.0 envelope the spec requires (jsonrpc
+        // member, id member, balanced object). Both
+        // answered/error/success/silent paths must be
+        // exercised. Deterministic seed.
+        let dir = std::env::temp_dir().join(format!("ab-mcpfuzz-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let ids: &[&str] = &["1", "\"abc\"", "null", "-1", "1.5", "999999999999999999999", ""];
+        let methods: &[&str] = &["initialize", "ping", "tools/list", "tools/call", "bogus", "", "tools/call "];
+        let params_pool: &[&str] = &[
+            "{}", "{\"cursor\":\"x\"}", "{\"cursor\":null}",
+            "{\"name\":\"autobuild_list\",\"arguments\":{}}",
+            "{\"name\":\"autobuild_list\",\"arguments\":{\"path\":\"sub\"}}",
+            "{\"name\":\"bogus_tool\",\"arguments\":{}}",
+            "{\"name\":\"autobuild_read\",\"arguments\":{\"path\":123}}",
+            "{\"name\":\"autobuild_shell\",\"arguments\":{\"command\":\"echo hi\"}}",
+            "[]", "null", "42", "\"str\"",
+            "{\"name\":\"autobuild_list\",\"arguments\":{\"inum\":\"x\"}}",
+            "{\"protocolVersion\":\"1999-01-01\"}",
+            "{\"name\":\"autobuild_write\",\"arguments\":{\"path\":\"a.txt\",\"content\":\"z\"}}",
+        ];
+        let soup: &[&str] = &[
+            "{", "}", "[", "]", "\"method\"", ":", "tools/list", "🎉", "\u{1}",
+            "\"id\"", "null", ",", "\"unterminated", "🎉🎉",
+        ];
+        let mut state: u64 = 0xD1B5_4A32_D192_ED03;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let mut answered = 0usize;
+        let mut errors = 0usize;
+        let mut successes = 0usize;
+        let mut silent = 0usize;
+        for _ in 0..2000 {
+            let id = ids[(next() as usize) % ids.len()];
+            let method = methods[(next() as usize) % methods.len()];
+            let params = params_pool[(next() as usize) % params_pool.len()];
+            let id_part = if id.is_empty() {
+                String::new()
+            } else {
+                format!("\"id\":{id},")
+            };
+            let mut line = format!(
+                "{{\"jsonrpc\":\"2.0\",{id_part}\"method\":\"{method}\",\"params\":{params}}}"
+            );
+            match next() % 4 {
+                1 => {
+                    // Truncate at a char boundary.
+                    let bounds: Vec<usize> = line.char_indices().map(|(i, _)| i).collect();
+                    let cut = bounds[(next() as usize) % bounds.len()];
+                    line.truncate(cut);
+                }
+                2 => {
+                    line.push_str(["xyz", "}", "\"unterminated", " 🎉"][(next() as usize) % 4]);
+                }
+                3 => {
+                    let mut s = String::new();
+                    for _ in 0..(1 + (next() % 8)) {
+                        s.push_str(soup[(next() as usize) % soup.len()]);
+                    }
+                    line = s;
+                }
+                _ => {}
+            }
+            if next() % 16 == 0 {
+                line = format!("[{line}]");
+            }
+            match handle_line_with_config(&line, &cfg) {
+                Some(r) => {
+                    answered += 1;
+                    assert!(
+                        r.starts_with("{\"jsonrpc\":\"2.0\",\"id\":") && r.ends_with('}'),
+                        "response envelope broken for input {line:?}: {r}"
+                    );
+                    if r.contains("\"error\"") {
+                        errors += 1;
+                    } else {
+                        successes += 1;
+                    }
+                }
+                None => silent += 1,
+            }
+        }
+        assert!(answered > 500, "mutation corpus barely answered: {answered}");
+        assert!(errors > 100, "mutation corpus barely exercised errors: {errors}");
+        assert!(successes > 50, "mutation corpus barely exercised success: {successes}");
+        assert!(silent > 20, "mutation corpus barely exercised silence: {silent}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn tools_call_name_and_arguments_ignore_quoted_fakes() {
         // extract_named_string/extract_arguments substring-searched
         // for "name"/"arguments": a quoted fake inside an earlier

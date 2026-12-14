@@ -12615,6 +12615,44 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/611 projects.
+- MCP line handler gains a
+  structure-aware mutation stress net
+  (test-only, no production change):
+  mapped from the JSON-RPC 2.0
+  Specification (jsonrpc.org/specification
+  via the configured websearch): every
+  answered response must carry the
+  `jsonrpc` member, an `id` member, and
+  standard error codes, and notifications
+  must not be answered. The hand-rolled
+  JSON scanner behind `handle_line` had
+  only hand cases. Test
+  `mcp_line_mutation_never_panics` builds
+  2000 deterministic seeded lines (valid
+  envelopes across initialize/ping/
+  tools-list/tools-call with varied
+  id/method/params pools, char-boundary
+  truncations, garbage suffixes, bracket
+  token soup, batch-wrapped payloads,
+  gated write/shell calls under default
+  config) and asserts no panic plus the
+  envelope invariant on every answered
+  response, with counters requiring
+  answered>500, errors>100, successes>50,
+  silent>20 so no path passes vacuously.
+  Result: clean — no panic, envelope held
+  on all 2000 cases. Kept as regression
+  protection (cycles 604/605/610
+  precedent). Suites: 600 default / 635
+  http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 611 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/612 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
