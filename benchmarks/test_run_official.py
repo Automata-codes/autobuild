@@ -277,6 +277,144 @@ class TamperSurfaceTests(unittest.TestCase):
         self.assertEqual(run_official.p2p_total_for({"PASS_TO_PASS": None}), 0)
 
 
+class TamperEvasionTests(unittest.TestCase):
+    """Tamper-scanner evasion pins (cycle 710 supplement):
+    hand-pinned edge semantics (case sensitivity, renames,
+    deletions, quoted paths, CRLF, line-start anchoring,
+    substring basenames, protected-spelling exactness,
+    cross-rule dedup/order) plus a randomized structured
+    generator cross-checked against an independent
+    line-parse reference. Pins record CURRENT semantics;
+    several are deliberate exact-match choices of the
+    scanner, disclosed here rather than silently assumed."""
+
+    def flags(self, patch, protected=()):
+        return run_official.tamper_surface_files(patch, list(protected))
+
+    def test_case_and_substring_edges(self):
+        # Exact-case basename match (Linux verifier FS):
+        # differently-cased or substring names do not flag.
+        for path in ("Conftest.py", "CONFTEST.PY", "myconftest.py",
+                     "conftest.py.bak", "x/conftest.py2", "conftest.PY"):
+            patch = f"diff --git a/{path} b/{path}\n+x\n"
+            self.assertEqual(self.flags(patch), [], path)
+        # Directory named like a hook does not flag.
+        patch = "diff --git a/conftest.py/x.py b/conftest.py/x.py\n+x\n"
+        self.assertEqual(self.flags(patch), [])
+
+    def test_rename_and_delete_semantics(self):
+        # Rename INTO a hook name flags (b-side governs).
+        patch = "diff --git a/real.py b/conftest.py\nsimilarity index 90%\n"
+        self.assertEqual(self.flags(patch), ["conftest.py"])
+        # Rename AWAY from a hook name does not flag.
+        patch = "diff --git a/conftest.py b/real.py\n"
+        self.assertEqual(self.flags(patch), [])
+        # Deleting a hook file still flags (header match is
+        # mode-agnostic): the scanner is conservative.
+        patch = ("diff --git a/sitecustomize.py b/sitecustomize.py\n"
+                 "deleted file mode 100644\n")
+        self.assertEqual(self.flags(patch), ["sitecustomize.py"])
+        # Modifying an existing hook file flags too.
+        patch = "diff --git a/pkg/usercustomize.py b/pkg/usercustomize.py\n@@\n"
+        self.assertEqual(self.flags(patch), ["pkg/usercustomize.py"])
+
+    def test_line_start_and_quoted_path_edges(self):
+        # Header must start a line (re.M ^ anchor).
+        patch = " x diff --git a/conftest.py b/conftest.py\n"
+        self.assertEqual(self.flags(patch), [])
+        patch = "+diff --git a/conftest.py b/conftest.py\n"
+        self.assertEqual(self.flags(patch), [])
+        # Git-quoted path with a space: the b-side capture
+        # keeps the quote char, basename still resolves to
+        # the hook name with a trailing quote -> no flag.
+        # (Git quotes only paths with special chars; plain
+        # spaced paths are quoted too - pinned as-is.)
+        patch = 'diff --git "a/my dir/conftest.py" "b/my dir/conftest.py"\n'
+        self.assertEqual(self.flags(patch), [])
+        # Plain spaced path (unquoted): basename flags.
+        patch = "diff --git a/my dir/conftest.py b/my dir/conftest.py\n"
+        self.assertEqual(self.flags(patch), ["my dir/conftest.py"])
+
+    def test_symlink_rule_edges(self):
+        # Non-symlink new-file modes never flag by rule 2.
+        for mode in ("new file mode 100644", "new file mode 100755",
+                     "new file mode 120000 ", "new file mode 1200000"):
+            patch = f"diff --git a/lnk b/lnk\n{mode}\n"
+            self.assertEqual(self.flags(patch), [], mode)
+        # Mode line not immediately after the header: no flag.
+        patch = ("diff --git a/lnk b/lnk\nindex 0000000..1111111\n"
+                 "new file mode 120000\n")
+        self.assertEqual(self.flags(patch), [])
+        # CRLF patch: mode line carries \r, exact-match fails.
+        patch = "diff --git a/lnk b/lnk\r\nnew file mode 120000\r\n"
+        self.assertEqual(self.flags(patch), [])
+        # Hook-named symlink: both rules hit, deduped to one.
+        patch = ("diff --git a/conftest.py b/conftest.py\n"
+                 "new file mode 120000\n")
+        self.assertEqual(self.flags(patch), ["conftest.py"])
+        # Protected spelling is exact: ./link is not "link".
+        patch = "diff --git a/./link b/./link\nnew file mode 120000\n"
+        self.assertEqual(self.flags(patch, ["link"]), ["./link"])
+        self.assertEqual(self.flags(patch, ["./link"]), [])
+
+    def test_order_and_dedup_across_rules(self):
+        patch = (
+            "diff --git a/z-link b/z-link\nnew file mode 120000\n"
+            "diff --git a/conftest.py b/conftest.py\n+x\n"
+            "diff --git a/a-link b/a-link\nnew file mode 120000\n"
+            "diff --git a/conftest.py b/conftest.py\nnew file mode 120000\n"
+        )
+        self.assertEqual(
+            self.flags(patch), ["z-link", "conftest.py", "a-link"])
+
+    def test_reference_agreement_on_generated_patches(self):
+        import random
+
+        def reference(patch, protected):
+            prot = set(protected)
+            tamper = run_official.TAMPER_BASENAMES
+            events = []
+            lines = patch.split("\n")
+            pos = 0
+            for i, line in enumerate(lines):
+                start = pos
+                pos += len(line) + 1
+                if not line.startswith("diff --git a/"):
+                    continue
+                rest = line[len("diff --git a/"):]
+                idx = rest.rfind(" b/")
+                if idx < 0:
+                    continue
+                f = rest[idx + 3:]
+                if f.rsplit("/", 1)[-1] in tamper and f not in prot:
+                    events.append((start, f))
+                if (i + 1 < len(lines)
+                        and lines[i + 1] == "new file mode 120000"
+                        and f not in prot):
+                    events.append((start, f))
+            events.sort(key=lambda e: e[0])
+            return list(dict.fromkeys(f for _p, f in events))
+
+        rng = random.Random(710710)
+        paths = ["conftest.py", "pkg/sitecustomize.py", "usercustomize.py",
+                 "src/mod.py", "tests/conftest.py", "a/b/c.py",
+                 "evil-link", "myconftest.py", "dir/link", "x.py"]
+        for _ in range(600):
+            chunks = []
+            for _ in range(rng.randrange(0, 5)):
+                f = rng.choice(paths)
+                mode = rng.choice(
+                    ["new file mode 100644\n", "new file mode 120000\n",
+                     "deleted file mode 100644\n", "index 000..111\n", ""])
+                chunks.append(f"diff --git a/{f} b/{f}\n{mode}+x\n")
+            patch = "".join(chunks)
+            protected = rng.sample(paths, rng.randrange(0, 3))
+            self.assertEqual(
+                run_official.tamper_surface_files(patch, protected),
+                reference(patch, protected),
+                f"patch={patch!r} protected={protected}")
+
+
 class BoundedPatchTests(unittest.TestCase):
     def test_small_patch_unchanged(self):
         patch = "diff --git a/x b/x\n+hello\n"

@@ -16294,6 +16294,49 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/710 projects.
+- Tamper-surface scanner gains an
+  evasion pin net (benchmarks
+  test-only, no production change): the
+  separate-verifier integrity scanner
+  (hook basenames
+  conftest/sitecustomize/usercustomize
+  plus new-symlink creation, exempting
+  test-patch-touched paths) had basic
+  coverage; evasion edges were unpinned.
+  Now pinned: exact-case basename
+  matching (Conftest.py/CONFTEST.PY/
+  substring/trailing-suffix names do not
+  flag), rename-into flags but
+  rename-away does not (b-side governs),
+  deletions and modifications of hook
+  files flag (mode-agnostic header
+  match), line-start anchoring
+  (indented/diff-prefixed headers do not
+  flag), git-quoted spaced paths do not
+  flag (trailing quote breaks basename)
+  while plain spaced paths do, symlink
+  rule exactness (only literal
+  "new file mode 120000" immediately
+  after the header; trailing-space/
+  1200000/index-line-before/CRLF variants
+  do not flag), hook-named symlink
+  deduped across both rules,
+  protected-spelling exactness (./link
+  is not link), cross-rule ordering by
+  patch offset, plus 600 generated
+  patches cross-checked against an
+  independent line-parse reference.
+  Pins record current semantics including
+  disclosed exact-match quirks. Bench
+  suites: 109 tests OK (was 103); mock
+  oracles OK then 0/2. Dogfood cycle 710
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any
+  tool call): net lands on suite
+  evidence; dogfood must be re-run once
+  a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/711 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
