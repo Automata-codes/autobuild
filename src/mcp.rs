@@ -312,7 +312,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath", "ilname", "anewer", "cnewer", "min_atime", "max_atime", "min_ctime", "max_ctime", "bnewer"],
+        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath", "ilname", "anewer", "cnewer", "min_atime", "max_atime", "min_ctime", "max_ctime", "bnewer", "min_btime", "max_btime"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_stat" => &["path"],
         "autobuild_write" => &["path", "content", "create_only"],
@@ -483,6 +483,18 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "bnewer",
                 "{\"bnewer\":\"marker.txt\"}",
             )?;
+            let min_btime = invalid_u64_arg(
+                args,
+                "autobuild_list",
+                "min_btime",
+                "{\"min_btime\":1700000000}",
+            )?;
+            let max_btime = invalid_u64_arg(
+                args,
+                "autobuild_list",
+                "max_btime",
+                "{\"max_btime\":1700000000}",
+            )?;
             let min_atime = invalid_u64_arg(
                 args,
                 "autobuild_list",
@@ -576,7 +588,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             } else {
                 Some(1)
             };
-            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped, cnewer_skipped, atime_skipped, ctime_skipped, bnewer_skipped) =
+            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped, cnewer_skipped, atime_skipped, ctime_skipped, bnewer_skipped, btime_skipped) =
                 crate::tools::list_files_capped_filtered(
                     &list_root,
                     limit,
@@ -619,6 +631,8 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                     min_ctime,
                     max_ctime,
                     bnewer.as_deref(),
+                    min_btime,
+                    max_btime,
                 )
                 .map_err(|e| e.to_string())?;
             let mut body = if f.is_empty() {
@@ -826,6 +840,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 body.push_str(&format!(
                     "\n{}",
                     crate::tools::list_bnewer_marker(bnewer.as_deref(), bnewer_skipped)
+                ));
+            }
+            if btime_skipped > 0 {
+                body.push_str(&format!(
+                    "\n{}",
+                    crate::tools::list_btime_marker(min_btime, max_btime, btime_skipped)
                 ));
             }
             Ok(body)
@@ -3757,6 +3777,52 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("new.txt"), "{r}");
         assert!(r.contains("not born after"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_btime_tool() {
+        // MCP parity for birth-time range (cycle 629):
+        // min_btime keeps only entries born at or after
+        // the bound.
+        fn btime_secs(path: &std::path::Path) -> u64 {
+            std::fs::symlink_metadata(path)
+                .unwrap()
+                .created()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::SystemTime::UNIX_EPOCH).ok())
+                .map(|d| d.as_secs())
+                .unwrap_or(0)
+        }
+        fn create_born_after(path: &std::path::Path, prev: u64) -> u64 {
+            // Birth times cannot be set; recreate until the
+            // filesystem birth clock ticks strictly past prev.
+            for _ in 0..3000 {
+                let _ = std::fs::remove_file(path);
+                std::fs::write(path, "x").unwrap();
+                let s = btime_secs(path);
+                if s > prev {
+                    return s;
+                }
+                std::thread::sleep(std::time::Duration::from_millis(2));
+            }
+            panic!("birth time did not advance past {prev}");
+        }
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listbtime-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let old_sec = create_born_after(&dir.join("old.txt"), 0);
+        let ref_sec = create_born_after(&dir.join("ref.txt"), old_sec);
+        create_born_after(&dir.join("new.txt"), ref_sec);
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let req = format!(
+            r#"{{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{{"name":"autobuild_list","arguments":{{"min_btime":{ref_sec}}}}}}}"#
+        );
+        let r = handle_line_with_config(&req, &cfg).expect("tools/call must be answered");
+        assert!(r.contains("new.txt"), "{r}");
+        assert!(!r.contains("old.txt"), "{r}");
+        assert!(r.contains("outside btime range"), "{r}");
         assert!(!r.contains("\"isError\":true"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }

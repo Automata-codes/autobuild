@@ -13339,6 +13339,51 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/629 projects.
+- `list_files` gains birth-time range
+  filter: the epoch-form companion to
+  cycle 628 `bnewer` (GNU find has no
+  `-bmin`/`-btime` predicate — birth time
+  is exposed only via `-printf %B` and
+  `-newerBm`, the latter rejected by this
+  system's find; verified via the system
+  man page and local runs). Agent and MCP
+  list now accept `min_btime`/`max_btime`
+  (inclusive epoch-second bounds via
+  `invalid_u64_arg`) and the direct grammar
+  `min_btime=<sec>`/`max_btime=<sec>`
+  tokens (any order with the existing list
+  tokens; malformed values fail by name,
+  inverted ranges refuse by name at the
+  seam): only entries whose own birth-time
+  seconds are inside the range are kept —
+  applied after `bnewer` with a
+  thirty-sixth exact count in
+  `list_files_capped_filtered` and a shared
+  `list_btime_marker` disclosure (born
+  between/at-or-after/at-or-before wording
+  mirroring cycles 581/624/625). Schema
+  properties, description, and `/tools`
+  syntax updated. Tests
+  `list_btime_range_option`,
+  `list_files_btime_argument`,
+  `list_btime_tool`, and
+  `direct_list_btime_token` RED->GREEN
+  (targeted list suite 162 passed;
+  fixtures recreate files until their
+  birth-second strictly advances, because
+  birth times cannot be set directly and
+  plain second-boundary waits flaked
+  under parallel load; stable across 3
+  reruns). Suites: 658 default / 693 http
+  green; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 629
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): code lands on unit-suite
+  evidence; dogfood must be re-run once a
+  valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/630 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
