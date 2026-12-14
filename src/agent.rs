@@ -19507,6 +19507,186 @@ mod tests {
     }
 
     #[test]
+    fn decisive_marker_tier_differential_fuzz() {
+        // Decisive-marker differential net (cycle 670):
+        // decisive_marker_tier / decisive_marker_pos rank
+        // lines for compaction excerpting and verify outcome
+        // selection. Strong tokens need token boundaries with
+        // s/ed/ing endings allowed; panic/assert are plain
+        // substrings; weak tokens need ascii boundaries.
+        // Generated lines are cross-checked against a
+        // char-level reference scanner (independent of the
+        // byte-slicing implementation).
+        fn find_subseq(hay: &[char], needle: &[char], from: usize) -> Option<usize> {
+            if needle.is_empty() {
+                return Some(from);
+            }
+            if from + needle.len() > hay.len() {
+                return None;
+            }
+            (from..=hay.len() - needle.len()).find(|&i| &hay[i..i + needle.len()] == needle)
+        }
+        fn strong_pos_ref(l: &str, tok: &str) -> Option<usize> {
+            let hay: Vec<char> = l.chars().collect();
+            let ndl: Vec<char> = tok.chars().collect();
+            let mut from = 0usize;
+            while let Some(start) = find_subseq(&hay, &ndl, from) {
+                let end = start + ndl.len();
+                let before_ok = start == 0 || !hay[start - 1].is_ascii_alphabetic();
+                let after: Vec<char> = hay[end..].iter().copied().take(4).collect();
+                let after_ok = if after.is_empty() {
+                    true
+                } else if !after[0].is_ascii_alphabetic() {
+                    true
+                } else if after[0] == 's'
+                    && (after.len() == 1 || !after[1].is_ascii_alphabetic())
+                {
+                    true
+                } else if after.len() >= 2
+                    && after[0] == 'e'
+                    && after[1] == 'd'
+                    && (after.len() == 2 || !after[2].is_ascii_alphabetic())
+                {
+                    true
+                } else if after.len() >= 3
+                    && after[0] == 'i'
+                    && after[1] == 'n'
+                    && after[2] == 'g'
+                    && (after.len() == 3 || !after[3].is_ascii_alphabetic())
+                {
+                    true
+                } else {
+                    false
+                };
+                if before_ok && after_ok {
+                    return Some(start);
+                }
+                from = start + 1;
+            }
+            None
+        }
+        fn token_pos_ref(l: &str, tok: &str) -> Option<usize> {
+            let hay: Vec<char> = l.chars().collect();
+            let ndl: Vec<char> = tok.chars().collect();
+            let mut from = 0usize;
+            while let Some(start) = find_subseq(&hay, &ndl, from) {
+                let end = start + ndl.len();
+                let before_ok = start == 0 || !hay[start - 1].is_ascii_alphabetic();
+                let after_ok = end >= hay.len() || !hay[end].is_ascii_alphabetic();
+                if before_ok && after_ok {
+                    return Some(start);
+                }
+                from = start + 1;
+            }
+            None
+        }
+        fn tier_ref(line: &str) -> u8 {
+            let l = line.to_lowercase();
+            if ["error", "fail", "exception", "traceback", "denied"]
+                .iter()
+                .any(|t| strong_pos_ref(&l, t).is_some())
+            {
+                3
+            } else if l.contains("panic") || l.contains("assert") {
+                2
+            } else if l.contains("unresolved")
+                || token_pos_ref(&l, "todo").is_some()
+                || token_pos_ref(&l, "fixme").is_some()
+            {
+                1
+            } else {
+                0
+            }
+        }
+        fn marker_pos_ref(line: &str) -> Option<usize> {
+            let l = line.to_lowercase();
+            let strong = ["error", "fail", "exception", "traceback", "denied"]
+                .iter()
+                .filter_map(|t| strong_pos_ref(&l, t))
+                .min();
+            if strong.is_some() {
+                return strong;
+            }
+            let sub = ["panic", "assert"]
+                .iter()
+                .filter_map(|t| {
+                    l.find(t).map(|b| l[..b].chars().count())
+                })
+                .min();
+            if sub.is_some() {
+                return sub;
+            }
+            let weak = l
+                .find("unresolved")
+                .map(|b| l[..b].chars().count())
+                .into_iter()
+                .chain(token_pos_ref(&l, "todo"))
+                .chain(token_pos_ref(&l, "fixme"))
+                .min();
+            weak
+        }
+        let mut state: u64 = 0x6465_6369_7369_6669;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let frags = [
+            "error", "errors", "errorless", "FAILED", "fail", "failsafe", "failing",
+            "exception", "denied", "todo", "todos", "to", "do", "fixme", "unresolved",
+            "panic", "panicked", "assert", "AssertionError", "x", "é", "İ", "1", "_",
+            "traceback", "ERROR:", "failed", "failing", "errorss",
+        ];
+        let seps = [" ", ":", "_", "", ".", "1"];
+        let mut tier_counts = [0usize; 4];
+        for _ in 0..4000 {
+            let n = 1 + (next() % 5) as usize;
+            let mut line = String::new();
+            for i in 0..n {
+                if i > 0 {
+                    line.push_str(seps[(next() as usize) % seps.len()]);
+                }
+                line.push_str(frags[(next() as usize) % frags.len()]);
+            }
+            let got_tier = decisive_marker_tier(&line);
+            assert_eq!(got_tier, tier_ref(&line), "tier line={line:?}");
+            assert_eq!(
+                decisive_marker_pos(&line),
+                marker_pos_ref(&line),
+                "pos line={line:?}"
+            );
+            tier_counts[got_tier as usize] += 1;
+            // contains_token bool parity on the lowered line.
+            let lower = line.to_lowercase();
+            for tok in ["todo", "fixme"] {
+                assert_eq!(
+                    decisive_contains_token(&lower, tok),
+                    token_pos_ref(&lower, tok).is_some(),
+                    "contains tok={tok} line={line:?}"
+                );
+            }
+        }
+        assert!(tier_counts[3] > 300, "barely tier3: {:?}", tier_counts);
+        assert!(tier_counts[2] > 50, "barely tier2: {:?}", tier_counts);
+        assert!(tier_counts[1] > 50, "barely tier1: {:?}", tier_counts);
+        assert!(tier_counts[0] > 100, "barely tier0: {:?}", tier_counts);
+        // normalize_cache_path: repeated ./ stripping only.
+        for (input, want) in [
+            ("a.txt", "a.txt"),
+            ("./a.txt", "a.txt"),
+            ("././a.txt", "a.txt"),
+            (".hidden", ".hidden"),
+            ("./", ""),
+            ("", ""),
+            ("../x", "../x"),
+            (".//x", "/x"),
+        ] {
+            assert_eq!(normalize_cache_path(input), want, "norm {input:?}");
+        }
+    }
+
+    #[test]
     fn lessons_path_resolution_differential_fuzz() {
         // Lessons-path differential net (cycle 669):
         // resolve_lessons_path trust branching (trusted:

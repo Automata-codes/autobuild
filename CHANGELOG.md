@@ -14875,6 +14875,41 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/670 projects.
+- Decisive-marker ranking gains a
+  differential fuzz net (test-only, no
+  production change):
+  `decisive_marker_tier` and
+  `decisive_marker_pos` (strong tokens
+  with boundary plus s/ed/ing endings,
+  panic/assert substrings, weak
+  todo/fixme/unresolved tokens) drive
+  compaction excerpting and verify
+  outcome selection and were
+  hand-spot-checked. Over 4000 generated
+  lines (marker fragments in strong/
+  weak/near-miss forms joined by varied
+  separators including unicode) tier and
+  position are cross-checked against a
+  char-level reference scanner
+  independent of the byte-slicing
+  implementation, with
+  `decisive_contains_token` parity and
+  per-tier coverage asserted;
+  `normalize_cache_path` ./-stripping
+  pinned on generated prefixes. Result:
+  clean — all generated cases agreed.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-669 precedent). Suites: 697
+  default / 734 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 670 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/671 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
