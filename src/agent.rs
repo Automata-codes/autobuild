@@ -20335,6 +20335,171 @@ mod tests {
     }
 
     #[test]
+    fn load_lessons_excerpt_differential_fuzz() {
+        // Lessons-loader differential net (cycle 682):
+        // load_lessons_excerpt has a fast path (<=64KiB:
+        // trim then excerpt) and a slow windowed path
+        // (2000-char head streamed in 8KiB lossy chunks,
+        // tail via doubling backward windows to >=4000
+        // trimmed chars, per-window dedup, byte-size marker).
+        // Generated files (boundary sizes, whitespace-heavy,
+        // multibyte at chunk boundaries, duplicate lesson
+        // lines across windows) are cross-checked against a
+        // reference restatement of both paths.
+        fn dedup_ref(text: &str) -> String {
+            fn key_of(line: &str) -> Option<String> {
+                let rest = line.strip_prefix("- [")?;
+                let end = rest.find(']')?;
+                let digits = &rest[..end];
+                if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+                    return None;
+                }
+                rest[end..].strip_prefix("] ").map(|s| s.to_string())
+            }
+            let mut out: Vec<Option<String>> = Vec::new();
+            let mut seen: Vec<(String, usize, usize)> = Vec::new();
+            for line in text.lines() {
+                match key_of(line) {
+                    Some(key) => {
+                        if let Some(e) = seen.iter_mut().find(|e| e.0 == key) {
+                            e.1 += 1;
+                            out[e.2] = None;
+                            e.2 = out.len();
+                            out.push(Some(line.to_string()));
+                        } else {
+                            seen.push((key, 1, out.len()));
+                            out.push(Some(line.to_string()));
+                        }
+                    }
+                    None => out.push(Some(line.to_string())),
+                }
+            }
+            if seen.iter().all(|(_, c, _)| *c == 1) {
+                return text.to_string();
+            }
+            for (_k, count, idx) in seen {
+                if count > 1 {
+                    if let Some(s) = &mut out[idx] {
+                        *s = format!("{s} (×{})", count);
+                    }
+                }
+            }
+            out.into_iter().filter_map(|x| x).collect::<Vec<_>>().join("\n")
+        }
+        fn excerpt_ref(t0: &str) -> Option<String> {
+            let t = t0.strip_prefix('\u{feff}').unwrap_or(t0);
+            if t.is_empty() {
+                return None;
+            }
+            let deduped = dedup_ref(t);
+            let total = deduped.chars().count();
+            if total <= 6000 {
+                Some(deduped)
+            } else {
+                let head: String = deduped.chars().take(2000).collect();
+                let tail: String = deduped.chars().skip(total - 4000).collect();
+                Some(format!(
+                    "{head}\n…[middle truncated: {} chars elided]…\n{tail}",
+                    total - 6000
+                ))
+            }
+        }
+        fn loader_ref(content: &[u8]) -> Option<String> {
+            let len = content.len() as u64;
+            if len <= 64 * 1024 {
+                let text = String::from_utf8_lossy(&content).into_owned();
+                return excerpt_ref(text.trim());
+            }
+            // Head: 8192-byte lossy chunks, skip leading
+            // whitespace/BOM chars, take 2000.
+            let mut head = String::new();
+            let mut started = false;
+            let mut eof_early = true;
+            'outer: for chunk in content.chunks(8192) {
+                let s = String::from_utf8_lossy(chunk);
+                for ch in s.chars() {
+                    if !started && (ch.is_whitespace() || ch == '\u{feff}') {
+                        continue;
+                    }
+                    started = true;
+                    head.push(ch);
+                    if head.chars().count() >= 2000 {
+                        eof_early = false;
+                        break 'outer;
+                    }
+                }
+            }
+            if eof_early {
+                return excerpt_ref(head.trim_end());
+            }
+            // Tail: doubling backward windows.
+            let mut window: u64 = 64 * 1024;
+            let tail_text: String = loop {
+                let start = len.saturating_sub(window) as usize;
+                let s = String::from_utf8_lossy(&content[start..]).into_owned();
+                let te = s.trim_end();
+                if te.chars().count() >= 4000 || start == 0 || window >= 512 * 1024 {
+                    break te.to_string();
+                }
+                window *= 2;
+            };
+            if len.saturating_sub(window) == 0 {
+                return excerpt_ref(tail_text.trim());
+            }
+            let total = tail_text.chars().count();
+            let tail: String = tail_text.chars().skip(total.saturating_sub(4000)).collect();
+            let head_d = dedup_ref(&head);
+            let tail_d = dedup_ref(&tail);
+            Some(format!(
+                "{head_d}\n…[middle truncated: showing 2000-char head + 4000-char tail of {len}-byte file]…\n{tail_d}"
+            ))
+        }
+        let base = std::env::temp_dir().join(format!("ab-lessload-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let check = |name: &str, content: &[u8]| {
+            let p = base.join(name);
+            std::fs::write(&p, content).unwrap();
+            let got = load_lessons_excerpt(&base, p.to_str().unwrap(), true);
+            assert_eq!(got, loader_ref(content), "file={name} len={}", content.len());
+        };
+        check("empty", b"");
+        check("ws_only", b"  \n\n  ");
+        check("small", b"hello lessons\n- [1] alpha\n- [2] alpha\n");
+        check("bom", "\u{feff}bom start\nline2".as_bytes());
+        check("lossy_small", &[0xff, b'a', b'\n', b'b']);
+        check("exact64k", &vec![b'a'; 64 * 1024]);
+        check("over64k1", &vec![b'a'; 64 * 1024 + 1]);
+        // Slow path: filler with distinct head/tail markers.
+        let mut big = String::from("HEADMARKER\n");
+        big.push_str(&"filler line\n".repeat(8000));
+        big.push_str("- [7] dup lesson\n".repeat(50).as_str());
+        big.push_str("TAILMARKER\n");
+        check("big1", big.as_bytes());
+        // Whitespace-heavy: head stream reaches EOF early.
+        let mut ws = " ".repeat(70000);
+        ws.push_str("tail-content-here");
+        check("wsheavy", ws.as_bytes());
+        // Multibyte straddling the 8192-byte head chunk boundary.
+        let mut mb = vec![b'a'; 8191];
+        mb.extend_from_slice("é".as_bytes());
+        mb.extend_from_slice(&vec![b'b'; 70000]);
+        check("chunkboundary", &mb);
+        // Duplicate lessons throughout a slow-path file.
+        let mut dup = String::new();
+        for i in 0..3000 {
+            dup.push_str(&format!("- [{}] repeated lesson {}\n", i % 97, i % 97));
+        }
+        check("dups", dup.as_bytes());
+        // Fast-path excerpt elision (>6000 chars, <64KiB).
+        check("mid6000", "x".repeat(7000).as_bytes());
+        // Missing and directory paths load nothing.
+        assert_eq!(load_lessons_excerpt(&base, base.join("nope.md").to_str().unwrap(), true), None);
+        assert_eq!(load_lessons_excerpt(&base, base.to_str().unwrap(), true), None);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn checklist_helpers_differential_fuzz() {
         // Checklist-counter differential net (cycle 681):
         // unchecked_checklist_items / first_unchecked_checklist_item
