@@ -13173,6 +13173,49 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/625 projects.
+- `list_files` gains change-time range
+  filter: mapped from the `-cmin`/`-ctime`
+  family (GNU findutils manual, verified
+  via the system man page; websearch
+  returned no results this cycle) in the
+  epoch form used for mtime (581) and
+  atime (624). Agent and MCP list now
+  accept `min_ctime`/`max_ctime`
+  (inclusive epoch-second bounds via
+  `invalid_u64_arg`) and the direct grammar
+  `min_ctime=<sec>`/`max_ctime=<sec>`
+  tokens (any order with the existing list
+  tokens; malformed values fail by name,
+  inverted ranges refuse by name at the
+  seam): only entries whose own ctime
+  seconds are inside the range are kept —
+  applied after the atime range with a
+  thirty-fourth exact count in
+  `list_files_capped_filtered` and a shared
+  `list_ctime_marker` disclosure (changed
+  between/at-or-after/at-or-before wording
+  mirroring cycles 581/624), completing the
+  epoch time-range trio (mtime 581, atime
+  624, ctime 625). Schema properties,
+  description, and `/tools` syntax updated.
+  Tests `list_ctime_range_option`,
+  `list_files_ctime_argument`,
+  `list_ctime_tool`, and
+  `direct_list_ctime_token` RED->GREEN
+  (targeted list suite 154 passed; ctime
+  fixtures bump files via chmod until
+  strictly ordered by second because
+  ctimes cannot be set directly and this
+  filesystem quantizes them). Suites: 650
+  default / 685 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 625 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): code lands on
+  unit-suite evidence; dogfood must be
+  re-run once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/626 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
