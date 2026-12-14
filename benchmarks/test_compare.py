@@ -708,5 +708,135 @@ class CompareLoadShapePinTests(unittest.TestCase):
                                    lambda k=key, b=bad: self.load_obj({k: b}))
 
 
+class MainRenderPinTests(unittest.TestCase):
+    """compare.main() rendering pins (cycle 719): exact
+    official detail rows (trial suffix labels, None cells,
+    token-sum fallbacks), headline lines (Wilson CI strings,
+    last-record-wins dedupe, infra_fail and reasoning-
+    dropped suffixes, repeat-consistency suffix, dedupe
+    footnote), config-table recomputation ignoring stored
+    summaries, full-suite detail rows, section absence when
+    files are missing, and the comparison.json sidecar."""
+
+    def setUp(self):
+        import tempfile
+
+        self._old = compare.RESULTS
+        self.tmp = Path(tempfile.mkdtemp(prefix="compare-main-"))
+        compare.RESULTS = self.tmp
+
+    def tearDown(self):
+        import shutil
+
+        compare.RESULTS = self._old
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def write_json(self, name, obj):
+        (self.tmp / name).write_text(json.dumps(obj), encoding="utf-8")
+
+    def run_main(self):
+        compare.main()
+        return (self.tmp / "comparison.md").read_text(encoding="utf-8")
+
+    def test_official_detail_rows_and_headline_exact(self):
+        self.write_json("official.json", {"records": [
+            {"agent": "alpha", "instance_id": "x-1", "resolved": True,
+             "trial": 1, "prompt_tokens": 100, "completion_tokens": 23,
+             "agent_seconds": 12.5, "tool_calls": 4, "cost_usd": 0.5,
+             "patch_bytes": 99},
+            {"agent": "alpha", "instance_id": "x-1", "resolved": False,
+             "trial": 1},
+            {"agent": "alpha", "instance_id": "x-2", "resolved": True,
+             "trial": 2},
+            {"agent": "beta", "instance_id": "x-1", "resolved": False,
+             "trial": 1, "status": "setup_failed"},
+        ]})
+        md = self.run_main()
+        # Detail rows: trial-2 label suffix, absent fields
+        # render None, tokens sum prompt+completion+reported.
+        self.assertIn(
+            "| alpha | x-1 | True | 12.5 | 4 | 123 | 0.5 | 99 |", md)
+        self.assertIn(
+            "| alpha | x-1 | False | None | None | 0 | None | None |", md)
+        self.assertIn(
+            "| alpha t2 | x-2 | True | None | None | 0 | None | None |", md)
+        # Headline: last trial-1 record wins (alpha 0/1, the
+        # superseding False), Wilson 0/1 renders 0%–79%, and
+        # the dedupe footnote counts the superseded record.
+        self.assertIn("- alpha: 0/1 = 0% (95% CI 0%–79%)", md)
+        self.assertIn("- beta: 0/1 = 0% (95% CI 0%–79%)", md)
+        self.assertIn(
+            "(1 superseded duplicate(s) excluded from rates)", md)
+        # status=setup_failed is NOT infra_fail: no suffix.
+        beta_line = [ln for ln in md.splitlines()
+                     if ln.startswith("- beta:")][0]
+        self.assertNotIn("infra-fail", beta_line)
+
+    def test_headline_suffixes_exact(self):
+        self.write_json("official.json", {"records": [
+            {"agent": "alpha", "instance_id": "x-1", "resolved": True,
+             "trial": 1},
+            {"agent": "beta", "instance_id": "x-1", "resolved": False,
+             "trial": 1, "status": "infra_fail"},
+            {"agent": "beta", "instance_id": "x-2", "resolved": True,
+             "trial": 1, "status": "infra_fail",
+             "reasoning_dropped": True},
+            {"agent": "alpha", "instance_id": "x-1", "resolved": True,
+             "trial": 2},
+            {"agent": "alpha", "instance_id": "x-1", "resolved": False,
+             "trial": 2},
+        ]})
+        md = self.run_main()
+        self.assertIn(
+            "- alpha: 1/1 = 100% (95% CI 21%–100%) "
+            "[repeat-trial consistency, mixed trials/instance: "
+            "all-pass 0/1, any-pass 1/1]", md)
+        self.assertIn(
+            "- beta: 1/2 = 50% (95% CI 9%–91%) "
+            "[2 setup infra-fail(s) included in the denominator; "
+            "never graded] "
+            "[reasoning dropped in 1/2 trial-1 run(s); "
+            "field recorded since cycle 594]", md)
+        self.assertIn(
+            "(0 superseded duplicate(s) excluded from rates)", md)
+
+    def test_config_row_recomputed_ignoring_summary(self):
+        self.write_json("v2-real.json", {
+            "provider": "mock", "model": "m",
+            "results": [
+                {"task": "t1", "pass": True, "seconds": 2.0,
+                 "tool_calls": 3, "tool_errors": 1},
+                {"task": "t2", "pass": False, "seconds": 4.0},
+            ],
+            "passed": 99, "total": 99, "pass_rate": 0.99,
+        })
+        md = self.run_main()
+        self.assertIn(
+            "| Autobuild full loop — suite v2 (4 tasks) | 1/2 (50%) "
+            "| 3.0 | 1.5 | 1 |", md)
+
+    def test_full_suite_detail_rows(self):
+        self.write_json("latest.json", {"results": [
+            {"task": "add-slugify", "pass": True, "seconds": 2,
+             "tool_calls": 5, "tool_errors": 1},
+            {"task": "fix-average", "pass": False, "seconds": 1.5},
+        ]})
+        md = self.run_main()
+        self.assertIn("## Full suite detail (latest.json)", md)
+        self.assertIn("| add-slugify | PASS | 2 | 5 | 1 |", md)
+        # Absent tool fields default to 0 in detail rows.
+        self.assertIn("| fix-average | FAIL | 1.5 | 0 | 0 |", md)
+
+    def test_empty_results_dir_and_json_sidecar(self):
+        md = self.run_main()
+        self.assertTrue(md.startswith("# Autobuild benchmark comparison"))
+        self.assertIn("| Config | Pass | Mean s | Mean tools | Tool errors |", md)
+        self.assertNotIn("## Official", md)
+        self.assertNotIn("## Full suite detail", md)
+        sidecar = json.loads(
+            (self.tmp / "comparison.json").read_text(encoding="utf-8"))
+        self.assertEqual(sidecar, {"rows": [], "detail": {}})
+
+
 if __name__ == "__main__":
     unittest.main()

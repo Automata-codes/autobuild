@@ -16602,6 +16602,40 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/719 projects.
+- compare.main() rendering gains
+  byte-exact pins (benchmarks test-only,
+  no production change): disclosure
+  substrings existed for headline lines,
+  but exact row/headline formats were
+  unpinned. Now pinned: official detail
+  rows (trial>1 label suffix, absent
+  fields render None, token sum across
+  prompt/completion/reported with
+  absent-as-0), headline lines byte-exact
+  (last-record-wins dedupe giving 0/1,
+  Wilson strings 0%-79% for 0/1 and
+  21%-100% for 1/1 and 9%-91% for 1/2,
+  infra_fail suffix only for the exact
+  status value — a setup_failed status
+  renders no suffix, reasoning-dropped
+  suffix with counts, repeat-consistency
+  suffix, dedupe footnote with superseded
+  count), config-table row recomputed
+  from results ignoring a bogus stored
+  summary, full-suite detail rows with
+  absent tool fields defaulting to 0,
+  empty-results-dir render (header only,
+  no official/full sections), and the
+  comparison.json sidecar shape
+  (rows/detail). Bench suites: 159 tests
+  OK across six modules (was 154); mock
+  oracles OK then 0/2. Dogfood cycle 719
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid
+  key is restored to /tmp/opencode/or_key.
+  Scorecard: 591/720 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
