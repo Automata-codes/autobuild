@@ -3203,6 +3203,49 @@ mod tests {
     }
 
     #[test]
+    fn openrouter_session_id_host_gate_edges() {
+        // Host-gate edge pins (cycle 726 supplement): the
+        // session id sticks only for the exact
+        // openrouter.ai authority (case-insensitive), with
+        // userinfo stripped by last-@ and port ignored;
+        // subdomains, trailing-dot hosts, whitespace and
+        // scheme-less spellings never receive it. The id
+        // itself is process-stable and pid-prefixed.
+        let sid = openrouter_session_id("https://openrouter.ai/api/v1/chat/completions")
+            .expect("canonical endpoint gets a session id");
+        assert!(
+            sid.starts_with(&format!("autobuild-{}-", std::process::id())),
+            "session id shape: {sid}"
+        );
+        for ep in [
+            "HTTPS://OPENROUTER.AI/api",              // case-insensitive scheme+host
+            "https://user@openrouter.ai/api",          // userinfo, real host after @
+            "https://user:pass@openrouter.ai:8443/api",
+            "https://@openrouter.ai/api",              // empty userinfo still yields host
+            "https://openrouter.ai:abc/api",           // port text ignored by the gate
+            "https://openrouter.ai",                   // no path
+        ] {
+            assert_eq!(
+                openrouter_session_id(ep).as_deref(),
+                Some(sid.as_str()),
+                "must pin for {ep}"
+            );
+        }
+        for ep in [
+            "https://api.openrouter.ai/api",   // subdomain is a different host
+            "https://openrouter.ai./api",      // trailing dot is a different host
+            "https:// openrouter.ai/api",      // leading space in authority
+            "https://openrouter.ai /api",
+            "https:///api",                    // empty authority
+            "//openrouter.ai/api",             // scheme-relative: no :// split hit
+            "https://openrouter.ai@evil.com@openrouter.ai.evil.com/",
+            "https://127.0.0.1@openrouter.ai.evil.com/",
+        ] {
+            assert_eq!(openrouter_session_id(ep), None, "must not pin for {ep}");
+        }
+    }
+
+    #[test]
     fn tool_definitions_document_boundaries() {
         // Anthropic ACI guidance (Building effective agents,
         // Appendix 2): tool definitions deserve prompt-level
