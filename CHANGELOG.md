@@ -17541,6 +17541,43 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/745 projects.
+- REPL loop flows gain pin tests
+  (test-only, no production change):
+  slash dispatch was netted at unit
+  level (cycle 661) and splash lines at
+  743/744; the loop wiring itself was
+  unpinned end-to-end. Pinned through
+  run_session_io on scripted stdin with
+  a mock provider: EOF prints one prompt
+  then the farewell line; empty lines
+  reprompt (3 prompts for 2 empties +
+  exit); /exit /quit /q in any case stop
+  processing later input; fresh /usage
+  line byte-exact; /undo with no journal
+  says nothing to undo; /undo 0/21/x/-1/
+  2.5 all refuse invalid count (expected
+  1..20); /hel suggests /help, /boguszz
+  gets the plain unknown line, /model
+  extra names the stray argument; /clear
+  on a persisted turn reports cleared
+  from memory and disk with the store
+  verifiably empty afterwards; an
+  over-16MiB input line is discarded by
+  name with the byte limit and the loop
+  continues. Result: clean — all pins
+  agreed. Kept as regression protection
+  (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-744 precedent). Suites: 742
+  default / 779 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 745 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/746 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

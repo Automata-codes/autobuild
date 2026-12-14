@@ -1252,6 +1252,84 @@ mod tests {
     }
 
     #[test]
+    fn repl_loop_flow_pins() {
+        // REPL loop-flow pins (cycle 745): prompt/EOF/exit
+        // spellings, empty-line reprompting, /usage fresh
+        // line, /undo refusals (nothing-to-undo and invalid
+        // counts), unknown-slash suggestions vs takes-no-
+        // arguments naming, /clear disk honesty, and the
+        // too-long-line discard - all end-to-end through
+        // run_session_io on scripted stdin.
+        fn run_input(workspace: &std::path::Path, input: &[u8]) -> String {
+            let mut cfg = Config::default();
+            cfg.workspace = workspace.to_path_buf();
+            cfg.provider = "mock".to_string();
+            let mut cursor = std::io::Cursor::new(input.to_vec());
+            let mut out: Vec<u8> = Vec::new();
+            run_session_io(&mut cursor, &mut out, &cfg, false);
+            String::from_utf8_lossy(&out).into_owned()
+        }
+        let base = std::env::temp_dir().join(format!("ab-replflow-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        // EOF on empty input: one prompt, farewell line.
+        let text = run_input(&base, b"");
+        assert_eq!(text.matches("autobuild ›").count(), 1, "{text}");
+        assert!(text.contains("Autobuild session ended. Work local, ship proud."), "{text}");
+        // Empty lines reprompt without executing anything.
+        let text = run_input(&base, b"\n\n/exit\n");
+        assert_eq!(text.matches("autobuild ›").count(), 3, "{text}");
+        // Exit spellings are case-insensitive and stop input.
+        for spelling in ["/exit", "/quit", "/q", "/EXIT", "/Quit", "/Q"] {
+            let text = run_input(&base, format!("{spelling}\n/model\n").as_bytes());
+            assert!(!text.contains("provider="), "{spelling}: {text}");
+            assert!(text.contains("session ended"), "{spelling}: {text}");
+        }
+        // Fresh usage line.
+        let text = run_input(&base, b"/usage\n/exit\n");
+        assert!(
+            text.contains("usage: 0 turn(s) · tok 0+0 · cached 0 (0% of prompt) · reasoning 0 · $0.0000"),
+            "{text}");
+        // Undo refusals.
+        let text = run_input(&base, b"/undo\n/exit\n");
+        assert!(text.contains("undo: nothing to undo"), "{text}");
+        for bad in ["/undo 0", "/undo 21", "/undo x", "/undo -1", "/undo 2.5"] {
+            let text = run_input(&base, format!("{bad}\n/exit\n").as_bytes());
+            assert!(
+                text.contains("undo: invalid count (expected 1..20)"),
+                "{bad}: {text}");
+        }
+        // Unknown slash: suggestion vs plain, and stray args.
+        let text = run_input(&base, b"/hel\n/exit\n");
+        assert!(text.contains("Unknown command. Did you mean /help? Try /help"), "{text}");
+        let text = run_input(&base, b"/boguszz\n/exit\n");
+        assert!(text.contains("Unknown command. Try /help"), "{text}");
+        assert!(!text.contains("Did you mean"), "{text}");
+        let text = run_input(&base, b"/model extra\n/exit\n");
+        assert!(text.contains("/model takes no arguments. Try /help"), "{text}");
+        // /clear removes the persisted transcript.
+        let store = crate::session_store::SessionStore::new(&base);
+        store.append("user", "secret turn").unwrap();
+        let text = run_input(&base, b"/clear\n/exit\n");
+        assert!(
+            text.contains("Conversation cleared from memory and disk."),
+            "{text}");
+        assert!(store.load().is_empty());
+        // Over-long input line is discarded by name, then the
+        // loop continues to the next line.
+        let mut big = vec![b'x'; crate::mcp::MAX_LINE_BYTES + 1];
+        big.extend_from_slice(b"\n/exit\n");
+        let text = run_input(&base, &big);
+        assert!(
+            text.contains(&format!(
+                "Input line too long ({} byte limit) — discarded.",
+                crate::mcp::MAX_LINE_BYTES)),
+            "{text}");
+        assert!(text.contains("session ended"), "{text}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn repl_splash_undo_notes_resumed_pins() {
         // Splash undo/notes/resumed pins (cycle 744): the
         // startup lines beyond the store label - undo depth
