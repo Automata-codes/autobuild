@@ -9048,6 +9048,21 @@
       "cost_usd": 0,
       "commit": "b38bb7d",
       "features": "compare.py headline aggregation gains a mutation stress net (test-only, no production change): CompareMutationNetTests generates 1500 mutated results files (type flips, value replacements and deletions across records/results/summary fields of a valid base file, wrong-value pool incl. None/bool/int/float/str/list/dict/inf) and drives them through the real load() gate, asserting mutated files either load cleanly or refuse by name with SystemExit (never an unhandled exception), and that load-success cases satisfy headline invariants vs an independent reference aggregation (trial1_by_agent exact agreement incl. dupes, per-agent resolved/infra/dropped within totals, repeat-consistency all-pass within any-pass within multi-trial instances, aggregate_results bounds). One test-generator bug found and fixed during development (mutating a records value already replaced by a scalar). Result: clean - load validation and aggregators held on all 1500 cases with both load-success and refusal paths exercised (>200 each). Kept as regression protection (cycles 604/605/610/611/623/626 precedent). Bench suites green: 86 tests; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 628,
+      "date": "2026-12-12",
+      "project": "Base conversion CLI baseconv.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 114,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "ed2bad7",
+      "features": "list_files gains birth-time reference filter: optional bnewer (workspace-relative reference path resolved once via resolve_inside like cycles 599/620/621) keeping only entries whose own birth time tuple (seconds, nanoseconds via Metadata::created) is strictly after the reference birth time (the -newerBm sense), on agent+MCP list via typed_string_arg plus bnewer=<path> token on the direct grammar (any order with existing list tokens, empty value fails by name, missing reference refuses by name at the seam), applied after ctime range with a thirty-fifth exact count in list_files_capped_filtered and a shared list_bnewer_marker disclosure. Unavailable birth times read as epoch 0 on both sides (disclosed in doc comment). Schema property, description, and /tools syntax updated. Note: this system GNU find rejects -newerBm outright while stat and Rust created() expose birth times; verified created() ordering directly with a probe binary before building. Tests list_bnewer_option, list_files_bnewer_argument, list_bnewer_tool, direct_list_bnewer_token RED->GREEN (targeted list suite 158 passed; bnewer tests stable across 2 reruns; fixtures created old/ref/new with 5ms sleeps). Suites green: 654 default / 689 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

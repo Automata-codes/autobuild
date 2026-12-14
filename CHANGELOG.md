@@ -13295,6 +13295,50 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/628 projects.
+- `list_files` gains birth-time reference
+  filter: mapped from `-newerBm` (GNU
+  findutils manual; this system's find
+  rejects the predicate outright while
+  `stat` and Rust `created()` expose
+  birth times — verified directly with a
+  probe binary showing strict ns ordering
+  old/ref/new before building). Agent and
+  MCP list now accept `bnewer` (a
+  workspace-relative reference path via
+  `typed_string_arg`) and the direct
+  grammar a `bnewer=<path>` token (any
+  order with the existing list tokens;
+  empty values fail by name, a missing
+  reference refuses by name at the seam):
+  the reference is resolved once through
+  `resolve_inside` like cycles 599/620/621,
+  and entries are kept only when their own
+  birth-time tuple (seconds, nanoseconds
+  via `Metadata::created`) is strictly
+  after the reference's — applied after
+  the ctime range with a thirty-fifth
+  exact count in `list_files_capped_filtered`
+  and a shared `list_bnewer_marker`
+  disclosure. Unavailable birth times read
+  as epoch 0 on both sides (disclosed in
+  the doc comment). Schema property,
+  description, and `/tools` syntax updated.
+  Tests `list_bnewer_option`,
+  `list_files_bnewer_argument`,
+  `list_bnewer_tool`, and
+  `direct_list_bnewer_token` RED->GREEN
+  (targeted list suite 158 passed; bnewer
+  tests stable across 2 reruns; fixtures
+  created old/ref/new with 5ms sleeps).
+  Suites: 654 default / 689 http green;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 628 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): code
+  lands on unit-suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/629 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
