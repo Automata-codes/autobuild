@@ -5150,6 +5150,175 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    #[test]
+    fn read_file_probe_differential_fuzz() {
+        // read_file_probe differential net (cycle 678):
+        // bounded text probe (jail resolve, exists check,
+        // regular-file gate on symlink_metadata, cap+1 read
+        // with truncation to complete prefix bytes, binary
+        // NUL refusal on the kept bytes, lossy UTF-8) was
+        // hand-tested for a few shapes. Generated contents
+        // (sizes around caps, NUL positions around the 8KiB
+        // binary window, invalid UTF-8, multibyte chars
+        // split at the truncation boundary) and fs shapes
+        // (dir, dangling/inside symlinks, FIFO, escapes)
+        // are cross-checked against a reference model.
+        fn classify(e: &ToolError) -> String {
+            match e {
+                ToolError::NotFound(_) => "NotFound".to_string(),
+                ToolError::OutsideWorkspace(_) => "Outside".to_string(),
+                ToolError::Denied(m) => format!("Denied:{m}"),
+                ToolError::Io(_) => "Io".to_string(),
+                other => format!("Other:{other}"),
+            }
+        }
+        fn probe_ref(
+            workspace: &Path,
+            rel: &str,
+            max_bytes: usize,
+        ) -> Result<(String, usize, bool), String> {
+            use std::io::Read as _;
+            let path = match resolve_inside(workspace, rel) {
+                Ok(p) => p,
+                Err(e) => return Err(classify(&e)),
+            };
+            if !path.exists() {
+                return Err("NotFound".to_string());
+            }
+            match std::fs::symlink_metadata(&path) {
+                Ok(m) if m.file_type().is_file() => {}
+                Ok(_) => {
+                    return Err(format!(
+                        "Denied:not a regular file: {}",
+                        path.display()
+                    ))
+                }
+                Err(e) => return Err(format!("Io:{e}")),
+            }
+            let Ok(file) = std::fs::File::open(&path) else {
+                return Err("Io".to_string());
+            };
+            let mut bytes = Vec::new();
+            if file.take((max_bytes as u64).saturating_add(1)).read_to_end(&mut bytes).is_err() {
+                return Err("Io".to_string());
+            }
+            let truncated = bytes.len() > max_bytes;
+            if truncated {
+                bytes.truncate(max_bytes);
+            }
+            if crate::sandbox::looks_binary(&bytes) {
+                return Err(format!(
+                    "Denied:{} looks binary (NUL bytes in content); not loaded as text - use run_shell to inspect it (e.g. file or xxd)",
+                    path.display()
+                ));
+            }
+            let shown = bytes.len();
+            Ok((String::from_utf8_lossy(&bytes).into_owned(), shown, truncated))
+        }
+        let dir = std::env::temp_dir().join(format!("ab-probefuzz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::create_dir_all(dir.join("subdir")).unwrap();
+        let outside = std::env::temp_dir().join(format!("ab-probefuzz-out-{}", std::process::id()));
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(outside.join("evil.txt"), "evil").unwrap();
+        let mut state: u64 = 0x7072_6f62_6566_7a7a;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let mut ok_cases = 0usize;
+        let mut err_cases = 0usize;
+        for case in 0..300 {
+            let mut content: Vec<u8> = Vec::new();
+            let kind = next() % 5;
+            let size = [0usize, 1, 15, 16, 17, 100, 8191, 8192, 8193, 20000][(next() as usize) % 10];
+            match kind {
+                0 => content = vec![b'a'; size],
+                1 => {
+                    content = vec![b'a'; size];
+                    if size > 0 {
+                        let pos = (next() as usize) % size;
+                        content[pos] = 0;
+                    }
+                }
+                2 => {
+                    content = vec![0xffu8; size];
+                }
+                3 => {
+                    // Multibyte chars so truncation can split one.
+                    let s = "é𝄞".repeat(size / 6 + 1);
+                    content = s.as_bytes().to_vec();
+                }
+                _ => {
+                    for _ in 0..size {
+                        content.push((next() % 256) as u8);
+                    }
+                    if next() % 2 == 0 {
+                        for b in content.iter_mut() {
+                            if *b == 0 {
+                                *b = b'x';
+                            }
+                        }
+                    }
+                }
+            }
+            let name = format!("f{case}.bin");
+            std::fs::write(dir.join(&name), &content).unwrap();
+            for maxb in [0usize, 1, 16, 100, 8192] {
+                let got = read_file_probe(&dir, &name, maxb);
+                let want = probe_ref(&dir, &name, maxb);
+                match (got, want) {
+                    (Ok(g), Ok(w)) => {
+                        assert_eq!(g, w, "case={case} max={maxb} kind={kind} size={size}");
+                        ok_cases += 1;
+                    }
+                    (Err(ge), Err(w)) => {
+                        assert_eq!(classify(&ge), w, "case={case} max={maxb}");
+                        err_cases += 1;
+                    }
+                    (g, w) => panic!("mismatch case={case} max={maxb} got_ok={} want_ok={}", g.is_ok(), w.is_ok()),
+                }
+            }
+        }
+        assert!(ok_cases > 300, "barely ok: {ok_cases}");
+        assert!(err_cases > 100, "barely err: {err_cases}");
+        // Structural shapes.
+        let shapes: &[&str] = &["subdir", "missing.txt", "../outside/evil.txt"];
+        for rel in shapes {
+            for maxb in [0usize, 16, 1024] {
+                let got = read_file_probe(&dir, rel, maxb);
+                let want = probe_ref(&dir, rel, maxb);
+                match (got, want) {
+                    (Ok(g), Ok(w)) => assert_eq!(g, w, "shape {rel}"),
+                    (Err(ge), Err(w)) => assert_eq!(classify(&ge), w, "shape {rel}"),
+                    (g, w) => panic!("shape mismatch {rel} got_ok={} want_ok={}", g.is_ok(), w.is_ok()),
+                }
+            }
+        }
+        #[cfg(unix)]
+        {
+            std::fs::write(dir.join("real.txt"), "real").unwrap();
+            std::os::unix::fs::symlink(dir.join("real.txt"), dir.join("inlink")).unwrap();
+            std::os::unix::fs::symlink(outside.join("evil.txt"), dir.join("outlink")).unwrap();
+            std::os::unix::fs::symlink("nowhere", dir.join("dangling")).unwrap();
+            let _ = std::process::Command::new("mkfifo").arg(dir.join("pipe")).status();
+            for rel in ["inlink", "outlink", "dangling", "pipe"] {
+                let got = read_file_probe(&dir, rel, 1024);
+                let want = probe_ref(&dir, rel, 1024);
+                match (got, want) {
+                    (Ok(g), Ok(w)) => assert_eq!(g, w, "shape {rel}"),
+                    (Err(ge), Err(w)) => assert_eq!(classify(&ge), w, "shape {rel}"),
+                    (g, w) => panic!("shape mismatch {rel} got_ok={} want_ok={}", g.is_ok(), w.is_ok()),
+                }
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
     #[cfg(unix)]
     #[test]
     fn read_file_refuses_live_fifo_promptly() {

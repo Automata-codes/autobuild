@@ -15184,6 +15184,41 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/678 projects.
+- Read-file probe gains a differential
+  fuzz net (test-only, no production
+  change): `read_file_probe` (jail
+  resolve, exists check, regular-file
+  gate on symlink_metadata so symlinks/
+  FIFOs/dirs refuse, cap+1 bounded read
+  truncated to prefix bytes, binary NUL
+  refusal on kept bytes, lossy UTF-8)
+  was hand-tested for a few shapes. Over
+  300 generated files (sizes straddling
+  caps 0/1/16/100/8192, NUL positions
+  around the 8KiB binary window,
+  invalid UTF-8, multibyte chars split
+  at truncation boundaries, random bytes
+  with/without NUL scrubbing) exact
+  (text, shown, truncated) tuples and
+  error classifications are cross-checked
+  against a reference model; structural
+  shapes (directory, missing, jail
+  escape, inside symlink, outside
+  symlink, dangling symlink, FIFO)
+  pinned. Result: clean — all generated
+  cases agreed. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-677 precedent). Suites: 705
+  default / 742 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 678 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/679 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
