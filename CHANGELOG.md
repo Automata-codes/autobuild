@@ -13794,6 +13794,35 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/642 projects.
+- Grep differential net extended to
+  context windows (test-only extension
+  of cycles 638-641, no production
+  change): symmetric context, asymmetric
+  context_before/context_after, and mixed
+  (1,2) windows cross-check against an
+  independent reference implementing the
+  cycle 537 emission rules (ctx
+  resolution context>0 sets both sides,
+  overlapping windows emit each line
+  once via last-emitted progression,
+  match lines take colon separators and
+  context lines dash separators, trimmed
+  bounded line content, cap counts
+  matches only). Result: clean — all
+  3860 searches (1980 selection + 120
+  only-matching + 660 whole-line + 660
+  count/files-only + 440 context)
+  agreed exactly. Suites: 670 default /
+  705 http green (test extended, counts
+  unchanged); release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 642 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/643 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

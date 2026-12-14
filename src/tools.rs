@@ -6039,6 +6039,69 @@ mod tests {
                 total_matches += want_total;
                 checked += 2;
             }
+            // Context windows (cycle 642): symmetric and
+            // asymmetric context emission, overlapping
+            // windows emitted once, match lines take ':'
+            // separators and context lines '-' (cycle 537).
+            for (ctx, cb, ca) in [(2usize, 0usize, 0usize), (0, 2, 0), (0, 0, 3), (0, 1, 2)] {
+                let (before, after) = if ctx > 0 { (ctx, ctx) } else { (cb, ca) };
+                for &nd in needles {
+                    let (hits, truncated, n) = grep_capped(
+                        &dir, nd, 100000, false, ctx, false, false, false, 0, cb, ca,
+                        false, false, false, false, false, false, None, None,
+                        false, None, Vec::new(), false,
+                    )
+                    .unwrap();
+                    let mut want_raw: Vec<String> = Vec::new();
+                    let mut want_n = 0usize;
+                    for (rel, lines) in &files {
+                        if let Some(lines) = lines {
+                            let full = dir.join(rel).display().to_string();
+                            let matches: Vec<usize> = lines
+                                .iter()
+                                .enumerate()
+                                .filter(|(_, l)| l.contains(nd))
+                                .map(|(i, _)| i)
+                                .collect();
+                            want_n += matches.len();
+                            let shown_set: std::collections::HashSet<usize> =
+                                matches.iter().copied().collect();
+                            let mut last: Option<usize> = None;
+                            for &midx in &matches {
+                                let lo = midx.saturating_sub(before);
+                                let hi = (midx + after).min(lines.len() - 1);
+                                let start = match last {
+                                    Some(u) if u >= lo => u + 1,
+                                    _ => lo,
+                                };
+                                for li in start..=hi {
+                                    let t = lines[li].trim();
+                                    if shown_set.contains(&li) {
+                                        want_raw.push(format!("{full}:{}: {}", li + 1, t));
+                                    } else {
+                                        want_raw.push(format!("{full}-{}- {}", li + 1, t));
+                                    }
+                                    last = Some(li);
+                                }
+                            }
+                        }
+                    }
+                    let mut got: Vec<String> = hits
+                        .iter()
+                        .filter(|h| !h.starts_with('['))
+                        .cloned()
+                        .collect();
+                    got.sort();
+                    want_raw.sort();
+                    assert_eq!(
+                        got, want_raw,
+                        "context ctx={ctx} cb={cb} ca={ca} nd={nd:?}"
+                    );
+                    assert_eq!(n, want_n, "context total nd={nd:?}");
+                    assert!(!truncated, "context truncated nd={nd:?}");
+                    checked += 1;
+                }
+            }
         }
         assert!(checked >= 300, "checked only {checked}");
         assert!(total_matches > 100, "corpus barely matched: {total_matches}");
