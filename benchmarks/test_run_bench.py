@@ -9,7 +9,9 @@ scratch copy of the task input and requires check.py to pass.
 
 import importlib.util
 import json
+import os
 import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -1135,6 +1137,127 @@ class RunBenchMainRefusalTests(unittest.TestCase):
             with contextlib.redirect_stdout(io.StringIO()):
                 rc = run_bench.main()
         self.assertEqual(rc, 1)
+
+
+class RunGroupAgreementTests(unittest.TestCase):
+    """run_group/_readback agreement net (cycle 731): both
+    runners carry verbatim copies (own session, SIGKILL the
+    process group on timeout, re-raise TimeoutExpired with
+    captured output; env scrub unless pass_key; temp-file
+    capture with 4MiB head/tail _readback truncation). Pin
+    per copy: rc passthrough, stdout-then-stderr combine
+    order, env scrub vs pass_key inheritance, explicit-env
+    and cwd honoring, timeout carrying partial output with
+    grandchildren actually killed, and _readback boundary
+    behavior (verbatim at cap, marker with exact skipped
+    count over it, invalid UTF-8 replaced)."""
+
+    def modules(self):
+        import importlib.util
+        from pathlib import Path as _P
+
+        mods = []
+        for name in ("run_bench", "run_official"):
+            spec = importlib.util.spec_from_file_location(
+                name, _P(__file__).with_name(name + ".py"))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            mods.append((name, mod))
+        return mods
+
+    def test_rc_and_combined_output_order(self):
+        for name, mod in self.modules():
+            rc, out = mod.run_group(
+                ["sh", "-c", "echo OUT; echo ERR >&2; exit 3"],
+                timeout=30)
+            self.assertEqual(rc, 3, name)
+            self.assertEqual(out, "OUT\nERR\n", name)
+
+    def test_env_scrub_unless_pass_key(self):
+        from unittest import mock
+
+        probe = [sys.executable, "-c",
+                 "import os; print(os.environ.get('AUTOBUILD_API_KEY','-'));"
+                 " print(os.environ.get('AB_PROBE','-'))"]
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": "sek",
+                                          "AB_PROBE": "yes"}):
+            for name, mod in self.modules():
+                rc, out = mod.run_group(probe, timeout=30)
+                self.assertEqual(rc, 0, name)
+                self.assertEqual(out, "-\nyes\n", name)
+                rc, out = mod.run_group(probe, timeout=30, pass_key=True)
+                self.assertEqual(out, "sek\nyes\n", name)
+                # Explicit empty env: neither var present.
+                rc, out = mod.run_group(probe, timeout=30, env={})
+                self.assertEqual(out, "-\n-\n", name)
+
+    def test_cwd_honored(self):
+        import tempfile
+
+        cwd = Path(tempfile.mkdtemp(prefix="rungroup-cwd-"))
+        (cwd / "marker.txt").write_text("x", encoding="utf-8")
+        try:
+            for name, mod in self.modules():
+                rc, out = mod.run_group(
+                    ["sh", "-c", "test -f marker.txt && echo yes || echo no"],
+                    timeout=30, cwd=cwd)
+                self.assertEqual(rc, 0, name)
+                self.assertEqual(out, "yes\n", name)
+        finally:
+            import shutil
+
+            shutil.rmtree(cwd, ignore_errors=True)
+
+    def test_timeout_kills_group_and_carries_output(self):
+        import tempfile
+        import time
+
+        marker_dir = Path(tempfile.mkdtemp(prefix="rungroup-to-"))
+        marker = marker_dir / "grandchild-touched"
+        cmd = ["sh", "-c",
+               f"(sleep 1; touch {marker}) & echo early; sleep 10"]
+        try:
+            for name, mod in self.modules():
+                with self.assertRaises(subprocess.TimeoutExpired) as cm:
+                    mod.run_group(cmd, timeout=1)
+                self.assertIn("early", cm.exception.output or "", name)
+                self.assertEqual(cm.exception.timeout, 1, name)
+            time.sleep(1.5)
+            self.assertFalse(marker.exists(),
+                             "grandchild survived the group kill")
+        finally:
+            import shutil
+
+            shutil.rmtree(marker_dir, ignore_errors=True)
+
+    def test_readback_boundaries(self):
+        import tempfile
+
+        for name, mod in self.modules():
+            head_cap = mod.MAX_CAPTURE_HEAD
+            tail_cap = mod.MAX_CAPTURE_TAIL
+            total = head_cap + tail_cap
+            with tempfile.TemporaryFile() as f:
+                f.write(b"x" * total)
+                f.seek(0)
+                got = mod._readback(f)
+            self.assertEqual(got, "x" * total, name)  # at cap: verbatim
+            with tempfile.TemporaryFile() as f:
+                f.write(b"a" * head_cap + b"MID" + b"b" * tail_cap)
+                f.seek(0)
+                got = mod._readback(f)
+            expect_tail = "b" * tail_cap
+            self.assertTrue(got.startswith("a" * 64), name)
+            self.assertIn("[...truncated 3 bytes...]", got, name)
+            self.assertTrue(got.endswith(expect_tail), name)
+            self.assertNotIn("MID", got, name)
+            # Invalid UTF-8 becomes replacement chars, no raise.
+            with tempfile.TemporaryFile() as f:
+                f.write(b"ok\xff\xfeend")
+                f.seek(0)
+                got = mod._readback(f)
+            self.assertIn("\ufffd", got, name)
+            self.assertTrue(got.startswith("ok"), name)
 
 
 if __name__ == "__main__":

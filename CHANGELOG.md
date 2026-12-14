@@ -17055,6 +17055,40 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/731 projects.
+- run_group/_readback copies gain
+  agreement and behavior pins
+  (benchmarks test-only, no production
+  change): both runners carry verbatim
+  copies (own session, SIGKILL process
+  group on timeout re-raising
+  TimeoutExpired with captured output,
+  env scrub unless pass_key, temp-file
+  capture with 4MiB head/tail readback
+  truncation) and neither had direct
+  tests (only mocked in the regrade
+  timeout pin). Pinned per copy:
+  exit-code passthrough,
+  stdout-then-stderr combine order, env
+  scrub by default vs pass_key
+  inheritance vs explicit empty env, cwd
+  honoring, timeout carrying partial
+  output with the grandchild actually
+  killed (marker never lands),
+  _readback verbatim at exactly
+  HEAD+TAIL bytes, truncated marker
+  with exact skipped count one region
+  over, invalid UTF-8 replaced without
+  raising. Two test-harness fixes in
+  the new net (missing subprocess/os
+  imports). Bench suites: 205 tests OK
+  across six modules (was 200); mock
+  oracles OK then 0/2. Dogfood cycle 731
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid
+  key is restored to /tmp/opencode/or_key.
+  Scorecard: 591/732 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
