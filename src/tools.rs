@@ -4963,6 +4963,84 @@ mod tests {
     }
 
     #[test]
+    fn build_shell_command_functional_pins() {
+        // build_shell_command functional pins (cycle 730):
+        // the env_remove declaration is pinned elsewhere
+        // (cycle 688-era); here the SPAWNED shell proves the
+        // rest of the contract used by the timeout net:
+        // PATH/custom env inherited (no env_clear), the API
+        // key absent from the live environment, cwd is the
+        // resolved workspace subdir, stdin is /dev/null
+        // (cat sees EOF immediately), and the child leads
+        // its own process group (pgid == pid, the basis of
+        // the group kill at timeout).
+        use std::process::Stdio;
+        let dir = std::env::temp_dir().join(format!("ab-shellcmd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("sub").join("marker.txt"), "x").unwrap();
+        let old_probe = std::env::var_os("AB_SHELL_PROBE");
+        let old_key = std::env::var_os("AUTOBUILD_API_KEY");
+        std::env::set_var("AB_SHELL_PROBE", "probe-value");
+        std::env::set_var("AUTOBUILD_API_KEY", "probe-secret-value");
+        let run = |cwd: &Path, command: &str| {
+            let mut cmd = build_shell_command(
+                command,
+                cwd,
+                Stdio::piped(),
+                Stdio::piped(),
+            );
+            let out = cmd.output().expect("spawn");
+            (out.status, String::from_utf8_lossy(&out.stdout).into_owned())
+        };
+        // Env inheritance + secret absence in the live env.
+        let (_status, stdout) = run(&dir, "env");
+        assert!(stdout.contains("AB_SHELL_PROBE=probe-value"), "{stdout}");
+        assert!(stdout.contains("PATH="), "{stdout}");
+        assert!(
+            !stdout.contains("probe-secret-value"),
+            "api key leaked into shell env: {stdout}"
+        );
+        assert!(!stdout.contains("AUTOBUILD_API_KEY"), "{stdout}");
+        // cwd is honored: marker only exists in sub/.
+        let (_s, stdout) = run(&dir.join("sub"), "test -f marker.txt && echo yes");
+        assert!(stdout.contains("yes"), "{stdout}");
+        let (_s, stdout) = run(&dir, "test -f marker.txt && echo yes || echo no");
+        assert!(stdout.contains("no"), "{stdout}");
+        // stdin is /dev/null: cat returns immediately with EOF.
+        let t0 = std::time::Instant::now();
+        let (status, stdout) = run(&dir, "cat");
+        assert!(status.success());
+        assert_eq!(stdout, "");
+        assert!(t0.elapsed() < std::time::Duration::from_secs(5));
+        // Process-group leadership (unix).
+        #[cfg(unix)]
+        {
+            let mut cmd = build_shell_command(
+                "sleep 5",
+                &dir,
+                Stdio::null(),
+                Stdio::null(),
+            );
+            let mut child = cmd.spawn().expect("spawn sleep");
+            let pid = child.id() as i32;
+            let pgid = unsafe { libc::getpgid(pid) };
+            assert_eq!(pgid, pid, "shell child must lead its process group");
+            let _ = child.kill();
+            let _ = child.wait();
+        }
+        match old_probe {
+            Some(v) => std::env::set_var("AB_SHELL_PROBE", v),
+            None => std::env::remove_var("AB_SHELL_PROBE"),
+        }
+        match old_key {
+            Some(v) => std::env::set_var("AUTOBUILD_API_KEY", v),
+            None => std::env::remove_var("AUTOBUILD_API_KEY"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn shell_cwd_jail_pin_net() {
         // Shell-cwd pin net (cycle 729): resolve_shell_cwd
         // trims, maps empty/"." to the workspace, delegates

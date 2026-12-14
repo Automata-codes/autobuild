@@ -17024,6 +17024,37 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/730 projects.
+- build_shell_command gains functional
+  spawn pins (test-only, no production
+  change): the env_remove declaration
+  for the API key was pinned at
+  declaration level earlier; the
+  spawned-shell contract was not. Now
+  pinned functionally: live env inside
+  the shell contains inherited PATH and
+  custom probe vars but not the API key
+  var or its value (secret-strip proven
+  at spawn, not just declared); cwd
+  honored (marker file visible only from
+  the subdir); stdin is /dev/null (cat
+  sees immediate EOF with empty output);
+  unix process-group leadership proven
+  (getpgid == child pid, the basis of
+  the timeout group-kill). Env mutation
+  in-test saves and restores originals.
+  Result: clean — all pins agreed. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-729 precedent). Suites: 739
+  default / 776 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 730 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/731 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
