@@ -12848,6 +12848,45 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/617 projects.
+- `list_files` gains relative-path glob
+  filter: mapped from `find -path` (GNU
+  findutils manual via the configured
+  websearch; verified locally: `-path
+  './sub/*'` matches entries under sub/
+  at any depth and `-path '*.txt'`
+  crosses `/`). Agent and MCP list now
+  accept `relpath` (a glob via
+  `typed_string_arg`) and the direct
+  grammar a `relpath=<glob>` token (any
+  order with the existing list tokens;
+  empty values fail by name, an
+  unterminated character class refuses by
+  name at the seam): only entries whose
+  workspace-relative path (components
+  joined with `/`, no leading `./`
+  prefix, directories matched without a
+  trailing slash) matches the glob are
+  kept — applied after `iname` with a
+  twenty-eighth exact count in
+  `list_files_capped_filtered` and a
+  shared `list_relpath_marker`
+  disclosure. Schema property,
+  description, and `/tools` syntax
+  updated. Tests `list_relpath_option`,
+  `list_files_relpath_argument`,
+  `list_relpath_tool`, and
+  `direct_list_relpath_token`
+  RED->GREEN (targeted list suite 130
+  passed). Suites: 624 default / 659 http
+  green; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 617
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): code lands on unit-suite
+  evidence; dogfood must be re-run once a
+  valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/618 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
