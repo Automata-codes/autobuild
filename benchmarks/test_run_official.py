@@ -208,6 +208,75 @@ class DjangoLabelTests(unittest.TestCase):
         )
 
 
+class DjangoLabelEdgeTests(unittest.TestCase):
+    """django_labels_all_passed edge pins (cycle 723):
+    exact-case 'ok' verdict only, verdict-word boundaries
+    (okay/okextra do not pass, trailing punctuation does),
+    whitespace tolerance around the ellipsis (tabs, CRLF,
+    newline-adjacent, EOF without newline), label-substring
+    non-matching (test_one inside test_one_two), regex-
+    metachar labels matched literally, vacuous empty label
+    list, and prose mentions without the verdict shape."""
+
+    def check(self, labels, out, want):
+        self.assertEqual(
+            run_official.django_labels_all_passed(labels, out),
+            want, f"labels={labels} out={out!r}")
+
+    def test_verdict_case_and_word_boundaries(self):
+        label = "mod.Class.test_one"
+        self.check([label], "test_one (mod.Class.test_one) ... OK\n", False)
+        self.check([label], "test_one (mod.Class.test_one) ... Ok\n", False)
+        self.check([label], "test_one (mod.Class.test_one) ... okay\n", False)
+        self.check([label], "test_one (mod.Class.test_one) ... okextra\n", False)
+        self.check([label], "test_one (mod.Class.test_one) ... ok.\n", True)
+        self.check([label], "test_one (mod.Class.test_one) ... ok", True)
+        self.check([label], "test_one (mod.Class.test_one) ... skipped\n", False)
+        self.check([label], "test_one (mod.Class.test_one) ... ERROR\n", False)
+
+    def test_whitespace_tolerance(self):
+        label = "mod.Class.test_one"
+        self.check([label], "test_one (mod.Class.test_one)...ok\n", True)
+        self.check([label], "test_one (mod.Class.test_one)  ...  ok\n", True)
+        self.check([label], "test_one (mod.Class.test_one)\t...\tok\n", True)
+        self.check([label], "test_one (mod.Class.test_one) ... ok\r\n", True)
+        self.check([label], "test_one (mod.Class.test_one)\r\n...\r\nok\r\n", True)
+        # Ellipsis dots must be contiguous.
+        self.check([label], "test_one (mod.Class.test_one) .\n.. ok\n", False)
+
+    def test_substring_label_does_not_match(self):
+        out = "test_one_two (mod.test_one_two) ... ok\n"
+        self.check(["mod.test_one"], out, False)
+        self.check(["mod.test_one_two"], out, True)
+        # Prose mention without the verdict shape never passes.
+        self.check(["mod.test_one"],
+                   "running mod.test_one now\nall done\n", False)
+        self.check(["mod.test_one"],
+                   "see (mod.test_one) for details ... ok\n", False)
+
+    def test_regex_metachar_labels_are_literal(self):
+        # Dots/parens/plus in labels are escaped: a label with
+        # regex metachars matches only its literal occurrence.
+        out = "t (a+b(c).d) ... ok\n"
+        self.check(["a+b(c).d"], out, True)
+        self.check(["a+bxc.d"], "t (a+bxc.d) ... ok\n", True)
+        # The dot in mod.Class must not act as a wildcard: a
+        # look-alike label with a different char does not match.
+        self.check(["mod.Class.test_one"],
+                   "test_one (modXClass.test_one) ... ok\n", False)
+
+    def test_vacuous_and_missing(self):
+        self.check([], "", True)
+        self.check([], "anything ... ok\n", True)
+        self.check(["mod.Class.test_one"], "", False)
+        # Duplicate label entries behave like one.
+        out = "test_one (mod.Class.test_one) ... ok\n"
+        self.check(["mod.Class.test_one"] * 3, out, True)
+        # One failing among many fails the set.
+        out2 = out + "test_two (mod.Class.test_two) ... FAIL\n"
+        self.check(["mod.Class.test_one", "mod.Class.test_two"], out2, False)
+
+
 class TamperSurfaceTests(unittest.TestCase):
     def test_new_hook_files_flagged(self):
         patch = (

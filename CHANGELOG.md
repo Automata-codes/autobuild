@@ -16767,6 +16767,43 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/723 projects.
+- django_labels_all_passed gains
+  verdict-parsing edge pins (benchmarks
+  test-only, no production change): the
+  Django-label verdict scanner (last
+  verdict wins, exact ok) had basic pins
+  (ok passes; skipped/FAIL/error/absent
+  fail; last-wins both directions). Edge
+  semantics now pinned: verdict
+  case-sensitivity (OK/Ok do not pass),
+  word boundaries (okay/okextra do not
+  pass, trailing punctuation does, EOF
+  verdict without newline passes),
+  whitespace tolerance around the
+  ellipsis (tabs, CRLF, newline-adjacent
+  forms pass; non-contiguous dots do
+  not), substring labels never match
+  (test_one inside test_one_two),
+  regex-metachar labels matched literally
+  (dot is not a wildcard), prose mentions
+  without the verdict shape never pass,
+  vacuous empty label list passes,
+  duplicate labels behave as one, one
+  failure fails the set. One test-oracle
+  error found and fixed in the new net
+  (expected a prose-intervened match to
+  pass; the shape requires the ellipsis
+  immediately after the closing paren —
+  expectation corrected to pin actual
+  semantics). Bench suites: 184 tests OK
+  across six modules (was 179); mock
+  oracles OK then 0/2. Dogfood cycle 723
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid
+  key is restored to /tmp/opencode/or_key.
+  Scorecard: 591/724 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
