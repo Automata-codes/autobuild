@@ -12653,6 +12653,48 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/612 projects.
+- `list_files` gains samefile filter:
+  mapped from `find -samefile` (GNU
+  findutils manual via the configured
+  websearch; verified locally: the
+  reference file and its hard link share
+  device+inode and both match, other
+  files do not). Agent and MCP list now
+  accept `samefile` (a workspace-relative
+  reference path via `typed_string_arg`)
+  and the direct grammar a
+  `samefile=<path>` token (any order with
+  the existing list tokens; empty values
+  fail by name): the reference is
+  resolved once through `resolve_inside`
+  like cycle 599's `newer_than` (a missing
+  reference refuses by name at the seam),
+  and entries are kept only when their
+  own device+inode equal the reference's
+  own `symlink_metadata` dev+ino — applied
+  after `writable_only` with a
+  twenty-third exact count in
+  `list_files_capped_filtered` and a
+  shared `list_samefile_marker`
+  disclosure. Schema property,
+  description, and `/tools` syntax
+  updated. Tests `list_samefile_option`,
+  `list_files_samefile_argument`,
+  `list_samefile_tool`, and
+  `direct_list_samefile_token`
+  RED->GREEN (targeted list suite 110
+  passed; one test-expectation fix: the
+  skipped count includes the subdirectory
+  entry). Suites: 604 default / 639 http
+  green; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 612
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): code lands on unit-suite
+  evidence; dogfood must be re-run once a
+  valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/613 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

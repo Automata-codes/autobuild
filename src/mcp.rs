@@ -312,7 +312,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only"],
+        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_stat" => &["path"],
         "autobuild_write" => &["path", "content", "create_only"],
@@ -459,6 +459,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "newer_than",
                 "{\"newer_than\":\"marker.txt\"}",
             )?;
+            let samefile = typed_string_arg(
+                args,
+                "autobuild_list",
+                "samefile",
+                "{\"samefile\":\"marker.txt\"}",
+            )?;
             let user = invalid_u64_arg(
                 args,
                 "autobuild_list",
@@ -486,7 +492,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             } else {
                 Some(1)
             };
-            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped) =
+            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped) =
                 crate::tools::list_files_capped_filtered(
                     &list_root,
                     limit,
@@ -514,6 +520,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                     inum,
                     readable_only,
                     writable_only,
+                    samefile.as_deref(),
                 )
                 .map_err(|e| e.to_string())?;
             let mut body = if f.is_empty() {
@@ -643,6 +650,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 body.push_str(&format!(
                     "\n{}",
                     crate::tools::list_writable_marker(writable_skipped)
+                ));
+            }
+            if samefile_skipped > 0 {
+                body.push_str(&format!(
+                    "\n{}",
+                    crate::tools::list_samefile_marker(samefile.as_deref(), samefile_skipped)
                 ));
             }
             Ok(body)
@@ -3251,6 +3264,29 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("doc.txt"), "{r}");
         assert!(!r.contains("readonly.txt"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_samefile_tool() {
+        // MCP parity for same-file listing (cycle 612):
+        // only the reference file and its hard link.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listsamefile-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ref.txt"), "x").unwrap();
+        std::fs::hard_link(dir.join("ref.txt"), dir.join("hard.txt")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"samefile":"ref.txt"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("ref.txt"), "{r}");
+        assert!(r.contains("hard.txt"), "{r}");
+        assert!(!r.contains("a.txt"), "{r}");
         assert!(!r.contains("\"isError\":true"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
