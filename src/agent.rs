@@ -473,8 +473,12 @@ impl<'a> Agent<'a> {
         let mut list_min_btime_err: Option<String> = None;
         let mut list_max_btime: Option<u64> = None;
         let mut list_max_btime_err: Option<String> = None;
+        let mut list_min_used_days: Option<i64> = None;
+        let mut list_min_used_days_err: Option<String> = None;
+        let mut list_max_used_days: Option<i64> = None;
+        let mut list_max_used_days_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..72 {
+        for _ in 0..76 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -1328,6 +1332,52 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_min_used_days.is_none() && list_min_used_days_err.is_none() {
+                if let Some(v) = last.strip_prefix("min_used_days=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    let digits = v.strip_prefix('-').unwrap_or(v);
+                    if !digits.is_empty() && digits.len() <= 19 && digits.chars().all(|c| c.is_ascii_digit()) {
+                        list_min_used_days = v.parse::<i64>().ok();
+                        if list_min_used_days.is_none() {
+                            list_min_used_days_err = Some(format!(
+                                "invalid min_used_days value {v:?} (expected min_used_days=<days>)"
+                            ));
+                        }
+                    } else {
+                        list_min_used_days_err = Some(format!(
+                            "invalid min_used_days value {v:?} (expected min_used_days=<days>)"
+                        ));
+                    }
+                    continue;
+                }
+            }
+            if list_max_used_days.is_none() && list_max_used_days_err.is_none() {
+                if let Some(v) = last.strip_prefix("max_used_days=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    let digits = v.strip_prefix('-').unwrap_or(v);
+                    if !digits.is_empty() && digits.len() <= 19 && digits.chars().all(|c| c.is_ascii_digit()) {
+                        list_max_used_days = v.parse::<i64>().ok();
+                        if list_max_used_days.is_none() {
+                            list_max_used_days_err = Some(format!(
+                                "invalid max_used_days value {v:?} (expected max_used_days=<days>)"
+                            ));
+                        }
+                    } else {
+                        list_max_used_days_err = Some(format!(
+                            "invalid max_used_days value {v:?} (expected max_used_days=<days>)"
+                        ));
+                    }
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -1425,6 +1475,10 @@ impl<'a> Agent<'a> {
             || list_min_btime_err.is_some()
             || list_max_btime.is_some()
             || list_max_btime_err.is_some()
+            || list_min_used_days.is_some()
+            || list_min_used_days_err.is_some()
+            || list_max_used_days.is_some()
+            || list_max_used_days_err.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -1585,6 +1639,10 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_max_btime_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_min_used_days_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_max_used_days_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_readable_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_writable_err {
@@ -1599,9 +1657,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum, list_readable_only.unwrap_or(false), list_writable_only.unwrap_or(false), list_samefile.as_deref(), list_min_depth, list_lname.as_deref(), list_symlinks_only.unwrap_or(false), list_iname.as_deref(), list_relpath.as_deref(), list_ipath.as_deref(), list_ilname.as_deref(), list_anewer.as_deref(), list_cnewer.as_deref(), list_min_atime, list_max_atime, list_min_ctime, list_max_ctime, list_bnewer.as_deref(), list_min_btime, list_max_btime) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum, list_readable_only.unwrap_or(false), list_writable_only.unwrap_or(false), list_samefile.as_deref(), list_min_depth, list_lname.as_deref(), list_symlinks_only.unwrap_or(false), list_iname.as_deref(), list_relpath.as_deref(), list_ipath.as_deref(), list_ilname.as_deref(), list_anewer.as_deref(), list_cnewer.as_deref(), list_min_atime, list_max_atime, list_min_ctime, list_max_ctime, list_bnewer.as_deref(), list_min_btime, list_max_btime, list_min_used_days, list_max_used_days) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped, cnewer_skipped, atime_skipped, ctime_skipped, bnewer_skipped, btime_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped, cnewer_skipped, atime_skipped, ctime_skipped, bnewer_skipped, btime_skipped, used_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -1819,6 +1877,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_btime_marker(list_min_btime, list_max_btime, btime_skipped)
+                        ));
+                    }
+                    if used_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_used_marker(list_min_used_days, list_max_used_days, used_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -3711,7 +3775,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath", "ilname", "anewer", "cnewer", "min_atime", "max_atime", "min_ctime", "max_ctime", "bnewer", "min_btime", "max_btime"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath", "ilname", "anewer", "cnewer", "min_atime", "max_atime", "min_ctime", "max_ctime", "bnewer", "min_btime", "max_btime", "min_used_days", "max_used_days"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -3904,6 +3968,18 @@ impl<'a> Agent<'a> {
                         "max_btime",
                         "{\"max_btime\":1700000000}",
                     )?;
+                    let min_used_days = invalid_i64_arg(
+                        args,
+                        "list_files",
+                        "min_used_days",
+                        "{\"min_used_days\":2}",
+                    )?;
+                    let max_used_days = invalid_i64_arg(
+                        args,
+                        "list_files",
+                        "max_used_days",
+                        "{\"max_used_days\":2}",
+                    )?;
                     let min_atime = invalid_u64_arg(
                         args,
                         "list_files",
@@ -3997,7 +4073,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped, cnewer_skipped, atime_skipped, ctime_skipped, bnewer_skipped, btime_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped, cnewer_skipped, atime_skipped, ctime_skipped, bnewer_skipped, btime_skipped, used_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -4042,6 +4118,8 @@ impl<'a> Agent<'a> {
                             bnewer.as_deref(),
                             min_btime,
                             max_btime,
+                            min_used_days,
+                            max_used_days,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -4255,6 +4333,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_btime_marker(min_btime, max_btime, btime_skipped)
+                        ));
+                    }
+                    if used_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_used_marker(min_used_days, max_used_days, used_skipped)
                         ));
                     }
                     Ok(body)
@@ -12587,6 +12671,52 @@ mod tests {
     }
 
     #[test]
+    fn list_files_used_argument() {
+        // Used-days range (cycle 635): min_used_days
+        // keeps only entries accessed at least that many
+        // days after their status change with disclosure;
+        // wrong-typed values refuse.
+        use std::os::unix::fs::MetadataExt;
+        fn set_atime_offset(path: &std::path::Path, offset: i64) {
+            let c = std::fs::symlink_metadata(path).unwrap().ctime();
+            let target = (c + offset) as u64;
+            let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            f.set_times(
+                std::fs::FileTimes::new()
+                    .set_accessed(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(target)),
+            )
+            .unwrap();
+        }
+        let dir = std::env::temp_dir().join(format!("ab-listusedagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("neg.txt"), "x").unwrap();
+        std::fs::write(dir.join("two.txt"), "x").unwrap();
+        set_atime_offset(&dir.join("neg.txt"), -3600);
+        set_atime_offset(&dir.join("two.txt"), 2 * 86400 + 3600);
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"min_used_days":2}"#), true, &mut cache);
+        assert!(out.contains("two.txt"), "min_used_days kept missing:\n{out}");
+        assert!(!out.lines().any(|l| l.ends_with("neg.txt")), "min_used_days leaked negative file:\n{out}");
+        assert!(out.contains("outside used-days range"), "used-days exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"min_used_days":"2"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: min_used_days"), "wrong-type min_used_days not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_links_argument() {
         // Hardlink-count listing (cycle 585): min_links
         // keeps entries at or above the link-count bound
@@ -16589,6 +16719,51 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("min_btime"),
             "direct min_btime=x summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_used_token() {
+        // Direct-grammar used-days parity for list
+        // (cycle 635): trailing min_used_days=<n> scopes
+        // to entries accessed at least n days after
+        // status change; malformed values fail by name.
+        use std::os::unix::fs::MetadataExt;
+        fn set_atime_offset(path: &std::path::Path, offset: i64) {
+            let c = std::fs::symlink_metadata(path).unwrap().ctime();
+            let target = (c + offset) as u64;
+            let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            f.set_times(
+                std::fs::FileTimes::new()
+                    .set_accessed(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(target)),
+            )
+            .unwrap();
+        }
+        let dir = std::env::temp_dir().join(format!("ab-listdirectused-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("neg.txt"), "x").unwrap();
+        std::fs::write(dir.join("two.txt"), "x").unwrap();
+        set_atime_offset(&dir.join("neg.txt"), -3600);
+        set_atime_offset(&dir.join("two.txt"), 2 * 86400 + 3600);
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list min_used_days=2", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("two.txt"), "direct min_used_days kept missing:\n{out}");
+        assert!(!out.lines().any(|l| l.ends_with("neg.txt")), "direct min_used_days leaked negative file:\n{out}");
+        assert!(out.contains("outside used-days range"), "direct used-days exclusion undisclosed:\n{out}");
+        let r = agent.run("list min_used_days=x", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("min_used_days"),
+            "direct min_used_days=x summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

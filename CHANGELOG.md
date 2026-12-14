@@ -13554,6 +13554,50 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/635 projects.
+- `list_files` gains used-days range
+  filter: mapped from `find -used`
+  (GNU findutils manual, verified via
+  the system man page and live runs:
+  accessed n days after status change,
+  signed day counts via floor division).
+  Agent and MCP list now accept
+  `min_used_days`/`max_used_days`
+  (inclusive signed day bounds via
+  `invalid_i64_arg`) and the direct
+  grammar `min_used_days=<n>`/
+  `max_used_days=<n>` tokens (optional
+  leading minus; any order with the
+  existing list tokens; malformed values
+  fail by name, inverted ranges refuse by
+  name at the seam): only entries whose
+  `floor((atime-ctime)/86400)` is inside
+  the range are kept — applied after the
+  btime range with a thirty-seventh
+  exact count in
+  `list_files_capped_filtered` and a
+  shared `list_used_marker` disclosure.
+  Schema properties, description, and
+  `/tools` syntax updated. Tests
+  `list_used_range_option`,
+  `list_files_used_argument`,
+  `list_used_tool`, and
+  `direct_list_used_token` RED->GREEN
+  (targeted list suite 166 passed; atime
+  fixtures offset from each file's own
+  ctime). Suites: 664 default / 699 http
+  green after one transient
+  embedded-billing failure on the first
+  http run (targeted rerun and full http
+  rerun both green, disclosed here);
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 635 recorded
+  as FAIL on infrastructure again
+  (expired key, 401 before any tool
+  call): code lands on unit-suite
+  evidence; dogfood must be re-run once a
+  valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/636 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

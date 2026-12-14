@@ -312,7 +312,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath", "ilname", "anewer", "cnewer", "min_atime", "max_atime", "min_ctime", "max_ctime", "bnewer", "min_btime", "max_btime"],
+        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath", "ilname", "anewer", "cnewer", "min_atime", "max_atime", "min_ctime", "max_ctime", "bnewer", "min_btime", "max_btime", "min_used_days", "max_used_days"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_stat" => &["path"],
         "autobuild_write" => &["path", "content", "create_only"],
@@ -495,6 +495,18 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "max_btime",
                 "{\"max_btime\":1700000000}",
             )?;
+            let min_used_days = invalid_i64_arg(
+                args,
+                "autobuild_list",
+                "min_used_days",
+                "{\"min_used_days\":2}",
+            )?;
+            let max_used_days = invalid_i64_arg(
+                args,
+                "autobuild_list",
+                "max_used_days",
+                "{\"max_used_days\":2}",
+            )?;
             let min_atime = invalid_u64_arg(
                 args,
                 "autobuild_list",
@@ -588,7 +600,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             } else {
                 Some(1)
             };
-            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped, cnewer_skipped, atime_skipped, ctime_skipped, bnewer_skipped, btime_skipped) =
+            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped, cnewer_skipped, atime_skipped, ctime_skipped, bnewer_skipped, btime_skipped, used_skipped) =
                 crate::tools::list_files_capped_filtered(
                     &list_root,
                     limit,
@@ -633,6 +645,8 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                     bnewer.as_deref(),
                     min_btime,
                     max_btime,
+                    min_used_days,
+                    max_used_days,
                 )
                 .map_err(|e| e.to_string())?;
             let mut body = if f.is_empty() {
@@ -846,6 +860,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 body.push_str(&format!(
                     "\n{}",
                     crate::tools::list_btime_marker(min_btime, max_btime, btime_skipped)
+                ));
+            }
+            if used_skipped > 0 {
+                body.push_str(&format!(
+                    "\n{}",
+                    crate::tools::list_used_marker(min_used_days, max_used_days, used_skipped)
                 ));
             }
             Ok(body)
@@ -3823,6 +3843,42 @@ mod tests {
         assert!(r.contains("new.txt"), "{r}");
         assert!(!r.contains("old.txt"), "{r}");
         assert!(r.contains("outside btime range"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_used_tool() {
+        // MCP parity for used-days range (cycle 635):
+        // min_used_days keeps only entries accessed at
+        // least that many days after status change.
+        use std::os::unix::fs::MetadataExt;
+        fn set_atime_offset(path: &std::path::Path, offset: i64) {
+            let c = std::fs::symlink_metadata(path).unwrap().ctime();
+            let target = (c + offset) as u64;
+            let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            f.set_times(
+                std::fs::FileTimes::new()
+                    .set_accessed(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(target)),
+            )
+            .unwrap();
+        }
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listused-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("neg.txt"), "x").unwrap();
+        std::fs::write(dir.join("two.txt"), "x").unwrap();
+        set_atime_offset(&dir.join("neg.txt"), -3600);
+        set_atime_offset(&dir.join("two.txt"), 2 * 86400 + 3600);
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"min_used_days":2}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("two.txt"), "{r}");
+        assert!(!r.contains("neg.txt"), "{r}");
+        assert!(r.contains("outside used-days range"), "{r}");
         assert!(!r.contains("\"isError\":true"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }
