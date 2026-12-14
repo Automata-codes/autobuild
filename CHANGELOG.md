@@ -16804,6 +16804,53 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/724 projects.
+- parse_junit_statuses /
+  junit_ids_all_passed gain edge pins
+  (benchmarks test-only, no production
+  change): the JUnit verdict parser
+  (local-name matching for namespaced
+  runners, last-entry-wins, per-test
+  verdicts so suite exit 0 cannot resolve
+  all-skipped/xfail runs) and id matcher
+  (path-to-dotted normalization, bare-id
+  suffix fallback) had basic pins. Edges
+  now pinned: child-verdict precedence by
+  document order (failure-then-skipped
+  yields skipped; skipped-then-failure
+  yields failed; error overrides either
+  way), unknown child tags ignored
+  (passed), nameless testcases skipped,
+  classnameless keys are the bare name,
+  duplicate testcases last-wins both
+  directions, namespaced child tags
+  matched by local name, malformed XML
+  shapes (empty/whitespace/unclosed/
+  mismatched/NUL) all parse to empty,
+  normalization edges (single .py suffix
+  strip, trailing :: empty rest, path
+  without suffix, params preserved),
+  bare-id matching requires ALL matches
+  passed, dotted-suffix matching needs a
+  real dot segment boundary, path ids
+  never fall back to bare matching when
+  the normalized key is absent, vacuous
+  empty id list passes, exact-case passed
+  status. Two test-oracle errors found
+  and fixed in the new net (dotted-suffix
+  fixture lacked the segment boundary;
+  path-id case hit the normalized key
+  directly instead of exercising the
+  no-fallback path — expectations
+  corrected to pin actual semantics).
+  Bench suites: 190 tests OK across six
+  modules (was 184); mock oracles OK
+  then 0/2. Dogfood cycle 724 recorded
+  as FAIL on infrastructure again
+  (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid
+  key is restored to /tmp/opencode/or_key.
+  Scorecard: 591/725 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

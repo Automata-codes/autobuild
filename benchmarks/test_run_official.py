@@ -277,6 +277,109 @@ class DjangoLabelEdgeTests(unittest.TestCase):
         self.check(["mod.Class.test_one", "mod.Class.test_two"], out2, False)
 
 
+class JunitEdgePinTests(unittest.TestCase):
+    """parse_junit_statuses / junit_ids_all_passed edge pins
+    (cycle 724 supplement): child-verdict precedence by
+    document order, unknown children ignored, nameless
+    testcases skipped, classname-absent keys, duplicate
+    testcase last-wins, namespaced child tags, malformed
+    XML shapes, id normalization edges (single .py suffix
+    strip, trailing ::, params kept), bare-id multi-match
+    all-passed requirement, no bare fallback for path ids,
+    and exact-case passed status."""
+
+    def statuses(self, xml):
+        return run_official.parse_junit_statuses(xml)
+
+    def test_child_precedence_and_unknown_children(self):
+        xml = (
+            "<testsuites><testsuite>"
+            '<testcase classname="C" name="t1"><failure/><skipped/></testcase>'
+            '<testcase classname="C" name="t2"><skipped/><failure/></testcase>'
+            '<testcase classname="C" name="t3"><failure/><error/></testcase>'
+            '<testcase classname="C" name="t4"><system-out>noise</system-out></testcase>'
+            '<testcase classname="C" name="t5"><error/><failure/></testcase>'
+            "</testsuite></testsuites>"
+        )
+        st = self.statuses(xml)
+        self.assertEqual(st["C.t1"], "skipped")   # last child wins
+        self.assertEqual(st["C.t2"], "failed")
+        self.assertEqual(st["C.t3"], "error")
+        self.assertEqual(st["C.t4"], "passed")    # unknown tags ignored
+        self.assertEqual(st["C.t5"], "failed")
+
+    def test_nameless_and_classnameless_testcases(self):
+        xml = (
+            "<testsuites><testsuite>"
+            '<testcase classname="C"><failure/></testcase>'
+            '<testcase name="bare"><failure/></testcase>'
+            '<testcase classname="C" name=""/>'
+            '<testcase classname="" name="also_bare"/>'
+            "</testsuite></testsuites>"
+        )
+        st = self.statuses(xml)
+        self.assertEqual(st, {"bare": "failed", "also_bare": "passed"})
+
+    def test_duplicate_testcase_last_wins(self):
+        xml = (
+            "<testsuites><testsuite>"
+            '<testcase classname="C" name="t"><failure/></testcase>'
+            '<testcase classname="C" name="t"/>'
+            '<testcase classname="C" name="u"/>'
+            '<testcase classname="C" name="u"><error/></testcase>'
+            "</testsuite></testsuites>"
+        )
+        st = self.statuses(xml)
+        self.assertEqual(st["C.t"], "passed")
+        self.assertEqual(st["C.u"], "error")
+
+    def test_namespaced_children_and_malformed_shapes(self):
+        xml = (
+            '<testsuites xmlns="http://example.com/junit"><testsuite>'
+            '<testcase classname="C" name="t"><skipped/></testcase>'
+            "</testsuite></testsuites>"
+        )
+        self.assertEqual(self.statuses(xml)["C.t"], "skipped")
+        for bad in ("", "   ", "<testsuites>", "<a><b></a>", "\x00binary"):
+            self.assertEqual(self.statuses(bad), {}, repr(bad))
+
+    def test_id_normalization_edges(self):
+        st = {"a.b.c.Cls.test_x[param]": "passed", "x.py.test_y": "passed"}
+        self.assertTrue(run_official.junit_ids_all_passed(
+            ["a/b/c.py::Cls::test_x[param]"], st))
+        # Single .py suffix strip: x.py.py -> x.py
+        self.assertTrue(run_official.junit_ids_all_passed(
+            ["x.py.py::test_y"], st))
+        # Trailing :: with empty rest normalizes to the module.
+        self.assertTrue(run_official.junit_ids_all_passed(
+            ["a/b/c.py::"], {"a.b.c": "passed"}))
+        # Path without .py suffix just dotted-izes.
+        self.assertTrue(run_official.junit_ids_all_passed(
+            ["a/b/c"], {"a.b.c": "passed"}))
+
+    def test_bare_id_multi_match_requires_all_passed(self):
+        st = {"m1.test_a": "passed", "m2.test_a": "failed"}
+        self.assertFalse(run_official.junit_ids_all_passed(["test_a"], st))
+        st2 = {"m1.test_a": "passed", "m2.test_a": "passed"}
+        self.assertTrue(run_official.junit_ids_all_passed(["test_a"], st2))
+        # Dotted bare suffix matches by endswith segment.
+        st3 = {"m.Cls.test_a": "passed", "n.Cls.test_a": "passed"}
+        self.assertTrue(run_official.junit_ids_all_passed(
+            ["Cls.test_a"], st3))
+        self.assertFalse(run_official.junit_ids_all_passed(
+            ["Cls.test_a"], st2))
+        # Path ids never fall back to bare matching: the
+        # normalized key is absent here, though bare matches
+        # exist - still False.
+        self.assertFalse(run_official.junit_ids_all_passed(
+            ["m1.py::test_a"], {"other.test_a": "passed"}))
+        # Vacuous empty id list passes.
+        self.assertTrue(run_official.junit_ids_all_passed([], {}))
+        # Status comparison is exact-case.
+        self.assertFalse(run_official.junit_ids_all_passed(
+            ["test_a"], {"m.test_a": "Passed"}))
+
+
 class TamperSurfaceTests(unittest.TestCase):
     def test_new_hook_files_flagged(self):
         patch = (
