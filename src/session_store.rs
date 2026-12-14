@@ -609,6 +609,180 @@ mod tests {
     }
 
     #[test]
+    fn count_export_differential_fuzz() {
+        // count_capped / export_lines differential net
+        // (cycle 696): count_inner streams split(b'\n')
+        // segments accumulating consumed = len+1 per line;
+        // when consumed exceeds the cap the scan stops -
+        // returning (count, true) truncated WITHOUT counting
+        // the over-cap line if another segment follows, or
+        // counting it and returning (count, false) when it
+        // is the final line. export_lines refuses "blocked"
+        // on symlinked/non-regular paths, probes the 64MiB
+        // counting cap, and reserializes parsed entries.
+        // Generated stores (valid + known-unparseable lines
+        // in varied orders) are cross-checked against a
+        // segment-level simulation at boundary caps.
+        fn segments(content: &[u8]) -> Vec<&[u8]> {
+            if content.is_empty() {
+                return Vec::new();
+            }
+            let mut segs: Vec<&[u8]> = content.split(|&b| b == b'\n').collect();
+            if content[content.len() - 1] == b'\n' {
+                segs.pop();
+            }
+            segs
+        }
+        fn count_ref(content: &[u8], parseable: &[bool], max: u64) -> (usize, bool) {
+            let segs = segments(content);
+            assert_eq!(segs.len(), parseable.len());
+            let mut count = 0usize;
+            let mut consumed: u64 = 0;
+            for (i, raw) in segs.iter().enumerate() {
+                consumed += raw.len() as u64 + 1;
+                let over = consumed > max;
+                if over && i + 1 < segs.len() {
+                    return (count, true);
+                }
+                if parseable[i] {
+                    count += 1;
+                }
+                if over {
+                    return (count, false);
+                }
+            }
+            (count, false)
+        }
+        let base = std::env::temp_dir().join(format!("ab-countexp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let store_dir = base.join(".autobuild").join("sessions");
+        std::fs::create_dir_all(&store_dir).unwrap();
+        let file = store_dir.join("session.jsonl");
+        let store = SessionStore::new(&base);
+        let esc = crate::mcp::json_escape;
+        let valid = |role: &str, content: &str| {
+            format!("{{\"role\":\"{}\",\"content\":\"{}\"}}", esc(role), esc(content))
+        };
+        // (line, parseable-by-construction)
+        let pool: Vec<(String, bool)> = vec![
+            (valid("user", "hello"), true),
+            (valid("assistant", "hi there é\nsecond line"), true),
+            (String::new(), false),
+            ("garbage not json".to_string(), false),
+            (valid("user", "x").replace(",\"content\":\"x\"", ""), false),
+            ("{\"content\":\"orphan\"}".to_string(), false),
+            (valid("system", ""), true),
+            ("{\"role\":\"user\",\"content\":\"unterminated}".to_string(), false),
+            (valid("user", &"y".repeat(500)), true),
+        ];
+        let mut state: u64 = 0x636f_756e_7465_7870;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let mut compared = 0usize;
+        for case in 0..60 {
+            let nlines = (next() % 9) as usize;
+            let mut lines: Vec<(String, bool)> = Vec::new();
+            for _ in 0..nlines {
+                lines.push(pool[(next() as usize) % pool.len()].clone());
+            }
+            // An empty final line without a trailing newline
+            // is byte-identical to a trailing newline after
+            // the previous line (split() yields no segment
+            // for it), so force the trailing newline then.
+            let trailing_nl = next() % 2 == 0
+                || lines.last().map(|(l, _)| l.is_empty()).unwrap_or(false);
+            let mut content = String::new();
+            for (i, (l, _)) in lines.iter().enumerate() {
+                if i > 0 {
+                    content.push('\n');
+                }
+                content.push_str(l);
+            }
+            if trailing_nl && !lines.is_empty() {
+                content.push('\n');
+            }
+            std::fs::write(&file, &content).unwrap();
+            let flags: Vec<bool> = lines.iter().map(|(_, p)| *p).collect();
+            // Boundary caps: 0, tiny, and each cumulative
+            // consumed value -1 / exact / +1.
+            let mut caps: Vec<u64> = vec![0, 1, 7, u64::MAX];
+            let mut cum: u64 = 0;
+            for (l, _) in &lines {
+                cum += l.len() as u64 + 1;
+                caps.push(cum.saturating_sub(1));
+                caps.push(cum);
+                caps.push(cum + 1);
+            }
+            for cap in caps {
+                let got = store.count_capped(cap);
+                let want = count_ref(content.as_bytes(), &flags, cap);
+                assert_eq!(got, want, "case={case} cap={cap}");
+                compared += 1;
+            }
+            assert_eq!(store.count(), count_ref(content.as_bytes(), &flags, u64::MAX).0, "count case={case}");
+            assert_eq!(store.count(), store.load().len(), "count==load case={case}");
+            // export_lines reserializes exactly the parsed
+            // entries in order.
+            let want_entries: Vec<(String, String)> = lines
+                .iter()
+                .zip(flags.iter())
+                .filter(|(_, p)| **p)
+                .map(|((l, _), _)| {
+                    let role = extract_string(l, "role").unwrap();
+                    let content_e = extract_string(l, "content").unwrap();
+                    (role, content_e)
+                })
+                .collect();
+            let exported = store.export_lines().unwrap();
+            let want_lines: Vec<String> = want_entries
+                .iter()
+                .map(|(r, c)| format!("{{\"role\":\"{}\",\"content\":\"{}\"}}", esc(r), esc(c)))
+                .collect();
+            assert_eq!(exported, want_lines, "export case={case}");
+        }
+        assert!(compared >= 500, "barely compared: {compared}");
+        // Round-trip: exported lines reload to the same entries.
+        let base2 = std::env::temp_dir().join(format!("ab-countexp2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base2);
+        std::fs::create_dir_all(base2.join(".autobuild").join("sessions")).unwrap();
+        let store2 = SessionStore::new(&base2);
+        std::fs::write(&file, format!("{}\n{}\n", valid("user", "round trip"), valid("assistant", "with \"quotes\" and \\ slash"))).unwrap();
+        let exported = store.export_lines().unwrap();
+        std::fs::write(
+            base2.join(".autobuild").join("sessions").join("session.jsonl"),
+            exported.join("\n") + "\n",
+        )
+        .unwrap();
+        assert_eq!(store2.load(), store.load());
+        // Missing store: count (0,false), export Ok(empty).
+        let _ = std::fs::remove_file(&file);
+        assert_eq!(store.count_capped(100), (0, false));
+        assert_eq!(store.export_lines().unwrap(), Vec::<String>::new());
+        assert_eq!(store.load(), Vec::<(String, String)>::new());
+        // Blocked: directory in place of the session file.
+        std::fs::create_dir_all(&file).unwrap();
+        assert!(store.blocked());
+        assert_eq!(store.count_capped(100), (0, false));
+        assert_eq!(store.export_lines(), Err("blocked"));
+        let _ = std::fs::remove_dir_all(&file);
+        // Blocked: symlinked session file (unix).
+        #[cfg(unix)]
+        {
+            std::fs::write(store_dir.join("real.jsonl"), "{}\n").unwrap();
+            std::os::unix::fs::symlink(store_dir.join("real.jsonl"), &file).unwrap();
+            assert!(store.blocked());
+            assert_eq!(store.export_lines(), Err("blocked"));
+            let _ = std::fs::remove_file(&file);
+        }
+        let _ = std::fs::remove_dir_all(&base);
+        let _ = std::fs::remove_dir_all(&base2);
+    }
+
+    #[test]
     fn extract_string_exact_differential_fuzz() {
         // extract_string exactness net (cycle 685): the
         // cycle-603 net proved no-panic plus hand round-trips.

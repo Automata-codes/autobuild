@@ -15800,6 +15800,45 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/696 projects.
+- Session-store counting and export
+  gain a differential fuzz net
+  (test-only, no production change):
+  `count_inner` streams split segments
+  accumulating consumed=len+1 per line;
+  past the cap it stops truncated
+  WITHOUT counting the over-cap line
+  when another segment follows, or
+  counts it and returns not-truncated
+  when it is the final line;
+  `export_lines` refuses "blocked" on
+  symlinked/non-regular paths and
+  reserializes parsed entries. Over 60
+  generated stores (valid/malformed
+  lines, trailing-newline variants) x
+  boundary caps (0, tiny, each cumulative
+  consumed -1/exact/+1) outcomes are
+  cross-checked against a segment-level
+  simulation; export equality, round-trip
+  reload, missing-store and blocked cases
+  pinned. One test-oracle bug found and
+  fixed in the new net (empty final line
+  without trailing newline is
+  byte-identical to a trailing newline;
+  production split semantics were
+  correct). Result: clean — all generated
+  cases agreed. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-695 precedent). Suites: 723
+  default / 760 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 696 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/697 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
