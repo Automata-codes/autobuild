@@ -9354,6 +9354,122 @@ mod tests {
     }
 
     #[test]
+    fn parse_json_string_differential_fuzz() {
+        // JSON-string decoder differential net (cycle 675):
+        // parse_json_string (escapes, \uXXXX with surrogate
+        // pairing via probe, lenient unknown escapes,
+        // FFFD for unpaired surrogates, None when
+        // unterminated) underpins every arg_string lookup.
+        // Generated literals (valid/invalid escapes, lone
+        // and paired surrogates, truncated \u forms,
+        // unterminated strings, trailing junk) are
+        // cross-checked against an independent char-index
+        // decoder restating the documented rules.
+        fn decode_ref(s: &str) -> Option<String> {
+            let chars: Vec<char> = s.chars().collect();
+            if chars.first() != Some(&'"') {
+                return None;
+            }
+            let mut out = String::new();
+            let mut i = 1usize;
+            while i < chars.len() {
+                let c = chars[i];
+                if c == '"' {
+                    return Some(out);
+                }
+                if c == '\\' {
+                    i += 1;
+                    if i >= chars.len() {
+                        return None;
+                    }
+                    let e = chars[i];
+                    i += 1;
+                    match e {
+                        '"' => out.push('"'),
+                        '\\' => out.push('\\'),
+                        '/' => out.push('/'),
+                        'n' => out.push('\n'),
+                        'r' => out.push('\r'),
+                        't' => out.push('\t'),
+                        'b' => out.push('\u{0008}'),
+                        'f' => out.push('\u{000C}'),
+                        'u' => {
+                            let take = 4.min(chars.len() - i);
+                            let hex: String = chars[i..i + take].iter().collect();
+                            let mut code = u32::from_str_radix(&hex, 16).ok()?;
+                            i += take;
+                            if (0xD800..0xDC00).contains(&code)
+                                && i + 1 < chars.len()
+                                && chars[i] == '\\'
+                                && chars[i + 1] == 'u'
+                            {
+                                let take2 = 4.min(chars.len() - (i + 2));
+                                let hex2: String =
+                                    chars[i + 2..i + 2 + take2].iter().collect();
+                                if let Ok(low) = u32::from_str_radix(&hex2, 16) {
+                                    if (0xDC00..0xE000).contains(&low) {
+                                        code = 0x10000
+                                            + (((code - 0xD800) << 10) | (low - 0xDC00));
+                                        i += 6;
+                                    }
+                                }
+                            }
+                            out.push(char::from_u32(code).unwrap_or('\u{FFFD}'));
+                        }
+                        other => out.push(other),
+                    }
+                    continue;
+                }
+                out.push(c);
+                i += 1;
+            }
+            None
+        }
+        let mut state: u64 = 0x6a73_6f6e_7374_7231;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let frags = [
+            "abc", "é", "𝄞", "\\\"", "\\\\", "\\/", "\\n", "\\r", "\\t", "\\b", "\\f",
+            "\\x", "\\a", "\\'", "\\u0041", "\\u00e9", "\\uD83D\\uDE00", "\\uD83D",
+            "\\uDE00", "\\uD83D\\u0041", "\\u0000", "\\uFFFF", "\\u12", "\\uZZZZ",
+            "\\u123", "\\", " ", "İ", "\\uDC00", "\\ud83d\\ude00",
+        ];
+        let mut ok_cases = 0usize;
+        let mut none_cases = 0usize;
+        for _ in 0..2500 {
+            let mut s = String::from("\"");
+            let n = (next() % 6) as usize;
+            for _ in 0..n {
+                s.push_str(frags[(next() as usize) % frags.len()]);
+            }
+            if next() % 4 != 0 {
+                s.push('"');
+            }
+            if next() % 5 == 0 {
+                s.push_str(" trailing");
+            }
+            let got = parse_json_string(&s);
+            assert_eq!(got, decode_ref(&s), "decode s={s:?}");
+            match got {
+                Some(_) => ok_cases += 1,
+                None => none_cases += 1,
+            }
+        }
+        // Non-string inputs and pinned edges.
+        for s in ["", "abc", "123", "\"", "\"\"", "\"abc", "\"\\u12\"", "\"\\u1234\"", "\"\\uD800\"", "\"\\uD800\\uDC00\"", "\"\\uD800x\"", "\"\\q\""] {
+            assert_eq!(parse_json_string(s), decode_ref(s), "edge s={s:?}");
+        }
+        assert_eq!(parse_json_string("\"\\uD83D\\uDE00\""), Some("😀".to_string()));
+        assert_eq!(parse_json_string("\"\\uD83D\""), Some("\u{FFFD}".to_string()));
+        assert!(ok_cases > 800, "barely ok: {ok_cases}");
+        assert!(none_cases > 200, "barely none: {none_cases}");
+    }
+
+    #[test]
     fn arg_extraction_differential_fuzz() {
         // Argument-extraction differential net (cycle 674):
         // value_start (depth-aware top-level key scan with

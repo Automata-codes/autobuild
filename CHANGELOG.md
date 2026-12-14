@@ -15070,6 +15070,46 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/675 projects.
+- JSON string decoder gains a
+  differential fuzz net (test-only, no
+  production change): `parse_json_string`
+  (escapes, unicode escapes with
+  surrogate pairing via probe, lenient
+  unknown escapes, replacement char for
+  unpaired surrogates, None when
+  unterminated) underpins every
+  `arg_string` lookup and was only
+  spot-checked. Over 2500 generated
+  literals (valid/invalid escapes, lone
+  and paired surrogates, truncated
+  unicode escapes, unterminated strings,
+  trailing junk) it is cross-checked
+  against an independent char-index
+  decoder restating the documented
+  rules, plus pinned edges (astral
+  pairing, lone high surrogate to
+  replacement char). Result: clean — all
+  generated cases agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-674 precedent). Suites: 702
+  default / 739 http green after one
+  transient billing-429 provider-test
+  failure on the first full http run
+  (targeted rerun and full rerun green,
+  disclosed here); release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 675 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key. (First record
+  attempt was rejected by the recorder
+  for a literal backslash-u sequence in
+  the JSON text and rephrased; no record
+  was appended by the failed attempt.)
+  Scorecard: 591/676 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
