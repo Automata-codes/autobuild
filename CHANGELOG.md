@@ -15910,6 +15910,41 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/699 projects.
+- Bounded shell-capture composition
+  gains a differential fuzz net
+  (test-only, no production change):
+  captures up to 32KiB pass through
+  lossy-verbatim; larger ones keep a
+  16KiB head plus 16KiB tail with an
+  exact omitted-byte marker, plus a
+  decisive-lines excerpt from a 1MiB
+  window at the start of the omitted
+  region whose byte length is subtracted
+  from the omitted count. Generated
+  captures (boundary sizes 32768/32769,
+  failure lines in the omitted region vs
+  tail-only vs beyond the 1MiB window,
+  invalid UTF-8 straddling both seams,
+  40 randomized contents with injected
+  failures) are cross-checked against a
+  slice-level model using the shared
+  segmenter as component oracle;
+  missing-file and directory paths read
+  as empty. One byte-slice repeat
+  compile fix in the new test. Result:
+  clean — all generated cases agreed.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-698 precedent). Suites: 726
+  default / 763 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 699 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/700 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

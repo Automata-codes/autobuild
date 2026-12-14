@@ -4848,6 +4848,121 @@ mod tests {
     use super::*;
 
     #[test]
+    fn read_bounded_capture_differential_fuzz() {
+        // Bounded-capture composition net (cycle 699):
+        // captures up to 32KiB pass through lossy-verbatim;
+        // larger ones keep a 16KiB head + 16KiB tail with an
+        // exact omitted-byte marker, plus a decisive-lines
+        // excerpt (shared segmenter, netted cycle 670) from
+        // a 1MiB window at the start of the omitted region
+        // whose byte length is subtracted from the omitted
+        // count. Generated captures (boundary sizes,
+        // failure lines at head/middle/tail/beyond-window,
+        // invalid UTF-8 at the seams) are cross-checked
+        // against a slice-level model.
+        const KEEP: usize = 16 * 1024;
+        fn model(content: &[u8]) -> String {
+            let len = content.len() as u64;
+            if len <= (KEEP * 2) as u64 {
+                return String::from_utf8_lossy(content).into_owned();
+            }
+            let head_s = String::from_utf8_lossy(&content[..KEEP]).into_owned();
+            let tail_s =
+                String::from_utf8_lossy(&content[(len as usize) - KEEP..]).into_owned();
+            let wend = (KEEP + 1024 * 1024).min(content.len());
+            let window_text =
+                String::from_utf8_lossy(&content[KEEP..wend]).into_owned();
+            let count = window_text.chars().count();
+            let excerpt = crate::agent::decisive_middle_segment(&window_text, 8192, count)
+                .map(|(seg, _)| seg);
+            match excerpt {
+                Some(seg) if !seg.is_empty() => {
+                    let omitted = (len - (KEEP * 2) as u64).saturating_sub(seg.len() as u64);
+                    format!(
+                        "{}[... {} bytes omitted; decisive lines excerpted from the omitted region follow ...]\n{}\n{}",
+                        head_s, omitted, seg, tail_s
+                    )
+                }
+                _ => format!(
+                    "{}[... {} bytes omitted ...]\n{}",
+                    head_s,
+                    len - (KEEP * 2) as u64,
+                    tail_s
+                ),
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("ab-capture-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("cap.bin");
+        let mut checked = 0usize;
+        let mut check = |content: &[u8]| {
+            std::fs::write(&path, content).unwrap();
+            assert_eq!(read_bounded_capture(&path), model(content), "len={}", content.len());
+            checked += 1;
+        };
+        check(b"");
+        check(b"tiny output\n");
+        check(&vec![b'a'; KEEP * 2]);
+        check(&vec![b'a'; KEEP * 2 + 1]);
+        check(&vec![b'a'; 100_000]);
+        // Failure line inside the omitted region: excerpt branch.
+        let mut c = vec![b'a'; KEEP];
+        c.extend_from_slice(&b"filler line\n".repeat(50));
+        c.extend_from_slice(b"error: decisive failure here\n");
+        c.extend_from_slice(&vec![b'b'; 40_000]);
+        check(&c);
+        // Failure line only in the tail: no excerpt (window clean).
+        let mut c = vec![b'a'; 80_000];
+        c.extend_from_slice(b"error: tail failure\n");
+        c.extend_from_slice(&vec![b'b'; 1000]);
+        check(&c);
+        // Failure line beyond the 1MiB excerpt window.
+        let mut c = vec![b'a'; KEEP + 1024 * 1024 + 5000];
+        c.extend_from_slice(b"error: beyond window\n");
+        c.extend_from_slice(&vec![b'b'; 30_000]);
+        check(&c);
+        // Invalid UTF-8 straddling both seams.
+        let mut c = vec![b'a'; KEEP - 1];
+        c.push(0xC3);
+        c.extend_from_slice(&vec![b'b'; 40_000]);
+        let tail_start = c.len() + 2 - KEEP;
+        c.truncate(tail_start);
+        c.extend_from_slice(&[0xE2, 0x82]);
+        c.extend_from_slice(&vec![b'c'; KEEP - 2]);
+        check(&c);
+        // Randomized contents around the boundary.
+        let mut state: u64 = 0x6361_7074_7572_6500;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        for _ in 0..40 {
+            let n = (next() % 120_000) as usize;
+            let mut content: Vec<u8> = Vec::with_capacity(n);
+            for i in 0..n {
+                content.push(match next() % 16 {
+                    0 => b'\n',
+                    1 => 0x80 + (next() % 0x80) as u8,
+                    _ => b'a' + ((i % 26) as u8),
+                });
+            }
+            if n > KEEP + 100 && next() % 3 == 0 {
+                let p = KEEP + (next() as usize) % (n - KEEP - 50).max(1);
+                content[p..p + 8].copy_from_slice(b"error: x");
+            }
+            check(&content);
+        }
+        assert!(checked >= 48, "barely checked: {checked}");
+        // Missing/unreadable paths read as empty.
+        assert_eq!(read_bounded_capture(&dir.join("missing.bin")), String::new());
+        assert!(read_bounded_capture(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn shell_timeout_and_status_differential_fuzz() {
         // Shell timeout/status differential net
         // (cycle 698): shell_timeout_effective passes the
