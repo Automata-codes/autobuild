@@ -13254,6 +13254,47 @@
   re-run once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/627 projects.
+- `compare.py` headline aggregation gains
+  a mutation stress net (test-only, no
+  production change): `load()` performs
+  extensive named validation (cycles
+  402-440 and later), but only hand cases
+  covered the mutated-file space.
+  `CompareMutationNetTests` generates 1500
+  mutated results files (type flips, value
+  replacements and deletions across
+  records, results and summary fields of
+  a valid base file) and drives them
+  through the real `load()` gate,
+  asserting each mutated file either
+  loads cleanly or refuses by name with
+  `SystemExit` — never an unhandled
+  exception — and that load-success cases
+  satisfy headline invariants against an
+  independent reference aggregation
+  (`trial1_by_agent` exact agreement
+  including dupes, resolved/infra/dropped
+  within totals, repeat-consistency
+  all-pass within any-pass within
+  multi-trial instances,
+  `aggregate_results` bounds). One
+  test-generator bug was found and fixed
+  during development (mutating a records
+  value already replaced by a scalar).
+  Result: clean — validation and
+  aggregators held on all 1500 cases with
+  both load-success and refusal paths
+  exercised (>200 each). Kept as
+  regression protection (cycles
+  604/605/610/611/623/626 precedent).
+  Bench suites: 86 tests green; mock
+  oracles OK then 0/2. Dogfood cycle 627
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/628 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -330,5 +330,133 @@ class ResultsFieldValidationTests(unittest.TestCase):
             self.assertIn(field, str(cm.exception), repr(extra))
 
 
+class CompareMutationNetTests(unittest.TestCase):
+    """Mutation net (cycle 627): mutated results files must
+    either load cleanly (and then aggregate without crashing
+    or violating headline invariants) or refuse by name with
+    SystemExit from load() — never an unhandled exception.
+    Mutations flip types/values/deletions across records,
+    results and summary fields; load-success cases are also
+    checked against an independent reference aggregation."""
+
+    def setUp(self):
+        import tempfile
+
+        self._old = compare.RESULTS
+        self.tmp = Path(tempfile.mkdtemp(prefix="compare-mut-"))
+        compare.RESULTS = self.tmp
+
+    def tearDown(self):
+        import shutil
+
+        compare.RESULTS = self._old
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_mutated_files_load_or_refuse_cleanly(self):
+        import copy
+        import random
+
+        rng = random.Random(627627)
+        base_data = {
+            "records": [
+                {"agent": "autobuild", "instance_id": "x-1",
+                 "resolved": True, "trial": 1},
+                {"agent": "autobuild", "instance_id": "x-1",
+                 "resolved": False, "trial": 2,
+                 "reasoning_dropped": True},
+                {"agent": "codex", "instance_id": "x-1",
+                 "resolved": True, "status": "infra_fail"},
+                {"agent": "autobuild", "instance_id": "y-2",
+                 "trial": 1},
+            ],
+            "results": [
+                {"task": "t1", "pass": True, "seconds": 1.5,
+                 "tool_calls": 3, "tool_errors": 0},
+                {"task": "t2", "pass": False, "seconds": 2},
+            ],
+            "passed": 1, "total": 2, "pass_rate": 0.5,
+        }
+        wrong_pool = [None, True, False, 1, 1.5, "x", [], {}, -1,
+                      10 ** 30, float("inf")]
+        successes = 0
+        refusals = 0
+        path = self.tmp / "official.json"
+        for _ in range(1500):
+            data = copy.deepcopy(base_data)
+            for _ in range(rng.randrange(1, 4)):
+                where = rng.randrange(6)
+                wrong = rng.choice(wrong_pool)
+                recs = data.get("records")
+                dict_recs = ([r for r in recs if isinstance(r, dict)]
+                             if isinstance(recs, list) else [])
+                res = data.get("results")
+                dict_res = ([r for r in res if isinstance(r, dict)]
+                            if isinstance(res, list) else [])
+                if where == 0 and dict_recs:
+                    r = rng.choice(dict_recs)
+                    if rng.random() < 0.2 and r:
+                        r.pop(rng.choice(list(r)), None)
+                    elif r:
+                        r[rng.choice(list(r))] = wrong
+                elif where == 1 and dict_res:
+                    r = rng.choice(dict_res)
+                    if rng.random() < 0.2 and r:
+                        r.pop(rng.choice(list(r)), None)
+                    elif r:
+                        r[rng.choice(list(r))] = wrong
+                elif where == 2:
+                    data["records"] = wrong
+                elif where == 3:
+                    data["results"] = wrong
+                elif where == 4:
+                    data[rng.choice(["passed", "total", "pass_rate",
+                                      "mean_seconds"])] = wrong
+                elif isinstance(recs, list) and recs:
+                    recs.pop(rng.randrange(len(recs)))
+            path.write_text(json.dumps(data), encoding="utf-8")
+            try:
+                loaded = compare.load("official.json")
+            except SystemExit:
+                refusals += 1
+                continue
+            successes += 1
+            records = loaded.get("records") or []
+            by_agent, dupes = compare.trial1_by_agent(records)
+            # Independent reference aggregation from the
+            # documented rules (last record wins, trial>1 out).
+            by_key = {}
+            total1 = 0
+            for r in records:
+                if r.get("trial", 1) > 1:
+                    continue
+                total1 += 1
+                by_key[(r["agent"], r["instance_id"],
+                        r.get("trial", 1))] = r
+            expect = {}
+            for (agent, _i, _t), r in by_key.items():
+                a = expect.setdefault(agent, [0, 0, 0, 0])
+                a[1] += 1
+                a[0] += 1 if r.get("resolved") else 0
+                a[2] += 1 if r.get("status") == "infra_fail" else 0
+                a[3] += 1 if r.get("reasoning_dropped") else 0
+            self.assertEqual(by_agent, expect)
+            self.assertEqual(dupes, total1 - len(by_key))
+            for resolved, total, infra, dropped in by_agent.values():
+                self.assertTrue(0 <= resolved <= total)
+                self.assertTrue(0 <= infra <= total)
+                self.assertTrue(0 <= dropped <= total)
+            for multi, all_pass, any_pass in (
+                compare.repeat_consistency_by_agent(records).values()
+            ):
+                self.assertTrue(0 <= all_pass <= multi)
+                self.assertTrue(0 <= any_pass <= multi)
+                self.assertTrue(all_pass <= any_pass)
+            agg = compare.aggregate_results(loaded)
+            self.assertTrue(0 <= agg["passed"] <= agg["total"])
+            self.assertTrue(0.0 <= agg["pass_rate"] <= 1.0)
+        self.assertTrue(successes > 200, f"barely loaded: {successes}")
+        self.assertTrue(refusals > 200, f"barely refused: {refusals}")
+
+
 if __name__ == "__main__":
     unittest.main()
