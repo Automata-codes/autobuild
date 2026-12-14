@@ -16566,6 +16566,42 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/718 projects.
+- compare.load() shape rules gain
+  by-name pins (benchmarks test-only, no
+  production change): the
+  published-comparison loader
+  shape-checks everything main()
+  dereferences with named refusals, and
+  newer optional fields were pinned
+  (cycles 402+ suites) plus a
+  load-or-refuse mutation net (627) —
+  but the base shape rules were never
+  pinned by name. Now pinned: missing
+  file loads as None (not a refusal);
+  invalid UTF-8/JSON and non-object top
+  level refused; results/records
+  containers must be lists of objects;
+  per-record required keys
+  (task/pass/seconds, agent/instance_id)
+  refused by name when missing; trap
+  types refused (string pass/resolved
+  truthiness, bool-as-number, NaN/inf/
+  negative seconds and costs, trial
+  bool/0/float/string); optional int
+  fields refused on bool/float/negative;
+  summary passed/total/pass_rate rules
+  including range and finiteness; mean_*
+  null accepted (absent history) while
+  negatives refuse. Bench suites: 154
+  tests OK across six modules (was 149);
+  mock oracles OK then 0/2. Dogfood
+  cycle 718 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/719 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

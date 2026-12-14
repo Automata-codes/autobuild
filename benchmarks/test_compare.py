@@ -563,5 +563,150 @@ class CrossValidatorAgreementTests(unittest.TestCase):
             self.assertTrue(self._compare_accepts([rec]), repr(extra))
 
 
+class CompareLoadShapePinTests(unittest.TestCase):
+    """compare.load() shape pins (cycle 718 supplement):
+    file-level refusals (missing -> None, invalid UTF-8/JSON,
+    non-object top level), results/records container and
+    required-key shape, trap types (string "false" pass /
+    resolved truthiness, bool-as-number, NaN/inf seconds and
+    costs, trial bounds), and summary-field rules including
+    null mean_* acceptance. Newer optional fields are pinned
+    by the cycle-402+ suites; the 627 mutation net proves
+    load-or-refuse-cleanly but does not pin each rule by name."""
+
+    def setUp(self):
+        import tempfile
+
+        self._old = compare.RESULTS
+        self.tmp = Path(tempfile.mkdtemp(prefix="compare-shape-"))
+        compare.RESULTS = self.tmp
+        self.path = self.tmp / "f.json"
+
+    def tearDown(self):
+        import shutil
+
+        compare.RESULTS = self._old
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def load_raw(self, raw: bytes):
+        self.path.write_bytes(raw)
+        return compare.load("f.json")
+
+    def load_obj(self, obj):
+        return self.load_raw(json.dumps(obj).encode("utf-8"))
+
+    def assertRefused(self, needle, fn):
+        with self.assertRaises(SystemExit) as cm:
+            fn()
+        self.assertIn(needle, str(cm.exception))
+
+    def test_file_level(self):
+        self.assertIsNone(compare.load("missing.json"))
+        self.assertRefused("invalid UTF-8", lambda: self.load_raw(b"\xff\xfe{}"))
+        self.assertRefused("invalid JSON", lambda: self.load_raw(b"{no"))
+        self.assertRefused("expected a JSON object", lambda: self.load_obj([1]))
+        self.assertRefused("expected a JSON object", lambda: self.load_obj("x"))
+        self.assertRefused("expected a JSON object", lambda: self.load_obj(7))
+        # Empty object loads (all sections absent).
+        self.assertEqual(self.load_obj({}), {})
+
+    def test_results_container_and_required_keys(self):
+        self.assertRefused("results must be a list of objects",
+                           lambda: self.load_obj({"results": {}}))
+        self.assertRefused("results must be a list of objects",
+                           lambda: self.load_obj({"results": [7]}))
+        base = {"task": "t1", "pass": True, "seconds": 1.0}
+        for key in ("task", "pass", "seconds"):
+            entry = dict(base)
+            entry.pop(key)
+            self.assertRefused(f"missing '{key}'",
+                               lambda e=entry: self.load_obj({"results": [e]}))
+        # Empty results list loads.
+        self.assertEqual(self.load_obj({"results": []}), {"results": []})
+
+    def test_result_trap_types(self):
+        base = {"task": "t1", "pass": True, "seconds": 1.0}
+
+        def variant(**kw):
+            r = dict(base)
+            r.update(kw)
+            return lambda: self.load_obj({"results": [r]})
+
+        self.assertRefused("task must be a string", variant(task=7))
+        # "false" string is truthy: must refuse, not count pass.
+        self.assertRefused("pass must be a bool", variant(**{"pass": "false"}))
+        self.assertRefused("pass must be a bool", variant(**{"pass": 1}))
+        self.assertRefused("pass must be a bool", variant(**{"pass": None}))
+        for bad_secs in (True, "1.5", -0.5, float("nan"), float("inf")):
+            self.assertRefused("seconds must be a finite number", variant(seconds=bad_secs))
+        for good_secs in (0, 0.0, 3, 1e308):
+            self.assertEqual(len(self.load_obj({"results": [dict(base, seconds=good_secs)]})["results"]), 1)
+        # Optional int fields: bool/float/negative refused.
+        for key in ("tool_calls", "tool_errors", "prompt_tokens",
+                    "completion_tokens", "reasoning_tokens"):
+            for bad in (True, 1.5, -1, "3"):
+                self.assertRefused(key, variant(**{key: bad}))
+        for bad in (True, float("nan"), float("inf"), -1, "0"):
+            self.assertRefused("cost_usd", variant(cost_usd=bad))
+
+    def test_records_container_keys_and_traps(self):
+        self.assertRefused("records must be a list of objects",
+                           lambda: self.load_obj({"records": {}}))
+        self.assertRefused("records must be a list of objects",
+                           lambda: self.load_obj({"records": ["x"]}))
+        base = {"agent": "a", "instance_id": "i-1"}
+        for key in ("agent", "instance_id"):
+            entry = dict(base)
+            entry.pop(key)
+            self.assertRefused(f"missing '{key}'",
+                               lambda e=entry: self.load_obj({"records": [e]}))
+            self.assertRefused(f"{key} must be a string",
+                               lambda k=key: self.load_obj(
+                                   {"records": [dict(base, **{k: 7})]}))
+
+        def variant(**kw):
+            r = dict(base)
+            r.update(kw)
+            return lambda: self.load_obj({"records": [r]})
+
+        for bad_trial in (True, 0, -1, 1.5, "1", None):
+            self.assertRefused("trial must be an int >= 1", variant(trial=bad_trial))
+        # Absent trial defaults to 1 downstream (pinned in the
+        # trial-1 suite); explicit valid trials load.
+        for good_trial in (1, 2, 99):
+            self.assertEqual(len(self.load_obj({"records": [dict(base, trial=good_trial)]})["records"]), 1)
+        # resolved="false" string trap.
+        self.assertRefused("resolved must be a bool", variant(resolved="false"))
+        self.assertRefused("resolved must be a bool", variant(resolved=1))
+        for key in ("prompt_tokens", "completion_tokens",
+                    "total_tokens_reported", "tool_calls",
+                    "patch_bytes", "reasoning_tokens"):
+            for bad in (True, 1.5, -1):
+                self.assertRefused(key, variant(**{key: bad}))
+        for key in ("agent_seconds", "cost_usd"):
+            for bad in (True, float("nan"), float("-inf"), -1):
+                self.assertRefused(key, variant(**{key: bad}))
+
+    def test_summary_field_rules(self):
+        for key in ("passed", "total"):
+            for bad in (True, 1.5, -1, "3"):
+                self.assertRefused(f"summary {key}",
+                                   lambda k=key, b=bad: self.load_obj({k: b}))
+            self.assertEqual(self.load_obj({key: 0}), {key: 0})
+        for bad in (-0.1, 1.1, True, float("nan"), float("inf"), "0.5"):
+            self.assertRefused("pass_rate",
+                               lambda b=bad: self.load_obj({"pass_rate": b}))
+        for good in (0, 0.0, 0.5, 1, 1.0):
+            self.assertEqual(self.load_obj({"pass_rate": good}),
+                             {"pass_rate": good})
+        # mean_* may be null (absent history); negatives/bools refuse.
+        for key in ("mean_seconds", "mean_tool_calls", "total_tool_errors"):
+            self.assertEqual(self.load_obj({key: None}), {key: None})
+            self.assertEqual(self.load_obj({key: 0}), {key: 0})
+            for bad in (True, -1, float("nan"), "1"):
+                self.assertRefused(f"summary {key}",
+                                   lambda k=key, b=bad: self.load_obj({k: b}))
+
+
 if __name__ == "__main__":
     unittest.main()
