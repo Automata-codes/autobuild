@@ -462,6 +462,100 @@ mod tests {
     }
 
     #[test]
+    fn cli_io_helpers_differential_fuzz() {
+        // CLI IO helpers net (cycle 704): out_line/out_str
+        // are the checked-write entry-point prints (false on
+        // EPIPE/write error, never panic - cycles 74-76
+        // policy); collect_cli_args lossily converts OsString
+        // args so non-UTF-8 bytes degrade to U+FFFD instead
+        // of panicking like env::args() iteration.
+        struct FailWriter;
+        impl std::io::Write for FailWriter {
+            fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "closed"))
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        struct PartialWriter {
+            budget: usize,
+        }
+        impl std::io::Write for PartialWriter {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                if self.budget == 0 {
+                    return Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "closed"));
+                }
+                let n = self.budget.min(buf.len());
+                self.budget -= n;
+                Ok(n)
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        // Success paths: exact bytes.
+        let mut buf: Vec<u8> = Vec::new();
+        assert!(out_line(&mut buf, "hello"));
+        assert_eq!(String::from_utf8_lossy(&buf), "hello\n");
+        let mut buf: Vec<u8> = Vec::new();
+        assert!(out_line(&mut buf, "a\nb"));
+        assert_eq!(String::from_utf8_lossy(&buf), "a\nb\n");
+        let mut buf: Vec<u8> = Vec::new();
+        assert!(out_str(&mut buf, "no newline"));
+        assert_eq!(String::from_utf8_lossy(&buf), "no newline");
+        let mut buf: Vec<u8> = Vec::new();
+        assert!(out_line(&mut buf, ""));
+        assert_eq!(String::from_utf8_lossy(&buf), "\n");
+        // Failure paths: false, no panic, whatever the text.
+        for text in ["", "x", "long text that cannot be written\nsecond line"] {
+            assert!(!out_line(&mut FailWriter, text), "out_line fail {text:?}");
+            assert!(!out_line(&mut PartialWriter { budget: 0 }, text));
+            if text.is_empty() {
+                assert!(out_str(&mut PartialWriter { budget: 0 }, text));
+                assert!(out_str(&mut FailWriter, text), "out_str empty ok");
+            } else {
+                assert!(!out_str(&mut PartialWriter { budget: 0 }, text));
+                assert!(!out_str(&mut FailWriter, text), "out_str fail {text:?}");
+            }
+        }
+        // Partial writes: budget smaller than the payload fails;
+        // budget covering payload + newline succeeds exactly.
+        assert!(!out_str(&mut PartialWriter { budget: 2 }, "hello"));
+        assert!(out_str(&mut PartialWriter { budget: 5 }, "hello"));
+        assert!(!out_line(&mut PartialWriter { budget: 5 }, "hello"));
+        assert!(out_line(&mut PartialWriter { budget: 6 }, "hello"));
+        // collect_cli_args: lossy conversion, order preserved.
+        assert_eq!(collect_cli_args(std::iter::empty()), Vec::<String>::new());
+        assert_eq!(
+            collect_cli_args(vec![std::ffi::OsString::from("prog"), std::ffi::OsString::from("--help")].into_iter()),
+            vec!["prog".to_string(), "--help".to_string()]
+        );
+        assert_eq!(
+            collect_cli_args(vec![std::ffi::OsString::from("")].into_iter()),
+            vec![String::new()]
+        );
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt as _;
+            let bad = std::ffi::OsString::from_vec(vec![0xff, b'a', 0x80, b'b']);
+            assert_eq!(
+                collect_cli_args(vec![bad].into_iter()),
+                vec!["\u{fffd}a\u{fffd}b".to_string()]
+            );
+            let mixed = vec![
+                std::ffi::OsString::from("ok"),
+                std::ffi::OsString::from_vec(vec![0xfe]),
+                std::ffi::OsString::from("héllo"),
+            ];
+            assert_eq!(
+                collect_cli_args(mixed.into_iter()),
+                vec!["ok".to_string(), "\u{fffd}".to_string(), "héllo".to_string()]
+            );
+        }
+    }
+
+    #[test]
     fn help_text_matches_current_behavior() {
         // Help is an interface too (SWE-agent ACI thesis): stale
         // descriptions mislead. Init also seeds NOTES.md (cycle
