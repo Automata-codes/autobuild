@@ -1780,6 +1780,219 @@ mod tests {
     }
 
     #[test]
+    fn extract_arguments_and_gating_differential_fuzz() {
+        // Arguments-extraction/gating differential net
+        // (cycle 692): extract_arguments scopes to params'
+        // own "arguments" object (balanced range, must start
+        // with '{', else "{}") so nested/quoted fakes cannot
+        // hijack the call; call_tool gates mutations on
+        // auto_approve and shell on allow_shell with exact
+        // denial texts. Generated request lines are
+        // cross-checked against a char-level reference
+        // scanner, and gating outcomes are pinned per tool
+        // and config combination end-to-end.
+        fn scan_end_ref(line: &str, v: usize) -> usize {
+            let idxs: Vec<(usize, char)> = line.char_indices().collect();
+            let start_pos = idxs.iter().position(|(b, _)| *b == v).unwrap_or(idxs.len());
+            let mut depth: i32 = 0;
+            let mut in_str = false;
+            let mut esc = false;
+            let mut pos = start_pos;
+            while pos < idxs.len() {
+                let (i, c) = idxs[pos];
+                if in_str {
+                    if esc {
+                        esc = false;
+                    } else if c == '\\' {
+                        esc = true;
+                    } else if c == '"' {
+                        in_str = false;
+                        if depth == 0 {
+                            return i + c.len_utf8();
+                        }
+                    }
+                } else {
+                    match c {
+                        '"' => in_str = true,
+                        '{' | '[' => depth += 1,
+                        '}' | ']' => {
+                            if depth == 0 {
+                                return i;
+                            }
+                            depth -= 1;
+                        }
+                        ',' if depth == 0 => return i,
+                        _ => {}
+                    }
+                }
+                pos += 1;
+            }
+            line.len()
+        }
+        fn range_ref(line: &str, key: &str) -> Option<(usize, usize)> {
+            let idxs: Vec<(usize, char)> = line.char_indices().collect();
+            let mut depth: i32 = 0;
+            let mut in_str = false;
+            let mut esc = false;
+            let mut str_start = 0usize;
+            let mut pos = 0usize;
+            while pos < idxs.len() {
+                let (i, c) = idxs[pos];
+                if in_str {
+                    if esc {
+                        esc = false;
+                    } else if c == '\\' {
+                        esc = true;
+                    } else if c == '"' {
+                        in_str = false;
+                        if depth == 1 && &line[str_start + 1..i] == key {
+                            let mut j = pos + 1;
+                            while j < idxs.len() && idxs[j].1.is_whitespace() {
+                                j += 1;
+                            }
+                            if j < idxs.len() && idxs[j].1 == ':' {
+                                j += 1;
+                                while j < idxs.len() && idxs[j].1.is_whitespace() {
+                                    j += 1;
+                                }
+                                if j >= idxs.len() {
+                                    return None;
+                                }
+                                let v = idxs[j].0;
+                                if idxs[j].1 == '"' {
+                                    let mut k = j + 1;
+                                    let mut e2 = false;
+                                    while k < idxs.len() {
+                                        let ch = idxs[k].1;
+                                        if e2 {
+                                            e2 = false;
+                                        } else if ch == '\\' {
+                                            e2 = true;
+                                        } else if ch == '"' {
+                                            return Some((v, idxs[k].0 + ch.len_utf8()));
+                                        }
+                                        k += 1;
+                                    }
+                                    return None;
+                                }
+                                return Some((v, scan_end_ref(line, v)));
+                            }
+                        }
+                    }
+                    pos += 1;
+                    continue;
+                }
+                match c {
+                    '"' => {
+                        in_str = true;
+                        str_start = i;
+                    }
+                    '{' | '[' => depth += 1,
+                    '}' | ']' => depth -= 1,
+                    _ => {}
+                }
+                pos += 1;
+            }
+            None
+        }
+        fn args_ref(line: &str) -> String {
+            let scope: &str = match range_ref(line, "params") {
+                Some((s, e)) => &line[s..e],
+                None => line,
+            };
+            match range_ref(scope, "arguments") {
+                Some((s, e)) if scope[s..e].starts_with('{') => scope[s..e].to_string(),
+                _ => "{}".to_string(),
+            }
+        }
+        let mut state: u64 = 0x6578_7472_6172_6773;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let argvals = [
+            "{\"path\":\"a.txt\"}",
+            "{\"x\":[1,{\"y\":2}]}",
+            "\"str{}ing\"",
+            "42",
+            "[{\"arguments\":{\"fake\":1}}]",
+            "null",
+            "{\"arguments\":{\"nested\":true}}",
+            "{\"s\":\"brace } in string\"}",
+        ];
+        let mut compared = 0usize;
+        for _ in 0..2000 {
+            let av = argvals[(next() as usize) % argvals.len()];
+            let line = match next() % 5 {
+                0 => format!(
+                    "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"name\":\"autobuild_list\",\"arguments\":{av}}}}}"
+                ),
+                1 => format!(
+                    "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"arguments\":{av}}}"
+                ),
+                2 => format!(
+                    "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":\"{av}\"}}"
+                ),
+                3 => format!(
+                    "{{\"arguments\":{{\"fake\":0}},\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"arguments\":{av}}}}}"
+                ),
+                _ => format!(
+                    "{{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{{\"arguments\":{av},\"arguments\":{{\"second\":1}}}}}}"
+                ),
+            };
+            assert_eq!(extract_arguments(&line), args_ref(&line), "line={line:?}");
+            compared += 1;
+        }
+        assert!(compared >= 2000);
+        // Gating end-to-end with well-formed minimal args.
+        let dir = std::env::temp_dir().join(format!("ab-mcpgate-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let call = |tool: &str, args: &str, id: u32| {
+            format!(
+                "{{\"jsonrpc\":\"2.0\",\"id\":{id},\"method\":\"tools/call\",\"params\":{{\"name\":\"{tool}\",\"arguments\":{args}}}}}"
+            )
+        };
+        let run = |line: &str, auto: bool, shell: bool, dir: &std::path::Path| {
+            let mut cfg = crate::config::Config::default();
+            cfg.workspace = dir.to_path_buf();
+            cfg.auto_approve = auto;
+            cfg.allow_shell = shell;
+            handle_line_with_config(line, &cfg).unwrap_or_default()
+        };
+        // Denied without gates (exact denial texts).
+        let r = run(&call("autobuild_write", "{\"path\":\"b.txt\",\"content\":\"x\"}", 1), false, false, &dir);
+        assert!(r.contains("denied: write requires approval (launch mcp-serve with auto_approve config)"), "{r}");
+        assert!(r.contains("\"isError\":true"), "{r}");
+        assert!(!dir.join("b.txt").exists());
+        let r = run(&call("autobuild_append", "{\"path\":\"a.txt\",\"content\":\"x\"}", 2), false, false, &dir);
+        assert!(r.contains("denied: append requires approval (launch mcp-serve with auto_approve config)"), "{r}");
+        let r = run(&call("autobuild_edit", "{\"path\":\"a.txt\",\"find\":\"hello\",\"replace\":\"bye\"}", 3), false, false, &dir);
+        assert!(r.contains("denied: edit requires approval (launch mcp-serve with auto_approve config)"), "{r}");
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "hello\n");
+        let r = run(&call("autobuild_run", "{\"command\":\"true\"}", 4), true, false, &dir);
+        assert!(r.contains("denied: shell is opt-in (launch mcp-serve with allow_shell config)"), "{r}");
+        // Reads are never gated.
+        let r = run(&call("autobuild_list", "{}", 5), false, false, &dir);
+        assert!(r.contains("\"isError\":false"), "{r}");
+        let r = run(&call("autobuild_stat", "{\"path\":\"a.txt\"}", 6), false, false, &dir);
+        assert!(r.contains("\"isError\":false"), "{r}");
+        // Allowed paths execute.
+        let r = run(&call("autobuild_write", "{\"path\":\"b.txt\",\"content\":\"x\"}", 7), true, false, &dir);
+        assert!(r.contains("\"isError\":false"), "{r}");
+        assert_eq!(std::fs::read_to_string(dir.join("b.txt")).unwrap(), "x");
+        let r = run(&call("autobuild_run", "{\"command\":\"true\"}", 8), false, true, &dir);
+        assert!(r.contains("\"isError\":false"), "{r}");
+        // Unknown argument key rejects before gating/execution.
+        let r = run(&call("autobuild_write", "{\"path\":\"b.txt\",\"content\":\"x\",\"bogus\":1}", 9), true, false, &dir);
+        assert!(r.contains("unknown arg: bogus"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn handle_line_differential_fuzz() {
         // MCP line-handler exactness net (cycle 690): the
         // cycle-611 mutation net proved envelope invariants;
