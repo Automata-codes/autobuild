@@ -20873,6 +20873,116 @@ mod tests {
     }
 
     #[test]
+    fn cache_path_and_effort_differential_fuzz() {
+        // Cache-key normalization + reasoning-effort net
+        // (cycle 705): normalize_cache_path strips leading
+        // "./" repeatedly so "./x", "x" and "././x" share one
+        // cache key (read/invalidation sites compare keys
+        // built from agent-supplied paths); interior "./"
+        // and leading ".." are untouched. reasoning_effort_
+        // for returns "max" only for models whose lowercase
+        // name contains "muse-ember", else "default".
+        // Generated path spellings (prefix/suffix grids +
+        // randomized token joins) are checked against an
+        // independent strip-loop oracle, plus the key-
+        // consistency property itself (spellings of one path
+        // normalize identically).
+        fn norm_ref(path: &str) -> &str {
+            let mut p = path;
+            loop {
+                match p.strip_prefix("./") {
+                    Some(rest) => p = rest,
+                    None => return p,
+                }
+            }
+        }
+        let prefixes = ["", "./", "././", ".//", "././/", "../", ".", "/", "//", "a/", "a/./", ".hidden/", "..hidden/"];
+        let middles = ["", ".", "..", "x.txt", ".hidden", "a/./b", "./x", "a//b", "...", "./"];
+        let suffixes = ["", "/y", "/./y", "/..", "/"];
+        let mut compared = 0usize;
+        for pre in prefixes {
+            for mid in middles {
+                for suf in suffixes {
+                    let path = format!("{pre}{mid}{suf}");
+                    assert_eq!(normalize_cache_path(&path), norm_ref(&path), "path={path:?}");
+                    compared += 1;
+                }
+            }
+        }
+        let mut state: u64 = 0x6e6f_726d_6361_6368;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let toks = [".", "/", "a", "", "..", "x"];
+        for _ in 0..1500 {
+            let n = (next() % 7) as usize;
+            let mut path = String::new();
+            for _ in 0..n {
+                path.push_str(toks[(next() as usize) % toks.len()]);
+            }
+            assert_eq!(normalize_cache_path(&path), norm_ref(&path), "path={path:?}");
+            compared += 1;
+        }
+        assert!(compared >= 2000, "barely compared: {compared}");
+        // Key-consistency property: every spelling variant of
+        // the same relative path normalizes to one key.
+        for core in ["x.txt", "a/b.txt", ".hidden", "a/./b"] {
+            let key = norm_ref(core);
+            for spelling in [core.to_string(), format!("./{core}"), format!("././{core}"), format!("./././{core}")] {
+                assert_eq!(norm_ref(&spelling), key, "spelling={spelling:?}");
+                assert_eq!(normalize_cache_path(&spelling), key);
+            }
+        }
+        // Pinned edges: ".//x" -> "/x" (only the exact "./"
+        // prefix strips), ".hidden" untouched, ".." untouched,
+        // "./" alone -> "".
+        assert_eq!(normalize_cache_path(".//x"), "/x");
+        assert_eq!(normalize_cache_path(".hidden"), ".hidden");
+        assert_eq!(normalize_cache_path(".."), "..");
+        assert_eq!(normalize_cache_path("../x"), "../x");
+        assert_eq!(normalize_cache_path("./"), "");
+        assert_eq!(normalize_cache_path(""), "");
+        assert_eq!(normalize_cache_path("a/./b"), "a/./b");
+        // reasoning_effort_for (provider seam): max only for
+        // muse-ember models, case-insensitive substring.
+        let effort = crate::provider::reasoning_effort_for;
+        for (model, want) in [
+            ("meta/muse-ember-1.1:free", "max"),
+            ("MUSE-EMBER", "max"),
+            ("x/Muse-Ember-2", "max"),
+            ("muse-ember", "max"),
+            ("prefix-muse-ember-suffix", "max"),
+            ("muse-emb", "default"),
+            ("museember", "default"),
+            ("gpt-5", "default"),
+            ("", "default"),
+            ("meta/llama-3", "default"),
+        ] {
+            assert_eq!(effort(model), want, "model={model:?}");
+        }
+        let mut state2: u64 = 0x6566_666f_7274_0031;
+        let mut next2 = move || {
+            state2 ^= state2 >> 12;
+            state2 ^= state2 << 25;
+            state2 ^= state2 >> 27;
+            state2.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let frags = ["muse", "-ember", "MUSE", "EMBER", "-", "x/", ":free", "emb", "er", "gpt"];
+        for _ in 0..800 {
+            let n = (next2() % 5) as usize;
+            let mut model = String::new();
+            for _ in 0..n {
+                model.push_str(frags[(next2() as usize) % frags.len()]);
+            }
+            let want = if model.to_ascii_lowercase().contains("muse-ember") { "max" } else { "default" };
+            assert_eq!(effort(&model), want, "model={model:?}");
+        }
+    }
+
+    #[test]
     fn checklist_helpers_differential_fuzz() {
         // Checklist-counter differential net (cycle 681):
         // unchecked_checklist_items / first_unchecked_checklist_item
