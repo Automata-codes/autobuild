@@ -9933,6 +9933,21 @@
       "cost_usd": 0,
       "commit": "9a8ccac",
       "features": "Turn rendering gains a differential fuzz net (test-only, no production change): render_turn_to composes prompt echo (control-stripped, clipped at 200), plan steps, bounded diff preview (40 lines), bounded tool output, summary, and the perf line (optional reasoning count, optional dropped mark) whose shape benchmark parsers ground on; hand tests pin only fragments. Over 1200 generated TurnResults (controls/unicode/overlong lines, previews and outputs crossing the 40-line bound, cost values incl. NaN/inf formatting, reasoning/dropped combinations) rendered output is cross-checked byte-exact (after ANSI paint stripping, environment-independent) against a reference composition, with a no-escape-leak assertion whenever the provider name itself is clean. One temporary-lifetime compile fix in test data during development. Result: clean - all generated cases agreed. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-685 precedent). Suites green: 713 default / 750 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 687,
+      "date": "2026-12-12",
+      "project": "Cullen number CLI cullen.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 75,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "f0673d0",
+      "features": "Generated syntax/splash parity gains a pinning net (test-only, no production change): tools_syntax_line and splash_tools_line are generated from the canonical tool definitions so help cannot drift from the real toolset. The fragment tables (8 tools in definition order with exact syntax fragments, 6 splash short names with fallback to the definition name) are pinned byte-exact in the test and both lines recomputed from tool_definitions(); any definition add/remove/reorder or fragment edit must update the tables deliberately. Definition count and name uniqueness asserted. Result: clean - generated lines match the pinned tables. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-686 precedent). Suites green: 714 default / 751 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

@@ -15510,6 +15510,36 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/687 projects.
+- Generated syntax/splash parity gains
+  a pinning net (test-only, no production
+  change): `tools_syntax_line` and
+  `splash_tools_line` are generated from
+  the canonical tool definitions so help
+  cannot drift from the real toolset. The
+  fragment tables (8 tools in definition
+  order with exact syntax fragments, 6
+  splash short names with fallback to the
+  definition name) are pinned byte-exact
+  in the test and both lines recomputed
+  from `tool_definitions()`; any
+  definition add/remove/reorder or
+  fragment edit must update the tables
+  deliberately. Definition count and name
+  uniqueness asserted. Result: clean —
+  generated lines match the pinned
+  tables. Kept as regression protection
+  (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-686 precedent). Suites: 714
+  default / 751 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 687 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/688 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

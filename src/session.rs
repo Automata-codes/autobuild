@@ -1942,6 +1942,72 @@ mod tests {
     }
 
     #[test]
+    fn tools_syntax_and_splash_parity() {
+        // Generated-surface parity net (cycle 687):
+        // tools_syntax_line and splash_tools_line are
+        // generated from the canonical tool definitions so
+        // help cannot drift from the real toolset. The
+        // fragment tables are pinned exactly here (any
+        // definition add/remove/reorder or fragment edit
+        // must update this test deliberately), and both
+        // lines are recomputed from tool_definitions().
+        let syntax_table: [(&str, &str); 8] = [
+            ("list_files", "list [path] [depth=<n>] [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [sort=<key>] [reverse] [min_size=<bytes>] [max_size=<bytes>] [files_only] [dirs_only] [min_mtime=<sec>] [max_mtime=<sec>] [empty_only] [executable_only] [min_links=<n>] [mode=<octal>] [mode_any=<octal>] [mode_all=<octal>] [newer_than=<path>] [user=<uid>] [group=<gid>] [inum=<n>] [readable_only] [writable_only] [samefile=<path>] [min_depth=<n>] [lname=<glob>] [symlinks_only] [iname=<glob>] [relpath=<glob>] [ipath=<glob>] [ilname=<glob>] [anewer=<path>] [cnewer=<path>] [min_atime=<sec>] [max_atime=<sec>] [min_ctime=<sec>] [max_ctime=<sec>] [bnewer=<path>] [min_btime=<sec>] [max_btime=<sec>] [min_used_days=<n>] [max_used_days=<n>] [max_links=<n>] (read)"),
+            ("read_file", "read <path> [offset=<n>|line=<n>]"),
+            ("stat_file", "stat <path> (read)"),
+            ("write_file", "write <path>: <text> --yes"),
+            ("append_file", "append <path>: <text> --yes"),
+            ("edit_file", "edit <path>: a => b --yes"),
+            ("grep", "grep [-e <pat>]... [-f <file>]... [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [-i] [-w] [-x] [-a] [-q] [-b] [-h] [-v] [-l] [-L] [-c] [-o] [-m<n>] [-B<n>] [-A<n>] [-C<n>] <term> [in <path>]"),
+            ("run_shell", "run <cmd> (shell opt-in)"),
+        ];
+        let short_table: [(&str, &str); 6] = [
+            ("list_files", "list"),
+            ("read_file", "read"),
+            ("write_file", "write"),
+            ("append_file", "append"),
+            ("edit_file", "edit"),
+            ("run_shell", "run"),
+        ];
+        let defs = crate::provider::tool_definitions();
+        assert_eq!(defs.len(), 8, "tool count drifted: {:?}", defs.iter().map(|d| d.name).collect::<Vec<_>>());
+        let def_names: Vec<&str> = defs.iter().map(|d| d.name).collect();
+        let table_names: Vec<&str> = syntax_table.iter().map(|(n, _)| *n).collect();
+        assert_eq!(def_names, table_names, "definition order drifted");
+        let want_syntax = defs
+            .iter()
+            .map(|d| {
+                syntax_table
+                    .iter()
+                    .find(|(n, _)| *n == d.name)
+                    .map(|(_, f)| *f)
+                    .unwrap_or(d.name)
+            })
+            .collect::<Vec<_>>()
+            .join(" · ");
+        assert_eq!(tools_syntax_line(), want_syntax);
+        let want_splash = format!(
+            "tools: {}",
+            defs.iter()
+                .map(|d| {
+                    short_table
+                        .iter()
+                        .find(|(n, _)| *n == d.name)
+                        .map(|(_, s)| *s)
+                        .unwrap_or(d.name)
+                })
+                .collect::<Vec<_>>()
+                .join(" · ")
+        );
+        assert_eq!(splash_tools_line(), want_splash);
+        // Every definition name is unique.
+        let mut sorted = def_names.clone();
+        sorted.sort();
+        sorted.dedup();
+        assert_eq!(sorted.len(), def_names.len(), "duplicate tool names");
+    }
+
+    #[test]
     fn render_turn_differential_fuzz() {
         // Turn-render differential net (cycle 686):
         // render_turn_to composes prompt echo (control-
