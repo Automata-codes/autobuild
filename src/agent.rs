@@ -7613,6 +7613,118 @@ mod tests {
     }
 
     #[test]
+    fn compact_head_tail_accounting_fuzz() {
+        // Compaction accounting net (cycle 649): cycle 602
+        // proved never-grow loosely (budget + 64 allowance)
+        // but never verified the marker's claimed elided
+        // count against the chars actually kept, nor the
+        // decisive segment's provenance/length cap. Over
+        // generated contents (decisive lines, oversized
+        // decisive lines, CRLF, unicode) at generated
+        // budgets: identity at/under budget; otherwise the
+        // output must equal the exactly reconstructed
+        // head/segment/tail rendering (or the input when
+        // that rendering would not shrink), the parsed
+        // marker elision must match count minus kept, kept
+        // must fit the budget, and every segment line must
+        // be a decisive line (or marker window) from the
+        // input within the quarter-budget cap.
+        let mut state: u64 = 0x636f_6d70_6163_7431;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let fragments: Vec<String> = vec![
+            "plain filler line\n".to_string(),
+            "error: something broke\n".to_string(),
+            "FAILED test_x assertion\n".to_string(),
+            "note: TODO fixme unresolved\n".to_string(),
+            "x".repeat(180),
+            "café \u{4e2d}\u{6587} \u{1f600} tail\n".to_string(),
+            "error: crlf line\r\n".to_string(),
+            "panic at src/main.rs:42\n".to_string(),
+            String::new(),
+            "z".repeat(90),
+        ];
+        let budgets = [0usize, 1, 5, 39, 40, 41, 60, 120, 240, 600, 2000];
+        let mut compacted = 0usize;
+        let mut with_segment = 0usize;
+        let mut fallback = 0usize;
+        for _ in 0..3000 {
+            let mut s = String::new();
+            for _ in 0..(next() % 14) {
+                s.push_str(&fragments[(next() as usize) % fragments.len()]);
+            }
+            if next() % 3 == 0 {
+                s.push_str(&"q".repeat(200));
+                s.push_str(" error: deep failure ");
+                s.push_str(&"r".repeat(200));
+                s.push('\n');
+            }
+            let budget = budgets[(next() as usize) % budgets.len()];
+            let count = s.chars().count();
+            let out = compact_head_tail(&s, budget);
+            if count <= budget {
+                assert_eq!(out, s, "identity at/under budget {budget}");
+                continue;
+            }
+            let (segment, seg_chars) =
+                decisive_middle_segment(&s, budget, count).unwrap_or_default();
+            let seg_len = segment.chars().count();
+            assert!(seg_len <= budget / 4.max(1) || budget < 40, "segment {seg_len} over cap budget {budget}");
+            if !segment.is_empty() {
+                assert!(seg_len * 4 <= budget + 3, "segment cap violated: {seg_len} budget {budget}");
+                for line in segment.split('\n') {
+                    assert!(s.contains(line), "segment line not from input: {line:?}");
+                    assert!(
+                        decisive_marker_tier(line) > 0
+                            || decisive_marker_pos(line).is_some()
+                            || seg_len >= budget / 4,
+                        "segment line not decisive: {line:?}"
+                    );
+                }
+            }
+            let rest = budget - seg_len;
+            let head_n = rest / 2;
+            let tail_n = rest - head_n;
+            let head: String = s.chars().take(head_n).collect();
+            let tail: String = s.chars().skip(count - tail_n).collect();
+            let kept = head_n + tail_n + seg_chars;
+            assert!(kept <= budget, "kept {kept} over budget {budget}");
+            let elided = count - kept;
+            let rendered = if segment.is_empty() {
+                format!("{head}…[compacted: {elided} chars elided]…{tail}")
+            } else {
+                format!("{head}\n{segment}\n…[compacted: {elided} chars elided]…{tail}")
+            };
+            if rendered.chars().count() >= count {
+                fallback += 1;
+                assert_eq!(out, s, "never-grow fallback budget {budget}");
+            } else {
+                compacted += 1;
+                if !segment.is_empty() {
+                    with_segment += 1;
+                }
+                assert_eq!(out, rendered, "rendering mismatch budget {budget}");
+                // Marker truthfulness: parsed elision equals
+                // reconstructed elision, exactly one marker.
+                assert_eq!(out.matches("[compacted:").count(), 1);
+                let dstart = out.find("[compacted: ").unwrap() + "[compacted: ".len();
+                let dend = out[dstart..].find(" chars elided]").unwrap() + dstart;
+                let claimed: usize = out[dstart..dend].parse().unwrap();
+                assert_eq!(claimed, elided, "marker lies budget {budget}");
+                assert!(out.starts_with(&head), "head lost budget {budget}");
+                assert!(out.ends_with(&tail), "tail lost budget {budget}");
+            }
+        }
+        assert!(compacted > 500, "barely compacted: {compacted}");
+        assert!(with_segment > 50, "barely segmented: {with_segment}");
+        let _ = fallback;
+    }
+
+    #[test]
     fn proactive_compaction_never_grows_a_tool_result() {
         // Tool-result clearing must shrink context: a result
         // just over the 240-char budget gains ~30 chars of

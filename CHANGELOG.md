@@ -14010,6 +14010,42 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/649 projects.
+- Compaction gains an exact-accounting
+  differential net (test-only, no
+  production change): the cycle-602 net
+  proved never-grow only loosely (budget
+  plus 64 allowance) and never verified
+  the marker's claimed elided count or
+  the decisive segment cap/provenance.
+  Over 3000 generated contents (decisive
+  lines, oversized decisive lines with
+  buried markers, CRLF, unicode, astral
+  chars) at budgets 0..2000,
+  `compact_head_tail` output must equal
+  the exactly reconstructed
+  head/segment/tail rendering, or the
+  input exactly when that rendering would
+  not shrink; the parsed marker elision
+  must equal count minus kept chars with
+  kept within budget, exactly one marker
+  present, head/tail preserved as
+  prefix/suffix, and every decisive
+  segment line must come from the input,
+  be decisive (or a marker window at cap),
+  and fit the quarter-budget cap. Result:
+  clean — all 3000 cases agreed. Kept as
+  regression protection (cycles
+  602/604/605/610/611/623/626/627/633/634/
+  636/638-648 precedent). Suites: 678
+  default / 713 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 649 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/650 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
