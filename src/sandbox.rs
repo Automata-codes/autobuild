@@ -254,4 +254,71 @@ mod tests {
         assert!(looks_binary(b"a\0b"));
         assert!(!looks_binary(b"plain text"));
     }
+
+    #[test]
+    fn looks_binary_boundary_differential_fuzz() {
+        // looks_binary boundary net (cycle 706): the read/
+        // grep refusal gate is exactly "a NUL byte within
+        // the first 8192 bytes" - an off-by-one at the seam
+        // flips refusals for files straddling the window.
+        // Generated slices (lengths swept around 8192, NUL
+        // planted at every boundary offset, NUL-free and
+        // NUL-dense randomized bytes) are checked against
+        // the window oracle.
+        fn oracle(bytes: &[u8]) -> bool {
+            bytes.iter().take(8192).any(|&b| b == 0)
+        }
+        // Boundary sweep: NUL at each offset near the seam.
+        for len in [0usize, 1, 8190, 8191, 8192, 8193, 8194, 9000, 16384] {
+            assert_eq!(looks_binary(&vec![b'a'; len]), oracle(&vec![b'a'; len]), "clean len={len}");
+            if len > 0 {
+                for pos in [0usize, 1, len / 2, len - 1] {
+                    if pos >= len {
+                        continue;
+                    }
+                    let mut v = vec![b'a'; len];
+                    v[pos] = 0;
+                    assert_eq!(looks_binary(&v), oracle(&v), "len={len} pos={pos}");
+                }
+            }
+        }
+        for pos in [8190usize, 8191, 8192, 8193, 9000] {
+            let mut v = vec![b'a'; 10000];
+            v[pos] = 0;
+            assert_eq!(looks_binary(&v), oracle(&v), "seam pos={pos}");
+        }
+        assert!(looks_binary(&[0u8]));
+        assert!(!looks_binary(&[]));
+        // Randomized byte soup at varied lengths.
+        let mut state: u64 = 0x6269_6e61_7279_6865;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let mut compared = 0usize;
+        for _ in 0..600 {
+            let len = match next() % 4 {
+                0 => (next() % 100) as usize,
+                1 => 8180 + (next() % 30) as usize,
+                2 => (next() % 20000) as usize,
+                _ => (next() % 8192) as usize,
+            };
+            let mut v: Vec<u8> = (0..len).map(|_| (next() % 256) as u8).collect();
+            // Bias half the cases to be NUL-free / NUL-late.
+            match next() % 3 {
+                0 => v.iter_mut().for_each(|b| if *b == 0 { *b = b'x' }),
+                1 => {
+                    if len > 8192 {
+                        v[8192..].iter_mut().for_each(|b| if *b == 0 { *b = b'x' });
+                    }
+                }
+                _ => {}
+            }
+            assert_eq!(looks_binary(&v), oracle(&v), "len={len}");
+            compared += 1;
+        }
+        assert!(compared >= 600);
+    }
 }
