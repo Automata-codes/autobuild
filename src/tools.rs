@@ -5455,6 +5455,113 @@ mod tests {
     }
 
     #[test]
+    fn bounded_line_differential_fuzz() {
+        // Bounded-line differential net (cycle 659):
+        // bounded_line_content / _around / _around_ci share
+        // a 500-char window with elision markers, but the
+        // around variants anchor the window on the first
+        // (case-insensitive) match with a 150-char lead-in
+        // and remap lowercased byte offsets through
+        // per-char lowercase widths. Hand coverage missed
+        // boundary positions and width-changing characters
+        // (dotted capital I, Kelvin sign). Generated
+        // contents are cross-checked against a reference
+        // window model plus exact marker accounting.
+        fn window_ref(content: &str, match_pos: Option<usize>) -> String {
+            let count = content.chars().count();
+            if count <= 500 {
+                return content.to_string();
+            }
+            let start = match match_pos {
+                Some(m) => m.saturating_sub(150).min(count - 500),
+                None => 0,
+            };
+            let kept: String = content.chars().skip(start).take(500).collect();
+            let prefix = if start > 0 { "…" } else { "" };
+            format!("{prefix}{kept}… (+{} chars)", count - 500)
+        }
+        fn ci_pos_ref(content: &str, needle: &str) -> Option<usize> {
+            let lower = content.to_lowercase();
+            let nlower = needle.to_lowercase();
+            let bpos = lower.find(&nlower)?;
+            // Byte-start table of each original char in the
+            // lowercased string; the match maps to the last
+            // char whose lowercased form starts at or before
+            // the match offset.
+            let mut starts: Vec<usize> = Vec::new();
+            let mut acc = 0usize;
+            for ch in content.chars() {
+                starts.push(acc);
+                acc += ch.to_lowercase().map(|c| c.len_utf8()).sum::<usize>();
+            }
+            if starts.is_empty() {
+                return Some(0);
+            }
+            let mut idx = 0usize;
+            for (i, s) in starts.iter().enumerate() {
+                if *s <= bpos {
+                    idx = i;
+                }
+            }
+            Some(idx)
+        }
+        let mut state: u64 = 0x626c_696e_6561_7070;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let fillers: &[char] = &['a', 'B', 'é', '𝄞', 'ß', 'x'];
+        let needles = [
+            "needle", "NEEDLE", "NeEdLe", "é", "İ", "k", "", "absent_xyz", "𝄞x", "ß",
+        ];
+        let pres = [0usize, 100, 149, 150, 151, 400, 499, 500, 600, 900];
+        let mut windowed = 0usize;
+        let mut anchored = 0usize;
+        for _ in 0..2500 {
+            let pre = pres[(next() as usize) % pres.len()];
+            let mut content: String = (0..pre)
+                .map(|_| fillers[(next() as usize) % fillers.len()])
+                .collect();
+            let needle = needles[(next() as usize) % needles.len()];
+            if next() % 4 != 0 {
+                content.push_str(needle);
+            }
+            let post = (next() % 700) as usize;
+            for _ in 0..post {
+                content.push(fillers[(next() as usize) % fillers.len()]);
+            }
+            let count = content.chars().count();
+            assert_eq!(
+                bounded_line_content(&content),
+                window_ref(&content, None),
+                "plain count={count}"
+            );
+            let cs_pos = content.find(needle).map(|b| content[..b].chars().count());
+            assert_eq!(
+                bounded_line_around(&content, needle),
+                window_ref(&content, cs_pos),
+                "around needle={needle:?} count={count}"
+            );
+            let ci_pos = ci_pos_ref(&content, needle);
+            assert_eq!(
+                bounded_line_around_ci(&content, needle),
+                window_ref(&content, ci_pos),
+                "around_ci needle={needle:?} count={count}"
+            );
+            if count > 500 {
+                windowed += 1;
+                if cs_pos.map(|m| m > 150).unwrap_or(false) {
+                    anchored += 1;
+                }
+            }
+        }
+        assert!(windowed > 1000, "barely windowed: {windowed}");
+        assert!(anchored > 200, "barely anchored past lead-in: {anchored}");
+    }
+
+    #[test]
     fn shell_readback_excerpts_decisive_middle_lines() {
         // Token-efficient results (guidance: filter before the
         // result reaches the model): a failure line buried in the

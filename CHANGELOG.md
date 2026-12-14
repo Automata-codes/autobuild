@@ -14434,6 +14434,48 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/659 projects.
+- Bounded-line excerpt helpers gain a
+  differential fuzz net (test-only, no
+  production change):
+  `bounded_line_content`,
+  `bounded_line_around` and
+  `bounded_line_around_ci` share a
+  500-char window with elision markers,
+  but hand coverage missed boundary
+  positions and width-changing
+  characters in the case-insensitive
+  byte-to-char remapping. Over 2500
+  generated contents (prefix lengths
+  straddling the 150-char lead-in and
+  500-char cap, unicode fillers
+  including astral chars and sharp s,
+  needles in exact/case-variant/absent/
+  empty forms) all three helpers are
+  cross-checked against a reference
+  window model: identity at or under 500
+  chars, exact head-or-match-anchored
+  window with 150-char lead-in clamped
+  to the last full window, leading
+  ellipsis only past the head, and exact
+  (+N chars) elision accounting. The
+  case-insensitive reference remaps
+  through an independently built per-char
+  byte-start table, exercising dotted
+  capital I and Kelvin-sign width
+  changes. Result: clean — all 7500
+  helper calls agreed. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-658 precedent). Suites: 686
+  default / 723 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 659 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/660 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
