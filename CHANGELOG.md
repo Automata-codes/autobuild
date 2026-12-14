@@ -14140,6 +14140,49 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/652 projects.
+- Diff seam gains a roundtrip/minimality
+  and render-accounting differential net
+  (test-only, no production change):
+  hand tests covered specific diff
+  cases, but Context+Remove replaying
+  old, Context+Add replaying new,
+  context count equalling an independent
+  DP LCS length, and render marker
+  arithmetic were never checked over
+  generated shapes. Over 1500 generated
+  old/new pairs (small alphabet with
+  duplicates, empty lines, occasional
+  300-char lines) `line_diff` replay and
+  exact LCS-minimal context/remove/add
+  counts are asserted; over 800 larger
+  pairs (up to 260 lines) `render_diff`
+  is asserted bounded at 241 lines with
+  max rendered line 230 chars and exact
+  accounting: when the global elision
+  marker is present its count plus
+  rendered diff lines equals the diff
+  length with run-elided lines a subset
+  of the global count, otherwise rendered
+  plus run-elided equals the diff length.
+  Two reference-accounting corrections
+  during development (per-run markers
+  initially omitted from the sum; global
+  marker found to already include
+  run-elided lines, so adding both
+  double-counted by 3). Result: clean —
+  all 2300 cases agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-651 precedent). Suites: 680
+  default / 716 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 652 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/653 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

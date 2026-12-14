@@ -262,6 +262,141 @@ mod tests {
     }
 
     #[test]
+    fn line_diff_roundtrip_and_render_accounting_fuzz() {
+        // Diff differential net (cycle 652): hand tests
+        // cover specific cases, but the roundtrip property
+        // (Context+Remove replays old, Context+Add replays
+        // new), LCS minimality (context count equals an
+        // independent DP LCS length), and render marker
+        // arithmetic (global elision count equals diff
+        // lines not rendered; total rendered lines bounded
+        // by the 240 budget plus the final marker) were
+        // never checked over generated shapes.
+        fn lcs_len(a: &[String], b: &[String]) -> usize {
+            let mut dp = vec![vec![0usize; b.len() + 1]; a.len() + 1];
+            for i in (0..a.len()).rev() {
+                for j in (0..b.len()).rev() {
+                    dp[i][j] = if a[i] == b[j] {
+                        dp[i + 1][j + 1] + 1
+                    } else {
+                        dp[i + 1][j].max(dp[i][j + 1])
+                    };
+                }
+            }
+            dp[0][0]
+        }
+        let mut state: u64 = 0x6469_6666_7a7a_6521;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let toks = ["alpha", "beta", "gamma", "alpha", "delta", ""];
+        let gen = |next: &mut dyn FnMut() -> u64, max_lines: usize| -> String {
+            let n = (next() % (max_lines as u64 + 1)) as usize;
+            let mut lines: Vec<String> = Vec::new();
+            for _ in 0..n {
+                match next() % 24 {
+                    0 => lines.push("L".repeat(300)),
+                    _ => lines.push(toks[(next() as usize) % toks.len()].to_string()),
+                }
+            }
+            lines.join("\n")
+        };
+        for _ in 0..1500 {
+            let old = gen(&mut next, 14);
+            let new = gen(&mut next, 14);
+            let a: Vec<String> = old.lines().map(|s| s.to_string()).collect();
+            let b: Vec<String> = new.lines().map(|s| s.to_string()).collect();
+            let d = line_diff(&old, &new);
+            let mut recon_old: Vec<String> = Vec::new();
+            let mut recon_new: Vec<String> = Vec::new();
+            let (mut ctx, mut rem, mut add) = (0usize, 0usize, 0usize);
+            for l in &d {
+                match l {
+                    DiffLine::Context(c) => {
+                        recon_old.push(c.clone());
+                        recon_new.push(c.clone());
+                        ctx += 1;
+                    }
+                    DiffLine::Remove(r) => {
+                        recon_old.push(r.clone());
+                        rem += 1;
+                    }
+                    DiffLine::Add(x) => {
+                        recon_new.push(x.clone());
+                        add += 1;
+                    }
+                }
+            }
+            assert_eq!(recon_old, a, "old replay old={old:?} new={new:?}");
+            assert_eq!(recon_new, b, "new replay old={old:?} new={new:?}");
+            let lcs = lcs_len(&a, &b);
+            assert_eq!(ctx, lcs, "context count not LCS old={old:?} new={new:?}");
+            assert_eq!(rem, a.len() - lcs, "remove count old={old:?} new={new:?}");
+            assert_eq!(add, b.len() - lcs, "add count old={old:?} new={new:?}");
+        }
+        for _ in 0..800 {
+            let old = gen(&mut next, 260);
+            let new = gen(&mut next, 260);
+            let d = line_diff(&old, &new);
+            let rendered = render_diff(&old, &new);
+            let rlines: Vec<&str> = rendered.lines().collect();
+            assert!(rlines.len() <= 241, "render unbounded: {} lines", rlines.len());
+            let max_line = rlines.iter().map(|l| l.chars().count()).max().unwrap_or(0);
+            assert!(max_line <= 230, "rendered line {max_line} chars");
+            let rendered_diff_lines = rlines
+                .iter()
+                .filter(|l| {
+                    (l.starts_with("+ ") || l.starts_with("- ") || l.starts_with("  "))
+                        && !l.trim_start().starts_with('…')
+                })
+                .count();
+            let run_elided: usize = rlines
+                .iter()
+                .filter(|l| {
+                    l.trim_start().starts_with('…')
+                        && (l.contains("unchanged lines")
+                            || l.contains("removed lines")
+                            || l.contains("added lines"))
+                })
+                .map(|l| {
+                    let s = l.find('(').unwrap() + 1;
+                    l[s..].split_whitespace().next().unwrap().parse::<usize>().unwrap()
+                })
+                .sum();
+            let global_claimed: usize = rlines
+                .iter()
+                .find(|l| l.contains("further change lines elided"))
+                .map(|marker| {
+                    let start = marker.find('(').unwrap() + 1;
+                    let end = marker.find(" further").unwrap();
+                    marker[start..end].parse().unwrap()
+                })
+                .unwrap_or(0);
+            if global_claimed > 0 {
+                // Global marker counts every diff line not
+                // rendered, run-elided ones included.
+                assert_eq!(
+                    rendered_diff_lines + global_claimed,
+                    d.len(),
+                    "render accounting off: rendered={rendered_diff_lines} run_elided={run_elided} global={global_claimed} diff={}",
+                    d.len()
+                );
+                assert!(run_elided <= global_claimed, "run elision exceeds global");
+            } else {
+                assert_eq!(
+                    rendered_diff_lines + run_elided,
+                    d.len(),
+                    "render accounting off: rendered={rendered_diff_lines} run_elided={run_elided} diff={}",
+                    d.len()
+                );
+            }
+        }
+    }
+
+    #[test]
     fn identical_has_no_changes() {
         assert!(line_diff("same\n", "same\n")
             .iter()
