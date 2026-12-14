@@ -9138,6 +9138,21 @@
       "cost_usd": 0,
       "commit": "66825c6",
       "features": "Cross-validator agreement net (test-only, no production change): the two record validators that claim to mirror each other (compare.load records section and merge_official.validate_candidate) now face 1200 seeded mutations on their shared typed fields (trial, resolved, token counts, patch fields, verdicts, tamper_files, timeouts, seconds/cost) driven through both gates, asserting accept/refuse agreement on every shared field, plus a separate test pinning the two known intentional asymmetries (merge refuses empty/blank agent or instance_id and non-string status; compare.load accepts both because its aggregations are type-safe there). Result: clean - no drift found on shared fields today; the net stands as regression protection against future one-sided validator edits (cycles 631/632 precedent of intake gaps). Bench suites green: 91 tests; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call, perf line 2730ms after provider retries): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 634,
+      "date": "2026-12-12",
+      "project": "Armstrong number CLI armstrong.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 284,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "2874519",
+      "features": "Glob matcher gains a differential stress net (test-only, no production change): seven list/grep filters depend on parse_glob/glob_match (include/exclude/exclude_dir graphs, lname/ilname, iname, relpath/ipath) but had only hand cases. New test glob_matcher_differential_fuzz cross-checks the DP matcher against an independent recursive reference matcher over 4000 structured generated patterns (stars, anys, literals incl. unicode/backslash, negated classes, forward and reversed ranges) and generated names, asserting exact agreement plus matched/unmatched counters >200 each so neither outcome passes vacuously; a second loop fuzzes arbitrary pattern soup through parse_glob+glob_match asserting no panic. Result: clean - DP and recursive matchers agreed on all 4000 cases. Net kept as regression protection (cycles 604/605/610/611/623/626/627/633 precedent). Suites green: 660 default / 695 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

@@ -5525,6 +5525,104 @@ mod tests {
     }
 
     #[test]
+    fn glob_matcher_differential_fuzz() {
+        // Glob matcher differential net (cycle 634): the
+        // DP matcher in glob_match is cross-checked against
+        // an independent recursive reference matcher over
+        // generated structured patterns (stars, anys,
+        // literals, character classes incl. negated and
+        // reversed ranges) and random names, plus a
+        // no-panic parse fuzz over arbitrary pattern soup.
+        // Seven list/grep filters depend on this matcher.
+        fn ref_match(tokens: &[GlobToken], name: &[char]) -> bool {
+            if tokens.is_empty() {
+                return name.is_empty();
+            }
+            match &tokens[0] {
+                GlobToken::Star => (0..=name.len())
+                    .any(|k| ref_match(&tokens[1..], &name[k..])),
+                GlobToken::Any => {
+                    !name.is_empty() && ref_match(&tokens[1..], &name[1..])
+                }
+                GlobToken::Char(c) => {
+                    !name.is_empty() && name[0] == *c && ref_match(&tokens[1..], &name[1..])
+                }
+                GlobToken::Class { negated, ranges } => {
+                    !name.is_empty()
+                        && (ranges
+                            .iter()
+                            .any(|(lo, hi)| *lo <= name[0] && name[0] <= *hi)
+                            != *negated)
+                        && ref_match(&tokens[1..], &name[1..])
+                }
+            }
+        }
+        let mut state: u64 = 0x6750_6269_5F6D_6174;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let lit_pool: &[char] = &['a', 'b', 'c', 'X', 'Y', 'Z', '0', '1', '9', '-', '!', ']', '\\', 'é', '🎉'];
+        let class_pool: &[char] = &['a', 'b', 'c', 'x', 'y', 'z', '0', '1', '9', ']'];
+        let mut matched = 0usize;
+        let mut unmatched = 0usize;
+        for _ in 0..4000 {
+            // Structured pattern generation.
+            let mut pattern = String::new();
+            for _ in 0..(next() % 7) {
+                match next() % 5 {
+                    0 => pattern.push('*'),
+                    1 => pattern.push('?'),
+                    2 => {
+                        pattern.push('[');
+                        if next() % 3 == 0 {
+                            pattern.push('!');
+                        }
+                        for _ in 0..(1 + next() % 3) {
+                            let lo = class_pool[(next() as usize) % class_pool.len()];
+                            if next() % 3 == 0 {
+                                let hi = class_pool[(next() as usize) % class_pool.len()];
+                                pattern.push(lo);
+                                pattern.push('-');
+                                pattern.push(hi);
+                            } else {
+                                pattern.push(lo);
+                            }
+                        }
+                        pattern.push(']');
+                    }
+                    _ => pattern.push(lit_pool[(next() as usize) % lit_pool.len()]),
+                }
+            }
+            let tokens = parse_glob(&pattern)
+                .unwrap_or_else(|_| panic!("structured pattern must parse: {pattern:?}"));
+            let name: String = (0..(next() % 9))
+                .map(|_| lit_pool[(next() as usize) % lit_pool.len()])
+                .collect();
+            let name_chars: Vec<char> = name.chars().collect();
+            let got = glob_match(&tokens, &name);
+            let want = ref_match(&tokens, &name_chars);
+            assert_eq!(got, want, "pattern {pattern:?} name {name:?}");
+            if got {
+                matched += 1;
+            } else {
+                unmatched += 1;
+            }
+            // Arbitrary soup must never panic the parser.
+            let soup: String = (0..(next() % 12))
+                .map(|_| lit_pool[(next() as usize) % lit_pool.len()])
+                .collect();
+            if let Ok(toks) = parse_glob(&soup) {
+                let _ = glob_match(&toks, &name);
+            }
+        }
+        assert!(matched > 200, "fuzz corpus barely matched: {matched}");
+        assert!(unmatched > 200, "fuzz corpus barely unmatched: {unmatched}");
+    }
+
+    #[test]
     fn grep_exists_only_option() {
         // Existence-only grep (cycle 559): the scan stops at
         // the first selected line and the count is 1/0 with

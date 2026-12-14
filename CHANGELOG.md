@@ -13520,6 +13520,40 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/634 projects.
+- Glob matcher gains a differential
+  stress net (test-only, no production
+  change): seven list/grep filters depend
+  on `parse_glob`/`glob_match` (include,
+  exclude, exclude_dir, lname/ilname,
+  iname, relpath/ipath) but had only hand
+  cases. New test
+  `glob_matcher_differential_fuzz`
+  cross-checks the DP matcher against an
+  independent recursive reference matcher
+  over 4000 structured generated patterns
+  (stars, anys, literals including
+  unicode and backslash, negated classes,
+  forward and reversed ranges) and
+  generated names, asserting exact
+  agreement plus matched/unmatched
+  counters >200 each so neither outcome
+  passes vacuously; a second loop fuzzes
+  arbitrary pattern soup through
+  `parse_glob`+`glob_match` asserting no
+  panic. Result: clean — DP and recursive
+  matchers agreed on all 4000 cases. Kept
+  as regression protection (cycles
+  604/605/610/611/623/626/627/633
+  precedent). Suites: 660 default / 695
+  http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 634 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/635 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
