@@ -19507,6 +19507,172 @@ mod tests {
     }
 
     #[test]
+    fn lessons_excerpt_differential_fuzz() {
+        // Lessons-excerpt differential net (cycle 665):
+        // dedup_lesson_lines (keep-last occurrence per lesson
+        // key, collapse count marker, byte-identical
+        // passthrough when nothing collapsed) and
+        // lessons_excerpt_from_trimmed (BOM strip, empty ->
+        // None, 6000-char head2000+tail4000 middle elision
+        // with exact count) were spot-checked only.
+        // Generated texts (duplicate lesson lines with
+        // varying bracket numbers, near-miss lesson shapes,
+        // filler pushing past 6000 chars, BOM variants) are
+        // cross-checked against reference restatements.
+        fn lesson_key_ref(line: &str) -> Option<String> {
+            let rest = line.strip_prefix("- [")?;
+            let end = rest.find(']')?;
+            let digits = &rest[..end];
+            if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+                return None;
+            }
+            rest[end..].strip_prefix("] ").map(|s| s.to_string())
+        }
+        fn dedup_ref(text: &str) -> String {
+            let mut out: Vec<Option<String>> = Vec::new();
+            let mut seen: Vec<(String, usize, usize)> = Vec::new();
+            for line in text.lines() {
+                match lesson_key_ref(line) {
+                    Some(key) => {
+                        if let Some(entry) = seen.iter_mut().find(|e| e.0 == key) {
+                            entry.1 += 1;
+                            out[entry.2] = None;
+                            entry.2 = out.len();
+                            out.push(Some(line.to_string()));
+                        } else {
+                            seen.push((key, 1, out.len()));
+                            out.push(Some(line.to_string()));
+                        }
+                    }
+                    None => out.push(Some(line.to_string())),
+                }
+            }
+            if seen.iter().all(|(_, count, _)| *count == 1) {
+                return text.to_string();
+            }
+            for (_key, count, idx) in seen {
+                if count > 1 {
+                    if let Some(s) = &mut out[idx] {
+                        *s = format!("{s} (×{})", count);
+                    }
+                }
+            }
+            out.into_iter()
+                .filter_map(|x| x)
+                .collect::<Vec<String>>()
+                .join("\n")
+        }
+        fn excerpt_ref(t: &str) -> Option<String> {
+            let t = t.strip_prefix('\u{feff}').unwrap_or(t);
+            if t.is_empty() {
+                return None;
+            }
+            let deduped = dedup_ref(t);
+            let total = deduped.chars().count();
+            if total <= 6000 {
+                Some(deduped)
+            } else {
+                let head: String = deduped.chars().take(2000).collect();
+                let tail: String = deduped.chars().skip(total - 4000).collect();
+                Some(format!(
+                    "{head}\n…[middle truncated: {} chars elided]…\n{tail}",
+                    total - 6000
+                ))
+            }
+        }
+        let mut state: u64 = 0x6c65_7373_6f6e_7365;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let line_pool = [
+            "- [1] alpha lesson",
+            "- [2] alpha lesson",
+            "- [12] beta lesson",
+            "- [3] beta lesson",
+            "- [x] not a lesson key",
+            "- [] empty digits",
+            "- [12]no space after bracket",
+            " - [1] indented not lesson",
+            "- [ ] unchecked item",
+            "plain filler line",
+            "",
+            "- [999] gamma",
+            "another plain line é𝄞",
+            "- [1] alpha lesson",
+        ];
+        let mut collapsed = 0usize;
+        let mut middle_elided = 0usize;
+        let mut passthrough = 0usize;
+        for _ in 0..1500 {
+            let n = (next() % 30) as usize;
+            let mut text = String::new();
+            if next() % 6 == 0 {
+                text.push('\u{feff}');
+            }
+            for i in 0..n {
+                if i > 0 {
+                    text.push('\n');
+                }
+                text.push_str(line_pool[(next() as usize) % line_pool.len()]);
+            }
+            if next() % 5 == 0 {
+                text.push('\n');
+            }
+            if next() % 4 == 0 {
+                text.push_str(&"filler ".repeat(900));
+            }
+            assert_eq!(dedup_lesson_lines(&text), dedup_ref(&text), "dedup text={text:?}");
+            let got = lessons_excerpt_from_trimmed(&text);
+            assert_eq!(got, excerpt_ref(&text), "excerpt text={text:?}");
+            if dedup_lesson_lines(&text) != text
+                && !text.strip_prefix('\u{feff}').unwrap_or(&text).is_empty()
+            {
+                collapsed += 1;
+            } else if dedup_lesson_lines(&text) == text {
+                passthrough += 1;
+            }
+            if got
+                .as_deref()
+                .map(|g| g.contains("middle truncated"))
+                .unwrap_or(false)
+            {
+                middle_elided += 1;
+            }
+        }
+        // Boundary sizes around the 6000-char excerpt cap.
+        for total in [0usize, 1, 5999, 6000, 6001, 7000] {
+            let text = "a".repeat(total);
+            assert_eq!(lessons_excerpt_from_trimmed(&text), excerpt_ref(&text), "boundary {total}");
+        }
+        assert_eq!(lessons_excerpt_from_trimmed(""), None);
+        assert_eq!(lessons_excerpt_from_trimmed("\u{feff}"), None);
+        assert_eq!(lessons_excerpt_from_trimmed("\u{feff}\u{feff}x"), excerpt_ref("\u{feff}\u{feff}x"));
+        assert!(collapsed > 200, "barely collapsed: {collapsed}");
+        assert!(middle_elided > 50, "barely elided: {middle_elided}");
+        assert!(passthrough > 100, "barely passthrough: {passthrough}");
+        // truncate() marker accounting sweep.
+        let tpool: &[char] = &['a', 'é', '𝄞', 'ß'];
+        for _ in 0..800 {
+            let n = (next() % 300) as usize;
+            let s: String = (0..n)
+                .map(|_| tpool[(next() as usize) % tpool.len()])
+                .collect();
+            let maxc = [0usize, 1, 5, 120][(next() as usize) % 4];
+            let count = s.chars().count();
+            let want = if count <= maxc {
+                s.clone()
+            } else {
+                let kept: String = s.chars().take(maxc).collect();
+                format!("{kept}\n…[truncated: +{} chars]", count - maxc)
+            };
+            assert_eq!(truncate(&s, maxc), want, "truncate max={maxc} n={n}");
+        }
+    }
+
+    #[test]
     fn truncate_quantifies_elision() {
         // House cap-marker policy: bare "[truncated]" hid how
         // much was dropped (lesson first-lines, repo context,

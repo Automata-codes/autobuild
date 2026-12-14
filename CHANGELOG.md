@@ -14689,6 +14689,42 @@
   be re-run once a valid key is restored
   to /tmp/opencode/or_key.
   Scorecard: 591/665 projects.
+- Lessons excerpt chain gains a
+  differential fuzz net (test-only, no
+  production change): `dedup_lesson_lines`
+  (keep-last per lesson key, collapse
+  count markers, byte-identical
+  passthrough when nothing collapsed) and
+  `lessons_excerpt_from_trimmed`
+  (single-BOM strip, empty-to-None, exact
+  6000-char head2000/tail4000 middle
+  elision) were hand-spot-checked. Over
+  1500 generated texts (duplicate lesson
+  lines with varying bracket numbers,
+  near-miss lesson shapes including
+  non-digit/empty/indented/no-space
+  brackets, BOM variants, filler crossing
+  the excerpt cap) both functions are
+  cross-checked against reference
+  restatements, with boundary sizes
+  0/1/5999/6000/6001/7000 pinned and a
+  `truncate()` marker sweep. One coverage
+  correction during development (filler
+  sized up so middle-elision cases
+  actually occur). Result: clean — all
+  generated cases agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-664 precedent). Suites: 692
+  default / 729 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 665 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/666 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
