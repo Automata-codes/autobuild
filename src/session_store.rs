@@ -609,6 +609,247 @@ mod tests {
     }
 
     #[test]
+    fn extract_string_exact_differential_fuzz() {
+        // extract_string exactness net (cycle 685): the
+        // cycle-603 net proved no-panic plus hand round-trips.
+        // The session decoder differs from the agent decoder
+        // (unknown escapes pass through as the literal char,
+        // bad/short \u hex becomes U+FFFD and decoding
+        // CONTINUES, \b/\f are not special). Generated valid
+        // documents (serde-style escaping built by hand,
+        // nested decoy keys, duplicates, whitespace variants)
+        // must round-trip exactly; mutated documents are
+        // cross-checked against a char-level reference
+        // restatement of scanner + decoder.
+        fn value_start_ref(line: &str, key: &str) -> Option<usize> {
+            let mut depth: i32 = 0;
+            let mut in_str = false;
+            let mut esc = false;
+            let mut str_start = 0usize;
+            let idxs: Vec<(usize, char)> = line.char_indices().collect();
+            let mut pos = 0usize;
+            while pos < idxs.len() {
+                let (i, c) = idxs[pos];
+                if in_str {
+                    if esc {
+                        esc = false;
+                    } else if c == '\\' {
+                        esc = true;
+                    } else if c == '"' {
+                        in_str = false;
+                        if depth == 1 && &line[str_start + 1..i] == key {
+                            let mut j = pos + 1;
+                            while j < idxs.len() && idxs[j].1.is_whitespace() {
+                                j += 1;
+                            }
+                            if j < idxs.len() && idxs[j].1 == ':' {
+                                j += 1;
+                                while j < idxs.len() && idxs[j].1.is_whitespace() {
+                                    j += 1;
+                                }
+                                if j < idxs.len() && idxs[j].1 == '"' {
+                                    return Some(idxs[j].0);
+                                }
+                                return None;
+                            }
+                        }
+                    }
+                    pos += 1;
+                    continue;
+                }
+                match c {
+                    '"' => {
+                        in_str = true;
+                        str_start = i;
+                    }
+                    '{' | '[' => depth += 1,
+                    '}' | ']' => depth -= 1,
+                    _ => {}
+                }
+                pos += 1;
+            }
+            None
+        }
+        fn decode_ref(line: &str, key: &str) -> Option<String> {
+            let start = value_start_ref(line, key)?;
+            let chars: Vec<char> = line[start..].chars().collect();
+            let mut out = String::new();
+            let mut i = 1usize; // opening quote consumed
+            while i < chars.len() {
+                let c = chars[i];
+                if c == '"' {
+                    return Some(out);
+                }
+                if c == '\\' {
+                    i += 1;
+                    if i >= chars.len() {
+                        return None;
+                    }
+                    let e = chars[i];
+                    i += 1;
+                    match e {
+                        'n' => out.push('\n'),
+                        'r' => out.push('\r'),
+                        't' => out.push('\t'),
+                        '"' => out.push('"'),
+                        '\\' => out.push('\\'),
+                        'u' => {
+                            let take = 4.min(chars.len() - i);
+                            let hex: String = chars[i..i + take].iter().collect();
+                            let mut code =
+                                u32::from_str_radix(&hex, 16).unwrap_or(0xFFFD);
+                            i += take;
+                            let mut pushed = false;
+                            if (0xD800..0xDC00).contains(&code)
+                                && i + 1 < chars.len()
+                                && chars[i] == '\\'
+                                && chars[i + 1] == 'u'
+                            {
+                                let take2 = 4.min(chars.len() - (i + 2));
+                                let hex2: String =
+                                    chars[i + 2..i + 2 + take2].iter().collect();
+                                if let Ok(lo) = u32::from_str_radix(&hex2, 16) {
+                                    if (0xDC00..0xE000).contains(&lo) {
+                                        code = 0x10000
+                                            + (((code - 0xD800) << 10) | (lo - 0xDC00));
+                                        i += 6;
+                                        pushed = true;
+                                    }
+                                }
+                            }
+                            let _ = pushed;
+                            out.push(char::from_u32(code).unwrap_or('\u{FFFD}'));
+                        }
+                        other => out.push(other),
+                    }
+                    continue;
+                }
+                out.push(c);
+                i += 1;
+            }
+            None
+        }
+        fn esc_json(s: &str, rng: &mut impl FnMut() -> u64) -> String {
+            let mut out = String::from("\"");
+            for c in s.chars() {
+                let cp = c as u32;
+                if c == '"' {
+                    out.push_str("\\\"");
+                } else if c == '\\' {
+                    out.push_str("\\\\");
+                } else if c == '\n' {
+                    out.push_str("\\n");
+                } else if c == '\r' {
+                    out.push_str("\\r");
+                } else if c == '\t' {
+                    out.push_str("\\t");
+                } else if cp < 0x20 {
+                    out.push_str(&format!("\\u{:04x}", cp));
+                } else if cp >= 0x7f && rng() % 2 == 0 {
+                    if cp > 0xFFFF {
+                        let v = cp - 0x10000;
+                        out.push_str(&format!(
+                            "\\u{:04x}\\u{:04x}",
+                            0xD800 + (v >> 10),
+                            0xDC00 + (v & 0x3FF)
+                        ));
+                    } else {
+                        out.push_str(&format!("\\u{:04x}", cp));
+                    }
+                } else {
+                    out.push(c);
+                }
+            }
+            out.push('"');
+            out
+        }
+        let mut state: u64 = 0x6578_7472_7374_7231;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let content_pool: &[char] = &[
+            'a', 'Z', '0', ' ', '"', '\\', '\n', '\r', '\t', '\u{8}', '\u{c}', 'é', '𝄞', 'İ',
+            '\u{1}',
+        ];
+        let mut roundtrips = 0usize;
+        for _ in 0..1800 {
+            let n = (next() % 30) as usize;
+            let content: String = (0..n)
+                .map(|_| content_pool[(next() as usize) % content_pool.len()])
+                .collect();
+            let role = ["user", "assistant"][(next() as usize) % 2];
+            let ws = [" ", "\t", "\u{a0}", ""][(next() as usize) % 4];
+            let doc = match next() % 4 {
+                0 => format!(
+                    "{{\"role\":{ws}{},\"content\":{ws}{}}}",
+                    esc_json(role, &mut next),
+                    esc_json(&content, &mut next)
+                ),
+                1 => format!(
+                    "{{\"meta\":{{\"role\":\"fake\",\"content\":\"decoy\"}},\"role\":{},\"content\":{}}}",
+                    esc_json(role, &mut next),
+                    esc_json(&content, &mut next)
+                ),
+                2 => format!(
+                    "{{\"content\":{},\"content\":\"second\",\"role\":{}}}",
+                    esc_json(&content, &mut next),
+                    esc_json(role, &mut next)
+                ),
+                _ => format!(
+                    "{{\"arr\":[\"content\",{{\"content\":\"nested\"}}],\"content\":{},\"role\":{}}}",
+                    esc_json(&content, &mut next),
+                    esc_json(role, &mut next)
+                ),
+            };
+            assert_eq!(
+                extract_string(&doc, "content").as_deref(),
+                Some(content.as_str()),
+                "roundtrip doc={doc:?}"
+            );
+            assert_eq!(
+                extract_string(&doc, "role").as_deref(),
+                Some(role),
+                "role doc={doc:?}"
+            );
+            roundtrips += 1;
+            // Mutated variants vs reference decoder.
+            let mut chars: Vec<char> = doc.chars().collect();
+            for _ in 0..(1 + (next() % 3)) {
+                if chars.is_empty() {
+                    break;
+                }
+                let i = (next() as usize) % chars.len();
+                match next() % 3 {
+                    0 => chars[i] = ['"', '\\', 'u', '{', '}', ':', 'x'][(next() % 7) as usize],
+                    1 => {
+                        chars.remove(i);
+                    }
+                    _ => chars.insert(i, '\\'),
+                }
+            }
+            let mutated: String = chars.into_iter().collect();
+            for key in ["content", "role", "missing"] {
+                assert_eq!(
+                    extract_string(&mutated, key),
+                    decode_ref(&mutated, key),
+                    "mutated key={key} doc={mutated:?}"
+                );
+            }
+        }
+        assert!(roundtrips > 1500);
+        // Session-decoder specifics pinned.
+        assert_eq!(extract_string(r#"{"content":"a\bb"}"#, "content"), Some("abb".to_string()));
+        assert_eq!(extract_string(r#"{"content":"a\fb"}"#, "content"), Some("afb".to_string()));
+        assert_eq!(extract_string(r#"{"content":"a\xb"}"#, "content"), Some("axb".to_string()));
+        assert_eq!(extract_string(r#"{"content":"\u12"}"#, "content"), None);
+        assert_eq!(extract_string(r#"{"content":123}"#, "content"), None);
+        assert_eq!(extract_string(r#"{"outer":{"content":"nested"}}"#, "content"), None);
+    }
+
+    #[test]
     fn extract_string_survives_mutation_fuzz_and_roundtrips() {
         // Stress net (cycle 603): mutated session lines must
         // never panic extract_string, and properly escaped

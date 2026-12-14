@@ -15432,6 +15432,47 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/685 projects.
+- Session-store string extraction gains
+  an exactness differential net
+  (test-only, no production change):
+  `extract_string` (depth-aware top-level
+  scan with raw key comparison, session
+  decoder with lenient unknown escapes,
+  bad or short unicode hex becoming
+  replacement char while decoding
+  continues, surrogate pairing) was
+  panic-fuzzed at cycle 603 but never
+  compared key-for-key on mutated
+  documents. Over 1800 generated valid
+  documents (hand-escaped contents
+  including controls and astral chars,
+  nested decoy keys, duplicates,
+  whitespace variants including NBSP)
+  extraction round-trips exactly for
+  content and role; over mutated
+  variants both extractors are
+  cross-checked against a char-level
+  reference scanner sharing only the
+  value-start semantics, with
+  session-decoder specifics pinned
+  (backslash-b/f decode as literal b/f,
+  short unicode escape yields None via
+  consumed closing quote, non-string
+  values refuse). One index-paren
+  warning fixed in the new test. Result:
+  clean — all generated cases agreed.
+  Kept as regression protection (cycles
+  600/603/604/605/610/611/623/626/627/633/
+  634/636/638-684 precedent). Suites: 712
+  default / 749 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 685 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/686 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
