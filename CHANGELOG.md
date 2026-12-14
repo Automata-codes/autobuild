@@ -16011,6 +16011,42 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/702 projects.
+- The shared JSON string encoder gains
+  a differential fuzz net plus an
+  encoder/decoder round-trip net
+  (test-only, no production change):
+  `json_escape` (used by session
+  persistence append/export and MCP
+  output) escapes quote, backslash, LF,
+  CR, TAB by name and every other C0
+  control as lowercase 4-digit unicode
+  escapes, with DEL and non-ASCII raw.
+  Over 1500 generated strings (every C0
+  char, boundary 0x1F/0x20/0x7F pins,
+  quotes/backslashes, astral planes,
+  randomized char soup) encoding is
+  checked against a spec oracle;
+  separately, 800 generated strings
+  round-trip through the agent JSON
+  decoder back to the exact original
+  (the decoder is agent-private, so the
+  round-trip half lives with the decoder
+  net; a first placement in mcp tests
+  failed to compile on visibility and
+  was relocated). Result: clean — all
+  generated cases agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-701 precedent). Suites: 730
+  default / 767 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 702 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): nets land on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/703 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -9485,6 +9485,58 @@ mod tests {
     }
 
     #[test]
+    fn json_escape_roundtrip_differential_fuzz() {
+        // Encoder/decoder round-trip net (cycle 702):
+        // every string the shared encoder (mcp::json_escape,
+        // netted against a spec oracle in mcp tests) emits
+        // must decode back through parse_json_string to the
+        // exact original, across C0 controls, quotes,
+        // backslashes, astral chars and randomized char
+        // soup. Pins the encoder/decoder contract that
+        // session persistence relies on.
+        let mut cases: Vec<String> = vec![
+            String::new(),
+            "plain".to_string(),
+            "\"quoted\"".to_string(),
+            "back\\slash".to_string(),
+            "nl\ncr\rtab\t".to_string(),
+            (0u32..0x41).filter_map(char::from_u32).collect(),
+            "é𝄞 unicode ✓".to_string(),
+            "\u{7f}\u{2028}".to_string(),
+        ];
+        let mut state: u64 = 0x726f_756e_6474_7270;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        for _ in 0..800 {
+            let n = (next() % 40) as usize;
+            let mut s = String::new();
+            for _ in 0..n {
+                let cp = match next() % 5 {
+                    0 => (next() % 0x20) as u32,
+                    1 => 0x20 + (next() % 0x5f) as u32,
+                    2 => (next() % 0x3000) as u32,
+                    3 => 0x1F300 + (next() % 0x300) as u32,
+                    _ => [0x22u32, 0x5c, 0x0a, 0x0d, 0x09][(next() % 5) as usize],
+                };
+                if let Some(c) = char::from_u32(cp) {
+                    if !(0xD800..=0xDFFF).contains(&cp) {
+                        s.push(c);
+                    }
+                }
+            }
+            cases.push(s);
+        }
+        for s in &cases {
+            let quoted = format!("\"{}\"", crate::mcp::json_escape(s));
+            assert_eq!(parse_json_string(&quoted).as_deref(), Some(s.as_str()), "roundtrip {s:?}");
+        }
+    }
+
+    #[test]
     fn parse_json_string_differential_fuzz() {
         // JSON-string decoder differential net (cycle 675):
         // parse_json_string (escapes, \uXXXX with surrogate

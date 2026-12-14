@@ -1780,6 +1780,96 @@ mod tests {
     }
 
     #[test]
+    fn json_escape_differential_fuzz() {
+        // json_escape encoder differential net (cycle 702):
+        // the shared JSON string encoder for session
+        // persistence and MCP output escapes quote,
+        // backslash, LF, CR, TAB by name and every other
+        // control char (<0x20) as lowercase 4-digit unicode
+        // escapes; DEL and all non-ASCII pass through raw.
+        // Generated strings (every control char, boundary
+        // chars 0x1F/0x20/0x7F, quotes/backslashes, astral
+        // planes, randomized byte soup as chars) are checked
+        // against a spec oracle. The matching decoder
+        // round-trip lives with the decoder net in agent
+        // tests (parse_json_string is agent-private).
+        fn escape_ref(s: &str) -> String {
+            let mut out = String::new();
+            for c in s.chars() {
+                match c {
+                    '"' => out.push_str("\\\""),
+                    '\\' => out.push_str("\\\\"),
+                    '\n' => out.push_str("\\n"),
+                    '\r' => out.push_str("\\r"),
+                    '\t' => out.push_str("\\t"),
+                    c if (c as u32) < 0x20 => {
+                        out.push_str(&format!("\\u{:04x}", c as u32))
+                    }
+                    c => out.push(c),
+                }
+            }
+            out
+        }
+        let mut cases: Vec<String> = Vec::new();
+        // Every C0 control char individually and combined.
+        for cp in 0u32..0x20 {
+            cases.push(char::from_u32(cp).unwrap().to_string());
+        }
+        cases.push((0u32..0x20).filter_map(char::from_u32).collect());
+        cases.push(" ".to_string());
+        cases.push("\u{7f}".to_string());
+        cases.push("\"".to_string());
+        cases.push("\\".to_string());
+        cases.push("\\\"".to_string());
+        cases.push("plain ascii text 123 !@#".to_string());
+        cases.push("héllo wörld — ünïcode ✓".to_string());
+        cases.push("𝄞𝕳𝖊𝖑𝖑𝖔 astral".to_string());
+        cases.push("\u{2028}\u{2029}\u{feff}".to_string());
+        let mut state: u64 = 0x6a73_6f6e_5f65_7363;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        for _ in 0..1500 {
+            let n = (next() % 40) as usize;
+            let mut s = String::new();
+            for _ in 0..n {
+                let cp = match next() % 6 {
+                    0 => (next() % 0x20) as u32,
+                    1 => 0x20 + (next() % 0x5f) as u32,
+                    2 => (next() % 0x3000) as u32,
+                    3 => 0x1F300 + (next() % 0x300) as u32,
+                    4 => [0x22u32, 0x5c, 0x0a, 0x0d, 0x09][(next() % 5) as usize],
+                    _ => 0x7f + (next() % 0x80) as u32,
+                };
+                if let Some(c) = char::from_u32(cp) {
+                    if !(0xD800..=0xDFFF).contains(&cp) {
+                        s.push(c);
+                    }
+                }
+            }
+            cases.push(s);
+        }
+        let mut compared = 0usize;
+        for s in &cases {
+            let got = json_escape(s);
+            assert_eq!(got, escape_ref(s), "escape {s:?}");
+            compared += 1;
+        }
+        assert!(compared >= 1500, "barely compared: {compared}");
+        // Pinned exact boundary outputs.
+        assert_eq!(json_escape("\u{1f}"), "\\u001f");
+        assert_eq!(json_escape("\u{0}"), "\\u0000");
+        assert_eq!(json_escape("\u{b}"), "\\u000b");
+        assert_eq!(json_escape("\u{c}"), "\\u000c");
+        assert_eq!(json_escape(" "), " ");
+        assert_eq!(json_escape("\u{7f}"), "\u{7f}");
+        assert_eq!(json_escape(""), "");
+    }
+
+    #[test]
     fn extract_arguments_and_gating_differential_fuzz() {
         // Arguments-extraction/gating differential net
         // (cycle 692): extract_arguments scopes to params'
