@@ -4963,6 +4963,63 @@ mod tests {
     }
 
     #[test]
+    fn shell_cwd_jail_pin_net() {
+        // Shell-cwd pin net (cycle 729): resolve_shell_cwd
+        // trims, maps empty/"." to the workspace, delegates
+        // jail checks to resolve_inside (remapping any jail
+        // refusal to the exact escapes-the-workspace denial),
+        // and refuses non-directories with the exact
+        // not-an-existing-directory denial. Symlinked dirs
+        // follow the canonical-ancestor guard: escapes
+        // refuse, internal links resolve.
+        let dir = std::env::temp_dir().join(format!("ab-shellcwd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub").join("deep")).unwrap();
+        std::fs::write(dir.join("afile.txt"), "x").unwrap();
+        let outside = std::env::temp_dir().join(format!("ab-shellcwd-out-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&outside);
+        std::fs::create_dir_all(&outside).unwrap();
+        let ok = |rel: &str| resolve_shell_cwd(&dir, rel).map(|p| p == dir || p.starts_with(&dir));
+        // Workspace spellings.
+        for rel in ["", "   ", ".", " ./ ", "./"] {
+            let got = resolve_shell_cwd(&dir, rel).unwrap_or_else(|e| panic!("{rel:?}: {e}"));
+            assert!(got.starts_with(&dir), "{rel:?} -> {got:?}");
+        }
+        // Existing subdirectories (trimmed).
+        for rel in ["sub", " sub ", "sub/deep", "./sub"] {
+            let got = resolve_shell_cwd(&dir, rel).unwrap_or_else(|e| panic!("{rel:?}: {e}"));
+            assert!(got.is_dir() && got.starts_with(&dir), "{rel:?} -> {got:?}");
+        }
+        assert!(ok("sub").unwrap_or(false));
+        // Missing and file cwds refuse by name.
+        for rel in ["missing", "sub/nope"] {
+            let e = resolve_shell_cwd(&dir, rel).unwrap_err();
+            assert!(e.to_string().contains("is not an existing directory"), "{rel}: {e}");
+        }
+        let e = resolve_shell_cwd(&dir, "afile.txt").unwrap_err();
+        assert!(e.to_string().contains("is not an existing directory"), "{e}");
+        // Escapes refuse with the jail denial (original
+        // resolve_inside error text discarded).
+        for rel in ["../outside", "sub/../../outside", "..", "../"] {
+            let e = resolve_shell_cwd(&dir, rel).unwrap_err();
+            assert!(e.to_string().contains("escapes the workspace"), "{rel}: {e}");
+        }
+        #[cfg(unix)]
+        {
+            // Symlink to an outside dir: canonical guard refuses.
+            std::os::unix::fs::symlink(&outside, dir.join("linkout")).unwrap();
+            let e = resolve_shell_cwd(&dir, "linkout").unwrap_err();
+            assert!(e.to_string().contains("escapes the workspace"), "{e}");
+            // Symlink to an inside dir resolves.
+            std::os::unix::fs::symlink(dir.join("sub"), dir.join("linkin")).unwrap();
+            let got = resolve_shell_cwd(&dir, "linkin").unwrap();
+            assert!(got.starts_with(&dir), "{got:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&outside);
+    }
+
+    #[test]
     fn shell_timeout_and_status_differential_fuzz() {
         // Shell timeout/status differential net
         // (cycle 698): shell_timeout_effective passes the

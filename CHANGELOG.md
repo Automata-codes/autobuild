@@ -16986,6 +16986,44 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/729 projects.
+- resolve_shell_cwd gains a pin net
+  (test-only, no production change): the
+  shell cwd gate trims input, maps
+  empty/dot spellings to the workspace,
+  delegates jail checks to resolve_inside
+  remapping refusals to the exact
+  escapes-the-workspace denial, and
+  refuses non-directories with the exact
+  not-an-existing-directory denial; only
+  an indirect is-err probe existed.
+  Pinned: workspace spellings (empty,
+  whitespace-only, dot, padded dot, ./)
+  resolve inside; existing subdirs
+  including trimmed and ./-prefixed forms
+  resolve; missing dirs and regular-file
+  cwds refuse by name; dotdot escapes
+  (../, sub/../.., bare ..) refuse with
+  the jail denial text; symlinked dir to
+  outside is refused by the
+  canonical-ancestor guard; symlinked dir
+  to inside resolves. One test-harness
+  fix in the new net (inserted test
+  initially lost its #[test] attribute in
+  the edit anchor and was discovered
+  dead-code — attribute restored).
+  Result: clean — all pins agreed. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-728 precedent). Suites: 738
+  default / 775 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 729 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/730 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
