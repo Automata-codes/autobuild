@@ -9108,6 +9108,21 @@
       "cost_usd": 0,
       "commit": "c9c783a",
       "features": "Dogfood recorder gains a mutation stress net AND a bidi-control intake fix (real bug found): new benchmarks/test_record_dogfood.py mutates valid records 1500 times (type flips, deletions, unknown keys, benign per-key values, and control/bidi strings in text fields) asserting validate() either refuses by name or the record renders with no Cc or bidi controls. The net immediately found that bidi format controls (category Cf, e.g. U+200F, U+202E) passed the existing Cc-only check and reached rendered DOGFOOD.md output, where they can visually reorder text. Fix: validate() now also refuses the bidi control set (U+061C, U+200E/F, U+202A-U+202E, U+2066-U+2069) in project/checker/commit/features. Bench suites green: 88 tests (86 + 2 new; an initial under-exercised success counter was fixed by adding benign per-key mutations so the render assertions run on hundreds of successes). Mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): fix lands on fuzz+suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 632,
+      "date": "2026-12-12",
+      "project": "Divisor-sum CLI divisors.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 68,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "983cc82",
+      "features": "merge_official gains a mutation stress net AND a non-finite intake fix (real bug found): MergeMutationNetTests drives 600 mutated candidate merges through the real main() (exact dupes, new keys, superseding records, mutated typed and unknown/nested fields incl. NaN/Infinity), asserting refusals leave the destination byte-identical and successful merges stay strict-JSON-clean with every record re-validating, summary matching recompute_summary, and no exact duplicates. The net immediately found that non-finite floats in UNKNOWN or nested fields bypassed validate_candidate (only known numeric fields were finite-checked) and were written into official.json as Infinity/NaN tokens - invalid strict JSON in the append-only source of truth, against the module docstring guard intent. Fix: validate_candidate now recursively refuses any non-finite float anywhere in the record. Bench suites green: 89 tests; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): fix lands on fuzz+suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

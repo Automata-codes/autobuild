@@ -13451,6 +13451,40 @@
   re-run once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/632 projects.
+- `merge_official` gains a mutation
+  stress net and a non-finite intake fix:
+  `validate_candidate` finite-checked only
+  the known numeric fields, so a
+  `NaN`/`Infinity` hiding in an unknown
+  or nested field was merged and written
+  into `official.json` as a non-strict
+  JSON token — against the module
+  docstring guard. New
+  `MergeMutationNetTests` drives 600
+  mutated candidate merges through the
+  real `main()` (exact dupes, new keys,
+  superseding records, mutated typed and
+  unknown/nested fields including
+  NaN/Infinity), asserting refusals
+  leave the destination byte-identical
+  and successful merges stay
+  strict-JSON-clean with every record
+  re-validating, summary matching
+  `recompute_summary`, and no exact
+  duplicates. The net immediately found
+  the escape (`Infinity` reached the
+  destination). Fix: `validate_candidate`
+  now recursively refuses any
+  non-finite float anywhere in the
+  record. Bench suites: 89 tests green;
+  mock oracles OK then 0/2. Dogfood
+  cycle 632 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): fix lands on
+  fuzz+suite evidence; dogfood must be
+  re-run once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/633 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

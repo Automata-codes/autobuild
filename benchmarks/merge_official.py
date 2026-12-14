@@ -110,6 +110,21 @@ def validate_candidate(rec) -> str | None:
     """
     if not isinstance(rec, dict):
         return "record is not a JSON object"
+
+    def _nonfinite(v) -> bool:
+        if isinstance(v, float):
+            return not math.isfinite(v)
+        if isinstance(v, list):
+            return any(_nonfinite(x) for x in v)
+        if isinstance(v, dict):
+            return any(_nonfinite(x) for x in v.values())
+        return False
+
+    # Unknown/nested fields are trusted by nothing downstream
+    # except the write itself: a NaN/Infinity token there
+    # would land in official.json as invalid strict JSON.
+    if any(_nonfinite(v) for v in rec.values()):
+        return "record contains non-finite numbers"
     for k in ("agent", "instance_id"):
         if not isinstance(rec.get(k), str) or not rec[k].strip():
             return f"record missing/invalid {k}"
