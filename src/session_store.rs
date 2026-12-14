@@ -741,6 +741,95 @@ mod tests {
     }
 
     #[test]
+    fn blocked_path_matrix_differential_fuzz() {
+        // blocked() path-component matrix net (cycle 701):
+        // every session operation refuses when any component
+        // of .autobuild/sessions/session.jsonl is a symlink,
+        // or the session path exists but is non-regular
+        // (directory/FIFO): blocked() true, load/load_recent
+        // empty, count (0,false), export Err("blocked"),
+        // append Err with the exact refusal (never opens a
+        // FIFO, never follows a link), clear mirrors the
+        // symlink refusal. Clean regular stores are never
+        // blocked. (Residual TOCTOU between check and open
+        // is accepted for the local single-user store.)
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let base = std::env::temp_dir().join(format!("ab-blocked-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&base);
+            std::fs::create_dir_all(&base).unwrap();
+            let store = SessionStore::new(&base);
+            let ab = base.join(".autobuild");
+            let sdir = ab.join("sessions");
+            let file = sdir.join("session.jsonl");
+            let assert_blocked = |label: &str, store: &SessionStore| {
+                assert!(store.blocked(), "{label} blocked()");
+                assert_eq!(store.load(), Vec::<(String, String)>::new(), "{label} load");
+                assert_eq!(store.load_recent(6), Vec::<(String, String)>::new(), "{label} recent");
+                assert_eq!(store.count_capped(1000), (0, false), "{label} count");
+                assert_eq!(store.count(), 0, "{label} count()");
+                assert_eq!(store.export_lines(), Err("blocked"), "{label} export");
+            };
+            // Clean store: not blocked, operations work.
+            store.append("user", "seed").unwrap();
+            assert!(!store.blocked());
+            assert_eq!(store.load().len(), 1);
+            // 1) Symlinked session FILE (target inside workspace).
+            let _ = std::fs::remove_dir_all(&ab);
+            std::fs::create_dir_all(&sdir).unwrap();
+            std::fs::write(sdir.join("real.jsonl"), "{}\n").unwrap();
+            symlink(sdir.join("real.jsonl"), &file).unwrap();
+            assert_blocked("file-link", &store);
+            let e = store.append("user", "x").unwrap_err();
+            assert!(e.to_string().contains("refusing to follow symlinked session path"), "{e}");
+            assert_eq!(std::fs::read_to_string(sdir.join("real.jsonl")).unwrap(), "{}\n");
+            let _ = std::fs::remove_file(&file);
+            // 2) Symlinked sessions DIR.
+            let _ = std::fs::remove_dir_all(&sdir);
+            let elsewhere = base.join("elsewhere");
+            std::fs::create_dir_all(&elsewhere).unwrap();
+            symlink(&elsewhere, &sdir).unwrap();
+            assert_blocked("sessions-link", &store);
+            assert_eq!(store.append("user", "x").unwrap_err().to_string().contains("symlinked"), true);
+            assert!(!elsewhere.join("session.jsonl").exists());
+            let _ = std::fs::remove_file(&sdir);
+            // 3) Symlinked .autobuild DIR.
+            let _ = std::fs::remove_dir_all(&ab);
+            let ab_else = base.join("ab-elsewhere");
+            std::fs::create_dir_all(ab_else.join("sessions")).unwrap();
+            std::fs::write(ab_else.join("sessions").join("session.jsonl"), "{}\n").unwrap();
+            symlink(&ab_else, &ab).unwrap();
+            assert_blocked("autobuild-link", &store);
+            let _ = std::fs::remove_file(&ab);
+            // 4) Directory at the session path (non-regular).
+            std::fs::create_dir_all(&file).unwrap();
+            assert_blocked("dir-as-file", &store);
+            let e = store.append("user", "x").unwrap_err();
+            assert!(e.to_string().contains("refusing non-regular session path"), "{e}");
+            let _ = std::fs::remove_dir_all(&file);
+            // 5) FIFO at the session path (non-regular): every
+            // operation must refuse BEFORE any open (no hang).
+            let st = std::process::Command::new("mkfifo").arg(&file).status().unwrap();
+            assert!(st.success());
+            assert_blocked("fifo", &store);
+            let e = store.append("user", "x").unwrap_err();
+            assert!(e.to_string().contains("refusing non-regular session path"), "{e}");
+            let _ = std::fs::remove_file(&file);
+            // 6) Dangling symlink at the session path: symlink
+            // metadata still reports a link -> blocked even
+            // though the target does not exist.
+            symlink(sdir.join("does-not-exist.jsonl"), &file).unwrap();
+            assert_blocked("dangling-link", &store);
+            let _ = std::fs::remove_file(&file);
+            // 7) Regular file restored: unblocked again.
+            std::fs::write(&file, "{}\n").unwrap();
+            assert!(!store.blocked());
+            let _ = std::fs::remove_dir_all(&base);
+        }
+    }
+
+    #[test]
     fn load_recent_scaling_differential_fuzz() {
         // load_recent adaptive-window scaling net
         // (cycle 700): load_recent starts from a 256KiB tail

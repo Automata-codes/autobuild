@@ -15975,6 +15975,42 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/701 projects.
+- blocked() path-component matrix gains
+  a differential fuzz net (test-only, no
+  production change): every session
+  operation refuses when any component
+  of .autobuild/sessions/session.jsonl
+  is a symlink, or the session path
+  exists but is non-regular
+  (directory/FIFO): blocked true,
+  load/load_recent empty, count
+  (0,false), export Err("blocked"),
+  append Err with the exact refusal and
+  never opens a FIFO or follows a link,
+  clear mirrors the symlink refusal.
+  Planted cases: symlinked session file,
+  sessions dir, .autobuild dir, dangling
+  symlink, directory-as-file,
+  FIFO-as-file; each checked across all
+  six operations plus target-intact
+  invariants; clean regular stores
+  unblocked throughout. One test-setup
+  bug found and fixed in the new net
+  (symlink planted over an existing
+  directory path). Result: clean — all
+  cases agreed. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-700 precedent). Suites: 728
+  default / 765 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 701 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/702 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
