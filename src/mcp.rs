@@ -3914,6 +3914,29 @@ mod tests {
     }
 
     #[test]
+    fn list_btime_sort_tool() {
+        // MCP parity for birth-time sort (cycle 647):
+        // sort="btime" orders newest birth first.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listbtimesort-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("old.txt"), "x").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        std::fs::write(dir.join("new.txt"), "x").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"sort":"btime"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        let p_new = r.find("new.txt").expect("new.txt missing");
+        let p_old = r.find("old.txt").expect("old.txt missing");
+        assert!(p_new < p_old, "btime sort not newest-first: {r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_links_tool() {
         // MCP parity for hardlink-count listing (cycle 585):
         // entries at or above the link-count bound only.

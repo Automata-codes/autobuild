@@ -244,9 +244,9 @@ pub fn list_files_capped_filtered(
     max_used_days: Option<i64>,
     max_links: Option<u64>,
 ) -> Result<(Vec<String>, bool, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize, usize), ToolError> {
-    if !matches!(sort, "name" | "size" | "mtime") {
+    if !matches!(sort, "name" | "size" | "mtime" | "btime") {
         return Err(ToolError::Denied(format!(
-            "list refused: sort must be name, size, or mtime (got {sort:?})"
+            "list refused: sort must be name, size, mtime, or btime (got {sort:?})"
         )));
     }
     if let (Some(lo), Some(hi)) = (min_size, max_size) {
@@ -560,7 +560,7 @@ pub fn list_files_capped_filtered(
     };
     let (paths, truncated, unreadable_dirs, pruned_dirs) =
         walk_files_depth(workspace, max, depth);
-    let mut rows: Vec<(String, u64, std::time::SystemTime)> = Vec::new();
+    let mut rows: Vec<(String, u64, std::time::SystemTime, (u64, u32))> = Vec::new();
     let mut include_skipped = 0usize;
     let mut exclude_skipped = 0usize;
     let mut exclude_dir_skipped = 0usize;
@@ -599,15 +599,16 @@ pub fn list_files_capped_filtered(
             .file_name()
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
-        let (size, mtime) = if sort == "name" && min_size.is_none() && max_size.is_none() && min_mtime.is_none() && max_mtime.is_none() && newer_than.is_none() {
-            (0, std::time::SystemTime::UNIX_EPOCH)
+        let (size, mtime, btime) = if sort == "name" && min_size.is_none() && max_size.is_none() && min_mtime.is_none() && max_mtime.is_none() && newer_than.is_none() {
+            (0, std::time::SystemTime::UNIX_EPOCH, (0, 0))
         } else {
             match p.symlink_metadata() {
                 Ok(m) => (
                     if m.file_type().is_dir() { 0 } else { m.len() },
                     m.modified().unwrap_or(std::time::SystemTime::UNIX_EPOCH),
+                    entry_btime(&m),
                 ),
-                Err(_) => (0, std::time::SystemTime::UNIX_EPOCH),
+                Err(_) => (0, std::time::SystemTime::UNIX_EPOCH, (0, 0)),
             }
         };
         if let Some(tokens) = &include_tokens {
@@ -953,17 +954,18 @@ pub fn list_files_capped_filtered(
         } else {
             p.display().to_string()
         };
-        rows.push((shown, size, mtime));
+        rows.push((shown, size, mtime, btime));
     }
     match sort {
         "size" => rows.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0))),
         "mtime" => rows.sort_by(|a, b| b.2.cmp(&a.2).then_with(|| a.0.cmp(&b.0))),
+        "btime" => rows.sort_by(|a, b| b.3.cmp(&a.3).then_with(|| a.0.cmp(&b.0))),
         _ => rows.sort_by(|a, b| a.0.cmp(&b.0)),
     }
     if reverse {
         rows.reverse();
     }
-    let out: Vec<String> = rows.into_iter().map(|(s, _, _)| s).collect();
+    let out: Vec<String> = rows.into_iter().map(|(s, _, _, _)| s).collect();
     Ok((
         out,
         truncated,
@@ -1471,6 +1473,36 @@ pub fn read_line_tail_capped(
             }
         }
         assert!(windows_checked >= 2000, "checked only {windows_checked}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_btime_sort_option() {
+        // Birth-time sort (cycle 647): sort="btime" orders
+        // newest birth first (ties by ascending path),
+        // pairing cycle 628's bnewer/btime filters;
+        // reverse flips the whole order like other keys.
+        let dir = std::env::temp_dir().join(format!("ab-listbtimesort-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("old.txt"), "x").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        std::fs::write(dir.join("mid.txt"), "x").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        std::fs::write(dir.join("new.txt"), "x").unwrap();
+        let names = |out: &[String]| -> Vec<String> {
+            out.iter()
+                .map(|e| {
+                    let t = e.trim_end_matches('/');
+                    t.rsplit('/').next().unwrap_or(t).to_string()
+                })
+                .collect()
+        };
+        let (out, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) =
+            list_files_capped_filtered(&dir, 200, None, None, None, None, "btime", false, None, None, false, false, None, None, false, false, None, None, None, None, None, None, None, None, false, false, None, None, None, false, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None).unwrap();
+        assert_eq!(names(&out), vec!["new.txt", "mid.txt", "old.txt"], "{out:?}");
+        let (out, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _, _) =
+            list_files_capped_filtered(&dir, 200, None, None, None, None, "btime", true, None, None, false, false, None, None, false, false, None, None, None, None, None, None, None, None, false, false, None, None, None, false, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None, None).unwrap();
+        assert_eq!(names(&out), vec!["old.txt", "mid.txt", "new.txt"], "{out:?}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -13944,6 +13944,40 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/647 projects.
+- `list_files` gains btime sort key:
+  `sort=btime` orders entries newest
+  birth first (ties by ascending path,
+  reverse flips the whole order) via the
+  cycle-628 `entry_btime` helper carried
+  on the walk rows tuple (computed in
+  the metadata branch; the name-sort
+  fast path keeps epoch placeholders) —
+  pairing the bnewer/btime filters
+  (cycles 628-629) with the existing
+  name/size/mtime keys. Seam validation
+  and its refusal message updated to
+  name,size,mtime,or btime and the
+  provider sort description documents
+  the new key; agent/MCP/direct sort
+  tokens needed no changes beyond the
+  seam accepting the value. Tests
+  `list_btime_sort_option` (incl.
+  reverse), `list_files_btime_sort_argument`
+  (incl. bogus-key refusal),
+  `list_btime_sort_tool`, and
+  `direct_list_btime_sort_token`
+  RED->GREEN (targeted list suite 174
+  passed; two test-pattern arity fixes
+  during development). Suites: 676
+  default / 711 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 647 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): code lands on
+  unit-suite evidence; dogfood must be
+  re-run once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/648 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

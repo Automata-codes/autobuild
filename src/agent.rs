@@ -12785,6 +12785,38 @@ mod tests {
     }
 
     #[test]
+    fn list_files_btime_sort_argument() {
+        // Birth-time sort (cycle 647): sort="btime" orders
+        // newest birth first; unknown keys refuse by name.
+        let dir = std::env::temp_dir().join(format!("ab-listbtimesortagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("old.txt"), "x").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        std::fs::write(dir.join("new.txt"), "x").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"sort":"btime"}"#), true, &mut cache);
+        let p_new = out.find("new.txt").expect("new.txt missing");
+        let p_old = out.find("old.txt").expect("old.txt missing");
+        assert!(p_new < p_old, "btime sort not newest-first:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"sort":"bogus"}"#), true, &mut cache);
+        assert!(out.contains("sort must be"), "bogus sort not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_links_argument() {
         // Hardlink-count listing (cycle 585): min_links
         // keeps entries at or above the link-count bound
@@ -16865,6 +16897,38 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("max_links"),
             "direct max_links=x summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_btime_sort_token() {
+        // Direct-grammar birth-time sort parity for list
+        // (cycle 647): trailing sort=btime orders newest
+        // birth first; unknown keys fail by name.
+        let dir = std::env::temp_dir().join(format!("ab-listdirectbtimesort-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("old.txt"), "x").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        std::fs::write(dir.join("new.txt"), "x").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list sort=btime", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        let p_new = out.find("new.txt").expect("new.txt missing");
+        let p_old = out.find("old.txt").expect("old.txt missing");
+        assert!(p_new < p_old, "direct btime sort not newest-first:\n{out}");
+        let r = agent.run("list sort=bogus", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("sort"),
+            "direct sort=bogus summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
