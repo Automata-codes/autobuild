@@ -13133,6 +13133,46 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/624 projects.
+- `list_files` gains access-time range
+  filter: mapped from the `-amin`/`-atime`
+  family (GNU findutils manual, verified
+  via the system man page; websearch
+  returned no results this cycle) in the
+  epoch form cycle 581 used for mtime.
+  Agent and MCP list now accept
+  `min_atime`/`max_atime` (inclusive
+  epoch-second bounds via
+  `invalid_u64_arg`) and the direct grammar
+  `min_atime=<sec>`/`max_atime=<sec>`
+  tokens (any order with the existing list
+  tokens; malformed values fail by name,
+  inverted ranges refuse by name at the
+  seam): only entries whose own
+  `accessed()` time is inside the range are
+  kept — applied after `cnewer` with a
+  thirty-third exact count in
+  `list_files_capped_filtered` and a shared
+  `list_atime_marker` disclosure (accessed
+  between/at-or-after/at-or-before wording
+  mirroring `list_mtime_marker`). Schema
+  properties, description, and `/tools`
+  syntax updated. Tests
+  `list_atime_range_option`,
+  `list_files_atime_argument`,
+  `list_atime_tool`, and
+  `direct_list_atime_token` RED->GREEN
+  (targeted list suite 150 passed;
+  test-call arity fixed by exact slot
+  dumps after two initial miscounts).
+  Suites: 646 default / 681 http green;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 624 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): code
+  lands on unit-suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/625 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

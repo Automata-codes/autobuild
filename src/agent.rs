@@ -459,8 +459,12 @@ impl<'a> Agent<'a> {
         let mut list_inum_err: Option<String> = None;
         let mut list_min_depth: Option<u64> = None;
         let mut list_min_depth_err: Option<String> = None;
+        let mut list_min_atime: Option<u64> = None;
+        let mut list_min_atime_err: Option<String> = None;
+        let mut list_max_atime: Option<u64> = None;
+        let mut list_max_atime_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..58 {
+        for _ in 0..62 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -1165,6 +1169,50 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_min_atime.is_none() && list_min_atime_err.is_none() {
+                if let Some(v) = last.strip_prefix("min_atime=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    if !v.is_empty() && v.len() <= 19 && v.chars().all(|c| c.is_ascii_digit()) {
+                        list_min_atime = v.parse::<u64>().ok();
+                        if list_min_atime.is_none() {
+                            list_min_atime_err = Some(format!(
+                                "invalid min_atime value {v:?} (expected min_atime=<epoch-seconds>)"
+                            ));
+                        }
+                    } else {
+                        list_min_atime_err = Some(format!(
+                            "invalid min_atime value {v:?} (expected min_atime=<epoch-seconds>)"
+                        ));
+                    }
+                    continue;
+                }
+            }
+            if list_max_atime.is_none() && list_max_atime_err.is_none() {
+                if let Some(v) = last.strip_prefix("max_atime=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    if !v.is_empty() && v.len() <= 19 && v.chars().all(|c| c.is_ascii_digit()) {
+                        list_max_atime = v.parse::<u64>().ok();
+                        if list_max_atime.is_none() {
+                            list_max_atime_err = Some(format!(
+                                "invalid max_atime value {v:?} (expected max_atime=<epoch-seconds>)"
+                            ));
+                        }
+                    } else {
+                        list_max_atime_err = Some(format!(
+                            "invalid max_atime value {v:?} (expected max_atime=<epoch-seconds>)"
+                        ));
+                    }
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -1248,6 +1296,10 @@ impl<'a> Agent<'a> {
             || list_inum_err.is_some()
             || list_min_depth.is_some()
             || list_min_depth_err.is_some()
+            || list_min_atime.is_some()
+            || list_min_atime_err.is_some()
+            || list_max_atime.is_some()
+            || list_max_atime_err.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -1394,6 +1446,10 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_min_depth_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_min_atime_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_max_atime_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_readable_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_writable_err {
@@ -1408,9 +1464,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum, list_readable_only.unwrap_or(false), list_writable_only.unwrap_or(false), list_samefile.as_deref(), list_min_depth, list_lname.as_deref(), list_symlinks_only.unwrap_or(false), list_iname.as_deref(), list_relpath.as_deref(), list_ipath.as_deref(), list_ilname.as_deref(), list_anewer.as_deref(), list_cnewer.as_deref()) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum, list_readable_only.unwrap_or(false), list_writable_only.unwrap_or(false), list_samefile.as_deref(), list_min_depth, list_lname.as_deref(), list_symlinks_only.unwrap_or(false), list_iname.as_deref(), list_relpath.as_deref(), list_ipath.as_deref(), list_ilname.as_deref(), list_anewer.as_deref(), list_cnewer.as_deref(), list_min_atime, list_max_atime) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped, cnewer_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped, cnewer_skipped, atime_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -1604,6 +1660,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_cnewer_marker(list_cnewer.as_deref(), cnewer_skipped)
+                        ));
+                    }
+                    if atime_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_atime_marker(list_min_atime, list_max_atime, atime_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -3496,7 +3558,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath", "ilname", "anewer", "cnewer"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath", "ilname", "anewer", "cnewer", "min_atime", "max_atime"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -3671,6 +3733,18 @@ impl<'a> Agent<'a> {
                         "cnewer",
                         "{\"cnewer\":\"marker.txt\"}",
                     )?;
+                    let min_atime = invalid_u64_arg(
+                        args,
+                        "list_files",
+                        "min_atime",
+                        "{\"min_atime\":1700000000}",
+                    )?;
+                    let max_atime = invalid_u64_arg(
+                        args,
+                        "list_files",
+                        "max_atime",
+                        "{\"max_atime\":1700000000}",
+                    )?;
                     let samefile = typed_string_arg(
                         args,
                         "list_files",
@@ -3740,7 +3814,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped, cnewer_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped, cnewer_skipped, atime_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -3778,6 +3852,8 @@ impl<'a> Agent<'a> {
                             ilname.as_deref(),
                             anewer.as_deref(),
                             cnewer.as_deref(),
+                            min_atime,
+                            max_atime,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -3967,6 +4043,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_cnewer_marker(cnewer.as_deref(), cnewer_skipped)
+                        ));
+                    }
+                    if atime_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_atime_marker(min_atime, max_atime, atime_skipped)
                         ));
                     }
                     Ok(body)
@@ -12112,6 +12194,48 @@ mod tests {
     }
 
     #[test]
+    fn list_files_atime_argument() {
+        // Access-time range (cycle 624): min_atime keeps
+        // only entries accessed at or after the bound
+        // with disclosure; wrong-typed values refuse.
+        fn set_atime(path: &std::path::Path, secs: u64) {
+            let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            f.set_times(
+                std::fs::FileTimes::new()
+                    .set_accessed(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs)),
+            )
+            .unwrap();
+        }
+        let dir = std::env::temp_dir().join(format!("ab-listatimeagent-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("old.txt"), "x").unwrap();
+        std::fs::write(dir.join("new.txt"), "x").unwrap();
+        set_atime(&dir.join("old.txt"), 1_699_999_900);
+        set_atime(&dir.join("new.txt"), 1_700_000_100);
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"min_atime":1700000000}"#), true, &mut cache);
+        assert!(out.contains("new.txt"), "min_atime kept missing:\n{out}");
+        assert!(!out.lines().any(|l| l.ends_with("old.txt")), "min_atime leaked older file:\n{out}");
+        assert!(out.contains("outside atime range"), "atime exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"min_atime":"1700000000"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: min_atime"), "wrong-type min_atime not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_links_argument() {
         // Hardlink-count listing (cycle 585): min_links
         // keeps entries at or above the link-count bound
@@ -15931,6 +16055,48 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("cnewer"),
             "direct cnewer= summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_atime_token() {
+        // Direct-grammar access-time parity for list
+        // (cycle 624): trailing min_atime=<sec> scopes
+        // to entries accessed at or after the bound;
+        // malformed values fail by name.
+        fn set_atime(path: &std::path::Path, secs: u64) {
+            let f = std::fs::OpenOptions::new().write(true).open(path).unwrap();
+            f.set_times(
+                std::fs::FileTimes::new()
+                    .set_accessed(std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(secs)),
+            )
+            .unwrap();
+        }
+        let dir = std::env::temp_dir().join(format!("ab-listdirectatime-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("old.txt"), "x").unwrap();
+        std::fs::write(dir.join("new.txt"), "x").unwrap();
+        set_atime(&dir.join("old.txt"), 1_699_999_900);
+        set_atime(&dir.join("new.txt"), 1_700_000_100);
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list min_atime=1700000000", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("new.txt"), "direct min_atime kept missing:\n{out}");
+        assert!(!out.lines().any(|l| l.ends_with("old.txt")), "direct min_atime leaked older file:\n{out}");
+        assert!(out.contains("outside atime range"), "direct atime exclusion undisclosed:\n{out}");
+        let r = agent.run("list min_atime=x", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("min_atime"),
+            "direct min_atime=x summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);
