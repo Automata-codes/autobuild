@@ -14910,6 +14910,48 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/671 projects.
+- Provider sendable predicates gain a
+  differential fuzz net (test-only, no
+  production change): `api_key_sendable`/
+  `model_sendable` (trimmed non-empty, no
+  interior whitespace/control) and
+  `endpoint_sendable` (scheme, host with
+  userinfo and IPv6 handling, numeric
+  in-range port, no whitespace/control)
+  gate http_chat pre-send and doctor
+  claims identically and were
+  hand-spot-checked. Over 2500 generated
+  strings (whitespace/control/unicode
+  shapes including NBSP and zero-width
+  space) the token predicates are
+  cross-checked against reference
+  restatements; over structured endpoint
+  combinations (schemes x authorities
+  including bracketed IPv6, userinfo-only,
+  port-only, boundary ports
+  0/00080/65535/65536, bad ports x tails x
+  padding) plus random soup endpoints,
+  `endpoint_sendable` is cross-checked
+  against a reference model including the
+  leading-zero port normalization quirk.
+  Result: clean — all generated cases
+  agreed in both feature sets. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-670 precedent). Suites: 698
+  default / 735 http green after one
+  transient billing-429 provider-test
+  failure on the first full http run
+  (targeted rerun and full rerun green,
+  disclosed here); release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 671 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/672 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

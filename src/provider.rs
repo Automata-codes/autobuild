@@ -1851,6 +1851,116 @@ mod tests {
     }
 
     #[test]
+    fn sendable_predicates_differential_fuzz() {
+        // Sendable-predicate differential net (cycle 671):
+        // api_key_sendable / model_sendable (trimmed non-empty,
+        // no interior whitespace/control) and
+        // endpoint_sendable (scheme, host-with-userinfo/IPv6
+        // handling, port range, no whitespace/control) gate
+        // http_chat pre-send and doctor claims identically.
+        // Generated strings (whitespace/control/unicode
+        // shapes, endpoint scheme/userinfo/host/port forms)
+        // are cross-checked against reference restatements.
+        fn token_ref(s: &str) -> bool {
+            let t = s.trim();
+            !t.is_empty() && !t.chars().any(|c| c.is_whitespace() || c.is_control())
+        }
+        fn endpoint_ref(endpoint: &str) -> bool {
+            let trimmed = endpoint.trim();
+            if trimmed.is_empty() {
+                return false;
+            }
+            let lc = trimmed.to_ascii_lowercase();
+            if !lc.starts_with("http://") && !lc.starts_with("https://") {
+                return false;
+            }
+            let after_scheme = lc.split_once("://").map(|(_, r)| r).unwrap_or("");
+            let host_part = after_scheme
+                .split(['/', '?', '#'])
+                .next()
+                .unwrap_or("");
+            let hostport = host_part.rsplit('@').next().unwrap_or("");
+            let host_only = if let Some(rest) = hostport.strip_prefix('[') {
+                rest.split(']').next().unwrap_or("")
+            } else {
+                hostport.split(':').next().unwrap_or("")
+            };
+            let port_part: Option<&str> = if hostport.starts_with('[') {
+                hostport.split(']').nth(1).and_then(|r| r.strip_prefix(':'))
+            } else if hostport.contains(':') {
+                hostport.rsplit(':').next()
+            } else {
+                None
+            };
+            let bad_port = matches!(port_part, Some(p) if p.is_empty()
+                || !p.chars().all(|c| c.is_ascii_digit())
+                || {
+                    let digits = p.trim_start_matches('0');
+                    digits.len() > 5 || digits.parse::<u32>().map(|v| v > 65535).unwrap_or(true)
+                });
+            !host_only.is_empty()
+                && !bad_port
+                && !trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
+        }
+        let mut state: u64 = 0x7365_6e64_6162_6c65;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let pool: &[char] = &[
+            'a', 'B', '1', ' ', '\t', '\n', '\u{1b}', '\u{7f}', '\u{a0}', '\u{2003}',
+            '\u{200b}', 'é', '𝄞', '-', '_', '.',
+        ];
+        for _ in 0..2500 {
+            let n = (next() % 24) as usize;
+            let s: String = (0..n)
+                .map(|_| pool[(next() as usize) % pool.len()])
+                .collect();
+            assert_eq!(api_key_sendable(&s), token_ref(&s), "key={s:?}");
+            assert_eq!(model_sendable(&s), token_ref(&s), "model={s:?}");
+        }
+        // Structured endpoint shapes incl. edge ports/hosts.
+        let schemes = ["http://", "https://", "HTTP://", "Https://", "ftp://", "", "http:/", " http://", "http:// "];
+        let authorities = [
+            "example.com", "example.com:8080", "example.com:0", "example.com:00080",
+            "example.com:00000", "example.com:65535", "example.com:65536",
+            "example.com:99999", "example.com:abc", "example.com:", ":8080", "",
+            "user:pass@example.com", "user@example.com", "@example.com", "user@",
+            "[::1]", "[::1]:8080", "[::1]:99999", "[::1]x", "[]", "[abc",
+            "a:b:c", "host:12a3", "ho st", "h\u{1b}ost", "é.com",
+        ];
+        let tails = ["", "/path", "?q=1", "#frag", "/p?q=1#f", " "];
+        let mut combos = 0usize;
+        for scheme in schemes {
+            for auth in authorities {
+                for tail in tails {
+                    for pad in ["", " "] {
+                        let ep = format!("{pad}{scheme}{auth}{tail}");
+                        assert_eq!(
+                            endpoint_sendable(&ep),
+                            endpoint_ref(&ep),
+                            "endpoint={ep:?}"
+                        );
+                        combos += 1;
+                    }
+                }
+            }
+        }
+        assert!(combos > 2000, "barely combos: {combos}");
+        // Random soup endpoints also agree.
+        for _ in 0..1500 {
+            let n = (next() % 30) as usize;
+            let s: String = (0..n)
+                .map(|_| pool[(next() as usize) % pool.len()])
+                .collect();
+            let ep = format!("http://{s}");
+            assert_eq!(endpoint_sendable(&ep), endpoint_ref(&ep), "soup={ep:?}");
+        }
+    }
+
+    #[test]
     fn sanitizes_tool_arguments() {
         assert_eq!(sanitize_tool_arguments(r#"{"path":"x"}"#), r#"{"path":"x"}"#);
         assert_eq!(sanitize_tool_arguments(""), "{}");
