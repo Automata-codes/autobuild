@@ -14515,6 +14515,52 @@
   re-run once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/661 projects.
+- Slash dispatch gains a differential
+  fuzz net (test-only, no production
+  change): `suggest_command` (edit
+  distance at most 2 over the 12-command
+  table, tokens over 32 bytes never
+  suggest, first minimal in table order
+  wins), `strip_yes_token` (exact
+  trailing --yes word only), and REPL
+  classification were hand-spot-checked.
+  Over 1500 generated tokens (command
+  words mutated by delete/insert/
+  substitute, optional trailing words)
+  `suggest_command` is cross-checked
+  against an independent Levenshtein DP
+  reference; over 1500 generated strings
+  `strip_yes_token` is cross-checked
+  against the documented trailing-token
+  rule; and 21 scripted mock-provider
+  REPL sessions pin branch
+  classification: case-insensitive
+  dispatch, arguments-to-no-arg-commands
+  refusal naming the command, counted
+  /undo validation (invalid counts
+  refused by name, valid counts with
+  empty journal, extra words after a
+  valid count ignored), typo suggestions
+  vs plain unknown, usage/theme/tools/
+  doctor/clear/traces markers, prompt
+  passthrough, and /quit plus /q
+  terminating before later lines run. Two
+  compile fixes during development
+  (byte-string indexing, index
+  parentheses warning). Result: clean —
+  all generated cases agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-660 precedent). Suites: 688
+  default / 725 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 661 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/662 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

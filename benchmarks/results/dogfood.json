@@ -9543,6 +9543,21 @@
       "cost_usd": 0,
       "commit": "4e04668",
       "features": "Occurrence mapping gains a differential fuzz net AND a production panic fix: over 2500 generated contents (width-changing chars incl. dotted capital I, Kelvin sign, sharp-s variants, astral chars; needles exact/case-variant/empty/absent) across all case-insensitive x word mode combinations, match_occurrences (original-case substrings and char starts) and word_match_char_pos are cross-checked against a reference restatement of the per-char lowercase-width mapping. The net immediately found a real latent panic: word_match_char_pos with an empty needle advanced one char per rejected empty match and sliced past end of string (start byte index 24 out of bounds for length 23). Production grep refuses empty needles upstream so no live path reached it, but the helper now returns None for empty needles instead of panicking. After the fix all generated cases agreed (reference updated to the guarded semantics). Suites green: 687 default / 724 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code and net land on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 661,
+      "date": "2026-12-12",
+      "project": "Practical number CLI practical.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 82,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "106bec6",
+      "features": "Slash dispatch gains a differential fuzz net (test-only, no production change): suggest_command (edit distance at most 2 over the 12-command table, tokens over 32 bytes never suggest, first minimal in table order wins), strip_yes_token (exact trailing --yes word only), and REPL classification were hand-spot-checked. Over 1500 generated tokens (command words mutated by delete/insert/substitute, optional trailing words) suggest_command is cross-checked against an independent Levenshtein DP reference; over 1500 generated strings strip_yes_token is cross-checked against the documented trailing-token rule; and 21 scripted mock-provider REPL sessions pin branch classification: case-insensitive dispatch, arguments-to-no-arg-commands refusal naming the command, counted /undo validation (invalid counts refused by name, valid counts with empty journal, extra words after a valid count ignored), typo suggestions vs plain unknown, usage/theme/tools/doctor/clear/traces markers, prompt passthrough, and /quit plus /q terminating before later lines run. Two compile fixes during development (byte-string indexing, index parentheses warning). Result: clean - all generated cases agreed. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-660 precedent). Suites green: 688 default / 725 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

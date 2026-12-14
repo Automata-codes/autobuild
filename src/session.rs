@@ -1367,6 +1367,176 @@ mod tests {
     }
 
     #[test]
+    fn slash_dispatch_differential_fuzz() {
+        // Slash differential net (cycle 661): suggest_command
+        // (edit-distance <= 2 over the command table, tokens
+        // over 32 bytes never suggest, first minimal wins),
+        // strip_yes_token (exact trailing --yes word only),
+        // and REPL classification over generated inputs were
+        // hand-spot-checked. Reference models re-derive the
+        // documented semantics; REPL cases run scripted
+        // mock-provider sessions in fresh workspaces and
+        // assert branch-specific output markers.
+        fn lev_ref(a: &str, b: &str) -> usize {
+            let a: Vec<char> = a.chars().collect();
+            let b: Vec<char> = b.chars().collect();
+            let mut dp: Vec<Vec<usize>> = vec![vec![0; b.len() + 1]; a.len() + 1];
+            for i in 0..=a.len() {
+                dp[i][0] = i;
+            }
+            for j in 0..=b.len() {
+                dp[0][j] = j;
+            }
+            for i in 1..=a.len() {
+                for j in 1..=b.len() {
+                    let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 };
+                    dp[i][j] = (dp[i - 1][j] + 1)
+                        .min(dp[i][j - 1] + 1)
+                        .min(dp[i - 1][j - 1] + cost);
+                }
+            }
+            dp[a.len()][b.len()]
+        }
+        fn suggest_ref(command_key: &str) -> Option<&'static str> {
+            let token = command_key.split_whitespace().next()?;
+            if token.len() > 32 {
+                return None;
+            }
+            let mut best: Option<(usize, &'static str)> = None;
+            for c in SLASH_COMMANDS {
+                let d = lev_ref(token, c);
+                if d <= 2 && best.map(|(bd, _)| d < bd).unwrap_or(true) {
+                    best = Some((d, c));
+                }
+            }
+            best.map(|(_, c)| c)
+        }
+        let mut state: u64 = 0x736c_6173_6864_6973;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let bases = [
+            "/help", "/model", "/tools", "/doctor", "/traces", "/undo",
+            "/usage", "/theme", "/clear", "/exit", "/quit", "/q", "/xyz", "/",
+        ];
+        for _ in 0..1500 {
+            let mut tok: Vec<char> =
+                bases[(next() as usize) % bases.len()].chars().collect();
+            for _ in 0..(next() % 4) {
+                let op = next() % 3;
+                if tok.is_empty() {
+                    tok.push('x');
+                    continue;
+                }
+                let i = (next() as usize) % tok.len();
+                match op {
+                    0 => {
+                        tok.remove(i);
+                    }
+                    1 => {
+                        tok.insert(i, b"/abcxyzq"[(next() % 8) as usize] as char);
+                    }
+                    _ => {
+                        tok[i] = b"/abcxyzq"[(next() % 8) as usize] as char;
+                    }
+                }
+            }
+            let mut input: String = tok.iter().collect();
+            if next() % 4 == 0 {
+                input.push_str(" extra words");
+            }
+            assert_eq!(
+                suggest_command(&input),
+                suggest_ref(&input),
+                "suggest input={input:?}"
+            );
+        }
+        assert!(suggest_command(&format!("/{}", "x".repeat(40))).is_none());
+        // strip_yes_token reference.
+        fn strip_ref(input: &str) -> (String, bool) {
+            let trimmed = input.trim_end();
+            if let Some(rest) = trimmed.strip_suffix("--yes") {
+                if rest.is_empty() || rest.ends_with(char::is_whitespace) {
+                    return (rest.trim().to_string(), true);
+                }
+            }
+            (trimmed.to_string(), false)
+        }
+        let frags = ["hi", "--yes", " --yes", "--yes ", "a--yes", "--YES", "\t--yes", "x --yes y", "--yes--yes", "", "word"];
+        let seps = [" ", "\t", "", "\n"];
+        for _ in 0..1500 {
+            let n = 1 + (next() % 4) as usize;
+            let mut s = String::new();
+            for i in 0..n {
+                if i > 0 {
+                    s.push_str(seps[(next() as usize) % seps.len()]);
+                }
+                s.push_str(frags[(next() as usize) % frags.len()]);
+            }
+            assert_eq!(strip_yes_token(&s), strip_ref(&s), "strip input={s:?}");
+        }
+        // REPL classification over scripted sessions.
+        let cases: Vec<(&str, &str, &str)> = vec![
+            ("/MODEL", "provider=mock (mock)", "Unknown command"),
+            ("/model extra", "/model takes no arguments. Try /help", "provider=mock (mock)"),
+            ("/undo", "undo: nothing to undo", "invalid count"),
+            ("/undo abc", "undo: invalid count (expected 1..20)", "Did you mean"),
+            ("/undo 0", "undo: invalid count (expected 1..20)", "Did you mean"),
+            ("/undo 21", "undo: invalid count (expected 1..20)", "Did you mean"),
+            ("/undo 3", "undo: nothing to undo", "invalid count"),
+            ("/undo 2 extra", "undo: nothing to undo", "invalid count"),
+            ("/hel", "Did you mean /help?", "takes no arguments"),
+            ("/exitx", "Did you mean /exit?", "takes no arguments"),
+            ("/zzzzzz", "Unknown command. Try /help", "Did you mean"),
+            ("/usage", "usage: 0 turn(s)", "Unknown command"),
+            ("/theme", "Automata gray system:", "Unknown command"),
+            ("/tools", "list [path]", "Unknown command"),
+            ("/doctor", "api key:", "Unknown command"),
+            ("/clear", "Conversation cleared from memory and disk.", "Unknown command"),
+            ("/traces", "session ended", "Unknown command"),
+            ("hello there", "session ended", "Unknown command"),
+            ("fix --yes bug", "session ended", "Unknown command"),
+        ];
+        let base_dir = std::env::temp_dir().join(format!("ab-slashfuzz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base_dir);
+        std::fs::create_dir_all(&base_dir).unwrap();
+        for (idx, (line, want_present, want_absent)) in cases.iter().enumerate() {
+            let ws = base_dir.join(format!("c{idx}"));
+            std::fs::create_dir_all(&ws).unwrap();
+            let mut cfg = Config::default();
+            cfg.workspace = ws;
+            cfg.provider = "mock".to_string();
+            let script = format!("{line}\n/exit\n");
+            let mut input = std::io::Cursor::new(script.into_bytes());
+            let mut out: Vec<u8> = Vec::new();
+            run_session_io(&mut input, &mut out, &cfg, false);
+            let text = String::from_utf8_lossy(&out).into_owned();
+            assert!(text.contains(want_present), "line={line:?} missing {want_present:?}:\n{text}");
+            if !want_absent.is_empty() {
+                assert!(!text.contains(want_absent), "line={line:?} should not contain {want_absent:?}:\n{text}");
+            }
+        }
+        // /quit and /q terminate before later lines run.
+        for quit in ["/QUIT", "/q"] {
+            let ws = base_dir.join(format!("quit{}", quit.len()));
+            std::fs::create_dir_all(&ws).unwrap();
+            let mut cfg = Config::default();
+            cfg.workspace = ws;
+            cfg.provider = "mock".to_string();
+            let mut input = std::io::Cursor::new(format!("{quit}\n/model\n").into_bytes());
+            let mut out: Vec<u8> = Vec::new();
+            run_session_io(&mut input, &mut out, &cfg, false);
+            let text = String::from_utf8_lossy(&out).into_owned();
+            assert!(text.contains("session ended"), "{quit} did not end session:\n{text}");
+            assert!(!text.contains("provider=mock (mock)"), "{quit} did not terminate:\n{text}");
+        }
+        let _ = std::fs::remove_dir_all(&base_dir);
+    }
+
+    #[test]
     fn slash_commands_are_case_insensitive_and_help_lists_aliases() {
         // Dispatch matched exact lowercase only: /MODEL fell to
         // "Unknown command". Command words carry no arguments,
