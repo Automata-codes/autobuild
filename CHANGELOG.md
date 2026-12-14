@@ -12931,6 +12931,47 @@
   valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/619 projects.
+- `list_files` gains case-insensitive
+  link-target filter: mapped from
+  `find -ilname` (GNU findutils manual,
+  verified locally with the system man
+  page and live runs: `-ilname
+  'REAL.TXT'` matches a link storing
+  `real.txt` while `-lname` exact-case
+  matches nothing). Agent and MCP list
+  now accept `ilname` (a glob via
+  `typed_string_arg`) and the direct
+  grammar an `ilname=<glob>` token (any
+  order with the existing list tokens;
+  empty values fail by name, an
+  unterminated character class refuses by
+  name at the seam): only symlinks whose
+  stored target matches the glob ignoring
+  case are kept — pattern and target are
+  both folded with `to_lowercase` —
+  applied after `ipath` with a thirtieth
+  exact count in `list_files_capped_filtered`
+  and a shared `list_ilname_marker`
+  disclosure, completing the lname pair
+  (614 exact, 619 case-insensitive).
+  Schema property, description, and
+  `/tools` syntax updated. Tests
+  `list_ilname_option`,
+  `list_files_ilname_argument`,
+  `list_ilname_tool`, and
+  `direct_list_ilname_token` RED->GREEN
+  (targeted list suite 138 passed; one
+  test-call arity fix adding the missing
+  `ipath`-slot None). Suites: 632 default
+  / 667 http green; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 619 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): code lands on
+  unit-suite evidence; dogfood must be
+  re-run once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/620 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
