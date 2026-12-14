@@ -13673,6 +13673,39 @@
   re-run once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/638 projects.
+- Grep line selection gains a
+  differential fuzz net (test-only, no
+  production change): default-option
+  `grep_capped` (literal needle,
+  case-sensitive, no context) is
+  cross-checked against an independent
+  whole-content reference over 30
+  generated workspaces (two text files
+  with unicode/astral lines, missing
+  trailing newline cases, a
+  NUL-containing binary file grep must
+  skip, a pruned `target/` tree) across
+  11 needles including regex metachars
+  and case variants, asserting exact
+  parsed (relpath, line, text) tuples,
+  returned count and no-truncation for
+  all 330 searches. Long-line windowing
+  (>500 chars) is excluded by generating
+  short lines (documented separately).
+  Result: clean — streaming selection
+  and reference agreed on all cases.
+  Kept as regression protection (cycles
+  604/605/610/611/623/626/627/633/634/636
+  precedent). Suites: 670 default / 705
+  http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 638 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/639 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

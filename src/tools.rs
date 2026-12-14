@@ -5733,6 +5733,113 @@ mod tests {
     }
 
     #[test]
+    fn grep_selection_differential_fuzz() {
+        // Grep selection differential net (cycle 638):
+        // default-option grep_capped (literal needle,
+        // case-sensitive, no context) is cross-checked
+        // against an independent whole-content reference
+        // over generated workspaces (unicode lines,
+        // regex-metachar needles, a binary file grep must
+        // skip, and a pruned target/ tree).
+        fn real_hits(dir: &std::path::Path, hits: &[String]) -> Vec<(String, usize, String)> {
+            let prefix = format!("{}/", dir.display());
+            let mut out = Vec::new();
+            for h in hits {
+                if h.starts_with('[') {
+                    continue;
+                }
+                let rest = h.strip_prefix(&prefix).unwrap_or(h.as_str());
+                let mut it = rest.splitn(3, ':');
+                let rel = it.next().unwrap_or("").to_string();
+                let lineno: usize = it.next().unwrap_or("0").parse().unwrap_or(0);
+                let text = it.next().unwrap_or("").trim_start_matches(' ').to_string();
+                out.push((rel, lineno, text));
+            }
+            out.sort();
+            out
+        }
+        fn ref_matches(files: &[(String, Option<Vec<String>>)], needle: &str) -> Vec<(String, usize, String)> {
+            let mut out = Vec::new();
+            for (rel, lines) in files {
+                if let Some(lines) = lines {
+                    for (i, line) in lines.iter().enumerate() {
+                        if line.contains(needle) {
+                            out.push((rel.clone(), i + 1, line.clone()));
+                        }
+                    }
+                }
+            }
+            out.sort();
+            out
+        }
+        let mut state: u64 = 0x6370_5F64_6966_6665;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let tokens: &[&str] = &["needle", "a.c", "[", "é", "🎉x", "a b", "NEEDLE", "nee", "\\d", "x", "tab\there", "🎉"];
+        let needles: &[&str] = &["needle", "a.c", "[", "é", "🎉x", "a b", "NEEDLE", "nee", "\\d", "zzz", "tab"];
+        let dir = std::env::temp_dir().join(format!("ab-grepdiff-{}", std::process::id()));
+        let mut checked = 0usize;
+        let mut total_matches = 0usize;
+        for _case in 0..30 {
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(dir.join("sub")).unwrap();
+            std::fs::create_dir_all(dir.join("target")).unwrap();
+            let mut files: Vec<(String, Option<Vec<String>>)> = Vec::new();
+            let gen = |next: &mut dyn FnMut() -> u64| -> Vec<String> {
+                let n_lines = (next() % 10) as usize;
+                let mut lines = Vec::new();
+                for _ in 0..n_lines {
+                    let len = (next() % 6) as usize;
+                    let mut line = String::new();
+                    for _ in 0..len {
+                        if !line.is_empty() {
+                            line.push(' ');
+                        }
+                        line.push_str(tokens[(next() as usize) % tokens.len()]);
+                    }
+                    lines.push(line);
+                }
+                lines
+            };
+            for rel in ["a.txt", "sub/b.txt"] {
+                let lines = gen(&mut next);
+                let trailing = next() % 2 == 0;
+                let mut content = lines.join("\n");
+                if trailing && !lines.is_empty() {
+                    content.push('\n');
+                }
+                std::fs::write(dir.join(rel), &content).unwrap();
+                files.push((rel.to_string(), Some(lines)));
+            }
+            std::fs::write(dir.join("bin.dat"), b"needle\x00here\nneedle\n").unwrap();
+            files.push(("bin.dat".to_string(), None));
+            std::fs::write(dir.join("target/x.txt"), "needle\n").unwrap();
+            files.push(("target/x.txt".to_string(), None));
+            for &nd in needles {
+                let (hits, truncated, n) = grep_capped(
+                    &dir, nd, 100000, false, 0, false, false, false, 0, 0, 0,
+                    false, false, false, false, false, false, None, None,
+                    false, None, Vec::new(), false,
+                )
+                .unwrap();
+                let want = ref_matches(&files, nd);
+                assert_eq!(real_hits(&dir, &hits), want, "needle {nd:?}");
+                assert_eq!(n, want.len(), "count needle {nd:?}");
+                assert!(!truncated, "unexpected truncation needle {nd:?}");
+                total_matches += want.len();
+                checked += 1;
+            }
+        }
+        assert!(checked >= 300, "checked only {checked}");
+        assert!(total_matches > 100, "corpus barely matched: {total_matches}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn glob_matcher_differential_fuzz() {
         // Glob matcher differential net (cycle 634): the
         // DP matcher in glob_match is cross-checked against
