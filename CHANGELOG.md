@@ -17415,6 +17415,32 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/741 projects.
+- Sweep permission-denied paths gain
+  fail-closed pins (benchmarks
+  test-only, no production change): the
+  cycle 713 end-to-end sweep net covered
+  detection, skip parity, FIFO/dangling/
+  oversize fail-closed and hostile
+  filenames, but not permission
+  failures. Now pinned: an unreadable
+  subdirectory (chmod 000) fails SWEEP
+  INCOMPLETE via the walk-error callback
+  naming the directory (its banned
+  contents are never silently skipped),
+  and an unreadable regular file (chmod
+  000) fails SWEEP INCOMPLETE naming the
+  file. Both restore permissions
+  in-test so cleanup cannot strand
+  locked fixtures. Bench suites: 254
+  tests OK across six modules (was 252);
+  mock oracles OK then 0/2. Dogfood
+  cycle 741 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/742 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

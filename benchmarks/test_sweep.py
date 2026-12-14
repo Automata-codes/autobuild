@@ -146,5 +146,37 @@ class SweepEndToEndTests(unittest.TestCase):
         self.assertNotIn("\nforged.rs", out)
 
 
+    def test_unreadable_subdir_fails_closed_via_walk_error(self):
+        # A directory the sweep cannot list must fail closed
+        # (INCOMPLETE naming it), never silently skip its
+        # contents (on_walk_error path).
+        import os
+
+        locked = self.root / "locked"
+        locked.mkdir()
+        (locked / "inner.rs").write_text("codex\n", encoding="utf-8")
+        os.chmod(locked, 0)
+        try:
+            rc, out = self.run_sweep()
+        finally:
+            os.chmod(locked, 0o700)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP INCOMPLETE", out)
+        self.assertIn("locked", out)
+
+    def test_unreadable_file_fails_closed(self):
+        import os
+
+        secret = self.write("secret.rs", "clean text\n")
+        os.chmod(secret, 0)
+        try:
+            rc, out = self.run_sweep()
+        finally:
+            os.chmod(secret, 0o600)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP INCOMPLETE", out)
+        self.assertIn("secret.rs", out)
+
+
 if __name__ == "__main__":
     unittest.main()
