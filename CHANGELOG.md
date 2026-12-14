@@ -15151,6 +15151,39 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/677 projects.
+- Octal mode parsing gains a
+  differential fuzz net (test-only, no
+  production change): `parse_octal_mode`
+  (exactly 3-4 bytes, octal digits only)
+  and `entry_mode` (own-metadata
+  permission bits masked 0o7777, zero
+  when unstatable) were hand-spot-checked.
+  Over 3000 generated strings (valid-length
+  octal bias plus digit/letter/space/
+  multibyte shapes) `parse_octal_mode` is
+  cross-checked against an independent
+  base-8 accumulator; `entry_mode` is
+  cross-checked over generated fs shapes
+  (regular files at modes including
+  setuid/setgid/sticky/full, setgid
+  directory, symlink own-mode, missing
+  path). One coverage bias during
+  development (half the generations drawn
+  from octal digits at valid lengths so
+  valid cases actually occur). Result:
+  clean — all generated cases agreed.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-676 precedent). Suites: 704
+  default / 741 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 677 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/678 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

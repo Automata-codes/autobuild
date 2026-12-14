@@ -8536,6 +8536,95 @@ mod tests {
     }
 
     #[test]
+    fn octal_mode_and_entry_mode_differential_fuzz() {
+        // Octal-mode differential net (cycle 677):
+        // parse_octal_mode (3-4 octal digits only, BYTE
+        // length) and entry_mode (own-metadata permission
+        // bits masked 0o7777, 0 when unstatable) were
+        // spot-checked. Generated strings (lengths 0..8,
+        // digits incl. 8/9, letters, multibyte) are
+        // cross-checked against an independent base-8
+        // accumulator; entry_mode over generated fs shapes
+        // (special bits, symlink own-mode, missing).
+        fn oct_ref(s: &str) -> Option<u32> {
+            let b = s.as_bytes();
+            if b.len() < 3 || b.len() > 4 {
+                return None;
+            }
+            let mut v = 0u32;
+            for &c in b {
+                if !(b'0'..=b'7').contains(&c) {
+                    return None;
+                }
+                v = v * 8 + (c - b'0') as u32;
+            }
+            Some(v)
+        }
+        let mut state: u64 = 0x6f63_7461_6c6d_6f64;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let pool: &[char] = &['0', '1', '7', '8', '9', 'x', ' ', 'é', '𝄞'];
+        let mut some_cases = 0usize;
+        for _ in 0..3000 {
+            let s: String = if next() % 2 == 0 {
+                let n = 3 + (next() % 2) as usize;
+                (0..n)
+                    .map(|_| (b'0' + (next() % 8) as u8) as char)
+                    .collect()
+            } else {
+                let n = (next() % 9) as usize;
+                (0..n)
+                    .map(|_| pool[(next() as usize) % pool.len()])
+                    .collect()
+            };
+            assert_eq!(parse_octal_mode(&s), oct_ref(&s), "octal s={s:?}");
+            if oct_ref(&s).is_some() {
+                some_cases += 1;
+            }
+        }
+        // Structured digit strings across the length boundary.
+        for len in 0..8usize {
+            for first in ['0', '7', '8'] {
+                let s = format!("{}{}", first, "7".repeat(len));
+                assert_eq!(parse_octal_mode(&s), oct_ref(&s), "structured {s:?}");
+            }
+        }
+        assert!(some_cases > 100, "barely valid: {some_cases}");
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
+            let dir = std::env::temp_dir().join(format!("ab-entrymode-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            for mode in [0o000u32, 0o644, 0o755, 0o4755, 0o2755, 0o1755, 0o7777, 0o400] {
+                let p = dir.join(format!("f_{mode:o}"));
+                std::fs::write(&p, "x").unwrap();
+                std::fs::set_permissions(&p, std::fs::Permissions::from_mode(mode)).unwrap();
+                let want = std::fs::symlink_metadata(&p)
+                    .map(|m| m.mode() & 0o7777)
+                    .unwrap_or(0);
+                assert_eq!(entry_mode(&p), want, "mode {mode:o}");
+                assert_eq!(want, mode & 0o7777);
+            }
+            let d = dir.join("subdir");
+            std::fs::create_dir_all(&d).unwrap();
+            std::fs::set_permissions(&d, std::fs::Permissions::from_mode(0o2755)).unwrap();
+            assert_eq!(entry_mode(&d), 0o2755);
+            std::os::unix::fs::symlink(dir.join("f_644"), dir.join("alink")).unwrap();
+            let want_link = std::fs::symlink_metadata(dir.join("alink"))
+                .map(|m| m.mode() & 0o7777)
+                .unwrap_or(0);
+            assert_eq!(entry_mode(&dir.join("alink")), want_link, "symlink own mode");
+            assert_eq!(entry_mode(&dir.join("missing")), 0);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+
+    #[test]
     fn list_mode_any_option() {
         // Any-permission listing (cycle 597): mode_any
         // keeps entries sharing at least one permission
