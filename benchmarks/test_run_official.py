@@ -8,6 +8,7 @@ an all-skipped pytest run exits 0 without resolving anything.
 
 import importlib.util
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -1552,6 +1553,121 @@ class RepairImportsPinTests(unittest.TestCase):
         self.assertEqual(
             notes, "installed missing dep foo-bar for import pkgone")
         self.assertIn(["inst", "foo-bar"], calls)
+
+
+class MakeVenvPinTests(unittest.TestCase):
+    """make_venv mode-selection pins (cycle 733): uv-first
+    creation with editable-preferred install, regular+
+    PYTHONPATH fallback, dual-failure none mode with
+    combined tail, stdlib-venv fallback when uv is absent,
+    and _repair_imports hand-off (prefix per tool) with its
+    note spliced into the tail. Scripted run() stand-in
+    records every invocation."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="make-venv-"))
+        self.venv = self.tmp / "venv"
+        self.repo = self.tmp / "repo"
+        self.repo.mkdir()
+        self.py = str(self.venv / "bin" / "python")
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def scripted(self, results):
+        from unittest import mock
+
+        calls = []
+
+        def fake(cmd, timeout=None, **kw):
+            calls.append((list(cmd), timeout))
+            return results.pop(0)
+
+        return fake, calls
+
+    def run_make(self, results, has_uv=True, timeout=77):
+        from unittest import mock
+
+        fake, calls = self.scripted(list(results))
+        with mock.patch.object(run_official, "run", fake), \
+             mock.patch.object(run_official.shutil, "which",
+                               lambda name: "/usr/bin/uv" if has_uv and name == "uv" else None), \
+             mock.patch.object(run_official, "_repair_imports",
+                               return_value="repair-note") as repair:
+            out = run_official.make_venv(self.venv, self.repo, timeout)
+        return out, calls, repair
+
+    def test_uv_editable_success(self):
+        (ok, tail, mode), calls, repair = self.run_make(
+            [(0, "venv-ok"), (0, "install-ok")])
+        self.assertTrue(ok)
+        self.assertEqual(mode, "editable")
+        self.assertEqual(
+            calls[0][0],
+            ["uv", "venv", str(self.venv), "--python", "3.10", "--clear"])
+        self.assertEqual(calls[0][1], 300)
+        self.assertEqual(
+            calls[1][0],
+            ["uv", "pip", "install", "--python", self.py,
+             "-e", str(self.repo), "pytest"])
+        self.assertEqual(calls[1][1], 77)
+        self.assertTrue(tail.endswith("[import repair] repair-note"))
+        self.assertEqual(repair.call_args[0][2],
+                         ["uv", "pip", "install", "--python", self.py])
+
+    def test_uv_venv_failure(self):
+        (ok, tail, mode), calls, repair = self.run_make(
+            [(1, "boom")])
+        self.assertFalse(ok)
+        self.assertEqual(mode, "none")
+        self.assertTrue(tail.startswith("uv venv failed:\nboom"))
+        self.assertEqual(len(calls), 1)
+        repair.assert_not_called()
+
+    def test_uv_editable_fallback_regular(self):
+        (ok, tail, mode), calls, _repair = self.run_make(
+            [(0, ""), (1, "editable unsupported"), (0, "regular-ok")])
+        self.assertTrue(ok)
+        self.assertEqual(mode, "regular+PYTHONPATH")
+        self.assertEqual(
+            calls[2][0],
+            ["uv", "pip", "install", "--python", self.py,
+             str(self.repo), "pytest"])
+        self.assertIn("regular-ok", tail)
+
+    def test_uv_both_installs_fail(self):
+        (ok, tail, mode), _c, repair = self.run_make(
+            [(0, ""), (1, "e1"), (2, "e2")])
+        self.assertFalse(ok)
+        self.assertEqual(mode, "none")
+        self.assertIn("[fallback regular install]", tail)
+        self.assertTrue(tail.endswith("e2"))
+        repair.assert_not_called()
+
+    def test_stdlib_venv_fallback_path(self):
+        (ok, tail, mode), calls, repair = self.run_make(
+            [(0, "venv-ok"), (0, "install-ok")], has_uv=False)
+        self.assertTrue(ok)
+        self.assertEqual(mode, "editable")
+        self.assertEqual(calls[0][0][:3],
+                         [sys.executable, "-m", "venv"])
+        self.assertEqual(
+            calls[1][0],
+            [self.py, "-m", "pip", "install", "-e", str(self.repo), "pytest"])
+        self.assertEqual(repair.call_args[0][2],
+                         [self.py, "-m", "pip", "install"])
+
+    def test_stdlib_venv_creation_failure(self):
+        (ok, tail, mode), calls, _r = self.run_make(
+            [(1, "no venv module")], has_uv=False)
+        self.assertFalse(ok)
+        self.assertEqual(mode, "none")
+        self.assertTrue(tail.startswith("venv failed:\nno venv module"))
+        self.assertEqual(len(calls), 1)
 
 
 if __name__ == "__main__":

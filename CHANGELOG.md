@@ -17121,6 +17121,44 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/733 projects.
+- make_venv mode selection gains pin
+  tests (benchmarks test-only, no
+  production change): venv creation
+  prefers uv with editable install,
+  falls back to regular+PYTHONPATH when
+  editable fails (era setuptools without
+  PEP 660 support), then stdlib venv
+  when uv is absent; no tests existed.
+  Pinned with a scripted run() stand-in
+  and which() spy: uv venv invocation
+  shape (--python 3.10 --clear, timeout
+  300) and its failure tail (uv venv
+  failed: prefix, mode none, no further
+  calls); editable success returns mode
+  editable with the repair note spliced
+  into the tail and the uv pip prefix
+  handed to _repair_imports;
+  editable-failure falls through to
+  regular install (regular+PYTHONPATH
+  mode, tail from the regular install);
+  dual install failure returns mode none
+  with both outputs joined under the
+  fallback marker and no repair
+  attempted; stdlib fallback uses
+  sys.executable -m venv and the py -m
+  pip prefix; stdlib creation failure
+  returns the distinct venv failed:
+  prefix. One test-harness fix in the
+  new net (missing sys import). Bench
+  suites: 216 tests OK across six modules
+  (was 210); mock oracles OK then 0/2.
+  Dogfood cycle 733 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/734 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
