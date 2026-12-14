@@ -14183,6 +14183,43 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/653 projects.
+- Config loader gains a parse and trust
+  differential net (test-only, no
+  production change): `parse_kv` and
+  `merge_file` trust filtering were
+  hand-tested but never cross-checked
+  over generated inputs. Phase 1 compares
+  `parse_kv` against a reference line
+  model over 2000 generated texts
+  (comments, both delimiters with
+  first-occurrence splitting, mixed case
+  keys, orphan delimiters, tabs, single
+  and double BOM). Phase 2 merges 600
+  generated config files trusted and
+  untrusted and compares every typed
+  field plus the raw values map against a
+  reference model of the documented rules
+  (untrusted sources cannot set endpoint
+  or enable allow_shell/auto_approve/
+  unattended under any boolean spelling,
+  blank identity values keep current
+  values, numeric values clamp 1..200 and
+  1..600 with fallback to current on parse
+  failure, lessons keys record source
+  trust). Result: clean — all 2600 cases
+  agreed. Kept as regression protection
+  (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-652 precedent). Suites: 681
+  default / 717 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 653 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/654 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

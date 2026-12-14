@@ -287,6 +287,223 @@ mod tests {
     use super::*;
 
     #[test]
+    fn config_parse_and_trust_differential_fuzz() {
+        // Config differential net (cycle 653): parse_kv and
+        // merge_file's trust filtering were hand-tested but
+        // never cross-checked over generated inputs. Phase 1
+        // compares parse_kv against a reference line model
+        // (trim, #/; comments, first '=' or ':' splits,
+        // ascii-lowercased keys, one BOM stripped). Phase 2
+        // merges generated files trusted and untrusted and
+        // compares every field against a reference model of
+        // the documented rules (untrusted sources cannot set
+        // endpoint or enable allow_shell/auto_approve/
+        // unattended; identity blanks keep current values;
+        // numeric values clamp with fallback to current;
+        // lessons keys record the source trust).
+        fn bool_model(v: &str) -> bool {
+            matches!(v.trim().to_ascii_lowercase().as_str(), "1" | "true" | "yes" | "on")
+        }
+        fn parse_ref(text: &str) -> Vec<(String, String)> {
+            let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+            let mut out = Vec::new();
+            for line in text.lines() {
+                let line = line.trim();
+                if line.is_empty() || line.starts_with('#') || line.starts_with(';') {
+                    continue;
+                }
+                let pos = line
+                    .char_indices()
+                    .filter(|(_, c)| *c == '=' || *c == ':')
+                    .map(|(i, _)| i)
+                    .next();
+                if let Some(pos) = pos {
+                    out.push((
+                        line[..pos].trim().to_ascii_lowercase(),
+                        line[pos + 1..].trim().to_string(),
+                    ));
+                }
+            }
+            out
+        }
+        let mut state: u64 = 0x636f_6e66_6967_6533;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let line_pool = [
+            "model = x-1", "MODEL:M2", "  # comment", "; semi", "no delim here",
+            "a=b=c", "url=http://h:8080/p", "k : v : w", "", "   ", " #x",
+            "=orphanval", ":orphan", "key=", "key:", "KEY\t=\tV\t",
+            "allow_shell=true", "endpoint=https://evil.example", "x=1", "x:2",
+        ];
+        for _ in 0..2000 {
+            let n = (next() % 8) as usize;
+            let mut text = String::new();
+            if next() % 5 == 0 {
+                text.push('\u{feff}');
+            }
+            if next() % 7 == 0 {
+                text.push('\u{feff}');
+            }
+            for i in 0..n {
+                if i > 0 {
+                    text.push('\n');
+                }
+                text.push_str(line_pool[(next() as usize) % line_pool.len()]);
+            }
+            assert_eq!(parse_kv(&text), parse_ref(&text), "parse text={text:?}");
+        }
+        // Reference model for merge_file + set.
+        struct Model {
+            model: String,
+            provider: String,
+            endpoint: String,
+            max_turns: usize,
+            auto_approve: bool,
+            allow_shell: bool,
+            verify_command: String,
+            lessons_file: String,
+            lessons_trusted: bool,
+            shell_timeout: u64,
+            values: BTreeMap<String, String>,
+        }
+        impl Model {
+            fn new() -> Self {
+                let d = Config::default();
+                Self {
+                    model: d.model,
+                    provider: d.provider,
+                    endpoint: d.endpoint,
+                    max_turns: d.max_turns,
+                    auto_approve: d.auto_approve,
+                    allow_shell: d.allow_shell,
+                    verify_command: d.verify_command,
+                    lessons_file: d.lessons_file,
+                    lessons_trusted: d.lessons_trusted,
+                    shell_timeout: d.shell_timeout,
+                    values: BTreeMap::new(),
+                }
+            }
+            fn apply(&mut self, k: &str, v: &str, trusted: bool) {
+                if !trusted && k == "endpoint" {
+                    return;
+                }
+                let privilege = matches!(k, "allow_shell" | "auto_approve" | "unattended");
+                if !trusted && privilege && bool_model(v) {
+                    return;
+                }
+                let value = if matches!(
+                    k,
+                    "model" | "provider" | "endpoint" | "verify_command" | "verify"
+                        | "lessons_file" | "lessons"
+                ) {
+                    v.trim().to_string()
+                } else {
+                    v.to_string()
+                };
+                if matches!(k, "model" | "provider" | "endpoint") && value.is_empty() {
+                    // Blank identity values return before the
+                    // lessons trust assignment too (not a lessons
+                    // key, so nothing else to model here).
+                    return;
+                }
+                self.values.insert(k.to_string(), value.clone());
+                match k {
+                    "model" => self.model = value.clone(),
+                    "provider" => self.provider = value.clone(),
+                    "endpoint" => self.endpoint = value.clone(),
+                    "max_turns" => {
+                        self.max_turns =
+                            value.trim().parse().unwrap_or(self.max_turns).max(1).min(200)
+                    }
+                    "auto_approve" | "unattended" => self.auto_approve = bool_model(&value),
+                    "allow_shell" => self.allow_shell = bool_model(&value),
+                    "verify_command" | "verify" => self.verify_command = value.clone(),
+                    "lessons_file" | "lessons" => self.lessons_file = value.clone(),
+                    "shell_timeout" => {
+                        self.shell_timeout =
+                            value.trim().parse().unwrap_or(self.shell_timeout).max(1).min(600)
+                    }
+                    _ => {}
+                }
+                if matches!(k, "lessons_file" | "lessons") {
+                    self.lessons_trusted = trusted;
+                }
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("ab-configfuzz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config");
+        let key_pool = [
+            "model", "MODEL", "provider", "endpoint", "allow_shell", "Allow_Shell",
+            "auto_approve", "unattended", "verify_command", "lessons_file", "lessons",
+            "max_turns", "shell_timeout", "unknown_key",
+        ];
+        let val_pool = [
+            "true", "TRUE", " True ", "1", "yes", "ON", "false", "off", "0", "",
+            "x-1", "http://e:9/p", "5", "999", "-3", "abc", "3.5",
+        ];
+        let mut untrusted_cases = 0usize;
+        let mut trusted_cases = 0usize;
+        let mut guarded_cases = 0usize;
+        for _ in 0..600 {
+            let trusted = next() % 2 == 0;
+            let n = 1 + (next() % 6) as usize;
+            let mut text = String::new();
+            for i in 0..n {
+                if i > 0 {
+                    text.push('\n');
+                }
+                let k = key_pool[(next() as usize) % key_pool.len()];
+                let v = val_pool[(next() as usize) % val_pool.len()];
+                let delim = ["=", ":", " = ", " : "][(next() as usize) % 4];
+                text.push_str(&format!("{k}{delim}{v}"));
+            }
+            std::fs::write(&path, &text).unwrap();
+            let pairs = parse_kv(&text);
+            if !trusted
+                && pairs.iter().any(|(k, v)| {
+                    k == "endpoint"
+                        || (matches!(k.as_str(), "allow_shell" | "auto_approve" | "unattended")
+                            && bool_model(v))
+                })
+            {
+                guarded_cases += 1;
+            }
+            if trusted {
+                trusted_cases += 1;
+            } else {
+                untrusted_cases += 1;
+            }
+            let mut model = Model::new();
+            for (k, v) in &pairs {
+                model.apply(k, v, trusted);
+            }
+            let mut cfg = Config::default();
+            cfg.merge_file(&path, trusted);
+            assert_eq!(cfg.model, model.model, "model text={text:?} trusted={trusted}");
+            assert_eq!(cfg.provider, model.provider, "provider text={text:?}");
+            assert_eq!(cfg.endpoint, model.endpoint, "endpoint text={text:?}");
+            assert_eq!(cfg.max_turns, model.max_turns, "max_turns text={text:?}");
+            assert_eq!(cfg.auto_approve, model.auto_approve, "auto_approve text={text:?}");
+            assert_eq!(cfg.allow_shell, model.allow_shell, "allow_shell text={text:?}");
+            assert_eq!(cfg.verify_command, model.verify_command, "verify text={text:?}");
+            assert_eq!(cfg.lessons_file, model.lessons_file, "lessons text={text:?}");
+            assert_eq!(cfg.lessons_trusted, model.lessons_trusted, "lessons_trusted text={text:?}");
+            assert_eq!(cfg.shell_timeout, model.shell_timeout, "timeout text={text:?}");
+            assert_eq!(cfg.values, model.values, "values text={text:?} trusted={trusted}");
+        }
+        assert!(untrusted_cases > 100, "barely untrusted: {untrusted_cases}");
+        assert!(trusted_cases > 100, "barely trusted: {trusted_cases}");
+        assert!(guarded_cases > 50, "barely guarded: {guarded_cases}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn parses_kv_and_skips_comments() {
         let v = parse_kv("# hi\nmodel = x-1\n\nprovider=mock\nbad line\n");
         assert_eq!(v.len(), 2);
