@@ -13913,6 +13913,37 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/646 projects.
+- Write/append seam gains a differential
+  fuzz net (test-only, no production
+  change): `write_file` (create-only
+  pre-check including dangling symlinks,
+  identical-content no-op guard, readonly
+  refusal, mode preservation on overwrite,
+  symlink replacement) and `append_file`
+  (empty refusal before creation,
+  non-regular refusal, readonly open
+  failure, create-on-append) are
+  cross-checked against an independent
+  state model over 500 generated setups
+  (absent, regular 0644/0600/0444,
+  directory, symlink to file, dangling
+  symlink; nested paths; unapproved
+  calls), asserting refusal leaves
+  byte-identical state and success lands
+  exact bytes with preserved modes.
+  Result: clean — all 500 cases agreed.
+  Kept as regression protection (cycles
+  604/605/610/611/623/626/627/633/634/636/
+  638-645 precedent). Suites: 672
+  default / 707 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 646 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/647 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

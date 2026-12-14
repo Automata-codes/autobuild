@@ -4479,6 +4479,165 @@ mod tests {
     }
 
     #[test]
+    fn write_append_differential_fuzz() {
+        // Write/append differential net (cycle 646):
+        // write_file (create-only, no-op guards, mode
+        // preservation, readonly refusal, symlink replace)
+        // and append_file (empty refusal, non-regular
+        // refusal, create-on-append) are cross-checked
+        // against an independent state model over generated
+        // setups (absent, regular modes 0600/0644/0444,
+        // directory, symlink to file, dangling symlink).
+        use std::os::unix::fs::PermissionsExt;
+        #[derive(Clone, PartialEq, Debug)]
+        enum State {
+            Absent,
+            File(Vec<u8>, u32),
+            Dir,
+            Link(String),
+        }
+        fn snapshot(path: &std::path::Path) -> State {
+            match std::fs::symlink_metadata(path) {
+                Err(_) => State::Absent,
+                Ok(m) => {
+                    if m.file_type().is_symlink() {
+                        State::Link(
+                            std::fs::read_link(path)
+                                .unwrap()
+                                .to_string_lossy()
+                                .into_owned(),
+                        )
+                    } else if m.file_type().is_dir() {
+                        State::Dir
+                    } else {
+                        State::File(
+                            std::fs::read(path).unwrap(),
+                            m.permissions().mode() & 0o777,
+                        )
+                    }
+                }
+            }
+        }
+        let mut state_rng: u64 = 0x7772_6974_6561_7070;
+        let mut next = move || {
+            state_rng ^= state_rng >> 12;
+            state_rng ^= state_rng << 25;
+            state_rng ^= state_rng >> 27;
+            state_rng.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let content_pool: &[&str] = &["", "x", "hello\n", "é🎉 text", "hello\n"];
+        let dir = std::env::temp_dir().join(format!("ab-writefuzz-{}", std::process::id()));
+        let mut ok_cases = 0usize;
+        let mut err_cases = 0usize;
+        for case in 0..500 {
+            let case_dir = dir.join(format!("c{case}"));
+            std::fs::create_dir_all(&case_dir).unwrap();
+            let rel = if case % 5 == 0 { "sub/a.txt" } else { "a.txt" };
+            let path = case_dir.join(&rel);
+            if let Some(parent) = path.parent() {
+                std::fs::create_dir_all(parent).unwrap();
+            }
+            // Setup: 0 absent, 1 regular 0644, 2 regular 0600,
+            // 3 readonly 0444, 4 directory, 5 symlink to a file,
+            // 6 dangling symlink.
+            let setup = (next() % 7) as usize;
+            let existing_text = "hello\n";
+            let setup_state = match setup {
+                0 => State::Absent,
+                1 | 2 | 3 => {
+                    let mode = [0o644, 0o600, 0o444][setup - 1];
+                    std::fs::write(&path, existing_text).unwrap();
+                    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+                    State::File(existing_text.as_bytes().to_vec(), mode)
+                }
+                4 => {
+                    std::fs::create_dir_all(&path).unwrap();
+                    State::Dir
+                }
+                5 => {
+                    std::fs::write(case_dir.join("target.txt"), existing_text).unwrap();
+                    std::os::unix::fs::symlink("target.txt", &path).unwrap();
+                    State::Link("target.txt".to_string())
+                }
+                _ => {
+                    std::os::unix::fs::symlink("missing-target", &path).unwrap();
+                    State::Link("missing-target".to_string())
+                }
+            };
+            assert_eq!(snapshot(&path), setup_state, "setup snapshot case {case}");
+            let content = content_pool[(next() as usize) % content_pool.len()];
+            let approved = next() % 8 != 0;
+            let is_write = next() % 2 == 0;
+            let create_only = next() % 2 == 0;
+            // Reference model.
+            let (want_err, want_state): (bool, State) = if !approved {
+                (true, setup_state.clone())
+            } else if is_write {
+                let exists_any = setup_state != State::Absent;
+                let noop = matches!(&setup_state, State::File(b, _) if b == content.as_bytes());
+                let readonly = matches!(&setup_state, State::File(_, m) if m & 0o222 == 0);
+                if (create_only && exists_any) || noop || readonly || matches!(setup_state, State::Dir) {
+                    (true, setup_state.clone())
+                } else {
+                    let mode = match &setup_state {
+                        State::File(_, m) => *m,
+                        _ => 0o644,
+                    };
+                    (false, State::File(content.as_bytes().to_vec(), mode))
+                }
+            } else if content.is_empty() {
+                (true, setup_state.clone())
+            } else {
+                match &setup_state {
+                    State::Absent => (false, State::File(content.as_bytes().to_vec(), 0o644)),
+                    State::File(bytes, mode) => {
+                        if mode & 0o222 == 0 {
+                            (true, setup_state.clone())
+                        } else {
+                            let mut b = bytes.clone();
+                            b.extend_from_slice(content.as_bytes());
+                            (false, State::File(b, *mode))
+                        }
+                    }
+                    _ => (true, setup_state.clone()),
+                }
+            };
+            let result = if is_write {
+                write_file(&case_dir, rel, content, approved, create_only).map(|_| ())
+            } else {
+                append_file(&case_dir, rel, content, approved).map(|_| ())
+            };
+            let after = snapshot(&path);
+            if want_err {
+                err_cases += 1;
+                assert!(
+                    result.is_err(),
+                    "expected refusal case={case} setup={setup} write={is_write} create_only={create_only} content={content:?}"
+                );
+                assert_eq!(after, setup_state, "refusal modified state case={case}");
+            } else {
+                ok_cases += 1;
+                assert!(
+                    result.is_ok(),
+                    "expected success case={case} setup={setup} write={is_write}: {result:?}"
+                );
+                match (&want_state, &after) {
+                    (State::File(wb, wm), State::File(ab, am)) => {
+                        assert_eq!(wb, ab, "bytes case={case}");
+                        if matches!(setup_state, State::File(..)) {
+                            assert_eq!(wm, am, "mode preservation case={case}");
+                        }
+                    }
+                    _ => assert_eq!(after, want_state, "state case={case}"),
+                }
+            }
+        }
+        assert!(ok_cases > 100, "barely succeeded: {ok_cases}");
+        assert!(err_cases > 100, "barely refused: {err_cases}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn edit_replace_differential_fuzz() {
         // Edit differential net (cycle 645): edit_replace
         // (single, replace-all and nth-occurrence scopes)
