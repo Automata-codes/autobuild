@@ -14046,6 +14046,59 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/650 projects.
+- Provider response parser gains a
+  semantic differential net (test-only,
+  no production change; http-gated like
+  the parser): the cycle-600
+  byte-mutation net asserted only that
+  surviving calls have name and id, never
+  Ok/Err correctness, content flattening,
+  call precedence, or refusal mapping.
+  Over 2400 structured generations
+  (top-level and choice-level error
+  shapes including false and 0, choices
+  missing/empty/null/wrong-type/
+  non-object, message missing/null/
+  string, content as string/number/bool/
+  object/part-arrays with text and
+  refusal parts, tool_calls in function/
+  custom/top-level-custom shapes with
+  numeric/empty/dup/missing ids and
+  object/null arguments, legacy
+  function_call, refusal strings, usage
+  string/float/negative/NaN encodings)
+  `parse_chat_response` is cross-checked
+  against a reference model: Err exactly
+  on non-null top or choice error or
+  missing/empty choices; content equals
+  the part-flattening model with refusal
+  mapping to content_filter; calls equal
+  the precedence model (function over
+  custom over top-level custom, arguments
+  stringified with null as empty object,
+  ids synthesized call-n then deduped
+  with numeric suffixes, legacy only when
+  no modern call survives) with names,
+  arguments and order exact, ids unique,
+  cost finite and nonnegative. Two
+  generation-balance corrections during
+  development (error-heavy pools gave
+  only 99 Ok cases; iterations raised
+  1200 to 2400). Result: clean — all 2400
+  cases agreed. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-649 precedent). Suites: 678
+  default (unchanged, parser is
+  http-gated) / 714 http green; release
+  http build ok; mock oracles OK then
+  0/2. Dogfood cycle 650 recorded as FAIL
+  on infrastructure again (expired key,
+  401 before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/651 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -3128,6 +3128,316 @@ mod tests {
 
     #[cfg(feature = "http")]
     #[test]
+    fn parse_chat_response_semantic_differential_fuzz() {
+        // Semantic differential net (cycle 650): the
+        // cycle-600 byte-mutation net asserts only that
+        // surviving calls have a name and id. Structured
+        // field-level generation (error shapes, choice
+        // shapes, content part types, tool-call shapes,
+        // legacy function_call, refusal mapping, usage
+        // encodings) is cross-checked against a reference
+        // model of the documented precedence: function >
+        // custom > top-level custom; arguments stringified
+        // (null -> "{}"); ids synthesized call-{n} then
+        // deduped with _2/_3 suffixes; legacy call only
+        // when no modern call survives; refusal with no
+        // calls forces content_filter.
+        use serde_json::Value;
+        fn args_of(v: &Value) -> String {
+            match v {
+                Value::String(s) => s.clone(),
+                Value::Null => "{}".to_string(),
+                other => other.to_string(),
+            }
+        }
+        fn expected(
+            root: &Value,
+        ) -> Result<(String, Vec<(String, String, String)>, Option<String>), ()> {
+            if root.get("error").map(|e| !e.is_null()).unwrap_or(false) {
+                return Err(());
+            }
+            let choice = root["choices"]
+                .as_array()
+                .and_then(|a| a.first())
+                .ok_or(())?;
+            if choice.get("error").map(|e| !e.is_null()).unwrap_or(false) {
+                return Err(());
+            }
+            let msg = &choice["message"];
+            let mut content = match &msg["content"] {
+                Value::String(s) => s.clone(),
+                Value::Array(parts) => parts
+                    .iter()
+                    .filter_map(|p| match p {
+                        Value::String(s) => Some(s.clone()),
+                        _ => p
+                            .get("text")
+                            .and_then(|t| t.as_str())
+                            .or_else(|| p.get("refusal").and_then(|t| t.as_str()))
+                            .map(|s| s.to_string()),
+                    })
+                    .collect::<Vec<_>>()
+                    .join(""),
+                _ => String::new(),
+            };
+            let mut calls: Vec<(String, String, String)> = Vec::new();
+            if let Some(arr) = msg["tool_calls"].as_array() {
+                let mut seen: std::collections::HashSet<String> =
+                    std::collections::HashSet::new();
+                for c in arr {
+                    let (name, args) = if let Some(n) =
+                        c["function"]["name"].as_str().filter(|s| !s.is_empty())
+                    {
+                        (n.to_string(), args_of(&c["function"]["arguments"]))
+                    } else if let Some(n) =
+                        c["custom"]["name"].as_str().filter(|s| !s.is_empty())
+                    {
+                        (n.to_string(), args_of(&c["custom"]["input"]))
+                    } else if matches!(
+                        c["type"].as_str(),
+                        Some("custom_tool_call" | "custom")
+                    ) {
+                        (
+                            c["name"].as_str().unwrap_or("").to_string(),
+                            args_of(&c["input"]),
+                        )
+                    } else {
+                        (String::new(), String::new())
+                    };
+                    if name.is_empty() {
+                        continue;
+                    }
+                    let mut id = c["id"]
+                        .as_str()
+                        .or_else(|| c["call_id"].as_str())
+                        .unwrap_or("")
+                        .to_string();
+                    if id.is_empty() {
+                        id = format!("call-{}", calls.len());
+                    }
+                    if !seen.insert(id.clone()) {
+                        let base = id.clone();
+                        let mut n = 2usize;
+                        loop {
+                            let cand = format!("{base}_{n}");
+                            if seen.insert(cand.clone()) {
+                                id = cand;
+                                break;
+                            }
+                            n += 1;
+                        }
+                    }
+                    calls.push((id, name, args));
+                }
+            }
+            if calls.is_empty() {
+                if let Some(fc) = msg.get("function_call") {
+                    let name = fc["name"].as_str().unwrap_or("");
+                    if !name.is_empty() {
+                        calls.push((
+                            String::new(),
+                            name.to_string(),
+                            args_of(&fc["arguments"]),
+                        ));
+                    }
+                }
+            }
+            let mut finish = choice["finish_reason"].as_str().map(|s| s.to_string());
+            if calls.is_empty() {
+                let top_refusal = msg["refusal"]
+                    .as_str()
+                    .filter(|s| !s.trim().is_empty())
+                    .map(|s| s.to_string());
+                let part_refusal = msg["content"].as_array().map(|parts| {
+                    parts.iter().any(|p| {
+                        p.get("type").and_then(|t| t.as_str()) == Some("refusal")
+                            && (p.get("refusal")
+                                .and_then(|t| t.as_str())
+                                .or_else(|| p.get("text").and_then(|t| t.as_str()))
+                                .map(|s| !s.trim().is_empty())
+                                .unwrap_or(false))
+                    })
+                });
+                if top_refusal.is_some() || part_refusal == Some(true) {
+                    if content.trim().is_empty() {
+                        if let Some(rt) = &top_refusal {
+                            content = rt.clone();
+                        }
+                    }
+                    finish = Some("content_filter".to_string());
+                }
+            }
+            Ok((content, calls, finish))
+        }
+        let mut state: u64 = 0x7365_6d61_6e74_6963;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let top_errors: Vec<Value> = vec![
+            serde_json::json!(null),
+            serde_json::json!(null),
+            serde_json::json!(null),
+            serde_json::json!({"message": "boom"}),
+            serde_json::json!("oops"),
+            serde_json::json!(0),
+            serde_json::json!(false),
+        ];
+        let contents: Vec<Value> = vec![
+            serde_json::json!("hello"),
+            serde_json::json!(""),
+            serde_json::json!(42),
+            serde_json::json!(true),
+            serde_json::json!(null),
+            serde_json::json!({"text": "obj"}),
+            serde_json::json!([{"type": "text", "text": "A"}, {"type": "refusal", "refusal": "R"}, {"text": "B"}, "C", 7, {"type": "text"}, {"refusal": "RR"}, null]),
+            serde_json::json!([{"type": "refusal", "text": "blocked reason"}]),
+            serde_json::json!([]),
+        ];
+        let tool_calls_pool: Vec<Value> = vec![
+            serde_json::json!(null),
+            serde_json::json!("x"),
+            serde_json::json!({}),
+            serde_json::json!([]),
+            serde_json::json!([
+                {"id": "x1", "function": {"name": "read_file", "arguments": "{\"path\":\"a\"}"}},
+                {"function": {"name": "write_file", "arguments": {"k": 1}}},
+                {"id": "", "function": {"name": "grep", "arguments": null}},
+                {"id": 123, "function": {"name": 42, "arguments": "{}"}},
+                {"custom": {"name": "run_shell", "input": "echo hi"}},
+                {"type": "custom_tool_call", "name": "edit_file", "input": {"p": 1}, "call_id": "cid9"},
+                {"type": "custom", "name": "", "input": "x"},
+                null, 42, "str", {},
+                {"id": "x1", "function": {"name": "append_file", "arguments": "{}"}},
+                {"id": "x1", "function": {"name": "append_file", "arguments": "{}"}}
+            ]),
+            serde_json::json!([
+                {"id": "dup", "function": {"name": "a", "arguments": "1"}},
+                {"id": "dup", "function": {"name": "b", "arguments": "2"}},
+                {"function": {"name": "c", "arguments": "3"}},
+                {"function": {"name": "d", "arguments": "4"}}
+            ]),
+        ];
+        let legacy_pool: Vec<Value> = vec![
+            serde_json::json!(null),
+            serde_json::json!({"name": "legacy", "arguments": "{}"}),
+            serde_json::json!({"name": "", "arguments": "{}"}),
+            serde_json::json!({"name": 42, "arguments": "{}"}),
+            serde_json::json!({"name": "legacy2", "arguments": {"x": 2}}),
+        ];
+        let refusals: Vec<Value> = vec![
+            serde_json::json!(null),
+            serde_json::json!("refused text"),
+            serde_json::json!("   "),
+            serde_json::json!(42),
+        ];
+        let finishes: Vec<Value> = vec![
+            serde_json::json!("stop"),
+            serde_json::json!("tool_calls"),
+            serde_json::json!(null),
+            serde_json::json!(42),
+        ];
+        let usages: Vec<Value> = vec![
+            serde_json::json!({}),
+            serde_json::json!({"prompt_tokens": 100, "completion_tokens": 50, "cost": 0.25}),
+            serde_json::json!({"prompt_tokens": "120", "completion_tokens": "45.0", "cost": "0.5"}),
+            serde_json::json!({"prompt_tokens": 12.0, "completion_tokens": -5, "cost": -1.5}),
+            serde_json::json!({"prompt_tokens": 1e30, "cost": "NaN"}),
+            serde_json::json!(null),
+            serde_json::json!("x"),
+        ];
+        let mut ok_cases = 0usize;
+        let mut err_cases = 0usize;
+        let mut modern_calls = 0usize;
+        let mut legacy_calls = 0usize;
+        for _ in 0..2400 {
+            let mut root = serde_json::json!({});
+            let te = &top_errors[(next() as usize) % top_errors.len()];
+            if !te.is_null() {
+                root["error"] = te.clone();
+            }
+            let mode = next() % 10;
+            let message = {
+                let mut m = serde_json::json!({});
+                m["content"] = contents[(next() as usize) % contents.len()].clone();
+                m["tool_calls"] =
+                    tool_calls_pool[(next() as usize) % tool_calls_pool.len()].clone();
+                if next() % 2 == 0 {
+                    m["function_call"] =
+                        legacy_pool[(next() as usize) % legacy_pool.len()].clone();
+                }
+                if next() % 3 == 0 {
+                    m["refusal"] = refusals[(next() as usize) % refusals.len()].clone();
+                }
+                m
+            };
+            let mut choice = serde_json::json!({});
+            match next() % 6 {
+                0 => choice["message"] = message,
+                1 => choice["message"] = serde_json::json!(null),
+                2 => choice["message"] = serde_json::json!("x"),
+                3 => {}
+                4 => {
+                    choice["message"] = message;
+                    choice["error"] = serde_json::json!({"message": "mid boom"});
+                }
+                _ => choice["message"] = message,
+            }
+            if next() % 4 != 0 {
+                choice["finish_reason"] =
+                    finishes[(next() as usize) % finishes.len()].clone();
+            }
+            match mode {
+                0 | 1 => root["choices"] = serde_json::json!([choice]),
+                2 => root["choices"] = serde_json::json!([]),
+                3 => root["choices"] = serde_json::json!(null),
+                4 => root["choices"] = serde_json::json!("x"),
+                5 => root["choices"] = serde_json::json!([null]),
+                6 => root["choices"] = serde_json::json!([42]),
+                7 => {}
+                _ => root["choices"] = serde_json::json!([choice]),
+            }
+            if next() % 4 != 0 {
+                root["usage"] = usages[(next() as usize) % usages.len()].clone();
+            }
+            let body = root.to_string();
+            let want = expected(&root);
+            match (want, parse_chat_response(&body)) {
+                (Err(()), Err(_)) => err_cases += 1,
+                (Ok((wcontent, wcalls, wfinish)), Ok(got)) => {
+                    ok_cases += 1;
+                    assert_eq!(got.content, wcontent, "content mismatch: {body}");
+                    assert_eq!(got.finish_reason, wfinish, "finish mismatch: {body}");
+                    assert_eq!(got.tool_calls.len(), wcalls.len(), "call count: {body}");
+                    assert!(got.cost_usd.is_finite() && got.cost_usd >= 0.0, "cost: {body}");
+                    let mut seen_ids: Vec<&str> = Vec::new();
+                    for (g, w) in got.tool_calls.iter().zip(wcalls.iter()) {
+                        assert_eq!(g.id, w.0, "id mismatch: {body}");
+                        assert_eq!(g.name, w.1, "name mismatch: {body}");
+                        assert_eq!(g.arguments, w.2, "args mismatch: {body}");
+                        if g.id.is_empty() {
+                            legacy_calls += 1;
+                            assert_eq!(got.tool_calls.len(), 1, "empty id not legacy: {body}");
+                        } else {
+                            modern_calls += 1;
+                            assert!(!seen_ids.contains(&g.id.as_str()), "dup id: {body}");
+                            seen_ids.push(g.id.as_str());
+                        }
+                    }
+                }
+                (w, g) => panic!("Ok/Err mismatch want_ok={} got_ok={} body={body}", w.is_ok(), g.is_ok()),
+            }
+        }
+        assert!(ok_cases > 150, "barely ok: {ok_cases}");
+        assert!(err_cases > 100, "barely err: {err_cases}");
+        assert!(modern_calls > 200, "barely modern calls: {modern_calls}");
+        assert!(legacy_calls > 0, "no legacy calls exercised");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
     fn parse_chat_response_survives_mutation_fuzz() {
         // Stress net (cycle 600): mutated/truncated provider
         // bodies must never panic the parser, and any Ok
