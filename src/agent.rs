@@ -10955,6 +10955,183 @@ mod tests {
     }
 
     #[test]
+    fn seed_history_pairing_differential_fuzz() {
+        // Seeded-history differential net (cycle 656):
+        // seed_history pairing (accumulation on both sides,
+        // 4000-char join bound, 2000-char pair compaction,
+        // last-6 retention, orphan/unanswered accounting)
+        // was hand-tested for a few shapes but never
+        // cross-checked over generated role sequences. A
+        // reference model re-derives the documented pairing
+        // semantics (using compact_head_tail itself for the
+        // compaction steps, covered exact by cycle 649);
+        // history, seeded counters and disclosures must
+        // match on every generated transcript.
+        fn accumulate(slot: &mut Option<String>, content: String) {
+            match slot.take() {
+                Some(prev) => {
+                    let joined = format!("{prev}\n{content}");
+                    *slot = Some(if joined.chars().count() > 4000 {
+                        compact_head_tail(&joined, 4000)
+                    } else {
+                        joined
+                    });
+                }
+                None => *slot = Some(content),
+            }
+        }
+        struct Ref {
+            pairs: Vec<(String, String)>,
+            pu: Option<String>,
+            pue: usize,
+            pa: Option<String>,
+            pae: usize,
+            orphans: usize,
+        }
+        impl Ref {
+            fn flush(&mut self) {
+                match (self.pu.take(), self.pa.take()) {
+                    (Some(u), Some(a)) => {
+                        self.pairs.push((
+                            compact_head_tail(&u, 2000),
+                            compact_head_tail(&a, 2000),
+                        ));
+                        self.pue = 0;
+                        self.pae = 0;
+                    }
+                    (None, Some(_)) => {
+                        self.orphans += self.pae;
+                        self.pae = 0;
+                    }
+                    _ => {}
+                }
+            }
+            fn run(&mut self, turns: &[(String, String)]) -> (Vec<(String, String)>, usize, usize) {
+                for (role, content) in turns {
+                    match role.trim().to_ascii_lowercase().as_str() {
+                        "user" => {
+                            if self.pa.is_some() {
+                                self.flush();
+                            }
+                            accumulate(&mut self.pu, content.clone());
+                            self.pue += 1;
+                        }
+                        "assistant" => {
+                            accumulate(&mut self.pa, content.clone());
+                            self.pae += 1;
+                        }
+                        _ => {}
+                    }
+                }
+                let unanswered = if self.pa.is_none() && self.pu.is_some() {
+                    self.pue
+                } else {
+                    0
+                };
+                self.flush();
+                let skip = self.pairs.len().saturating_sub(6);
+                let hist: Vec<(String, String)> =
+                    self.pairs.iter().skip(skip).cloned().collect();
+                (hist, unanswered, self.orphans)
+            }
+        }
+        let dir = std::env::temp_dir().join(format!("ab-seedfuzz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut state: u64 = 0x7365_6564_6669_7a7a;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let roles = ["user", "assistant", "User", " ASSISTANT ", "system", "", "userx"];
+        let contents: Vec<String> = vec![
+            "hello".to_string(),
+            String::new(),
+            "  ".to_string(),
+            "x".repeat(2500),
+            "y".repeat(4500),
+            "a\nb".to_string(),
+            "café 𝄞".to_string(),
+            "short".to_string(),
+        ];
+        let mut orphan_cases = 0usize;
+        let mut unanswered_cases = 0usize;
+        let mut capped_cases = 0usize;
+        for _ in 0..800 {
+            let turns: Vec<(String, String)> = if next() % 4 == 0 {
+                // Structured alternating transcripts so the
+                // retained-last-6 cap is exercised often.
+                let n = 14 + (next() % 12) as usize;
+                let start_assistant = next() % 2 == 0;
+                (0..n)
+                    .map(|i| {
+                        let assistant = (i % 2 == 0) == start_assistant;
+                        (
+                            if assistant { "assistant" } else { "user" }.to_string(),
+                            contents[(next() as usize) % contents.len()].clone(),
+                        )
+                    })
+                    .collect()
+            } else {
+                let n = (next() % 19) as usize;
+                (0..n)
+                    .map(|_| {
+                        (
+                            roles[(next() as usize) % roles.len()].to_string(),
+                            contents[(next() as usize) % contents.len()].clone(),
+                        )
+                    })
+                    .collect()
+            };
+            let mut agent = Agent::with_provider(
+                Box::new(crate::provider::MockProvider {
+                    model: "t".to_string(),
+                }),
+                &cfg,
+            );
+            let got_n = agent.seed_history(turns.clone());
+            let mut refr = Ref {
+                pairs: Vec::new(),
+                pu: None,
+                pue: 0,
+                pa: None,
+                pae: 0,
+                orphans: 0,
+            };
+            let (want_hist, want_unanswered, want_orphans) = refr.run(&turns);
+            assert_eq!(agent.history, want_hist, "history turns={turns:?}");
+            assert_eq!(got_n, want_hist.len(), "return turns={turns:?}");
+            assert_eq!(agent.seeded_count, want_hist.len(), "seeded_count");
+            assert_eq!(agent.seeded_total, want_hist.len(), "seeded_total");
+            assert_eq!(agent.history_from_disk, !want_hist.is_empty(), "from_disk");
+            assert_eq!(
+                agent.seeded_dropped_unanswered, want_unanswered,
+                "unanswered turns={turns:?}"
+            );
+            assert_eq!(
+                agent.seeded_dropped_orphans, want_orphans,
+                "orphans turns={turns:?}"
+            );
+            if want_orphans > 0 {
+                orphan_cases += 1;
+            }
+            if want_unanswered > 0 {
+                unanswered_cases += 1;
+            }
+            if want_hist.len() == 6 {
+                capped_cases += 1;
+            }
+        }
+        assert!(orphan_cases > 50, "barely orphans: {orphan_cases}");
+        assert!(unanswered_cases > 50, "barely unanswered: {unanswered_cases}");
+        assert!(capped_cases > 20, "barely capped: {capped_cases}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn seed_history_pairs_turns_and_caps_at_six() {
         // Session resume: turns persisted by an earlier process must
         // re-enter agent history (paired user/assistant, bounded to

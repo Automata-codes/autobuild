@@ -14311,6 +14311,47 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/656 projects.
+- Seeded-history pairing gains a
+  differential fuzz net (test-only, no
+  production change): `seed_history`
+  pairing was hand-tested for a few
+  shapes but never cross-checked over
+  generated role sequences. Over 800
+  generated transcripts (random role
+  sequences including mixed-case and
+  whitespace-padded roles and ignored
+  roles, empty and oversized contents,
+  plus structured alternating transcripts
+  to exercise retention), `seed_history`
+  is compared against a reference model
+  of the documented semantics: same-role
+  accumulation with newline joins and
+  the 4000-char join compaction, pair
+  flush on the next user turn after a
+  reply, 2000-char per-turn pair
+  compaction, last-6 retention, and exact
+  orphan/unanswered disclosure counters
+  including the trailing-user-count
+  quirk. History contents, return value,
+  seeded counters and from-disk flag all
+  asserted. One generation correction
+  during development (purely random role
+  sequences never reached six pairs; a
+  quarter of generations biased to
+  alternating transcripts). Result:
+  clean — all 800 transcripts agreed.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-655 precedent). Suites: 684
+  default / 720 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 656 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/657 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
