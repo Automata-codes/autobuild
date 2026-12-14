@@ -1290,6 +1290,30 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn stat_file_birth_field() {
+        // Stat birth field (cycle 630): born_secs surfaces
+        // the entry birth time (the GNU stat %W field, 0
+        // when unknown) alongside accessed/changed, using
+        // the same entry_btime helper as the bnewer filter.
+        let dir = std::env::temp_dir().join(format!("ab-statbirth-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "x\n").unwrap();
+        let md = std::fs::symlink_metadata(dir.join("a.txt")).unwrap();
+        let expect = md
+            .created()
+            .ok()
+            .and_then(|t| t.duration_since(std::time::SystemTime::UNIX_EPOCH).ok())
+            .map(|d| d.as_secs())
+            .unwrap_or(0);
+        let info = stat_file(&dir, "a.txt").unwrap();
+        assert!(expect > 0, "fixture filesystem must expose birth time");
+        assert_eq!(info.born_secs, expect);
+        let text = format_stat(&info);
+        assert!(text.contains(&format!("born: {expect}")), "{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn stat_file_identity_fields() {
         // Stat identity fields (cycle 622): accessed and
         // changed times, owner uid/gid, inode, device and
@@ -1435,6 +1459,7 @@ pub struct StatInfo {
     pub modified_secs: u64,
     pub accessed_secs: u64,
     pub changed_secs: i64,
+    pub born_secs: u64,
     pub mode: u32,
     pub uid: u64,
     pub gid: u64,
@@ -1473,6 +1498,7 @@ pub fn stat_file(workspace: &Path, rel: &str) -> Result<StatInfo, ToolError> {
         .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
         .map(|d| d.as_secs())
         .unwrap_or(0);
+    let born_secs = entry_btime(&md).0;
     #[cfg(unix)]
     let (changed_secs, uid, gid, ino, dev, nlink) = {
         use std::os::unix::fs::MetadataExt as _;
@@ -1497,6 +1523,7 @@ pub fn stat_file(workspace: &Path, rel: &str) -> Result<StatInfo, ToolError> {
             mode,
             accessed_secs,
             changed_secs,
+            born_secs,
             uid,
             gid,
             ino,
@@ -1514,6 +1541,7 @@ pub fn stat_file(workspace: &Path, rel: &str) -> Result<StatInfo, ToolError> {
             mode,
             accessed_secs,
             changed_secs,
+            born_secs,
             uid,
             gid,
             ino,
@@ -1531,6 +1559,7 @@ pub fn stat_file(workspace: &Path, rel: &str) -> Result<StatInfo, ToolError> {
             mode,
             accessed_secs,
             changed_secs,
+            born_secs,
             uid,
             gid,
             ino,
@@ -1589,6 +1618,7 @@ pub fn stat_file(workspace: &Path, rel: &str) -> Result<StatInfo, ToolError> {
         mode,
         accessed_secs,
         changed_secs,
+        born_secs,
         uid,
         gid,
         ino,
@@ -2137,7 +2167,7 @@ pub fn list_mtime_marker(min_mtime: Option<u64>, max_mtime: Option<u64>, count: 
 /// counted), modified epoch seconds, and octal mode.
 pub fn format_stat(info: &StatInfo) -> String {
     format!(
-        "{}\ntype: {}\nsize: {}\nlines: {}\nmodified: {}\naccessed: {}\nchanged: {}\nmode: 0{:o}\nuid: {} gid: {}\ninode: {} dev: {}\nlinks: {}",
+        "{}\ntype: {}\nsize: {}\nlines: {}\nmodified: {}\naccessed: {}\nchanged: {}\nborn: {}\nmode: 0{:o}\nuid: {} gid: {}\ninode: {} dev: {}\nlinks: {}",
         info.path.display(),
         info.kind,
         info.size.map(|n| n.to_string()).unwrap_or_else(|| "-".to_string()),
@@ -2145,6 +2175,7 @@ pub fn format_stat(info: &StatInfo) -> String {
         info.modified_secs,
         info.accessed_secs,
         info.changed_secs,
+        info.born_secs,
         info.mode,
         info.uid,
         info.gid,

@@ -9078,6 +9078,21 @@
       "cost_usd": 0,
       "commit": "91d817c",
       "features": "list_files gains birth-time range filter: optional min_btime/max_btime (inclusive epoch-second bounds on the entry own birth time via entry_btime seconds, the epoch-form companion to cycle 628 bnewer with no direct find predicate) on agent+MCP list via invalid_u64_arg plus min_btime=<sec>/max_btime=<sec> tokens on the direct grammar (any order with existing list tokens, malformed values fail by name, inverted ranges refuse by name at the seam), applied after bnewer with a thirty-sixth exact count in list_files_capped_filtered and a shared list_btime_marker disclosure (born between/at-or-after/at-or-before wording). Schema properties, description, and /tools syntax updated. Tests list_btime_range_option, list_files_btime_argument, list_btime_tool, direct_list_btime_token RED->GREEN (targeted list suite 162 passed; fixtures recreate files until birth-second strictly advances because birth times cannot be set and second-boundary waits flaked under parallel load - stabilized across 3 reruns). Suites green: 658 default / 693 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 630,
+      "date": "2026-12-12",
+      "project": "Word-count CLI wc.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 84,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "6d814fb",
+      "features": "stat_file gains birth-time field: StatInfo gains born_secs from entry_btime (cycle 628 helper, seconds component; 0 when birth time is unavailable, matching GNU stat %W semantics) computed once in stat_file for all kinds, and format_stat renders a born line after changed. This completes the stat time quartet (modified/accessed/changed/born) mirroring the list time filters (mtime ranges and references cycles 581-629) and the GNU stat field set verified locally (%W birth epoch seconds, 0 if unknown; websearch returned no results this cycle). Test stat_file_birth_field RED->GREEN (targeted stat suite 7 passed; assertion against an independent created() read of the fixture). Suites green: 659 default / 694 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
