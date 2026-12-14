@@ -13823,6 +13823,31 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/643 projects.
+- Grep differential net extended to
+  byte-offset emission (test-only
+  extension of cycles 638-642, no
+  production change): default-mode
+  byte_offset hits (with and without
+  suppress_filename) cross-check against
+  an independent reference computing
+  line-start byte offsets cumulatively
+  over content-derived lines (byte
+  length plus newline per preceding
+  line) and trimmed line text. Result:
+  clean — all 4520 searches (3860 prior
+  modes + 660 byte-offset) agreed
+  exactly on sorted raw hit strings,
+  counts and no-truncation. Suites: 670
+  default / 705 http green (test
+  extended, counts unchanged); release
+  http build ok; mock oracles OK then
+  0/2. Dogfood cycle 643 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net
+  lands on suite evidence; dogfood must
+  be re-run once a valid key is restored
+  to /tmp/opencode/or_key.
+  Scorecard: 591/644 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

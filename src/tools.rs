@@ -6102,6 +6102,60 @@ mod tests {
                     checked += 1;
                 }
             }
+            // Byte-offset mode (cycle 643): default-mode hits
+            // carry the line-start byte offset; the
+            // suppress-filename variant drops the path.
+            for suppress in [false, true] {
+                for &nd in needles {
+                    let (hits, truncated, n) = grep_capped(
+                        &dir, nd, 100000, false, 0, false, false, false, 0, 0, 0,
+                        false, false, false, false, false, false, None, None,
+                        true, None, Vec::new(), suppress,
+                    )
+                    .unwrap();
+                    let mut want_raw: Vec<String> = Vec::new();
+                    for (rel, lines) in &files {
+                        if let Some(lines) = lines {
+                            let full = dir.join(rel).display().to_string();
+                            let mut offset = 0usize;
+                            for (i, line) in lines.iter().enumerate() {
+                                if line.contains(nd) {
+                                    if suppress {
+                                        want_raw.push(format!(
+                                            "{}:{}: {}",
+                                            i + 1,
+                                            offset,
+                                            line.trim()
+                                        ));
+                                    } else {
+                                        want_raw.push(format!(
+                                            "{full}:{}:{}: {}",
+                                            i + 1,
+                                            offset,
+                                            line.trim()
+                                        ));
+                                    }
+                                }
+                                offset += line.len() + 1;
+                            }
+                        }
+                    }
+                    let mut got: Vec<String> = hits
+                        .iter()
+                        .filter(|h| !h.starts_with('['))
+                        .cloned()
+                        .collect();
+                    got.sort();
+                    want_raw.sort();
+                    assert_eq!(
+                        got, want_raw,
+                        "byte_offset suppress={suppress} nd={nd:?}"
+                    );
+                    assert_eq!(n, want_raw.len(), "byte_offset count nd={nd:?}");
+                    assert!(!truncated, "byte_offset truncated nd={nd:?}");
+                    checked += 1;
+                }
+            }
         }
         assert!(checked >= 300, "checked only {checked}");
         assert!(total_matches > 100, "corpus barely matched: {total_matches}");
