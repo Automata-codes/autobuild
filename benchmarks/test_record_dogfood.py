@@ -10,8 +10,11 @@ intake must refuse not only wrong types but also terminal
 control characters (CWE-150 class) in text fields.
 """
 
+import contextlib
 import importlib.util
+import io
 import json
+import sys
 import unittest
 from pathlib import Path
 
@@ -406,6 +409,101 @@ class RenderPinTests(unittest.TestCase):
         self.assertIn("total tokens: 8,888,888", out)
         self.assertIn("total cost: $1234.57", out)
         self.assertIn("| 8,888,888 | 1234.57 |", out)
+
+
+class MainAddFlowTests(unittest.TestCase):
+    """main() --add flow pins (cycle 716): valid append
+    writes the JSON store (indent=2 + trailing newline) and
+    regenerates the published markdown; duplicate cycle,
+    malformed JSON argument, missing argument and
+    validate()-failing records refuse by name with the
+    store left byte-identical; a bare run regenerates the
+    markdown from the existing store."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="dogfood-main-"))
+        self.json_path = self.tmp / "dogfood.json"
+        self.md_path = self.tmp / "DOGFOOD.md"
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_main(self, argv):
+        from unittest import mock
+
+        with mock.patch.object(record_dogfood, "JSON_PATH", self.json_path), \
+             mock.patch.object(record_dogfood, "MD_PATH", self.md_path), \
+             mock.patch.object(record_dogfood, "ROOT", self.tmp), \
+             mock.patch.object(sys, "argv", ["record_dogfood.py"] + argv):
+            return record_dogfood.main()
+
+    def seed_store(self, records):
+        self.json_path.write_text(
+            json.dumps({"records": records}, indent=2) + "\n",
+            encoding="utf-8")
+
+    def test_valid_add_appends_and_regenerates(self):
+        rec = valid_record()
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = self.run_main(["--add", json.dumps(rec)])
+        self.assertEqual(rc, 0)
+        self.assertIn("appended cycle 631", buf.getvalue())
+        stored = json.loads(self.json_path.read_text(encoding="utf-8"))
+        self.assertEqual(stored["records"], [rec])
+        raw = self.json_path.read_text(encoding="utf-8")
+        self.assertTrue(raw.endswith("\n"))
+        self.assertIn('\n  "', raw)  # indent=2 formatting
+        md = self.md_path.read_text(encoding="utf-8")
+        self.assertIn("Mutation net fixture", md)
+        self.assertIn("**1**", md)
+
+    def test_duplicate_cycle_refused_store_unchanged(self):
+        self.seed_store([valid_record()])
+        before = self.json_path.read_bytes()
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(["--add", json.dumps(valid_record())])
+        self.assertIn("duplicate cycle 631", str(cm.exception))
+        self.assertEqual(self.json_path.read_bytes(), before)
+
+    def test_malformed_and_missing_argument_refused(self):
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(["--add", "{not json"])
+        self.assertIn("not valid JSON", str(cm.exception))
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(["--add"])
+        self.assertIn("--add needs", str(cm.exception))
+        self.assertFalse(self.json_path.exists())
+
+    def test_invalid_record_refused_store_unchanged(self):
+        self.seed_store([])
+        before = self.json_path.read_bytes()
+        bad = valid_record()
+        bad["result"] = "maybe"
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(["--add", json.dumps(bad)])
+        self.assertIn("result must be pass|fail", str(cm.exception))
+        self.assertEqual(self.json_path.read_bytes(), before)
+        # Non-object JSON argument refuses through validate.
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(["--add", "[1, 2]"])
+        self.assertIn("missing keys", str(cm.exception))
+        self.assertEqual(self.json_path.read_bytes(), before)
+
+    def test_bare_run_regenerates_markdown(self):
+        rec = valid_record()
+        self.seed_store([rec])
+        buf = io.StringIO()
+        with contextlib.redirect_stdout(buf):
+            rc = self.run_main([])
+        self.assertEqual(rc, 0)
+        self.assertIn("(1 records)", buf.getvalue())
+        self.assertIn("Mutation net fixture",
+                      self.md_path.read_text(encoding="utf-8"))
 
 
 if __name__ == "__main__":
