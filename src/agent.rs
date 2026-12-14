@@ -8021,6 +8021,101 @@ mod tests {
     }
 
     #[test]
+    fn argument_keys_survives_mutation_fuzz_and_generation() {
+        // Stress net (cycle 604): argument_keys drives the
+        // closed-schema unknown-argument rejection, so its
+        // depth tracking must be exact on generated valid
+        // objects (nested same-name keys, escapes, unicode)
+        // and panic-free on mutated garbage.
+        let mut state: u64 = 0xA076_1D64_78BD_642F;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        fn esc(s: &str) -> String {
+            let mut out = String::from("\"");
+            for c in s.chars() {
+                match c {
+                    '"' => out.push_str("\\\""),
+                    '\\' => out.push_str("\\\\"),
+                    '\n' => out.push_str("\\n"),
+                    '\r' => out.push_str("\\r"),
+                    '\t' => out.push_str("\\t"),
+                    c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                    c => out.push(c),
+                }
+            }
+            out.push('"');
+            out
+        }
+        fn gen_value(next: &mut dyn FnMut() -> u64, depth: usize) -> String {
+            let frags = [
+                "plain",
+                "with \"quotes\" and \\backslash\\",
+                "braces {nested: [1,2]} inside",
+                "café \u{4e2d}\u{6587}",
+                "emoji \u{1f600}",
+                "tab\tnewline\n",
+                "",
+                "0123",
+            ];
+            match next() % if depth >= 3 { 4 } else { 6 } {
+                0 => esc(frags[(next() as usize) % frags.len()]),
+                1 => format!("{}", (next() % 200000) as i64 - 100000),
+                2 => format!("{}.{}", next() % 1000, next() % 1000),
+                3 => ["true", "false", "null"][(next() % 3) as usize].to_string(),
+                4 => {
+                    let n = next() % 4;
+                    let items: Vec<String> = (0..n).map(|_| gen_value(next, depth + 1)).collect();
+                    format!("[{}]", items.join(","))
+                }
+                _ => {
+                    let (_, text) = gen_object(next, depth + 1);
+                    text
+                }
+            }
+        }
+        fn gen_object(
+            next: &mut dyn FnMut() -> u64,
+            depth: usize,
+        ) -> (Vec<String>, String) {
+            let pool = [
+                "path", "mode", "user", "limit", "recursive", "content", "nested",
+                "café", "with space", "quo\"te", "back\\slash", "emoji\u{1f600}key",
+            ];
+            let n = (next() % 5) as usize;
+            let mut keys = Vec::new();
+            let mut pairs = Vec::new();
+            for _ in 0..n {
+                let k = pool[(next() as usize) % pool.len()].to_string();
+                keys.push(k.clone());
+                pairs.push(format!("{}:{}", esc(&k), gen_value(next, depth)));
+            }
+            (keys, format!("{{{}}}", pairs.join(",")))
+        }
+        for _ in 0..1500 {
+            let (expected, text) = gen_object(&mut next, 0);
+            assert_eq!(
+                argument_keys(&text),
+                expected,
+                "top-level keys mismatch on generated object: {text}"
+            );
+        }
+        let alphabet: &[u8] = b"{}[]\",:0123456789truefalsn\\u :\xc3\xa9";
+        for _ in 0..3000 {
+            let mut bytes: Vec<u8> = Vec::new();
+            for _ in 0..(next() % 80) {
+                bytes.push(alphabet[(next() as usize) % alphabet.len()]);
+            }
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            let _ = argument_keys(&text);
+            let _ = unknown_argument(&text, &["path", "limit"]);
+        }
+    }
+
+    #[test]
     fn unknown_argument_is_rejected_not_ignored() {
         // Closed schemas (cycle 412) are only half the contract:
         // a typo'd optional/unknown argument (`limt`) silently

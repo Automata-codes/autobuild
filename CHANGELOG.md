@@ -12369,6 +12369,32 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/604 projects.
+- Argument-keys parser gains a
+  generation+mutation stress net:
+  `argument_keys` drives closed-schema
+  unknown-argument rejection, so its
+  depth tracking is now property-tested —
+  1500 randomly generated valid JSON
+  objects (nested same-name keys,
+  escapes, unicode/astral keys, arrays)
+  must reproduce the generator's tracked
+  top-level keys exactly, and 3000
+  mutated garbage inputs must never panic
+  across `argument_keys`/
+  `unknown_argument`. No bug found (net
+  green first run, kept as regression
+  protection for the schema-enforcement
+  seam). Test
+  `argument_keys_survives_mutation_fuzz_and_generation`.
+  Suites: 581 default / 615 http green;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 604 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): code
+  lands on fuzz+suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/605 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
