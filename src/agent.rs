@@ -431,8 +431,10 @@ impl<'a> Agent<'a> {
         let mut list_newer_err: Option<String> = None;
         let mut list_user: Option<u64> = None;
         let mut list_user_err: Option<String> = None;
+        let mut list_group: Option<u64> = None;
+        let mut list_group_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..30 {
+        for _ in 0..32 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -851,6 +853,28 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_group.is_none() && list_group_err.is_none() {
+                if let Some(v) = last.strip_prefix("group=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    if !v.is_empty() && v.len() <= 19 && v.chars().all(|c| c.is_ascii_digit()) {
+                        list_group = v.parse::<u64>().ok();
+                        if list_group.is_none() {
+                            list_group_err = Some(format!(
+                                "invalid group value {v:?} (expected group=<gid>)"
+                            ));
+                        }
+                    } else {
+                        list_group_err = Some(format!(
+                            "invalid group value {v:?} (expected group=<gid>)"
+                        ));
+                    }
+                    continue;
+                }
+            }
             break;
         }
         let list_path_rest = list_path_part.filter(|r| {
@@ -906,6 +930,8 @@ impl<'a> Agent<'a> {
             || list_newer_err.is_some()
             || list_user.is_some()
             || list_user_err.is_some()
+            || list_group.is_some()
+            || list_group_err.is_some()
             || trimmed == "list"
             || trimmed.starts_with("what files")
             || ((first_word == "list" || first_word == "ls")
@@ -1030,6 +1056,8 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_user_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_group_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else {
                     match &list_path_rest {
                         None => Ok(ws.to_path_buf()),
@@ -1038,9 +1066,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -1150,6 +1178,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_user_marker(list_user, user_skipped)
+                        ));
+                    }
+                    if group_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_group_marker(list_group, group_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -3042,7 +3076,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -3193,6 +3227,12 @@ impl<'a> Agent<'a> {
                         "user",
                         "{\"user\":1000}",
                     )?;
+                    let group = invalid_u64_arg(
+                        args,
+                        "list_files",
+                        "group",
+                        "{\"group\":1000}",
+                    )?;
                     let list_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
                     let depth_opt = if let Some(d) = depth {
@@ -3202,7 +3242,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -3226,6 +3266,7 @@ impl<'a> Agent<'a> {
                             mode_all,
                             newer_than.as_deref(),
                             user,
+                            group,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -3331,6 +3372,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_user_marker(user, user_skipped)
+                        ));
+                    }
+                    if group_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_group_marker(group, group_skipped)
                         ));
                     }
                     Ok(body)
@@ -11270,6 +11317,41 @@ mod tests {
     }
 
     #[test]
+    fn list_files_group_argument() {
+        // Group-ownership listing (cycle 606): group keeps
+        // entries owned by the gid with disclosure;
+        // wrong-typed values refuse by name.
+        use std::os::unix::fs::MetadataExt;
+        let dir = std::env::temp_dir().join(format!("ab-listgroupagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        std::fs::write(dir.join("sub/inner.txt"), "x").unwrap();
+        let own = std::fs::symlink_metadata(dir.join("a.txt")).unwrap().gid();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(&format!(r#"{{"group":{own}}}"#)), true, &mut cache);
+        assert!(out.contains("a.txt") && out.contains("inner.txt"), "group kept missing:\n{out}");
+        let out = agent.execute_tool(&call(&format!(r#"{{"group":{}}}"#, own + 1)), true, &mut cache);
+        assert!(!out.contains("a.txt"), "group leaked other-owned:\n{out}");
+        assert!(out.contains("not owned by gid"), "group exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"group":"1000"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: group"), "wrong-type group not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_reverse_argument() {
         // Reverse-order listing (cycle 571): reverse=true
         // flips the sorted order for any sort key (the ls -r
@@ -14535,6 +14617,40 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("user"),
             "direct user=x summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_group_token() {
+        // Direct-grammar group parity for list (cycle 606):
+        // trailing group=<gid> scopes by ownership;
+        // malformed values fail by name.
+        use std::os::unix::fs::MetadataExt;
+        let dir = std::env::temp_dir().join(format!("ab-listdirectgroup-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        let own = std::fs::symlink_metadata(dir.join("a.txt")).unwrap().gid();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run(&format!("list group={own}"), true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("a.txt"), "direct group kept missing:\n{out}");
+        let r = agent.run(&format!("list group={}", own + 1), true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(!out.contains("a.txt"), "direct group leaked other-owned:\n{out}");
+        assert!(out.contains("not owned by gid"), "direct group exclusion undisclosed:\n{out}");
+        let r = agent.run("list group=x", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("group"),
+            "direct group=x summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

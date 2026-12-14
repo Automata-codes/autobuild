@@ -8718,6 +8718,21 @@
       "cost_usd": 0,
       "commit": "e3b82a5",
       "features": "Shell timeout stress net proves the group kill (cycle 605): run_shell_timeout_kills_term_ignoring_group adds the SIGTERM-ignoring case to the timeout suite - a trap \"\" TERM tree with a nested grandchild that would write a marker at 2s must still die at the 1s timeout via the process-group SIGKILL, return promptly, and preserve partial stdout. No bug found (kill path is already direct libc SIGKILL to -pgid, cycle 144); kept as regression protection for the shell-timeout seam, closing the backlog stress item for shell timeouts (provider parsing 600, compaction 602, session extraction 603, argument keys 604). Suites green: 582 default / 616 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on stress+suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 606,
+      "date": "2026-12-12",
+      "project": "ISO 8601 timestamp converter ts.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 86,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "7b3053b",
+      "features": "list_files gains group-ownership filter: optional group (gid equality, the find -group sense) on agent+MCP list via invalid_u64_arg plus trailing group=<gid> token on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after user with a nineteenth exact count in list_files_capped_filtered and a shared list_group_marker disclosure; gid from the entry own symlink_metadata (unreadable metadata counts as non-matching) - completing the ownership pair with cycle 601 user. Schema property, description, and /tools syntax updated. Tests list_group_option, list_files_group_argument, list_group_tool, direct_list_group_token RED->GREEN (several compile-iteration fixes from scripted arity updates). Suites green: 586 default / 621 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

@@ -12419,6 +12419,42 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/606 projects.
+- `list_files` gains group-ownership
+  filter: mapped from `find -group` (GNU
+  findutils manual via the configured
+  websearch; verified locally: own-gid
+  matches all fixtures, gid 0 none).
+  Agent and MCP list now accept `group`
+  (gid equality via `invalid_u64_arg`)
+  and the direct grammar a trailing
+  `group=<gid>` token (any order with the
+  existing list tokens; malformed values
+  fail by name): entries owned by another
+  gid are skipped after `user` with a
+  nineteenth exact count in
+  `list_files_capped_filtered` and a
+  shared `list_group_marker` disclosure;
+  gid comes from the entry's own
+  `symlink_metadata` (unreadable metadata
+  counts as non-matching) — completing
+  the ownership pair with cycle 601.
+  Schema property, description, and
+  `/tools` syntax updated. Tests
+  `list_group_option`,
+  `list_files_group_argument`,
+  `list_group_tool`, and
+  `direct_list_group_token` RED->GREEN
+  (several compile-iteration fixes from
+  scripted arity updates). Suites: 586
+  default / 621 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 606 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): code lands on
+  unit-suite evidence; dogfood must be
+  re-run once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/607 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
