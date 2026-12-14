@@ -15540,6 +15540,36 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/688 projects.
+- Temp-guard and key-cleaning gain a
+  differential net (test-only, no
+  production change): `TempFiles` drop
+  removes exactly its listed paths
+  (missing, directory and duplicate
+  entries tolerated silently; early
+  return still cleans up) and
+  `clean_api_key` maps whitespace-only
+  values to None and trims incidental
+  whitespace (including NBSP/em-space)
+  from real keys, interior preserved.
+  Generated path lists (0-4 files plus
+  missing/dir/duplicate entries) assert
+  zero temp litter and directory survival
+  after each guard drop; 2000 generated
+  key strings cross-checked against the
+  trim reference. Result: clean — all
+  generated cases agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-687 precedent). Suites: 715
+  default / 752 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 688 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/689 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

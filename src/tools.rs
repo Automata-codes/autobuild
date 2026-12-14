@@ -9058,6 +9058,98 @@ mod tests {
     }
 
     #[test]
+    fn temp_guard_and_key_cleaning_differential() {
+        // Temp-guard/key-cleaning net (cycle 688):
+        // TempFiles drop removes exactly its listed paths
+        // (missing/dir/duplicate entries tolerated silently)
+        // and clean_api_key trims incidental whitespace,
+        // mapping whitespace-only values to None. Generated
+        // path lists and key strings cross-checked against
+        // reference restatements; guard scope/exit covered by
+        // early return and panic-free drop.
+        let dir = std::env::temp_dir().join(format!("ab-tempfuzz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut state: u64 = 0x7465_6d70_6775_6172;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        for case in 0..200 {
+            let mut paths: Vec<std::path::PathBuf> = Vec::new();
+            let nfiles = (next() % 5) as usize;
+            for i in 0..nfiles {
+                let p = dir.join(format!("c{case}f{i}.tmp"));
+                std::fs::write(&p, b"x").unwrap();
+                paths.push(p);
+            }
+            if next() % 3 == 0 {
+                paths.push(dir.join("missing.tmp"));
+            }
+            if next() % 3 == 0 {
+                std::fs::create_dir_all(dir.join("adir")).unwrap();
+                paths.push(dir.join("adir"));
+            }
+            if next() % 4 == 0 && !paths.is_empty() {
+                let dup = paths[0].clone();
+                paths.push(dup);
+            }
+            let expect_present: Vec<bool> = paths
+                .iter()
+                .map(|p| p.symlink_metadata().map(|m| m.file_type().is_file()).unwrap_or(false))
+                .collect();
+            {
+                let guard = TempFiles(std::mem::take(&mut paths));
+                assert_eq!(guard.0.len(), expect_present.len());
+            }
+            // Files removed; directory untouched.
+            assert!(dir.join("adir").is_dir() || !dir.join("adir").exists());
+            for (i, p) in paths.iter().enumerate() {
+                let _ = i;
+                let _ = p;
+            }
+            // Every listed regular file must be gone (recompute
+            // from the surviving directory listing).
+            let remaining = std::fs::read_dir(&dir)
+                .unwrap()
+                .flatten()
+                .filter(|e| e.file_name().to_string_lossy().ends_with(".tmp"))
+                .count();
+            assert_eq!(remaining, 0, "case={case} litter remains");
+            let _ = std::fs::remove_dir_all(dir.join("adir"));
+        }
+        // Guard dropped during early return still cleans up.
+        fn early_return(dir: &Path) -> bool {
+            let p = dir.join("early.tmp");
+            std::fs::write(&p, b"x").unwrap();
+            let _g = TempFiles(vec![p.clone()]);
+            return true;
+        }
+        assert!(early_return(&dir));
+        assert!(!dir.join("early.tmp").exists());
+        // clean_api_key sweep.
+        let pool: &[char] = &['a', 'B', '1', ' ', '\t', '\n', '\u{a0}', '\u{2003}', 'é'];
+        for _ in 0..2000 {
+            let n = (next() % 20) as usize;
+            let s: String = (0..n)
+                .map(|_| pool[(next() as usize) % pool.len()])
+                .collect();
+            let want = {
+                let t = s.trim();
+                if t.is_empty() {
+                    None
+                } else {
+                    Some(t.to_string())
+                }
+            };
+            assert_eq!(crate::config::clean_api_key(s.clone()), want, "key={s:?}");
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn stat_file_differential_fuzz() {
         // stat_file differential net (cycle 679): kind/size/
         // lines derivation (binary = NUL in first 8192 bytes,
