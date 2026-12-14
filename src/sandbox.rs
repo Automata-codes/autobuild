@@ -83,6 +83,131 @@ pub fn looks_binary(bytes: &[u8]) -> bool {
 mod tests {
     use super::*;
 
+    #[cfg(unix)]
+    #[test]
+    fn resolve_inside_differential_fuzz() {
+        // Path-jail differential net (cycle 651): generated
+        // path strings over a generated tree (symlinks to
+        // outside, relative escapes, inside aliases, a
+        // symlink chain that leaves and re-enters, dangling
+        // links, a self-loop) are classified by an
+        // independent model of the documented semantics:
+        // absolute paths and any ParentDir component refuse;
+        // otherwise the longest existing ancestor of the
+        // lexical candidate must canonicalize inside the
+        // canonical workspace. Ok results must also equal
+        // the exact lexical join of the normal segments.
+        let base = std::env::temp_dir().join(format!("ab-jailfuzz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let ws = base.join("ws");
+        let outside = base.join("outside");
+        std::fs::create_dir_all(ws.join("a/b")).unwrap();
+        std::fs::create_dir_all(&outside).unwrap();
+        std::fs::write(ws.join("a/file.txt"), "x").unwrap();
+        std::fs::write(ws.join("a/b/deep.txt"), "x").unwrap();
+        std::fs::write(outside.join("secret.txt"), "SECRET").unwrap();
+        let link = |target: &Path, at: PathBuf| std::os::unix::fs::symlink(target, at).unwrap();
+        link(&outside, ws.join("link_out"));
+        link(&outside.join("secret.txt"), ws.join("link_out_file"));
+        link(Path::new("../../outside"), ws.join("a/link_rel_out"));
+        link(Path::new("a"), ws.join("link_in"));
+        link(Path::new("file.txt"), ws.join("a/link_in_file"));
+        link(&ws.join("a/b"), ws.join("a/link_abs_in"));
+        link(Path::new("nowhere-missing"), ws.join("dangling"));
+        link(Path::new("loop"), ws.join("loop"));
+        // Leaves the jail and re-enters it: final canonical
+        // containment decides (pinned semantics).
+        link(&ws.join("a"), outside.join("link_back"));
+        let ws_canon = std::fs::canonicalize(&ws).unwrap();
+        fn model(ws: &Path, ws_canon: &Path, rel: &str) -> Option<PathBuf> {
+            if rel.starts_with('/') {
+                return None;
+            }
+            let mut segs: Vec<String> = Vec::new();
+            for seg in rel.split('/') {
+                if seg.is_empty() || seg == "." {
+                    continue;
+                }
+                if seg == ".." {
+                    return None;
+                }
+                segs.push(seg.to_string());
+            }
+            let mut candidate = ws.to_path_buf();
+            for s in &segs {
+                candidate.push(s);
+            }
+            for len in (0..=segs.len()).rev() {
+                let mut prefix = ws.to_path_buf();
+                for s in &segs[..len] {
+                    prefix.push(s);
+                }
+                if let Ok(canon) = std::fs::canonicalize(&prefix) {
+                    return if canon.starts_with(ws_canon) {
+                        Some(candidate)
+                    } else {
+                        None
+                    };
+                }
+            }
+            Some(candidate)
+        }
+        let mut state: u64 = 0x6a61_696c_6675_7a7a;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let pool = [
+            "a", "b", "file.txt", "deep.txt", "secret.txt", "link_out",
+            "link_out_file", "link_rel_out", "link_in", "link_in_file",
+            "link_abs_in", "link_back", "dangling", "loop", "..", ".", "",
+            "new.txt",
+        ];
+        let mut ok_cases = 0usize;
+        let mut err_cases = 0usize;
+        for _ in 0..2000 {
+            let nseg = 1 + (next() % 4) as usize;
+            let mut rel = String::new();
+            for _ in 0..nseg {
+                if !rel.is_empty() {
+                    rel.push('/');
+                }
+                rel.push_str(pool[(next() as usize) % pool.len()]);
+            }
+            let roll = next() % 20;
+            if roll == 0 {
+                rel = format!("/{rel}");
+            } else if roll == 1 {
+                rel = format!("{}/{rel}", ws.display());
+            }
+            let want = model(&ws, &ws_canon, &rel);
+            let got = resolve_inside(&ws, &rel);
+            match (want, got) {
+                (Some(w), Ok(g)) => {
+                    ok_cases += 1;
+                    assert_eq!(g, w, "path mismatch rel={rel:?}");
+                    assert!(g.starts_with(&ws), "escape rel={rel:?} -> {g:?}");
+                }
+                (None, Err(_)) => err_cases += 1,
+                (w, g) => panic!("classification rel={rel:?} want_ok={} got={g:?}", w.is_some()),
+            }
+        }
+        assert!(ok_cases > 200, "barely ok: {ok_cases}");
+        assert!(err_cases > 200, "barely err: {err_cases}");
+        // Nonexistent workspace: lexical fallback (documented):
+        // relative normal paths resolve, escapes still refuse.
+        let ghost = base.join("no-such-ws");
+        assert_eq!(
+            resolve_inside(&ghost, "a/b.txt").unwrap(),
+            ghost.join("a/b.txt")
+        );
+        assert!(resolve_inside(&ghost, "../x").is_err());
+        assert!(resolve_inside(&ghost, "/abs").is_err());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
     #[test]
     fn rejects_escapes() {
         let ws = Path::new("/tmp/ws");

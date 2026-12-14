@@ -14099,6 +14099,47 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/651 projects.
+- Path jail gains a differential fuzz
+  net (test-only, no production change;
+  unix-gated for symlinks): existing
+  jail tests covered hand-picked escapes
+  and one direct symlink-out, but not
+  generated trees or path shapes. Over
+  2000 generated path strings (segments
+  including dotdot, dot, empty, symlinks,
+  files, new names; leading-slash and
+  absolute-inside-workspace forms)
+  against a generated tree (absolute and
+  relative symlink escapes, inside
+  aliases absolute and relative, a chain
+  that leaves the jail and re-enters via
+  an outside link back inside as pinned
+  final-canonical-containment semantics,
+  dangling link, self-loop),
+  `resolve_inside` is cross-checked
+  against an independent model of the
+  documented semantics (absolute or any
+  ParentDir refuses; otherwise the
+  longest existing ancestor of the
+  lexical candidate must canonicalize
+  inside the canonical workspace),
+  asserting exact classification and
+  exact lexical join on Ok plus lexical
+  containment. Nonexistent-workspace
+  lexical fallback pinned separately.
+  Result: clean — all 2000 cases agreed.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-650 precedent). Suites: 679
+  default / 715 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 651 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/652 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
