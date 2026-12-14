@@ -16257,6 +16257,43 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/709 projects.
+- Bench-runner redact/strip_controls
+  gain a differential fuzz net
+  (benchmarks test-only, no production
+  change): redact() (duplicated verbatim
+  in run_bench.py and run_official.py)
+  replaces every env API-key occurrence
+  with *** and passes text through when
+  unset/empty; strip_controls() drops
+  every Cc char except newline/tab
+  before checker output reaches the
+  operator console (CWE-150). Pinned:
+  full Cc sweep (every Unicode Cc
+  codepoint in a probe string: dropped
+  except LF/TAB), non-Cc passthrough
+  including Cf bidi/astral/emoji
+  (strip_controls is not a bidi guard —
+  that refusal lives in record intake),
+  randomized oracle agreement +
+  idempotence over 800 strings, exact
+  ESC-sequence residue ([31mred[0m),
+  redact unset/empty passthrough,
+  multiple/overlapping occurrences (aa
+  on aaaaa gives ******a),
+  regex-metachar key literalness,
+  unicode key, and 500 randomized
+  agreement cases between the duplicated
+  copies with no key surviving. One
+  syntax-typo fix in the new test loop
+  line. Bench suites: 103 tests OK (was
+  101); mock oracles OK then 0/2.
+  Dogfood cycle 709 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/710 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

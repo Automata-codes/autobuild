@@ -635,5 +635,110 @@ class PerfParseTests(unittest.TestCase):
                                  f"parsers disagree on {k}: {mutated!r}")
 
 
+class RedactStripControlTests(unittest.TestCase):
+    """redact()/strip_controls() net (cycle 709): the bench
+    runners print agent-controlled checker output to the
+    operator console and store redacted tails in records.
+    redact() (duplicated verbatim in run_bench/run_official)
+    must replace every occurrence of the env API key with
+    *** and pass text through untouched when the key is
+    unset/empty; strip_controls() must drop every Cc char
+    except newline/tab (CWE-150 console-injection guard)
+    while keeping all other categories incl. Cf bidi."""
+
+    def test_strip_controls_cc_sweep_and_oracle(self):
+        import random
+        import unicodedata
+
+        def oracle(text):
+            return "".join(
+                c for c in text
+                if c in "\n\t" or unicodedata.category(c) != "Cc")
+
+        sc = run_bench.strip_controls
+        # Every Cc codepoint: dropped except \n and \t.
+        cc_cps = [cp for cp in range(0x110000)
+                  if unicodedata.category(chr(cp)) == "Cc"]
+        self.assertTrue(cc_cps)
+        for cp in cc_cps:
+            ch = chr(cp)
+            got = sc(f"a{ch}b")
+            want = f"a{ch}b" if ch in "\n\t" else "ab"
+            self.assertEqual(got, want, f"U+{cp:04X}")
+        # Non-Cc categories pass through untouched (incl. Cf
+        # bidi controls - strip_controls is not a bidi guard;
+        # that refusal lives in record intake).
+        for sample in ["héllo", "𝄞 astral", "embed\u2066x",
+                       "line\u2028sep", "zwsp\u200bb", "emoji 🎉"]:
+            self.assertEqual(sc(sample), sample, repr(sample))
+        self.assertEqual(sc(""), "")
+        self.assertEqual(sc("\x1b[31mred\x1b[0m"), "[31mred[0m")
+        # Randomized oracle agreement + idempotence.
+        rng = random.Random(709709)
+        pool = ([chr(cp) for cp in range(0x20)]
+                + [chr(cp) for cp in range(0x7f, 0xa0)]
+                + list("ab \n\té") + ["𝄞", "\u202e", "\u2066", "🎉"])
+        for _ in range(800):
+            text = "".join(rng.choice(pool) for _ in range(rng.randrange(0, 30)))
+            self.assertEqual(sc(text), oracle(text), repr(text))
+            self.assertEqual(sc(sc(text)), sc(text), "idempotent")
+
+    def test_redact_key_semantics_and_module_agreement(self):
+        import os
+        import random
+        from unittest import mock
+
+        def both(text):
+            return (run_bench.redact(text), run_official.redact(text))
+
+        # Unset and empty key: passthrough in both modules.
+        with mock.patch.dict(os.environ, {}, clear=True):
+            for text in ["anything", "", "sk-fake-looking-123"]:
+                a, b = both(text)
+                self.assertEqual(a, text)
+                self.assertEqual(b, text)
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": ""}):
+            a, b = both("anything")
+            self.assertEqual((a, b), ("anything", "anything"))
+        # Present key: every occurrence replaced, both modules.
+        key = "s3cr3t-value"
+        cases = {
+            f"pre {key} post": "pre *** post",
+            f"{key}{key}": "******",
+            key: "***",
+            "no key here": "no key here",
+            "": "",
+            f"{key[:4]}partial": f"{key[:4]}partial",
+        }
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": key}):
+            for text, want in cases.items():
+                a, b = both(text)
+                self.assertEqual(a, want, repr(text))
+                self.assertEqual(b, want, repr(text))
+        # Overlapping occurrences: str.replace is
+        # left-to-right non-overlapping - pin the semantics.
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": "aa"}):
+            a, b = both("aaaaa")
+            self.assertEqual(a, "******a")
+            self.assertEqual(b, "******a")
+            self.assertEqual(run_bench.redact("aaa"), "***a")
+        # Regex metacharacters in the key are literal.
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": "a.b*c"}):
+            self.assertEqual(run_bench.redact("xa.b*cya.bxc"), "x***ya.bxc")
+            self.assertEqual(run_official.redact("xa.b*cya.bxc"), "x***ya.bxc")
+        # Unicode key.
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": "këy🎉"}):
+            self.assertEqual(run_bench.redact("a këy🎉 b"), "a *** b")
+        # Randomized agreement between the duplicated copies.
+        rng = random.Random(709710)
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": "K3Y"}):
+            alphabet = list("ab K3Yxyz")
+            for _ in range(500):
+                text = "".join(rng.choice(alphabet) for _ in range(rng.randrange(0, 40)))
+                self.assertEqual(run_bench.redact(text),
+                                 run_official.redact(text), repr(text))
+                self.assertNotIn("K3Y", run_bench.redact(text))
+
+
 if __name__ == "__main__":
     unittest.main()
