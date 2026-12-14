@@ -20335,6 +20335,106 @@ mod tests {
     }
 
     #[test]
+    fn checklist_helpers_differential_fuzz() {
+        // Checklist-counter differential net (cycle 681):
+        // unchecked_checklist_items / first_unchecked_checklist_item
+        // (trim_start then exact "- [ ]" prefix; first item
+        // text trimmed) feed load_notes counts and the doctor
+        // next-item line. Generated texts (indentation incl.
+        // tabs/NBSP, near-miss checkboxes, empty items,
+        // unicode) are cross-checked against char-level
+        // reference scanners.
+        fn trim_start_idx(s: &str) -> usize {
+            for (i, c) in s.char_indices() {
+                if !c.is_whitespace() {
+                    return i;
+                }
+            }
+            s.len()
+        }
+        fn unchecked_ref(text: &str) -> usize {
+            text.lines()
+                .filter(|l| l[trim_start_idx(l)..].starts_with("- [ ]"))
+                .count()
+        }
+        fn first_ref(text: &str) -> Option<String> {
+            for line in text.lines() {
+                let rest = &line[trim_start_idx(line)..];
+                if let Some(after) = rest.strip_prefix("- [ ]") {
+                    return Some(after.trim().to_string());
+                }
+            }
+            None
+        }
+        let mut state: u64 = 0x6368_6563_6b6c_6973;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let line_pool = [
+            "- [ ] task one",
+            "- [x] done thing",
+            "  - [ ] indented task",
+            "\t- [ ] tab task",
+            "\u{a0}- [ ] nbsp task",
+            "- [ ]",
+            "- [ ]x",
+            "- [ ]  spaced rest  ",
+            "- [",
+            "- [] empty brackets",
+            "- [ ] first é𝄞 task",
+            "plain text - [ ] not at start",
+            "",
+            "- [ ] second task",
+            "   ",
+            "- [X] capital x done",
+            "- [ ]trailing glued",
+        ];
+        let mut with_items = 0usize;
+        let mut with_first = 0usize;
+        for _ in 0..2500 {
+            let n = (next() % 10) as usize;
+            let mut text = String::new();
+            for i in 0..n {
+                if i > 0 {
+                    text.push('\n');
+                }
+                text.push_str(line_pool[(next() as usize) % line_pool.len()]);
+            }
+            if next() % 3 == 0 {
+                text.push('\n');
+            }
+            assert_eq!(
+                unchecked_checklist_items(&text),
+                unchecked_ref(&text),
+                "count text={text:?}"
+            );
+            assert_eq!(
+                first_unchecked_checklist_item(&text),
+                first_ref(&text),
+                "first text={text:?}"
+            );
+            if unchecked_ref(&text) > 0 {
+                with_items += 1;
+            }
+            if first_ref(&text).is_some() {
+                with_first += 1;
+            }
+        }
+        assert!(with_items > 1000, "barely items: {with_items}");
+        assert!(with_first > 1000, "barely first: {with_first}");
+        // Pinned edges.
+        assert_eq!(unchecked_checklist_items("- [ ]x"), 1);
+        assert_eq!(first_unchecked_checklist_item("- [ ]x"), Some("x".to_string()));
+        assert_eq!(first_unchecked_checklist_item("- [ ]"), Some(String::new()));
+        assert_eq!(unchecked_checklist_items(""), 0);
+        assert_eq!(first_unchecked_checklist_item(""), None);
+        assert_eq!(unchecked_checklist_items("- [x] done\n - [ ] later"), 1);
+    }
+
+    #[test]
     fn lessons_path_resolution_differential_fuzz() {
         // Lessons-path differential net (cycle 669):
         // resolve_lessons_path trust branching (trusted:

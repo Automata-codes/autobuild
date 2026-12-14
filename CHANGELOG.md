@@ -15296,6 +15296,36 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/681 projects.
+- Checklist counters gain a differential
+  fuzz net (test-only, no production
+  change): `unchecked_checklist_items`
+  and `first_unchecked_checklist_item`
+  (trim_start then exact unchecked-box
+  prefix, first item text trimmed) feed
+  load_notes counts and the doctor
+  next-item line shared with the finish
+  gate. Over 2500 generated texts
+  (indentation including tabs and NBSP,
+  near-miss checkbox shapes, empty/glued
+  items, unicode) both helpers are
+  cross-checked against char-level
+  reference scanners. Entry-time
+  MetadataExt passthrough helpers were
+  inspected and deliberately not netted
+  (tautological restatement). Result:
+  clean — all generated cases agreed.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-680 precedent). Suites: 708
+  default / 745 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 681 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/682 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
