@@ -1335,6 +1335,129 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn read_windows_differential_fuzz() {
+        // Read-window differential net (cycle 636): the
+        // streaming char/line/tail windows in
+        // read_window_capped are cross-checked against an
+        // independent whole-content reference model over
+        // generated valid-UTF-8 contents (unicode incl.
+        // astral chars, missing trailing newline, empty
+        // files, one >8KiB line straddling chunk fills).
+        // Malformed UTF-8 is excluded: the streaming decoder
+        // documents approximate boundaries there by design.
+        fn total_lines(chars: &[char]) -> usize {
+            if chars.is_empty() {
+                0
+            } else {
+                chars.iter().filter(|c| **c == '\n').count()
+                    + if chars[chars.len() - 1] == '\n' { 0 } else { 1 }
+            }
+        }
+        fn ref_chars(chars: &[char], offset: usize, max: usize) -> (String, bool) {
+            let shown: String = chars.iter().skip(offset).take(max).collect();
+            let n = shown.chars().count();
+            (shown, offset + n < chars.len())
+        }
+        fn ref_line(chars: &[char], start_line: usize, max: usize) -> (String, bool, Option<usize>) {
+            let start_line = start_line.max(1);
+            let mut idx = chars.len();
+            let mut line_no = 1usize;
+            for (i, c) in chars.iter().enumerate() {
+                if line_no == start_line {
+                    idx = i;
+                    break;
+                }
+                if *c == '\n' {
+                    line_no += 1;
+                }
+            }
+            let shown: String = chars.iter().skip(idx).take(max).collect();
+            let n = shown.chars().count();
+            let has_more = idx + n < chars.len();
+            let total = if has_more { None } else { Some(total_lines(chars)) };
+            (shown, has_more, total)
+        }
+        let mut state: u64 = 0x6363_6861_7257_696E;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let alphabet: &[char] = &['a', 'b', 'c', ' ', '\t', 'é', '🎉', 'x'];
+        let dir = std::env::temp_dir().join(format!("ab-readfuzz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut windows_checked = 0usize;
+        for case in 0..60 {
+            let mut content = String::new();
+            if case % 10 != 9 {
+                let n_lines = (next() % 12) as usize;
+                for li in 0..n_lines {
+                    let len = if case % 10 == 5 && li == 0 {
+                        9000
+                    } else {
+                        (next() % 30) as usize
+                    };
+                    for _ in 0..len {
+                        content.push(alphabet[(next() as usize) % alphabet.len()]);
+                    }
+                    if li + 1 < n_lines || next() % 2 == 0 {
+                        content.push('\n');
+                    }
+                }
+            }
+            std::fs::write(dir.join("a.txt"), &content).unwrap();
+            let chars: Vec<char> = content.chars().collect();
+            let total = total_lines(&chars);
+            for _ in 0..40 {
+                match next() % 3 {
+                    0 => {
+                        let offset = (next() as usize) % (chars.len() + 4);
+                        let max = (next() % 50) as usize;
+                        let (got, got_more) =
+                            read_range_capped(&dir, "a.txt", offset, max).unwrap();
+                        let (want, want_more) = ref_chars(&chars, offset, max);
+                        assert_eq!(got, want, "chars off={offset} max={max} case={case}");
+                        assert_eq!(got_more, want_more, "chars more off={offset} max={max}");
+                    }
+                    1 => {
+                        let start_line = (next() as usize) % (total + 4);
+                        let max = (next() % 50) as usize;
+                        let (got, got_more, got_total) =
+                            read_line_range_capped(&dir, "a.txt", start_line, max).unwrap();
+                        let (want, want_more, want_total) =
+                            ref_line(&chars, start_line, max);
+                        assert_eq!(got, want, "line start={start_line} max={max} case={case}");
+                        assert_eq!(got_more, want_more, "line more start={start_line} max={max}");
+                        assert_eq!(got_total, want_total, "line total start={start_line} max={max}");
+                    }
+                    _ => {
+                        let tail = (next() as usize) % (total + 4);
+                        let max = (next() % 50) as usize;
+                        let (got, got_more, got_total, got_start) =
+                            read_line_tail_capped(&dir, "a.txt", tail, max).unwrap();
+                        let want_start = if total == 0 {
+                            1
+                        } else if tail == 0 {
+                            total + 1
+                        } else {
+                            total.saturating_sub(tail) + 1
+                        };
+                        let (want, want_more, _) = ref_line(&chars, want_start, max);
+                        assert_eq!(got, want, "tail={tail} max={max} case={case}");
+                        assert_eq!(got_more, want_more, "tail more tail={tail} max={max}");
+                        assert_eq!(got_total, total, "tail total tail={tail}");
+                        assert_eq!(got_start, want_start, "tail start tail={tail}");
+                    }
+                }
+                windows_checked += 1;
+            }
+        }
+        assert!(windows_checked >= 2000, "checked only {windows_checked}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn stat_file_birth_field() {
         // Stat birth field (cycle 630): born_secs surfaces
         // the entry birth time (the GNU stat %W field, 0

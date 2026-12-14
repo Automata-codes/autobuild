@@ -13598,6 +13598,43 @@
   valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/636 projects.
+- Read windows gain a differential fuzz
+  net (test-only, no production change):
+  the streaming `read_window_capped`
+  decoder backs char-offset paging,
+  1-based line windows and tail windows,
+  but each mode had only hand cases. New
+  test `read_windows_differential_fuzz`
+  cross-checks all three public entry
+  points (`read_range_capped`,
+  `read_line_range_capped`,
+  `read_line_tail_capped`) against an
+  independent whole-content reference
+  model over 60 generated valid-UTF-8
+  contents (random lines with unicode
+  and astral chars, missing trailing
+  newline, empty files, one >8KiB line
+  straddling chunk refills) with 2400
+  random windows, asserting exact text,
+  has_more, total-lines and tail
+  start-line agreement. Malformed UTF-8
+  is excluded by design (streaming
+  boundaries there are documented
+  approximate). Result: clean —
+  streaming and reference agreed on all
+  2400 windows. Kept as regression
+  protection (cycles
+  604/605/610/611/623/626/627/633/634
+  precedent). Suites: 665 default / 700
+  http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 636 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/637 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
