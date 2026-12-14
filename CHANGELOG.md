@@ -15603,6 +15603,40 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/690 projects.
+- MCP line handling gains an exactness
+  differential net (test-only, no
+  production change): the cycle-611
+  mutation net proved envelope
+  invariants, never exact
+  classification/response bytes. Over
+  2000 generated request lines
+  (empty/batch/garbage/methodless
+  shapes, notifications without id,
+  initialize version variants, ping,
+  tools/list cursor variants including
+  nested decoys, unknown methods
+  including escaped spellings,
+  unknown-tool calls)
+  `handle_line_with_config` is
+  cross-checked byte-exact against a
+  reference restatement (independent
+  char-level top-level scanner sharing
+  only the value-end semantics), with
+  known-tool execution paths excluded
+  by construction. Result: clean — all
+  generated cases agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-689 precedent). Suites: 717
+  default / 754 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 690 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/691 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

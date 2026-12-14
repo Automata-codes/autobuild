@@ -1780,6 +1780,317 @@ mod tests {
     }
 
     #[test]
+    fn handle_line_differential_fuzz() {
+        // MCP line-handler exactness net (cycle 690): the
+        // cycle-611 mutation net proved envelope invariants;
+        // exact classification and response bytes (batch,
+        // parse/missing-method errors, notification silence,
+        // initialize version negotiation, ping, tools/list
+        // cursor refusal, unknown method/tool errors) are
+        // cross-checked against a reference restatement over
+        // generated request lines.
+        fn scan_end_ref(line: &str, v: usize) -> usize {
+            let idxs: Vec<(usize, char)> = line.char_indices().collect();
+            let start_pos = idxs.iter().position(|(b, _)| *b == v).unwrap_or(idxs.len());
+            let mut depth: i32 = 0;
+            let mut in_str = false;
+            let mut esc = false;
+            let mut pos = start_pos;
+            while pos < idxs.len() {
+                let (i, c) = idxs[pos];
+                if in_str {
+                    if esc {
+                        esc = false;
+                    } else if c == '\\' {
+                        esc = true;
+                    } else if c == '"' {
+                        in_str = false;
+                        if depth == 0 {
+                            return i + c.len_utf8();
+                        }
+                    }
+                } else {
+                    match c {
+                        '"' => in_str = true,
+                        '{' | '[' => depth += 1,
+                        '}' | ']' => {
+                            if depth == 0 {
+                                return i;
+                            }
+                            depth -= 1;
+                        }
+                        ',' if depth == 0 => return i,
+                        _ => {}
+                    }
+                }
+                pos += 1;
+            }
+            line.len()
+        }
+        fn range_ref(line: &str, key: &str) -> Option<(usize, usize)> {
+            let idxs: Vec<(usize, char)> = line.char_indices().collect();
+            let mut depth: i32 = 0;
+            let mut in_str = false;
+            let mut esc = false;
+            let mut str_start = 0usize;
+            let mut pos = 0usize;
+            while pos < idxs.len() {
+                let (i, c) = idxs[pos];
+                if in_str {
+                    if esc {
+                        esc = false;
+                    } else if c == '\\' {
+                        esc = true;
+                    } else if c == '"' {
+                        in_str = false;
+                        if depth == 1 && &line[str_start + 1..i] == key {
+                            let mut j = pos + 1;
+                            while j < idxs.len() && idxs[j].1.is_whitespace() {
+                                j += 1;
+                            }
+                            if j < idxs.len() && idxs[j].1 == ':' {
+                                j += 1;
+                                while j < idxs.len() && idxs[j].1.is_whitespace() {
+                                    j += 1;
+                                }
+                                if j >= idxs.len() {
+                                    return None;
+                                }
+                                let v = idxs[j].0;
+                                if idxs[j].1 == '"' {
+                                    let mut k = j + 1;
+                                    let mut e2 = false;
+                                    while k < idxs.len() {
+                                        let ch = idxs[k].1;
+                                        if e2 {
+                                            e2 = false;
+                                        } else if ch == '\\' {
+                                            e2 = true;
+                                        } else if ch == '"' {
+                                            return Some((v, idxs[k].0 + ch.len_utf8()));
+                                        }
+                                        k += 1;
+                                    }
+                                    return None;
+                                }
+                                return Some((v, scan_end_ref(line, v)));
+                            }
+                        }
+                    }
+                    pos += 1;
+                    continue;
+                }
+                match c {
+                    '"' => {
+                        in_str = true;
+                        str_start = i;
+                    }
+                    '{' | '[' => depth += 1,
+                    '}' | ']' => depth -= 1,
+                    _ => {}
+                }
+                pos += 1;
+            }
+            None
+        }
+        fn raw_ref(line: &str, key: &str) -> Option<String> {
+            let (s, e) = range_ref(line, key)?;
+            let tok = line[s..e].trim_end().to_string();
+            if tok.is_empty() {
+                None
+            } else {
+                Some(tok)
+            }
+        }
+        fn id_ref(line: &str) -> String {
+            raw_ref(line, "id").unwrap_or_else(|| "null".to_string())
+        }
+        fn method_ref(line: &str) -> Option<String> {
+            let tok = raw_ref(line, "method")?;
+            let inner = tok.strip_prefix('"')?.strip_suffix('"')?;
+            Some(inner.to_string())
+        }
+        fn named_ref(line: &str, key: &str) -> Option<String> {
+            let scope: &str = match range_ref(line, "params") {
+                Some((s, e)) => &line[s..e],
+                None => line,
+            };
+            let tok = raw_ref(scope, key)?;
+            let inner = tok.strip_prefix('"')?.strip_suffix('"')?;
+            let mut out = String::new();
+            let mut chars = inner.chars();
+            while let Some(c) = chars.next() {
+                match c {
+                    '\\' => out.push(chars.next().unwrap_or('\\')),
+                    c => out.push(c),
+                }
+            }
+            Some(out)
+        }
+        fn esc_ref(s: &str) -> String {
+            let mut out = String::new();
+            for c in s.chars() {
+                match c {
+                    '"' => out.push_str("\\\""),
+                    '\\' => out.push_str("\\\\"),
+                    '\n' => out.push_str("\\n"),
+                    '\r' => out.push_str("\\r"),
+                    '\t' => out.push_str("\\t"),
+                    c if (c as u32) < 0x20 => out.push_str(&format!("\\u{:04x}", c as u32)),
+                    c => out.push(c),
+                }
+            }
+            out
+        }
+        fn handle_ref(line: &str) -> Option<String> {
+            let trimmed = line.trim();
+            if trimmed.is_empty() {
+                return None;
+            }
+            if trimmed.starts_with('[') {
+                return Some(r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32600,"message":"invalid request: batch payloads are not supported; send one JSON-RPC object per line"}}"#.to_string());
+            }
+            let method = match method_ref(line) {
+                Some(m) => m,
+                None => {
+                    if trimmed.starts_with('{') {
+                        let id = id_ref(line);
+                        return Some(format!(
+                            r#"{{"jsonrpc":"2.0","id":{id},"error":{{"code":-32600,"message":"invalid request: missing method"}}}}"#
+                        ));
+                    }
+                    return Some(r#"{"jsonrpc":"2.0","id":null,"error":{"code":-32700,"message":"parse error: not a JSON-RPC request object"}}"#.to_string());
+                }
+            };
+            if raw_ref(line, "id").is_none() {
+                return None;
+            }
+            let id = id_ref(line);
+            let result = match method.as_str() {
+                "initialize" => {
+                    let requested = named_ref(line, "protocolVersion")
+                        .map(|v| v.trim().to_string())
+                        .filter(|v| !v.is_empty() && v.len() <= 64);
+                    let version = match requested.as_deref() {
+                        Some(v @ ("2025-06-18" | "2024-11-05")) => v.to_string(),
+                        Some(_) => "2025-06-18".to_string(),
+                        None => "2024-11-05".to_string(),
+                    };
+                    format!(
+                        r#"{{"protocolVersion":"{}","capabilities":{{"tools":{{}}}},"serverInfo":{{"name":"Autobuild","title":"Autobuild","version":"{}"}},"instructions":"Workspace-scoped coding tools; paths are workspace-relative. Write/edit/append require the server auto_approve config; shell requires allow_shell config."}}"#,
+                        esc_ref(&version),
+                        crate::theme::VERSION
+                    )
+                }
+                "ping" => "{}".to_string(),
+                "tools/list" => {
+                    let scope: &str = match range_ref(line, "params") {
+                        Some((s, e)) => &line[s..e],
+                        None => line,
+                    };
+                    if let Some(raw) = raw_ref(scope, "cursor") {
+                        if raw != "null" {
+                            return Some(format!(
+                                r#"{{"jsonrpc":"2.0","id":{id},"error":{{"code":-32602,"message":"invalid cursor: this server does not paginate tools/list"}}}}"#
+                            ));
+                        }
+                    }
+                    format!("{{\"tools\":{}}}", tools_list_json())
+                }
+                "tools/call" => {
+                    let tool_name = named_ref(line, "name").unwrap_or_default();
+                    if !KNOWN_TOOLS.contains(&tool_name.as_str()) {
+                        return Some(format!(
+                            r#"{{"jsonrpc":"2.0","id":{id},"error":{{"code":-32602,"message":"unknown tool: {}"}}}}"#,
+                            esc_ref(&tool_name)
+                        ));
+                    }
+                    return None; // execution paths are out of scope here
+                }
+                other => {
+                    return Some(format!(
+                        r#"{{"jsonrpc":"2.0","id":{id},"error":{{"code":-32601,"message":"method not found: {}"}}}}"#,
+                        esc_ref(other)
+                    ));
+                }
+            };
+            Some(format!(r#"{{"jsonrpc":"2.0","id":{id},"result":{result}}}"#))
+        }
+        let dir = std::env::temp_dir().join(format!("ab-mcphandle-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let mut state: u64 = 0x6d63_7068_616e_646c;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let ids = ["1", "\"abc\"", "null", "0", "-3", "1.5", "{\"x\":1}", "[1,2]"];
+        let methods = ["ping", "initialize", "tools/list", "bogus", "pin\\u0067", "tools/call"];
+        let params_variants = [
+            "",
+            ",\"params\":{}",
+            ",\"params\":{\"protocolVersion\":\"2025-06-18\"}",
+            ",\"params\":{\"protocolVersion\":\"1999-01-01\"}",
+            ",\"params\":{\"protocolVersion\":\"\"}",
+            ",\"params\":{\"cursor\":\"abc\"}",
+            ",\"params\":{\"cursor\":null}",
+            ",\"params\":{\"name\":\"nope\"}",
+            ",\"params\":{\"arguments\":{\"name\":\"autobuild_list\"}}",
+        ];
+        let mut compared = 0usize;
+        let mut skipped_exec = 0usize;
+        for _ in 0..2000 {
+            let kind = next() % 5;
+            let line = match kind {
+                0 => String::new(),
+                1 => format!("[{}]", next() % 100),
+                2 => ["hello", "123", "\"str\"", "{", "{}"].to_vec()[(next() as usize) % 5].to_string(),
+                3 => {
+                    let method = methods[(next() as usize) % methods.len()];
+                    let idpart = ["id", "idx"][(next() as usize) % 2];
+                    let idval = ids[(next() as usize) % ids.len()];
+                    if next() % 4 == 0 {
+                        format!("{{\"jsonrpc\":\"2.0\",\"method\":\"{method}\"{}}}", params_variants[(next() as usize) % params_variants.len()])
+                    } else {
+                        format!(
+                            "{{\"jsonrpc\":\"2.0\",\"{}\":{idval},\"method\":\"{method}\"{}}}",
+                            idpart,
+                            params_variants[(next() as usize) % params_variants.len()]
+                        )
+                    }
+                }
+                _ => {
+                    let idval = ids[(next() as usize) % ids.len()];
+                    format!("{{\"jsonrpc\":\"2.0\",\"id\":{idval},\"params\":{{\"id\":99,\"method\":\"bogus\"}}}}")
+                }
+            };
+            let want = handle_ref(&line);
+            // Execution paths (known tool) are out of scope:
+            // handle_ref returns None there as a skip marker,
+            // distinguished by recomputing the tool name.
+            let is_exec = line.contains("\"tools/call\"")
+                && named_ref(&line, "name")
+                    .map(|n| KNOWN_TOOLS.contains(&n.as_str()))
+                    .unwrap_or(false)
+                && raw_ref(&line, "id").is_some();
+            if is_exec {
+                skipped_exec += 1;
+                continue;
+            }
+            let got = handle_line_with_config(&line, &cfg);
+            assert_eq!(got, want, "line={line:?}");
+            compared += 1;
+        }
+        assert!(compared > 1200, "barely compared: {compared}");
+        let _ = skipped_exec;
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn extract_id_and_method_ignore_nested_and_quoted_keys() {
         // extract_id/extract_method substring-searched the whole
         // line: a nested params.id (or "id" inside a string value)
