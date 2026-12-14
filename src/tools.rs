@@ -1354,6 +1354,240 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn read_window_malformed_differential_fuzz() {
+        // Malformed-UTF8 read-window net (cycle 694): the
+        // cycle-636 net covered valid UTF-8 only and flagged
+        // malformed boundaries as documented-approximate.
+        // The streaming decoder (lead-byte expected lengths,
+        // 8192-byte chunk straddle refill, invalid sequence
+        // -> one replacement char consuming 1 byte,
+        // incomplete-at-EOF -> single replacement, binary
+        // probe on first fill only) is now cross-checked
+        // against a faithful byte-level simulation over
+        // generated malformed contents in both window modes.
+        #[derive(Clone, Copy, PartialEq)]
+        enum Mode {
+            Chars(usize, usize),
+            Line(usize, usize),
+        }
+        fn sim(content: &[u8], mode: Mode) -> Result<(String, bool, Option<usize>), ()> {
+            let (offset, target, line_start) = match mode {
+                Mode::Chars(o, m) => (o, o.saturating_add(m), 1usize),
+                Mode::Line(sl, _m) => (0usize, usize::MAX, sl.max(1)),
+            };
+            let max_chars = match mode {
+                Mode::Chars(_, m) => m,
+                Mode::Line(_, m) => m,
+            };
+            let is_line = matches!(mode, Mode::Line(_, _));
+            let mut out = String::new();
+            let mut seen = 0usize;
+            let mut pushed = 0usize;
+            let mut newlines = 0usize;
+            let mut last_char: Option<char> = None;
+            let mut probed = false;
+            let mut hit_eof = false;
+            let mut buf: Vec<u8> = Vec::new();
+            let mut pos = 0usize;
+            let mut readpos = 0usize;
+            let mut eof = false;
+            let mut probed_binary = false;
+            loop {
+                let done = if is_line { probed } else { seen > target };
+                if done {
+                    break;
+                }
+                if pos >= buf.len() {
+                    if eof {
+                        hit_eof = true;
+                        break;
+                    }
+                    buf.clear();
+                    pos = 0;
+                    let end = (readpos + 8192).min(content.len());
+                    let chunk = &content[readpos..end];
+                    readpos = end;
+                    if chunk.is_empty() {
+                        eof = true;
+                    } else {
+                        buf.extend_from_slice(chunk);
+                    }
+                    if !probed_binary && !buf.is_empty() {
+                        probed_binary = true;
+                        if crate::sandbox::looks_binary(&buf) {
+                            return Err(());
+                        }
+                    }
+                    continue;
+                }
+                let b0 = buf[pos];
+                let expected = if b0 < 0x80 {
+                    1
+                } else if (0xC0..=0xDF).contains(&b0) {
+                    2
+                } else if (0xE0..=0xEF).contains(&b0) {
+                    3
+                } else if (0xF0..=0xF7).contains(&b0) {
+                    4
+                } else {
+                    1
+                };
+                if pos + expected > buf.len() {
+                    if eof {
+                        if !is_line {
+                            if seen >= offset && seen < target {
+                                out.push('\u{FFFD}');
+                            }
+                        } else if newlines + 1 >= line_start {
+                            if pushed < max_chars {
+                                out.push('\u{FFFD}');
+                            } else {
+                                probed = true;
+                            }
+                        }
+                        last_char = Some('\u{FFFD}');
+                        seen += 1;
+                        hit_eof = true;
+                        break;
+                    }
+                    let tail: Vec<u8> = buf[pos..].to_vec();
+                    buf.clear();
+                    buf.extend_from_slice(&tail);
+                    pos = 0;
+                    let end = (readpos + 8192).min(content.len());
+                    let chunk = &content[readpos..end];
+                    readpos = end;
+                    if chunk.is_empty() {
+                        eof = true;
+                    } else {
+                        buf.extend_from_slice(chunk);
+                    }
+                    continue;
+                }
+                let (ch, consumed) = match std::str::from_utf8(&buf[pos..pos + expected]) {
+                    Ok(s) => (s.chars().next().unwrap_or('\u{FFFD}'), expected),
+                    Err(_) => ('\u{FFFD}', 1),
+                };
+                pos += consumed;
+                if !is_line {
+                    if seen >= offset && seen < target {
+                        out.push(ch);
+                    }
+                } else if newlines + 1 >= line_start {
+                    if pushed < max_chars {
+                        out.push(ch);
+                        pushed += 1;
+                    } else {
+                        probed = true;
+                    }
+                }
+                if ch == '\n' {
+                    newlines += 1;
+                }
+                last_char = Some(ch);
+                seen += 1;
+            }
+            let has_more = if is_line { probed } else { seen > target };
+            let total = if is_line && hit_eof {
+                Some(if seen == 0 {
+                    0
+                } else {
+                    newlines + if last_char == Some('\n') { 0 } else { 1 }
+                })
+            } else {
+                None
+            };
+            Ok((out, has_more, total))
+        }
+        let dir = std::env::temp_dir().join(format!("ab-readmalformed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut state: u64 = 0x6d61_6c66_6f72_6d65;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let mut ok_cases = 0usize;
+        let mut err_cases = 0usize;
+        for case in 0..250 {
+            let mut content: Vec<u8> = Vec::new();
+            match next() % 6 {
+                0 => {
+                    // Lone continuations and bad leads sprinkled.
+                    for _ in 0..(next() % 300) as usize {
+                        content.push(match next() % 4 {
+                            0 => b'a',
+                            1 => 0x80 + (next() % 0x40) as u8,
+                            2 => 0xC0 + (next() % 0x40) as u8,
+                            _ => b'\n',
+                        });
+                    }
+                }
+                1 => {
+                    // Multibyte straddling the 8192 chunk edge.
+                    content = vec![b'a'; 8191];
+                    content.extend_from_slice("é𝄞".as_bytes());
+                    content.extend_from_slice(&vec![b'b'; (next() % 100) as usize]);
+                }
+                2 => {
+                    // Truncated sequence at EOF.
+                    content = vec![b'x'; (next() % 100) as usize];
+                    content.extend_from_slice(&[0xF0, 0x9F, 0x98]);
+                }
+                3 => {
+                    // NUL late (>8192: past binary probe window).
+                    content = vec![b'a'; 9000];
+                    content.push(0);
+                    content.extend_from_slice(b"tail");
+                }
+                4 => {
+                    // NUL early: binary refusal.
+                    content = vec![b'a'; 10];
+                    content.push(0);
+                    content.extend_from_slice(b"rest");
+                }
+                _ => {
+                    for _ in 0..(next() % 400) as usize {
+                        content.push((next() % 256) as u8);
+                    }
+                }
+            }
+            let name = format!("f{case}.bin");
+            std::fs::write(dir.join(&name), &content).unwrap();
+            for (off, mx) in [(0usize, 10usize), (3, 25), (0, 0), (100, 50)] {
+                let got = read_range_capped(&dir, &name, off, mx);
+                let want = sim(&content, Mode::Chars(off, mx));
+                match (got, want) {
+                    (Ok((g, gm)), Ok((w, wm, _))) => {
+                        assert_eq!(g, w, "chars case={case} off={off} max={mx}");
+                        assert_eq!(gm, wm, "more case={case} off={off} max={mx}");
+                        ok_cases += 1;
+                    }
+                    (Err(_), Err(())) => err_cases += 1,
+                    (g, w) => panic!("chars mismatch case={case} off={off} max={mx} got_ok={} want_ok={}", g.is_ok(), w.is_ok()),
+                }
+            }
+            for (sl, mx) in [(1usize, 10usize), (2, 30), (0, 5)] {
+                let got = read_line_range_capped(&dir, &name, sl, mx);
+                let want = sim(&content, Mode::Line(sl, mx));
+                match (got, want) {
+                    (Ok(g), Ok(w)) => {
+                        assert_eq!(g, w, "line case={case} sl={sl} max={mx}");
+                        ok_cases += 1;
+                    }
+                    (Err(_), Err(())) => err_cases += 1,
+                    (g, w) => panic!("line mismatch case={case} sl={sl} max={mx} got_ok={} want_ok={}", g.is_ok(), w.is_ok()),
+                }
+            }
+        }
+        assert!(ok_cases > 800, "barely ok: {ok_cases}");
+        assert!(err_cases > 50, "barely err: {err_cases}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn read_windows_differential_fuzz() {
         // Read-window differential net (cycle 636): the
         // streaming char/line/tail windows in
