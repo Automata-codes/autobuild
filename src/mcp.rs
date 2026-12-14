@@ -312,7 +312,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath", "ilname", "anewer"],
+        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath", "ilname", "anewer", "cnewer"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_stat" => &["path"],
         "autobuild_write" => &["path", "content", "create_only"],
@@ -471,6 +471,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "anewer",
                 "{\"anewer\":\"marker.txt\"}",
             )?;
+            let cnewer = typed_string_arg(
+                args,
+                "autobuild_list",
+                "cnewer",
+                "{\"cnewer\":\"marker.txt\"}",
+            )?;
             let samefile = typed_string_arg(
                 args,
                 "autobuild_list",
@@ -540,7 +546,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             } else {
                 Some(1)
             };
-            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped) =
+            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped, ilname_skipped, anewer_skipped, cnewer_skipped) =
                 crate::tools::list_files_capped_filtered(
                     &list_root,
                     limit,
@@ -577,6 +583,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                     ipath.as_deref(),
                     ilname.as_deref(),
                     anewer.as_deref(),
+                    cnewer.as_deref(),
                 )
                 .map_err(|e| e.to_string())?;
             let mut body = if f.is_empty() {
@@ -760,6 +767,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 body.push_str(&format!(
                     "\n{}",
                     crate::tools::list_anewer_marker(anewer.as_deref(), anewer_skipped)
+                ));
+            }
+            if cnewer_skipped > 0 {
+                body.push_str(&format!(
+                    "\n{}",
+                    crate::tools::list_cnewer_marker(cnewer.as_deref(), cnewer_skipped)
                 ));
             }
             Ok(body)
@@ -3574,6 +3587,29 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("new.txt"), "{r}");
         assert!(r.contains("not accessed after"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_cnewer_tool() {
+        // MCP parity for change-time listing (cycle
+        // 621): only entries changed strictly after the
+        // reference ctime. Fixtures created ref/new.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listcnewer-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("ref.txt"), "x").unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        std::fs::write(dir.join("new.txt"), "x").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"cnewer":"ref.txt"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("new.txt"), "{r}");
+        assert!(r.contains("not changed after"), "{r}");
         assert!(!r.contains("\"isError\":true"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }

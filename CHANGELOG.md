@@ -13015,6 +13015,55 @@
   valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/621 projects.
+- `list_files` gains change-time
+  reference filter: mapped from
+  `find -cnewer` (GNU findutils manual,
+  verified locally with the system man
+  page and live runs: only the
+  latest-created file matches; same-second
+  ctimes still order by nanoseconds).
+  Agent and MCP list now accept `cnewer`
+  (a workspace-relative reference path via
+  `typed_string_arg`) and the direct
+  grammar a `cnewer=<path>` token (any
+  order with the existing list tokens;
+  empty values fail by name, a missing
+  reference refuses by name at the seam):
+  the reference is resolved once through
+  `resolve_inside` like cycles 599/620,
+  and entries are kept only when their own
+  ctime tuple (seconds, nanoseconds via
+  `MetadataExt`, so same-second changes
+  still order) is strictly after the
+  reference's — applied after `anewer`
+  with a thirty-second exact count in
+  `list_files_capped_filtered` and a
+  shared `list_cnewer_marker` disclosure,
+  completing the time-reference trio
+  (`newer_than` mtime 599, `anewer` atime
+  620, `cnewer` ctime 621). Schema
+  property, description, and `/tools`
+  syntax updated. Tests
+  `list_cnewer_option`,
+  `list_files_cnewer_argument`,
+  `list_cnewer_tool`, and
+  `direct_list_cnewer_token` RED->GREEN
+  (targeted list suite 146 passed;
+  fixtures create old/ref/new files with
+  5ms sleeps between creations because
+  this filesystem quantizes ctimes to
+  ~1ms ticks so back-to-back creations
+  tie; cnewer tests stable across 3
+  reruns). Suites: 640 default / 675 http
+  green; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 621
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): code lands on unit-suite
+  evidence; dogfood must be re-run once a
+  valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/622 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

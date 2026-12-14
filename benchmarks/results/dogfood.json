@@ -8943,6 +8943,21 @@
       "cost_usd": 0,
       "commit": "eafa41b",
       "features": "list_files gains access-time reference filter: optional anewer (workspace-relative reference path resolved once via resolve_inside like cycle 599 newer_than) keeping only entries whose own accessed() time is strictly after the reference own atime (the find -anewer sense), on agent+MCP list via typed_string_arg plus anewer=<path> token on the direct grammar (any order with existing list tokens, empty value fails by name, missing reference refuses by name at the seam), applied after newer_than with a thirty-first exact count in list_files_capped_filtered and a shared list_anewer_marker disclosure; entry atime is read per-entry via symlink_metadata accessed() only when the filter is set. Schema property, description, and /tools syntax updated. Tests list_anewer_option, list_files_anewer_argument, list_anewer_tool, direct_list_anewer_token RED->GREEN (targeted list suite 142 passed; atime fixtures set via File::set_times). Suites green: 636 default / 671 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 621,
+      "date": "2026-12-12",
+      "project": "Digit-operations CLI digitops.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 71,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "6e64f03",
+      "features": "list_files gains change-time reference filter: optional cnewer (workspace-relative reference path resolved once via resolve_inside like cycles 599/620) keeping only entries whose own ctime tuple (seconds, nanoseconds via MetadataExt) is strictly after the reference ctime (the find -cnewer sense), on agent+MCP list via typed_string_arg plus cnewer=<path> token on the direct grammar (any order with existing list tokens, empty value fails by name, missing reference refuses by name at the seam), applied after anewer with a thirty-second exact count in list_files_capped_filtered and a shared list_cnewer_marker disclosure - completing the time-reference trio (newer_than mtime 599, anewer atime 620, cnewer ctime 621). Schema property, description, and /tools syntax updated. Tests list_cnewer_option, list_files_cnewer_argument, list_cnewer_tool, direct_list_cnewer_token RED->GREEN (targeted list suite 146 passed; fixtures create old/ref/new with 5ms sleeps because this filesystem quantizes ctimes to ~1ms ticks so back-to-back creations tie; cnewer tests stable across 3 reruns). Suites green: 640 default / 675 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
