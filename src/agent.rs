@@ -20500,6 +20500,156 @@ mod tests {
     }
 
     #[test]
+    fn append_lesson_differential_fuzz() {
+        // append_lesson differential net (cycle 683): the
+        // episodic-line sink (key scrubbing, newline flattening
+        // of task only, truncate() bound on task, single-line
+        // 320-char detail bound, torn-tail newline repair,
+        // non-regular refusal) was spot-checked for detail
+        // bounding only. Generated task/detail/key shapes
+        // and existing-file states are cross-checked against
+        // a reference composition (timestamp accepted within
+        // the call's before/after second window).
+        fn truncate_ref(s: &str, max_chars: usize) -> String {
+            let count = s.chars().count();
+            if count <= max_chars {
+                return s.to_string();
+            }
+            let kept: String = s.chars().take(max_chars).collect();
+            format!("{kept}\n…[truncated: +{} chars]", count - max_chars)
+        }
+        fn expected_line(
+            secs: u64,
+            kind: &str,
+            task: &str,
+            detail: &str,
+            api_key: Option<&str>,
+        ) -> String {
+            let scrub = |s: &str| match api_key {
+                Some(k) if !k.is_empty() => s.replace(k, "***"),
+                _ => s.to_string(),
+            };
+            let clean_task = truncate_ref(&scrub(&task.replace('\n', " ")), 120);
+            let detail = scrub(detail);
+            let detail_chars = detail.chars().count();
+            let detail = if detail_chars > 320 {
+                format!(
+                    "{}…(+{} chars)",
+                    detail.chars().take(320).collect::<String>(),
+                    detail_chars - 320
+                )
+            } else {
+                detail
+            };
+            format!("- [{secs}] {kind}: {clean_task} ({detail})\n")
+        }
+        let base = std::env::temp_dir().join(format!("ab-applesson-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let mut state: u64 = 0x6170_706c_6573_736f;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let frags_owned: Vec<String> = vec![
+            "task text".into(), "SECRETKEY123".into(), "line\nbreak".into(),
+            "é𝄞".into(), "x".into(), "fail: ".into(), "a".repeat(200),
+        ];
+        let gen = |next: &mut dyn FnMut() -> u64, frags: &Vec<String>| -> String {
+            let n = 1 + (next() % 5) as usize;
+            let mut s = String::new();
+            for _ in 0..n {
+                s.push_str(&frags[(next() as usize) % frags.len()]);
+                if next() % 3 == 0 {
+                    s.push(' ');
+                }
+            }
+            s
+        };
+        for case in 0..300 {
+            let task = gen(&mut next, &frags_owned);
+            let detail = gen(&mut next, &frags_owned);
+            let kind = ["success", "fail", "incomplete"][(next() as usize) % 3];
+            let api_key: Option<String> = match next() % 4 {
+                0 => None,
+                1 => Some(String::new()),
+                _ => Some("SECRETKEY123".to_string()),
+            };
+            let lessons_rel = format!("lessons{case}.md");
+            let path = base.join(&lessons_rel);
+            // Existing-file state: absent / newline-terminated / torn.
+            let pre = match next() % 3 {
+                0 => Vec::new(),
+                1 => b"previous line\n".to_vec(),
+                _ => b"previous torn".to_vec(),
+            };
+            if !pre.is_empty() || case % 3 == 0 {
+                std::fs::write(&path, &pre).unwrap();
+            }
+            let t0 = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            append_lesson(
+                &base,
+                &lessons_rel,
+                true,
+                kind,
+                &task,
+                &detail,
+                api_key.as_deref(),
+            );
+            let t1 = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map(|d| d.as_secs())
+                .unwrap_or(0);
+            let after = std::fs::read_to_string(&path).unwrap();
+            let repair = !pre.is_empty() && !pre.ends_with(b"\n");
+            let ok = (t0..=t1).any(|secs| {
+                let want = format!(
+                    "{}{}{}",
+                    String::from_utf8_lossy(&pre),
+                    if repair { "\n" } else { "" },
+                    expected_line(secs, kind, &task, &detail, api_key.as_deref())
+                );
+                after == want
+            });
+            assert!(ok, "case={case} task={task:?} detail={detail:?} key={api_key:?} pre={pre:?} after={after:?}");
+            if api_key.as_deref() == Some("SECRETKEY123") {
+                assert!(!after.contains("SECRETKEY123"), "key leaked case={case}");
+            }
+        }
+        // Non-regular targets refuse without writing.
+        let dpath = base.join("dirtarget");
+        std::fs::create_dir_all(&dpath).unwrap();
+        append_lesson(&base, "dirtarget", true, "fail", "t", "d", None);
+        assert!(dpath.is_dir());
+        // Untrusted escape never writes.
+        append_lesson(&base, "../escape-lessons.md", false, "fail", "t", "d", None);
+        assert!(!base.parent().unwrap().join("escape-lessons.md").exists());
+        #[cfg(unix)]
+        {
+            let fifo = base.join("fifo-lessons");
+            if std::process::Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false)
+            {
+                append_lesson(&base, "fifo-lessons", true, "fail", "t", "d", None);
+                let md = std::fs::symlink_metadata(&fifo).unwrap();
+                assert!(!md.file_type().is_file(), "fifo replaced");
+            }
+        }
+        // Blank lessons config is a no-op in both trust modes.
+        append_lesson(&base, "  ", true, "fail", "t", "d", None);
+        append_lesson(&base, "", false, "fail", "t", "d", None);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn checklist_helpers_differential_fuzz() {
         // Checklist-counter differential net (cycle 681):
         // unchecked_checklist_items / first_unchecked_checklist_item

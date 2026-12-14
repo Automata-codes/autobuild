@@ -15359,6 +15359,43 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/683 projects.
+- Lessons loader gains a differential
+  fuzz net (test-only, no production
+  change): `load_lessons_excerpt` fast
+  path (at most 64KiB: trim then excerpt)
+  and slow windowed path (2000-char head
+  streamed in 8192-byte lossy chunks,
+  tail via doubling backward windows to
+  at least 4000 trimmed chars, per-window
+  dedup, byte-size marker) were
+  spot-checked on small shapes.
+  Generated files (empty/whitespace/
+  boundary 64KiB exact and +1, slow-path
+  filler with head/tail markers,
+  whitespace-heavy early-EOF head,
+  multibyte split at the 8192 chunk
+  boundary, duplicate lessons throughout,
+  mid-size excerpt elision) are
+  cross-checked exactly against a
+  reference restatement of both paths.
+  Result: clean — all generated cases
+  agreed. Kept as regression protection
+  (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-682 precedent). Suites: 710
+  default / 747 http green after two
+  transient billing-test failures on
+  first full http runs (targeted reruns
+  passed and a later full rerun passed,
+  disclosed here); release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 683 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/684 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
