@@ -178,5 +178,50 @@ class SweepEndToEndTests(unittest.TestCase):
         self.assertIn("secret.rs", out)
 
 
+    def test_unreadable_list_truncates_at_twenty(self):
+        # More than 20 unreadable entries: verdict lists the
+        # first 20 (walk order) and summarizes the rest.
+        for i in range(25):
+            fifo = self.root / f"f{i:02d}"
+            proc = subprocess.run(["mkfifo", str(fifo)],
+                                  capture_output=True, timeout=30)
+            if proc.returncode != 0:
+                self.skipTest("mkfifo unavailable")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP INCOMPLETE", out)
+        self.assertIn("f00", out)
+        self.assertIn("f19", out)
+        self.assertIn("(+5 more)", out)
+        self.assertNotIn("\nf24", out)
+
+    def test_hits_take_precedence_over_incomplete(self):
+        # Both failure classes present: FAILED (hits) wins -
+        # the banned content is the headline, not the noise.
+        self.write("banned.rs", "codex\n")
+        proc = subprocess.run(["mkfifo", str(self.root / "pipe")],
+                              capture_output=True, timeout=30)
+        if proc.returncode != 0:
+            self.skipTest("mkfifo unavailable")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP FAILED", out)
+        self.assertIn("banned.rs", out)
+
+    def test_file_exactly_at_scan_cap_is_scanned(self):
+        # Size == MAX_SCAN_BYTES is scanned (bound is >cap);
+        # a banned term near the end still fails the sweep.
+        cap = 32 * 1024 * 1024
+        p = self.root / "edge.bin"
+        with open(p, "wb") as fh:
+            fh.seek(cap - 16)
+            fh.write(b"xxcodexxx" + b"y" * 7)
+        self.assertEqual(p.stat().st_size, cap)
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP FAILED", out)
+        self.assertIn("edge.bin", out)
+
+
 if __name__ == "__main__":
     unittest.main()

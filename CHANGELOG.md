@@ -17441,6 +17441,33 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/742 projects.
+- Sweep verdict precedence/truncation/
+  cap-boundary gain pins (benchmarks
+  test-only, no production change):
+  cycle 713/741 nets covered detection,
+  skip parity, and fail-closed classes,
+  but not verdict composition. Now
+  pinned end-to-end on planted trees:
+  more than 20 unreadable entries list
+  the first 20 in walk order with an
+  exact (+5 more) summary and no 21st
+  name leaked; hits take precedence over
+  incomplete when both classes are
+  present (SWEEP FAILED wins, banned
+  file named); a file of exactly
+  MAX_SCAN_BYTES is scanned (bound is
+  strictly greater-than) so a banned
+  term near the end still fails,
+  complementing the over-cap INCOMPLETE
+  pin. Bench suites: 257 tests OK across
+  six modules (was 254); mock oracles OK
+  then 0/2. Dogfood cycle 742 recorded
+  as FAIL on infrastructure again
+  (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid
+  key is restored to /tmp/opencode/or_key.
+  Scorecard: 591/743 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
