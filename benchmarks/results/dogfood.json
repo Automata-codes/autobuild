@@ -9018,6 +9018,21 @@
       "cost_usd": 0,
       "commit": "55db045",
       "features": "list_files gains change-time range filter: optional min_ctime/max_ctime (inclusive epoch-second bounds on the entry own ctime seconds, the -cmin/-ctime family in epoch form) on agent+MCP list via invalid_u64_arg plus min_ctime=<sec>/max_ctime=<sec> tokens on the direct grammar (any order with existing list tokens, malformed values fail by name, inverted ranges refuse by name at the seam), applied after atime range with a thirty-fourth exact count in list_files_capped_filtered and a shared list_ctime_marker disclosure (changed between/at-or-after/at-or-before wording mirroring cycles 581/624) - completing the epoch time-range trio (mtime 581, atime 624, ctime 625). Schema properties, description, and /tools syntax updated. Tests list_ctime_range_option, list_files_ctime_argument, list_ctime_tool, direct_list_ctime_token RED->GREEN (targeted list suite 154 passed; ctime fixtures bump files via chmod until strictly ordered by second because ctimes cannot be set directly and this filesystem quantizes them). Suites green: 650 default / 685 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 626,
+      "date": "2026-12-12",
+      "project": "Happy-number CLI happy.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 69,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "8afe7e9",
+      "features": "Bench perf parsers gain a mutation stress net AND a crash fix (real bug found): test_perf_parsers_agree_on_generated_and_mutated_lines generates 400 lines from the exact Rust render_turn_to format (session.rs perf/tok/cost/cached plus optional reasoning and reasoning=dropped suffixes, optional ANSI wrap, decoy earlier perf line) asserting exact parsed values, then 3000 char-mutated variants asserting no crash and agreement between the duplicated regexes in run_bench.parse_perf and run_official.perf_metrics on shared keys. The net immediately found a crash: a mutated cost value with a trailing extra dot made float() raise ValueError because the cost character class admitted strings float rejects; agent output quoting perf-shaped text could crash bench accounting. Fix: cost group tightened in both regexes to digits with an optional fractional part (matched text is then always a valid float; genuine Rust fixed-4-decimal costs unaffected). Bench suites green: 85 tests (was 84); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): fix lands on fuzz+suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

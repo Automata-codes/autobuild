@@ -20,6 +20,12 @@ _spec = importlib.util.spec_from_file_location(
 run_bench = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(run_bench)
 
+_spec_official = importlib.util.spec_from_file_location(
+    "run_official", Path(__file__).with_name("run_official.py")
+)
+run_official = importlib.util.module_from_spec(_spec_official)
+_spec_official.loader.exec_module(run_official)
+
 
 class CheckerEmptinessTests(unittest.TestCase):
     def setUp(self):
@@ -550,6 +556,83 @@ class PerfParseTests(unittest.TestCase):
         out = ("perf 123ms · tools 4 · provider http · "
                "tok 100+50 $0.0000 cached 20 reasoning 7\n")
         self.assertFalse(run_bench.parse_perf(out)["reasoning_dropped"])
+
+    def test_perf_parsers_agree_on_generated_and_mutated_lines(self):
+        # Perf-line mutation net (cycle 626): lines generated
+        # from the exact Rust render format (session.rs
+        # render_turn_to) must parse to the exact parts, and
+        # mutated variants must never crash either parser
+        # (run_bench.parse_perf / run_official.perf_metrics
+        # carry duplicated regexes) nor make them disagree.
+        import random
+
+        rng = random.Random(626626)
+
+        def render(ms, tools, provider, prompt, completion, cost,
+                   cached, reasoning, dropped):
+            s = (f"perf {ms}ms · tools {tools} · provider {provider} · "
+                 f"tok {prompt}+{completion} ${cost:.4f} cached {cached}")
+            if reasoning > 0:
+                s += f" reasoning {reasoning}"
+            if dropped:
+                s += " · reasoning=dropped"
+            return s
+
+        def gen_parts():
+            return dict(
+                ms=rng.randrange(0, 10_000_000),
+                tools=rng.randrange(0, 1000),
+                provider=rng.choice(["http", "mock"]),
+                prompt=rng.randrange(0, 10_000_000),
+                completion=rng.randrange(0, 1_000_000),
+                cost=rng.randrange(0, 10_000_000) / 10000.0,
+                cached=rng.randrange(0, 1_000_000),
+                reasoning=rng.choice([0, 0, rng.randrange(1, 100_000)]),
+                dropped=rng.random() < 0.3,
+            )
+
+        shared = ("tool_calls", "prompt_tokens", "completion_tokens",
+                  "reasoning_tokens", "reasoning_dropped", "cost_usd")
+        for _ in range(400):
+            p = gen_parts()
+            line = render(**p)
+            if rng.random() < 0.3:
+                line = f"\x1b[90m{line}\x1b[0m"
+            decoy = render(1, 1, "http", 1, 1, 0.0, 0, 0, False)
+            out = f"{decoy}\nnoise\n{line}\n"
+            m = run_bench.parse_perf(out)
+            self.assertEqual(m["tool_calls"], p["tools"])
+            self.assertEqual(m["prompt_tokens"], p["prompt"])
+            self.assertEqual(m["completion_tokens"], p["completion"])
+            self.assertEqual(m["cost_usd"], round(float(f"{p['cost']:.4f}"), 6))
+            self.assertEqual(m["reasoning_tokens"], p["reasoning"])
+            self.assertEqual(m["reasoning_dropped"], p["dropped"])
+            o = run_official.perf_metrics(out)
+            for k in shared:
+                self.assertEqual(o[k], m[k], f"parsers disagree on {k}: {out!r}")
+
+        pool = "0123456789.droppedreasoningperfcachedtok$+· \x1b"
+        for _ in range(3000):
+            p = gen_parts()
+            text = render(**p)
+            chars = list(text)
+            for _ in range(rng.randrange(1, 4)):
+                if not chars:
+                    break
+                op = rng.random()
+                pos = rng.randrange(len(chars))
+                if op < 0.4:
+                    chars[pos] = rng.choice(pool)
+                elif op < 0.7:
+                    chars.insert(pos, rng.choice(pool))
+                else:
+                    del chars[pos]
+            mutated = "".join(chars)
+            m = run_bench.parse_perf(mutated)
+            o = run_official.perf_metrics(mutated)
+            for k in shared:
+                self.assertEqual(o[k], m[k],
+                                 f"parsers disagree on {k}: {mutated!r}")
 
 
 if __name__ == "__main__":

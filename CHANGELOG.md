@@ -13216,6 +13216,44 @@
   re-run once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/626 projects.
+- Bench perf parsers gain a mutation
+  stress net and a crash fix: the two
+  duplicated perf-line regexes
+  (`run_bench.parse_perf`,
+  `run_official.perf_metrics`) had only
+  hand cases since the format grew
+  cached/reasoning/dropped segments
+  (cycles 592-594). New test
+  `test_perf_parsers_agree_on_generated_and_mutated_lines`
+  generates 400 lines from the exact Rust
+  `render_turn_to` format (perf/tok/cost/
+  cached plus optional reasoning and
+  dropped suffixes, optional ANSI wrap,
+  decoy earlier perf lines) asserting
+  exact parsed values, then 3000
+  char-mutated variants asserting no
+  crash and agreement between the parsers
+  on shared keys. The net immediately
+  found a real bug: a mutated cost with a
+  trailing extra dot (`761.2679.`) made
+  `float()` raise `ValueError` because
+  the cost character class admitted
+  strings `float` rejects — agent output
+  quoting perf-shaped text could crash
+  bench accounting. Fix: the cost group
+  in both regexes is tightened to digits
+  with an optional fractional part, so
+  matched text is always a valid float
+  (genuine fixed-4-decimal costs are
+  unaffected). Bench suites: 85 tests
+  green (was 84); mock oracles OK then
+  0/2. Dogfood cycle 626 recorded as FAIL
+  on infrastructure again (expired key,
+  401 before any tool call): fix lands on
+  fuzz+suite evidence; dogfood must be
+  re-run once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/627 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

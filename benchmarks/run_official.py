@@ -505,7 +505,7 @@ def perf_metrics(agent_out: str):
     # official accounting. Codex's "tokens used" total is
     # likewise taken from its last report.
     perf = re.findall(
-        r"perf (\d+)ms · tools (\d+) · provider (\S+)(?: · tok (\d+)\+(\d+) \$([0-9.]+)(?: cached \d+)?)?(?: reasoning (\d+))?(?: · reasoning=(dropped))?",
+        r"perf (\d+)ms · tools (\d+) · provider (\S+)(?: · tok (\d+)\+(\d+) \$([0-9]+(?:\.[0-9]+)?)(?: cached \d+)?)?(?: reasoning (\d+))?(?: · reasoning=(dropped))?",
         agent_out)
     t = perf[-1] if perf else None
     # Codex exec reports a single "tokens used" total instead.

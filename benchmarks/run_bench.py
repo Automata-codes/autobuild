@@ -171,7 +171,7 @@ def strip_controls(text: str) -> str:
 
 
 PERF_RE = re.compile(
-    r"perf (\d+)ms · tools (\d+) · provider (\S+)(?: · tok (\d+)\+(\d+) \$([0-9.]+)(?: cached \d+)?)?(?: reasoning (\d+))?(?: · reasoning=(dropped))?"
+    r"perf (\d+)ms · tools (\d+) · provider (\S+)(?: · tok (\d+)\+(\d+) \$([0-9]+(?:\.[0-9]+)?)(?: cached \d+)?)?(?: reasoning (\d+))?(?: · reasoning=(dropped))?"
 )
 
 
