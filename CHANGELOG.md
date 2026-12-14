@@ -15110,6 +15110,47 @@
   the JSON text and rephrased; no record
   was appended by the failed attempt.)
   Scorecard: 591/676 projects.
+- Direct-grammar helpers gain a
+  differential fuzz net (test-only, no
+  production change): `parse_edit`
+  (split on first colon-space then
+  arrow, path/repl trimmed, find
+  verbatim), `extract_after_ci` (per-char
+  lowercase offset map), `looks_like_path`
+  and `sentence_article` gate the direct
+  one-shot grammar and were
+  spot-checked. Over 1500 generated
+  rests (structured and fragment soup)
+  `parse_edit` is cross-checked against
+  a reference restatement; over 2000
+  generated haystacks (width-changing
+  chars including dotted I, Kelvin sign,
+  sigma variants) `extract_after_ci` is
+  cross-checked against a char-vector
+  reference scanner; over 2000 generated
+  tokens `looks_like_path` and
+  `sentence_article` are cross-checked
+  against reference restatements, plus
+  pinned `looks_like_command`
+  listed/unlisted/slash forms. Two
+  generation fixes during development
+  (structured rests biased so parse hits
+  occur; needle-longer-than-haystack
+  guard in the reference scanner
+  itself). Result: clean — all generated
+  cases agreed. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-675 precedent). Suites: 703
+  default / 740 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 676 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/677 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

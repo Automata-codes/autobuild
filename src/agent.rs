@@ -9354,6 +9354,137 @@ mod tests {
     }
 
     #[test]
+    fn direct_grammar_helpers_differential_fuzz() {
+        // Direct-grammar helpers differential net
+        // (cycle 676): parse_edit (split_once ": " then
+        // " => ", path/repl trimmed, find verbatim),
+        // extract_after_ci (per-char lowercase offset map),
+        // looks_like_path and sentence_article gate the
+        // direct one-shot grammar. Generated rests/tokens
+        // (width-changing chars, quote/backtick/colon edge
+        // dressing, separator variants) are cross-checked
+        // against reference restatements.
+        fn parse_edit_ref(rest: &str) -> Option<(String, String, String)> {
+            let (path_part, remainder) = rest.split_once(": ")?;
+            let (find, repl) = remainder.split_once(" => ")?;
+            Some((
+                path_part.trim().to_string(),
+                find.to_string(),
+                repl.trim().to_string(),
+            ))
+        }
+        fn extract_ref<'b>(haystack: &'b str, needle_lower: &str) -> Option<&'b str> {
+            let mut lowered: Vec<char> = Vec::new();
+            let mut offsets: Vec<usize> = Vec::new();
+            for (oi, ch) in haystack.char_indices() {
+                for lc in ch.to_lowercase() {
+                    offsets.push(oi);
+                    lowered.push(lc);
+                }
+            }
+            offsets.push(haystack.len());
+            let needle: Vec<char> = needle_lower.chars().collect();
+            if needle.is_empty() {
+                return Some(haystack);
+            }
+            if needle.len() > lowered.len() {
+                return None;
+            }
+            let start = (0..=lowered.len().saturating_sub(needle.len()))
+                .find(|&i| lowered[i..i + needle.len()] == needle[..])?;
+            let end_char_pos = start + needle.len();
+            let orig_end = offsets.get(end_char_pos).copied().unwrap_or(haystack.len());
+            Some(&haystack[orig_end..])
+        }
+        fn looks_path_ref(token: &str) -> bool {
+            let t = token.trim_matches(|c| c == '"' || c == '\'' || c == '`' || c == ':');
+            if t.is_empty() {
+                return false;
+            }
+            if t.contains('.') || t.contains('/') {
+                return true;
+            }
+            t.len() >= 2
+                && t.chars()
+                    .all(|c| c.is_ascii_uppercase() || c.is_ascii_digit() || c == '_' || c == '-')
+        }
+        let mut state: u64 = 0x6469_7265_6374_6761;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let frags = [
+            "a.txt", ": ", " => ", ":", "=>", " ", "find", "repl", "x",
+            "path/to", "  ", "İ", "é",
+        ];
+        let mut parse_hits = 0usize;
+        for _ in 0..1500 {
+            let mut rest = String::new();
+            if next() % 2 == 0 {
+                rest = format!(
+                    "{}: {} => {}",
+                    frags[(next() as usize) % frags.len()],
+                    frags[(next() as usize) % frags.len()],
+                    frags[(next() as usize) % frags.len()]
+                );
+            }
+            let n = 1 + (next() % 7) as usize;
+            for _ in 0..n {
+                rest.push_str(frags[(next() as usize) % frags.len()]);
+            }
+            assert_eq!(parse_edit(&rest), parse_edit_ref(&rest), "parse_edit rest={rest:?}");
+            if parse_edit(&rest).is_some() {
+                parse_hits += 1;
+            }
+        }
+        assert!(parse_hits > 100, "barely parse hits: {parse_hits}");
+        let hay_frags = [
+            "list ", "LIST ", "grep ", "Read ", "İ", "K", "ΣΣ", "σ", "ς", "x", " ", "resume:",
+        ];
+        let needles = ["list ", "grep ", "read ", "σ", "ς", "i\u{307}", "k", "x"];
+        for _ in 0..2000 {
+            let n = (next() % 7) as usize;
+            let mut hay = String::new();
+            for _ in 0..n {
+                hay.push_str(hay_frags[(next() as usize) % hay_frags.len()]);
+            }
+            let needle = needles[(next() as usize) % needles.len()];
+            assert_eq!(
+                extract_after_ci(&hay, needle),
+                extract_ref(&hay, needle),
+                "extract hay={hay:?} needle={needle:?}"
+            );
+        }
+        let tok_frags = [
+            "\"", "'", "`", ":", "a.txt", "README", "Makefile", "a/b", "x", "AB",
+            "A-1_B", "é", "..", ".hidden", "noext", "a.b", " ",
+        ];
+        for _ in 0..2000 {
+            let n = 1 + (next() % 5) as usize;
+            let mut tok = String::new();
+            for _ in 0..n {
+                tok.push_str(tok_frags[(next() as usize) % tok_frags.len()]);
+            }
+            assert_eq!(looks_like_path(&tok), looks_path_ref(&tok), "path tok={tok:?}");
+            let second = tok_frags[(next() as usize) % tok_frags.len()];
+            let want_sa = matches!(second, "the" | "a" | "an")
+                && tok.split_whitespace().count() > 1;
+            assert_eq!(sentence_article(second, &tok), want_sa, "sentence second={second:?} rest={tok:?}");
+        }
+        // looks_like_command: listed words + slash forms.
+        for cmd in ["cargo", "python3", "git", "ls", "echo", "sha256sum", "whoami"] {
+            assert!(looks_like_command(cmd), "listed {cmd}");
+        }
+        for cmd in ["cargoX", "the", "fix", "build", ""] {
+            assert!(!looks_like_command(cmd), "unlisted {cmd:?}");
+        }
+        assert!(looks_like_command("tools/run.sh"));
+        assert_eq!(looks_like_command("cargo"), true);
+    }
+
+    #[test]
     fn parse_json_string_differential_fuzz() {
         // JSON-string decoder differential net (cycle 675):
         // parse_json_string (escapes, \uXXXX with surrogate
