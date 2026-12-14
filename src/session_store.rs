@@ -387,7 +387,30 @@ fn extract_string(line: &str, key: &str) -> Option<String> {
                 'u' => {
                     let hex: String = chars.by_ref().take(4).collect();
                     let code = u32::from_str_radix(&hex, 16).unwrap_or(0xFFFD);
-                    out.push(char::from_u32(code).unwrap_or('\u{FFFD}'));
+                    // Surrogate pairs (cycle 603 fuzz
+                    // finding): a high surrogate followed by
+                    // a \uDC00-\uDFFF escape is one astral
+                    // scalar; decoding halves separately
+                    // yields replacement chars instead.
+                    let mut pushed = false;
+                    if (0xD800..0xDC00).contains(&code) {
+                        let mut peek = chars.clone();
+                        if peek.next() == Some('\\') && peek.next() == Some('u') {
+                            let hex2: String = peek.by_ref().take(4).collect();
+                            if let Some(lo) = u32::from_str_radix(&hex2, 16)
+                                .ok()
+                                .filter(|v| (0xDC00..0xE000).contains(v))
+                            {
+                                let c = 0x10000 + ((code - 0xD800) << 10) + (lo - 0xDC00);
+                                out.push(char::from_u32(c).unwrap_or('\u{FFFD}'));
+                                chars = peek;
+                                pushed = true;
+                            }
+                        }
+                    }
+                    if !pushed {
+                        out.push(char::from_u32(code).unwrap_or('\u{FFFD}'));
+                    }
                 }
                 other => out.push(other),
             },
@@ -485,6 +508,71 @@ mod tests {
         assert_eq!(recent[0], ("user".to_string(), "q94".to_string()));
         assert_eq!(recent[11], ("assistant".to_string(), "a99".to_string()));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn extract_string_survives_mutation_fuzz_and_roundtrips() {
+        // Stress net (cycle 603): mutated session lines must
+        // never panic extract_string, and properly escaped
+        // content (including \uXXXX surrogate pairs for
+        // astral characters) must round-trip exactly.
+        let mut state: u64 = 0x9E37_79B9_7F4A_7C15;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        let alphabet: &[u8] = b"{}[]\",:0123456789truefalsn\\u :\xc3\xa9";
+        for _ in 0..4000 {
+            let mut bytes: Vec<u8> = Vec::new();
+            for _ in 0..(next() % 80) {
+                bytes.push(alphabet[(next() as usize) % alphabet.len()]);
+            }
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            for key in ["role", "content"] {
+                if let Some(v) = extract_string(&text, key) {
+                    assert!(!v.is_empty() || text.contains("\"\""), "empty extract from non-empty value: {text}");
+                }
+            }
+        }
+        // Escaped round-trips, including surrogate pairs:
+        // build the JSON string content with \uXXXX escapes
+        // for every non-ASCII/control char (astral planes as
+        // surrogate pairs, as strict JSON writers emit).
+        let samples: &[&str] = &[
+            "plain",
+            "with \"quotes\" and \\backslash\\",
+            "tab\tnewline\ncarriage\rreturn",
+            "café \u{4e2d}\u{6587}",
+            "emoji \u{1f600} pair \u{1d11e}",
+            "lone \u{1} control",
+        ];
+        for s in samples {
+            let mut esc = String::from("{\"role\":\"user\",\"content\":\"");
+            for c in s.chars() {
+                let cp = c as u32;
+                if cp < 0x20 || cp >= 0x7f {
+                    if cp > 0xFFFF {
+                        let v = cp - 0x10000;
+                        esc.push_str(&format!("\\u{:04x}\\u{:04x}", 0xD800 + (v >> 10), 0xDC00 + (v & 0x3FF)));
+                    } else {
+                        esc.push_str(&format!("\\u{cp:04x}"));
+                    }
+                } else if c == '"' || c == '\\' {
+                    esc.push('\\');
+                    esc.push(c);
+                } else {
+                    esc.push(c);
+                }
+            }
+            esc.push_str("\"}");
+            assert_eq!(
+                extract_string(&esc, "content").as_deref(),
+                Some(*s),
+                "escaped round-trip failed for {s:?}: {esc}"
+            );
+        }
     }
 
     #[test]

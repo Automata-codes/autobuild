@@ -8673,6 +8673,21 @@
       "cost_usd": 0,
       "commit": "1515a8f",
       "features": "Compaction stress net finds and fixes over-budget growth (cycle 602): a deterministic 3000-case mutation fuzz over compact_head_tail (unicode, decisive markers, control chars, empty/huge inputs, budgets 0..600) plus 600 randomized compact_messages histories found that inputs marginally over budget GROW under compaction (382 chars out vs 362 in at budget 352) because marker overhead exceeds elided chars; compact_messages already shrink-guarded its call site (cycle 502) but the seam itself did not. compact_head_tail now returns the input unchanged when the rendered form would not shrink. Test compaction_survives_mutation_fuzz RED (growth invariant) -> GREEN after fix; all 21 compaction tests pass. Suites green: 579 default / 614 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on fuzz+suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 603,
+      "date": "2026-12-12",
+      "project": "ISO 8601 timestamp converter ts.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 101,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "045ffcc",
+      "features": "Session-store string extraction decodes surrogate pairs (cycle 603): a deterministic 4000-case mutation fuzz over extract_string plus escaped round-trip cases found that \\uXXXX surrogate pairs (astral-plane characters as strict JSON writers emit) decoded to replacement chars instead of the intended scalar - resumed transcripts containing emoji/CJK-ext characters written with surrogate escapes would be corrupted on load. The \\u decoder now combines high+low surrogate escapes into the astral scalar (lone surrogates still degrade to U+FFFD). No panics in 4000 mutated lines. Test extract_string_survives_mutation_fuzz_and_roundtrips RED (surrogate round-trip) -> GREEN after fix; session_store suite 17 tests green. Suites green: 580 default / 614 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on fuzz+suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
