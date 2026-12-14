@@ -5281,6 +5281,157 @@ mod tests {
     }
 
     #[test]
+    fn shell_capture_differential_fuzz() {
+        // Shell capture differential net (cycle 655):
+        // read_bounded_capture accounting and the merged
+        // stdout/stderr/exit assembly were spot-checked,
+        // but exact omitted-byte counts at the 32KiB
+        // boundary, excerpt subtraction, and assembly over
+        // generated stream shapes were not. Generated
+        // python3 emitters produce exact byte streams
+        // (H/M/T runs, optional buried decisive line,
+        // stderr, exit codes, invalid UTF-8, signal death);
+        // expectations are computed from the stream bytes
+        // directly, independent of the capture code.
+        let dir = std::env::temp_dir().join(format!("ab-shellfuzz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        fn assemble(stdout: &str, stderr: &str, code: Option<i32>) -> String {
+            let mut s = stdout.to_string();
+            if !stderr.is_empty() {
+                if !s.is_empty() && !s.ends_with('\n') {
+                    s.push('\n');
+                }
+                s.push_str("[stderr]\n");
+                s.push_str(stderr);
+            }
+            if !s.is_empty() && !s.ends_with('\n') {
+                s.push('\n');
+            }
+            match code {
+                Some(c) => s.push_str(&format!("[exit {c}]\n")),
+                None => s.push_str("[exit: killed by signal]\n"),
+            }
+            s
+        }
+        fn omitted_count(out: &str) -> usize {
+            let start = out.find("[... ").unwrap() + "[... ".len();
+            let rest = &out[start..];
+            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+            digits.parse().unwrap()
+        }
+        // Size sweep, no decisive content: small streams
+        // verbatim; large streams head16K + exact omitted
+        // count + tail16K.
+        let sizes: Vec<(usize, usize, usize)> = vec![
+            (0, 0, 0),
+            (1, 0, 0),
+            (100, 0, 0),
+            (16384, 0, 0),
+            (16384, 16384, 0),
+            (16384, 16385, 0),
+            (20000, 10000, 10000),
+            (0, 40000, 0),
+            (0, 0, 40000),
+            (50000, 50000, 50000),
+            (10, 70000, 20),
+        ];
+        for (h, m, t) in sizes {
+            let content = format!("{}{}{}", "H".repeat(h), "M".repeat(m), "T".repeat(t));
+            let total = content.len();
+            let cmd = format!(
+                "python3 -c \"import sys;sys.stdout.write('H'*{}+'M'*{}+'T'*{})\"",
+                h, m, t
+            );
+            let (out, code) = run_shell_status(&dir, &cmd, true, 30).unwrap();
+            assert_eq!(code, Some(0), "sizes {h}/{m}/{t}");
+            if total <= 32768 {
+                assert_eq!(out, assemble(&content, "", Some(0)), "small sizes {h}/{m}/{t}");
+            } else {
+                assert!(out.starts_with(&content[..16384]), "head sizes {h}/{m}/{t}");
+                assert_eq!(omitted_count(&out), total - 32768, "omitted sizes {h}/{m}/{t}");
+                assert!(
+                    out.contains(&format!("[... {} bytes omitted ...]\n{}", total - 32768, &content[total - 16384..])),
+                    "tail/marker sizes {h}/{m}/{t}"
+                );
+                assert!(out.len() < 34000, "unbounded sizes {h}/{m}/{t}: {}", out.len());
+            }
+        }
+        // Buried decisive line: excerpt present, and the
+        // omitted count subtracts exactly the excerpted
+        // segment bytes.
+        for (h, m1, m2, t) in [(16384usize, 20000usize, 50000usize, 16384usize), (40000, 30000, 40000, 40000)] {
+            let cmd = format!(
+                "python3 -c \"import sys;sys.stdout.write('H'*{}+'M'*{}+'\\nFAILED marker_xyz\\n'+'M'*{}+'T'*{})\"",
+                h, m1, m2, t
+            );
+            let total = h + m1 + "\nFAILED marker_xyz\n".len() + m2 + t;
+            let (out, code) = run_shell_status(&dir, &cmd, true, 30).unwrap();
+            assert_eq!(code, Some(0));
+            assert!(out.contains("FAILED marker_xyz"), "excerpt lost:\n{}", &out[..300.min(out.len())]);
+            let body = out.strip_suffix("\n[exit 0]\n").expect("footer");
+            let seg_start = out.find("follow ...]\n").unwrap() + "follow ...]\n".len();
+            let tail = "\n".to_string() + &"T".repeat(16384);
+            let seg_end = body.rfind(&tail).unwrap();
+            let seg = &body[seg_start..seg_end];
+            assert!(seg.contains("FAILED marker_xyz"), "seg={seg:?}");
+            assert_eq!(
+                omitted_count(&out),
+                total - 32768 - seg.len(),
+                "excerpt subtraction h={h}"
+            );
+        }
+        // Stderr/exit assembly over generated small cases.
+        let small_cases: Vec<(&str, &str, i32)> = vec![
+            ("OUT", "ERR\n", 3),
+            ("OUT\n", "ERR", 0),
+            ("", "ERR\n", 7),
+            ("OUT\n", "", 0),
+            ("", "", 5),
+            ("OUT", "", 0),
+        ];
+        for (stdout, stderr, code) in small_cases {
+            let cmd = format!(
+                "python3 -c \"import sys;sys.stdout.write('{}');sys.stderr.write('{}');sys.exit({})\"",
+                stdout.replace('\n', "\\n"),
+                stderr.replace('\n', "\\n"),
+                code
+            );
+            let (out, got) = run_shell_status(&dir, &cmd, true, 30).unwrap();
+            assert_eq!(got, Some(code), "cmd={cmd}");
+            assert_eq!(out, assemble(stdout, stderr, Some(code)), "cmd={cmd}");
+        }
+        // Invalid UTF-8: small streams lossy-decode inline;
+        // oversized ones still account omitted bytes exactly.
+        let (out, code) = run_shell_status(
+            &dir,
+            "python3 -c \"import sys;sys.stdout.buffer.write(bytes([255,254])+b'abc')\"",
+            true,
+            30,
+        )
+        .unwrap();
+        assert_eq!(code, Some(0));
+        assert!(out.contains("abc"), "lossy tail lost: {out:?}");
+        assert!(out.contains('\u{fffd}'), "lossy marker missing: {out:?}");
+        let (out, code) = run_shell_status(
+            &dir,
+            "python3 -c \"import sys;sys.stdout.buffer.write(bytes([255])*40000)\"",
+            true,
+            30,
+        )
+        .unwrap();
+        assert_eq!(code, Some(0));
+        assert_eq!(omitted_count(&out), 40000 - 32768, "invalid-utf8 omitted");
+        // Signal death: code None with the killed footer.
+        let (out, code) = run_shell_status(&dir, "kill -TERM $$", true, 30).unwrap();
+        assert_eq!(code, None);
+        assert!(out.ends_with("[exit: killed by signal]\n"), "signal footer: {out:?}");
+        // Refusals stay refusals.
+        assert!(run_shell_status(&dir, "true", false, 30).is_err());
+        assert!(run_shell_status(&dir, "   ", true, 30).is_err());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn shell_output_readback_is_bounded_head_tail() {
         // Capture readback must be bounded: a command emitting
         // 300KB returns head+tail with an omission marker, not

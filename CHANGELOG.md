@@ -14264,6 +14264,53 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/655 projects.
+- Shell capture gains a differential
+  fuzz net (test-only, no production
+  change): bounded-capture accounting
+  and merged stdout/stderr/exit assembly
+  were spot-checked but exact
+  omitted-byte counts at the 32KiB
+  boundary, excerpt subtraction, and
+  assembly over generated stream shapes
+  were not. Generated python3 emitters
+  produce exact byte streams;
+  expectations are computed from the
+  stream bytes directly. Size sweep (0
+  to 150000 bytes incl. exact 32768
+  boundary) asserts verbatim assembly at
+  or under the cap and head 16KiB plus
+  exact omitted count plus tail 16KiB
+  above it; buried decisive-line cases
+  assert the excerpt segment is present
+  and the omitted count subtracts
+  exactly its bytes; six
+  stdout/stderr/exit combinations assert
+  exact merged assembly; invalid UTF-8
+  streams assert lossy inline decode
+  when small and exact omitted
+  accounting when oversized; signal
+  death asserts None code with the
+  killed footer; disabled-shell and
+  empty-command refusals re-pinned. One
+  generator bug found and fixed during
+  development (print glued the decisive
+  line onto the filler run, denying it
+  a token boundary and the strong tier
+  — a test-emitter fix, not a production
+  change). Result: clean — all generated
+  cases agreed. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-654 precedent). Suites: 683
+  default / 719 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 655 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/656 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
