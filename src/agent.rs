@@ -423,6 +423,8 @@ impl<'a> Agent<'a> {
         let mut list_readable_err: Option<String> = None;
         let mut list_writable_only: Option<bool> = None;
         let mut list_writable_err: Option<String> = None;
+        let mut list_symlinks_only: Option<bool> = None;
+        let mut list_symlinks_err: Option<String> = None;
         let mut list_min_links: Option<u64> = None;
         let mut list_links_err: Option<String> = None;
         let mut list_mode: Option<u32> = None;
@@ -446,7 +448,7 @@ impl<'a> Agent<'a> {
         let mut list_min_depth: Option<u64> = None;
         let mut list_min_depth_err: Option<String> = None;
         let mut list_path_part: Option<String> = list_rest_raw.clone();
-        for _ in 0..44 {
+        for _ in 0..46 {
             let Some(r) = list_path_part.clone() else {
                 break;
             };
@@ -806,6 +808,34 @@ impl<'a> Agent<'a> {
                     continue;
                 }
             }
+            if list_symlinks_only.is_none() && list_symlinks_err.is_none() {
+                if last == "symlinks_only" {
+                    list_symlinks_only = Some(true);
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    continue;
+                }
+                if let Some(v) = last.strip_prefix("symlinks_only=") {
+                    list_path_part = if head.is_empty() {
+                        None
+                    } else {
+                        Some(head.to_string())
+                    };
+                    match v {
+                        "true" => list_symlinks_only = Some(true),
+                        "false" => list_symlinks_only = Some(false),
+                        _ => {
+                            list_symlinks_err = Some(format!(
+                                "invalid symlinks_only value {v:?} (expected symlinks_only=true or symlinks_only=false)"
+                            ));
+                        }
+                    }
+                    continue;
+                }
+            }
             if list_min_links.is_none() && list_links_err.is_none() {
                 if let Some(v) = last.strip_prefix("min_links=") {
                     list_path_part = if head.is_empty() {
@@ -1068,6 +1098,8 @@ impl<'a> Agent<'a> {
             || list_readable_err.is_some()
             || list_writable_only.is_some()
             || list_writable_err.is_some()
+            || list_symlinks_only.is_some()
+            || list_symlinks_err.is_some()
             || list_min_links.is_some()
             || list_links_err.is_some()
             || list_mode.is_some()
@@ -1228,6 +1260,8 @@ impl<'a> Agent<'a> {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else if let Some(e) = &list_writable_err {
                     Err(crate::sandbox::ToolError::Denied(e.clone()))
+                } else if let Some(e) = &list_symlinks_err {
+                    Err(crate::sandbox::ToolError::Denied(e.clone()))
                 } else {
                     match &list_path_rest {
                         None => Ok(ws.to_path_buf()),
@@ -1236,9 +1270,9 @@ impl<'a> Agent<'a> {
                 };
             match resolved_root {
                 Err(e) => (format!("List failed: {e}"), None),
-                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum, list_readable_only.unwrap_or(false), list_writable_only.unwrap_or(false), list_samefile.as_deref(), list_min_depth, list_lname.as_deref()) {
+                Ok(root) => match tools::list_files_capped_filtered(&root, 200, list_depth, list_include.as_deref(), list_exclude.as_deref(), list_exclude_dir.as_deref(), list_sort.as_deref().unwrap_or("name"), list_reverse.unwrap_or(false), list_min_size, list_max_size, list_files_only.unwrap_or(false), list_dirs_only.unwrap_or(false), list_min_mtime, list_max_mtime, list_empty_only.unwrap_or(false), list_exec_only.unwrap_or(false), list_min_links, list_mode, list_mode_any, list_mode_all, list_newer_than.as_deref(), list_user, list_group, list_inum, list_readable_only.unwrap_or(false), list_writable_only.unwrap_or(false), list_samefile.as_deref(), list_min_depth, list_lname.as_deref(), list_symlinks_only.unwrap_or(false)) {
                     Err(e) => (format!("List failed: {e}"), None),
-                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped)) => {
+                    Ok((files, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped)) => {
                     let mut body = if files.is_empty() {
                         if list_path_rest.is_some() {
                             "(empty directory)".to_string()
@@ -1390,6 +1424,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_lname_marker(list_lname.as_deref(), lname_skipped)
+                        ));
+                    }
+                    if symlinks_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_symlinks_marker(symlinks_skipped)
                         ));
                     }
                     plan.push(format!("Report {} paths", files.len()));
@@ -3282,7 +3322,7 @@ impl<'a> Agent<'a> {
             // typo'd argument cannot silently fall back to
             // defaults. grep keeps its deliberate aliases.
             let allowed: &[&str] = match call.name.as_str() {
-                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname"],
+                "list_files" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only"],
                 "read_file" => &["path", "offset", "limit", "line"],
                 "stat_file" => &["path"],
                 "write_file" => &["path", "content", "create_only"],
@@ -3424,6 +3464,12 @@ impl<'a> Agent<'a> {
                         "writable_only",
                         "{\"writable_only\":true}",
                     )?;
+                    let symlinks_only = invalid_bool_arg(
+                        args,
+                        "list_files",
+                        "symlinks_only",
+                        "{\"symlinks_only\":true}",
+                    )?;
                     let min_links = invalid_u64_arg(
                         args,
                         "list_files",
@@ -3484,7 +3530,7 @@ impl<'a> Agent<'a> {
                     } else {
                         Some(1)
                     };
-                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped) =
+                    let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped) =
                         tools::list_files_capped_filtered(
                             &list_root,
                             limit,
@@ -3515,6 +3561,7 @@ impl<'a> Agent<'a> {
                             samefile.as_deref(),
                             min_depth,
                             lname.as_deref(),
+                            symlinks_only,
                         )
                         .map_err(|e| e.to_string())?;
                     let mut body = if f.is_empty() {
@@ -3662,6 +3709,12 @@ impl<'a> Agent<'a> {
                         body.push_str(&format!(
                             "\n{}",
                             tools::list_lname_marker(lname.as_deref(), lname_skipped)
+                        ));
+                    }
+                    if symlinks_skipped > 0 {
+                        body.push_str(&format!(
+                            "\n{}",
+                            tools::list_symlinks_marker(symlinks_skipped)
                         ));
                     }
                     Ok(body)
@@ -11555,6 +11608,41 @@ mod tests {
     }
 
     #[test]
+    fn list_files_symlinks_argument() {
+        // Symlink listing (cycle 615): symlinks_only
+        // keeps only symbolic links (own type, the find
+        // -type l sense) with disclosure; wrong-typed
+        // values refuse.
+        let dir = std::env::temp_dir().join(format!("ab-listsymlinksagent-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("real.txt"), "x").unwrap();
+        std::os::unix::fs::symlink("real.txt", dir.join("link.txt")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let mut cache: HashMap<String, String> = HashMap::new();
+        let call = |args: &str| crate::provider::ToolCall {
+            id: "c1".to_string(),
+            name: "list_files".to_string(),
+            arguments: args.to_string(),
+        };
+        let out = agent.execute_tool(&call(r#"{"symlinks_only":true}"#), true, &mut cache);
+        assert!(out.contains("link.txt"), "symlinks_only kept missing:\n{out}");
+        assert!(!out.lines().any(|l| l.ends_with("real.txt")), "symlinks_only leaked plain file:\n{out}");
+        assert!(!out.contains("a.txt"), "symlinks_only leaked plain file:\n{out}");
+        assert!(out.contains("symlink filter"), "symlink exclusion undisclosed:\n{out}");
+        let out = agent.execute_tool(&call(r#"{"symlinks_only":"yes"}"#), true, &mut cache);
+        assert!(out.contains("invalid arg: symlinks_only"), "wrong-type symlinks_only not refused:\n{out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn list_files_links_argument() {
         // Hardlink-count listing (cycle 585): min_links
         // keeps entries at or above the link-count bound
@@ -15136,6 +15224,38 @@ mod tests {
         assert!(
             r.summary.contains("List failed") && r.summary.contains("lname"),
             "direct lname= summary wrong:\n{}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn direct_list_symlinks_token() {
+        // Direct-grammar symlink parity for list (cycle
+        // 615): trailing bare symlinks_only scopes to
+        // symbolic links; malformed values fail by name.
+        let dir = std::env::temp_dir().join(format!("ab-listdirectsymlinks-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("real.txt"), "x").unwrap();
+        std::os::unix::fs::symlink("real.txt", dir.join("link.txt")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let r = agent.run("list symlinks_only", true);
+        let out = r.tool_output.clone().unwrap_or_default();
+        assert!(out.contains("link.txt"), "direct symlinks_only kept missing:\n{out}");
+        assert!(!out.contains("a.txt"), "direct symlinks_only leaked plain file:\n{out}");
+        assert!(out.contains("symlink filter"), "direct symlink exclusion undisclosed:\n{out}");
+        let r = agent.run("list symlinks_only=x", true);
+        assert!(
+            r.summary.contains("List failed") && r.summary.contains("symlinks_only"),
+            "direct symlinks_only=x summary wrong:\n{}",
             r.summary
         );
         let _ = std::fs::remove_dir_all(&dir);

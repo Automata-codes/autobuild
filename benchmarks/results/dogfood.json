@@ -8853,6 +8853,21 @@
       "cost_usd": 0,
       "commit": "003d56a",
       "features": "list_files gains link-target filter: optional lname (glob matched against the symlink stored target string via read_link, the find -lname sense with * crossing /) on agent+MCP list via typed_string_arg plus lname=<glob> token on the direct grammar (any order with existing list tokens, empty value fails by name, unterminated character class refused by name at the seam), applied after min_depth with a twenty-fifth exact count in list_files_capped_filtered and a shared list_lname_marker disclosure; non-symlinks never match. Schema property, description, and /tools syntax updated. Tests list_lname_option, list_files_lname_argument, list_lname_tool, direct_list_lname_token RED->GREEN (targeted list suite 118 passed; two test-expectation fixes: skipped counts include every non-matching entry, and the agent assertion avoids the pattern echoed in the marker). Suites green: 612 default / 647 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 615,
+      "date": "2026-12-12",
+      "project": "gcd/lcm CLI mathops.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 86,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "c164c5b",
+      "features": "list_files gains symlink filter: optional symlinks_only (entry own non-followed type is a symbolic link, the find -type l sense under no-follow; verified locally that -xtype follows targets unlike this walk, so -type l is the honest analog) on agent+MCP list via invalid_bool_arg plus bare symlinks_only and symlinks_only=true/false tokens on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after lname with a twenty-sixth exact count in list_files_capped_filtered and a shared list_symlinks_marker disclosure. Schema property, description, and /tools syntax updated. Tests list_symlinks_option, list_files_symlinks_argument, list_symlinks_tool, direct_list_symlinks_token RED->GREEN (targeted list suite 122 passed). Suites green: 616 default / 651 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

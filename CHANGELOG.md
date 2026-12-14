@@ -12776,6 +12776,42 @@
   valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/615 projects.
+- `list_files` gains symlink filter:
+  mapped from `find -type l` (GNU
+  findutils manual via the configured
+  websearch; verified locally: `-type l`
+  lists only the symlinks, while `-xtype`
+  follows link targets under the default
+  no-follow traversal, so `-type l` is
+  the honest analog for this walk). Agent
+  and MCP list now accept `symlinks_only`
+  (via `invalid_bool_arg`) and the direct
+  grammar bare `symlinks_only` plus
+  `symlinks_only=true/false` tokens (any
+  order with the existing list tokens;
+  malformed values fail by name): only
+  entries whose own (non-followed) type
+  is a symbolic link are kept — applied
+  after `lname` with a twenty-sixth exact
+  count in `list_files_capped_filtered`
+  and a shared `list_symlinks_marker`
+  disclosure. Schema property,
+  description, and `/tools` syntax
+  updated. Tests `list_symlinks_option`,
+  `list_files_symlinks_argument`,
+  `list_symlinks_tool`, and
+  `direct_list_symlinks_token`
+  RED->GREEN (targeted list suite 122
+  passed). Suites: 616 default / 651 http
+  green; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 615
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): code lands on unit-suite
+  evidence; dogfood must be re-run once a
+  valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/616 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
