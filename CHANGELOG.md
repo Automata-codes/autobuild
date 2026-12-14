@@ -13736,6 +13736,35 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/640 projects.
+- Grep differential net extended to
+  only-matching occurrence merging
+  (test-only extension of cycles
+  638-639, no production change): four
+  multi-needle searches per workspace
+  (primary needle plus extra_patterns
+  extras, including overlapping needles
+  like nee/eedl and unicode patterns)
+  cross-check `grep_capped`
+  only_matching output against an
+  independent reference implementing the
+  documented GNU -o merge rule
+  (occurrences from all needles sorted
+  by (start, needle order), kept
+  greedily non-overlapping). Result:
+  clean — all 2100 searches (1980
+  selection + 120 only-matching) agreed
+  exactly on tuples, counts and
+  no-truncation. Suites: 670 default /
+  705 http green (test extended, counts
+  unchanged); release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 640 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/641 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

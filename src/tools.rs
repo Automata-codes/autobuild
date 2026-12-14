@@ -5884,6 +5884,61 @@ mod tests {
                     checked += 1;
                 }
             }
+            // Only-matching occurrence merge (cycle 640):
+            // occurrences from the primary needle plus extra
+            // patterns merge sorted by (start, needle order),
+            // kept greedily non-overlapping (GNU -o sense).
+            for (nd, extras) in [
+                ("nee", vec!["eedl", "x"]),
+                ("a", vec!["b", "🎉"]),
+                ("needle", vec!["NEEDLE"]),
+                ("é", vec!["e"]),
+            ] {
+                let needles: Vec<&str> = std::iter::once(nd).chain(extras.iter().copied()).collect();
+                let (hits, truncated, n) = grep_capped(
+                    &dir, nd, 100000, false, 0, false, false, false, 0, 0, 0,
+                    false, true, false, false, false, false, None, None,
+                    false, None,
+                    extras.iter().map(|s| s.to_string()).collect(),
+                    false,
+                )
+                .unwrap();
+                let mut want: Vec<(String, usize, String)> = Vec::new();
+                for (rel, lines) in &files {
+                    if let Some(lines) = lines {
+                        for (i, line) in lines.iter().enumerate() {
+                            let lchars: Vec<char> = line.chars().collect();
+                            let mut occ: Vec<(usize, usize, String)> = Vec::new();
+                            for (nidx, ndl) in needles.iter().enumerate() {
+                                let nchars: Vec<char> = ndl.chars().collect();
+                                if nchars.is_empty() || lchars.len() < nchars.len() {
+                                    continue;
+                                }
+                                for cs in 0..=(lchars.len() - nchars.len()) {
+                                    if lchars[cs..cs + nchars.len()] == nchars[..] {
+                                        occ.push((cs, nidx, ndl.to_string()));
+                                    }
+                                }
+                            }
+                            occ.sort_by_key(|(cs, nidx, _)| (*cs, *nidx));
+                            let mut last_end = 0usize;
+                            for (cs, _nidx, text) in occ {
+                                if cs < last_end {
+                                    continue;
+                                }
+                                last_end = cs + text.chars().count();
+                                want.push((rel.clone(), i + 1, text));
+                            }
+                        }
+                    }
+                }
+                want.sort();
+                assert_eq!(real_hits(&dir, &hits), want, "only-matching needle {nd:?}");
+                assert_eq!(n, want.len(), "only-matching count needle {nd:?}");
+                assert!(!truncated, "only-matching truncated needle {nd:?}");
+                total_matches += want.len();
+                checked += 1;
+            }
         }
         assert!(checked >= 300, "checked only {checked}");
         assert!(total_matches > 100, "corpus barely matched: {total_matches}");

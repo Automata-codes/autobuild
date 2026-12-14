@@ -9228,6 +9228,21 @@
       "cost_usd": 0,
       "commit": "23942b7",
       "features": "Grep differential net extended to case-insensitive, word-match and invert modes (test-only extension of cycle 638, no production change): the reference model now mirrors match_occurrences semantics (lowercased haystack/needle for ci, alphanumeric-plus-underscore word boundaries on the lowered chars, predicate flip for invert) and the corpus loops six mode combinations per needle. The extension immediately found one disagreement that proved to be a reference-model bug, not a product bug: generator line lists do not map 1:1 to file lines when the final generated line is empty and no trailing newline is written (Rust lines() semantics); fixing the reference to derive lines from the written content made all 1980 searches agree. Suites green: 670 default / 705 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 640,
+      "date": "2026-12-12",
+      "project": "Range-LCM CLI lcmrange.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 87,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "91ce498",
+      "features": "Grep differential net extended to only-matching occurrence merging (test-only extension of cycles 638-639, no production change): four multi-needle searches per workspace (primary needle plus extra_patterns extras, incl. overlapping needles like nee/eedl and unicode patterns) cross-check grep_capped only_matching output against an independent reference implementing the documented GNU -o merge rule (occurrences from all needles sorted by (start, needle order), kept greedily non-overlapping). Result: clean - all 2100 searches (1980 selection + 120 only-matching) agreed exactly on tuples, counts and no-truncation. Suites green: 670 default / 705 http (test extended, counts unchanged); release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
