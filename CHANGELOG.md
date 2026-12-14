@@ -16953,6 +16953,39 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/728 projects.
+- resolve_bare_ids/_find_bare_def/
+  _test_file_candidates gain edge pins
+  (benchmarks test-only, no production
+  change): bare Lite test ids resolve to
+  pytest node ids by scanning test files,
+  with basics pinned (module/async/
+  method/suffix-file resolution,
+  deterministic duplicate pick). Edges
+  now pinned: nested-class qualification
+  (Outer::Inner::method) and dedent stack
+  popping, first-def-wins across classes,
+  name-boundary non-matching (bare_a
+  inside bare_a2), decorated and async
+  defs, candidate filtering (venv dir
+  pruned, non-test filenames ignored,
+  symlinked test files skipped via lstat
+  non-regular check), 8MiB read cap (def
+  beyond the cap falls back to the bare
+  id; def inside the cap in the same
+  oversize file still resolves), path/::
+  ids pass through untouched, input order
+  preserved, duplicate ids resolve
+  independently. The 250k walk-entry cap
+  is not physically exercised
+  (disclosed). Bench suites: 200 tests OK
+  across six modules (was 195); mock
+  oracles OK then 0/2. Dogfood cycle 728
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid
+  key is restored to /tmp/opencode/or_key.
+  Scorecard: 591/729 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

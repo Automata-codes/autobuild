@@ -170,6 +170,104 @@ test_err (mod.Class.test_err) ... ERROR
 """
 
 
+class BareIdEdgePinTests(unittest.TestCase):
+    """resolve_bare_ids/_find_bare_def edge pins (cycle 728
+    supplement): nested-class qualification, dedent stack
+    behavior, name-boundary non-matching, first-def-wins,
+    decorated/async methods, candidate filtering (venv
+    pruned, non-test filenames ignored, symlinked test
+    files skipped), 8MiB read cap fallback, passthrough of
+    path/:: ids, order and duplicate handling."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="bare-edge-"))
+        (self.tmp / "tests").mkdir()
+        (self.tmp / "venv").mkdir()
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def write(self, rel, text):
+        p = self.tmp / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(text, encoding="utf-8")
+        return p
+
+    def resolve(self, ids):
+        return run_official.resolve_bare_ids(self.tmp, ids)
+
+    def test_nested_class_and_dedent_qualification(self):
+        self.write("tests/test_nested.py",
+                   "class Outer:\n"
+                   "    class Inner:\n"
+                   "        def deep_method(self):\n"
+                   "            pass\n"
+                   "    def shallow_method(self):\n"
+                   "        pass\n"
+                   "class Second:\n"
+                   "    def deep_method(self):\n"
+                   "        pass\n")
+        out = self.resolve(["deep_method", "shallow_method"])
+        # First def wins (Outer::Inner), dedent pops Inner.
+        self.assertEqual(out[0],
+                         "tests/test_nested.py::Outer::Inner::deep_method")
+        self.assertEqual(out[1],
+                         "tests/test_nested.py::Outer::shallow_method")
+
+    def test_name_boundary_and_decorated_defs(self):
+        self.write("tests/test_names.py",
+                   "@decorator\n"
+                   "def bare_longer_name():\n"
+                   "    pass\n"
+                   "@decorator\n"
+                   "async def bare_exact():\n"
+                   "    pass\n")
+        out = self.resolve(["bare_longer", "bare_exact", "bare"])
+        self.assertEqual(out, ["bare_longer",
+                               "tests/test_names.py::bare_exact",
+                               "bare"])
+
+    def test_candidate_filtering_venv_symlink_and_names(self):
+        # Def only inside venv/: pruned from the walk.
+        self.write("venv/test_venv.py", "def in_venv():\n    pass\n")
+        # Def only in a non-test filename: never a candidate.
+        self.write("tests/helpers.py", "def in_helpers():\n    pass\n")
+        # Symlinked test file: lstat is not REG, skipped.
+        real = self.write("real_target.py", "def via_link():\n    pass\n")
+        (self.tmp / "tests" / "test_link.py").symlink_to(real)
+        out = self.resolve(["in_venv", "in_helpers", "via_link"])
+        self.assertEqual(out, ["in_venv", "in_helpers", "via_link"])
+
+    def test_oversize_file_def_beyond_cap_falls_back(self):
+        cap = run_official.MAX_TEST_FILE_BYTES
+        filler = "# pad\n" * (cap // 6 + 10)
+        body = filler + "def beyond_cap():\n    pass\n"
+        self.assertGreater(len(body.encode("utf-8")), cap)
+        self.write("tests/test_big.py", body)
+        self.assertEqual(self.resolve(["beyond_cap"]), ["beyond_cap"])
+        # A def inside the cap in the same oversize file resolves.
+        body2 = "def early_def():\n    pass\n" + filler
+        self.write("tests/test_big.py", body2)
+        self.assertEqual(self.resolve(["early_def"]),
+                         ["tests/test_big.py::early_def"])
+
+    def test_passthrough_order_and_duplicates(self):
+        self.write("tests/test_mod.py", "def bare_a():\n    pass\n")
+        ids = ["tests/test_mod.py::bare_a", "bare_a", "x/y.py::z",
+               "bare_a", "missing"]
+        out = self.resolve(ids)
+        self.assertEqual(out, ["tests/test_mod.py::bare_a",
+                               "tests/test_mod.py::bare_a",
+                               "x/y.py::z",
+                               "tests/test_mod.py::bare_a",
+                               "missing"])
+        self.assertEqual(self.resolve([]), [])
+
+
 class DjangoLabelTests(unittest.TestCase):
     def test_ok_label_passes(self):
         self.assertTrue(
