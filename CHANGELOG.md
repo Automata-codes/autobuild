@@ -12272,6 +12272,47 @@
   output incl. 120 randomized
   round-trips and 230 mutated strings).
   Scorecard: 591/601 projects.
+- `list_files` gains ownership filter:
+  mapped from `find -user` (GNU findutils
+  manual via the configured websearch;
+  verified locally: own-uid matches all
+  fixtures, uid 0 none). Agent and MCP
+  list now accept `user` (uid equality
+  via `invalid_u64_arg`) and the direct
+  grammar a trailing `user=<uid>` token
+  (any order with the existing list
+  tokens; malformed values fail by name):
+  entries owned by another uid are skipped
+  after `newer_than` with an eighteenth
+  exact count in
+  `list_files_capped_filtered` and a
+  shared `list_user_marker` disclosure;
+  uid comes from the entry's own
+  `symlink_metadata` (unreadable metadata
+  counts as non-matching, never a guessed
+  uid). Schema property, description, and
+  `/tools` syntax updated. Tests
+  `list_user_option`,
+  `list_files_user_argument`,
+  `list_user_tool`, and
+  `direct_list_user_token` RED->GREEN
+  (several compile-iteration fixes from
+  scripted arity updates). Suites: 578
+  default / 613 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 601 recorded as FAIL on
+  infrastructure, not product code: the
+  server restart wiped /tmp including the
+  API key file and the first dogfood
+  workspace; the only candidate copy
+  (~/.config/openrouter.env) is expired
+  (401), so the rebuilt dogfood attempt
+  made 0 tool calls and the hidden
+  checker had nothing to check. Code
+  lands on unit-suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/602 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
