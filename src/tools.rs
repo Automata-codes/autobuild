@@ -3030,6 +3030,13 @@ fn lowered_byte_to_char_pos(content: &str, bpos: usize) -> usize {
 /// per-char lowercase widths. None when no occurrence lands
 /// on token boundaries.
 fn word_match_char_pos(content: &str, needle: &str, case_insensitive: bool) -> Option<usize> {
+    // Empty needle: grep refuses it upstream, but the scan
+    // below advances one char per rejected empty match and
+    // would slice past the end of the string (cycle 660
+    // fuzz finding). No occurrence.
+    if needle.is_empty() {
+        return None;
+    }
     let is_word = |c: char| c.is_alphanumeric() || c == '_';
     if case_insensitive {
         let lower = content.to_lowercase();
@@ -5452,6 +5459,187 @@ mod tests {
         assert!(out.contains("bytes omitted"), "no omission marker");
         assert!(out.contains("TTT"), "tail lost");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn match_occurrence_mapping_differential_fuzz() {
+        // Occurrence-mapping differential net (cycle 660):
+        // match_occurrences and word_match_char_pos map
+        // matches found in lowercased space back to original
+        // char indices through per-char lowercase widths.
+        // Hand tests cover a few shifted cases; generated
+        // contents with width-changing characters (dotted
+        // capital I, Kelvin sign, sharp s variants) across
+        // all case-insensitive x word mode combinations are
+        // cross-checked against a reference restatement of
+        // the documented mapping, including substrings
+        // returned in original case.
+        fn lowered_pos(content: &str, bpos: usize) -> usize {
+            let mut acc = 0usize;
+            for (ci, ch) in content.chars().enumerate() {
+                let w: usize = ch.to_lowercase().map(|c| c.len_utf8()).sum();
+                if acc + w > bpos {
+                    return ci;
+                }
+                acc += w;
+            }
+            content.chars().count()
+        }
+        fn is_word(c: char) -> bool {
+            c.is_alphanumeric() || c == '_'
+        }
+        fn ref_occs(
+            content: &str,
+            needle: &str,
+            ci: bool,
+            word: bool,
+        ) -> Vec<(String, usize)> {
+            if needle.is_empty() {
+                return Vec::new();
+            }
+            let chars: Vec<char> = content.chars().collect();
+            let (hay, ndl) = if ci {
+                (content.to_lowercase(), needle.to_lowercase())
+            } else {
+                (content.to_string(), needle.to_string())
+            };
+            let mut out = Vec::new();
+            let mut from = 0usize;
+            while from < hay.len() {
+                let Some(rel) = hay[from..].find(&ndl) else {
+                    break;
+                };
+                let idx = from + rel;
+                let bend = idx + ndl.len();
+                let (cs, ce) = if ci {
+                    (lowered_pos(content, idx), lowered_pos(content, bend))
+                } else {
+                    (
+                        content[..idx].chars().count(),
+                        content[..bend].chars().count(),
+                    )
+                };
+                let word_ok = !word
+                    || ((cs == 0 || !is_word(chars[cs - 1]))
+                        && (ce >= chars.len() || !is_word(chars[ce])));
+                if word_ok {
+                    if ce > cs && ce <= chars.len() {
+                        out.push((chars[cs..ce].iter().collect(), cs));
+                    }
+                    from = bend;
+                } else {
+                    from = idx + hay[idx..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+                }
+            }
+            out
+        }
+        fn ref_word_pos(content: &str, needle: &str, ci: bool) -> Option<usize> {
+            if needle.is_empty() {
+                return None;
+            }
+            if ci {
+                let lower = content.to_lowercase();
+                let nlower = needle.to_lowercase();
+                let mut from = 0usize;
+                while let Some(rel) = lower[from..].find(&nlower) {
+                    let idx = from + rel;
+                    let before_ok = lower[..idx]
+                        .chars()
+                        .next_back()
+                        .map_or(true, |c| !is_word(c));
+                    let after_ok = lower[idx + nlower.len()..]
+                        .chars()
+                        .next()
+                        .map_or(true, |c| !is_word(c));
+                    if before_ok && after_ok {
+                        return Some(lowered_pos(content, idx));
+                    }
+                    from = idx
+                        + lower[idx..]
+                            .chars()
+                            .next()
+                            .map(|c| c.len_utf8())
+                            .unwrap_or(1);
+                }
+                None
+            } else {
+                let mut from = 0usize;
+                while let Some(rel) = content[from..].find(needle) {
+                    let idx = from + rel;
+                    let before_ok = content[..idx]
+                        .chars()
+                        .next_back()
+                        .map_or(true, |c| !is_word(c));
+                    let after_ok = content[idx + needle.len()..]
+                        .chars()
+                        .next()
+                        .map_or(true, |c| !is_word(c));
+                    if before_ok && after_ok {
+                        return Some(content[..idx].chars().count());
+                    }
+                    from = idx
+                        + content[idx..]
+                            .chars()
+                            .next()
+                            .map(|c| c.len_utf8())
+                            .unwrap_or(1);
+                }
+                None
+            }
+        }
+        let mut state: u64 = 0x6d61_7463_686f_6363;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let alphabet: &[char] = &[
+            'a', 'B', 'é', 'É', 'İ', 'K', 'ß', 'ẞ', '𝄞', '_', ' ', 'n', 'e', 'i', 'k', 'K',
+        ];
+        let needles = [
+            "needle", "NEEDLE", "i", "İ", "i\u{307}", "k", "K", "ß", "ss", "é", "É", "", "aa",
+            "𝄞", "aB",
+        ];
+        let mut total_occs = 0usize;
+        let mut word_hits = 0usize;
+        for _ in 0..2500 {
+            let n = (next() % 41) as usize;
+            let mut content: String = (0..n)
+                .map(|_| alphabet[(next() as usize) % alphabet.len()])
+                .collect();
+            if next() % 2 == 0 {
+                let needle = needles[(next() as usize) % needles.len()];
+                let at = if content.is_empty() {
+                    0
+                } else {
+                    (next() as usize) % (content.chars().count() + 1)
+                };
+                let byte = content
+                    .char_indices()
+                    .nth(at)
+                    .map(|(b, _)| b)
+                    .unwrap_or(content.len());
+                content.insert_str(byte, needle);
+            }
+            let needle = needles[(next() as usize) % needles.len()];
+            for ci in [false, true] {
+                for word in [false, true] {
+                    let got = match_occurrences(&content, needle, ci, word);
+                    let want = ref_occs(&content, needle, ci, word);
+                    assert_eq!(got, want, "occs ci={ci} word={word} needle={needle:?} content={content:?}");
+                    total_occs += got.len();
+                }
+                let wgot = word_match_char_pos(&content, needle, ci);
+                let wwant = ref_word_pos(&content, needle, ci);
+                assert_eq!(wgot, wwant, "word_pos ci={ci} needle={needle:?} content={content:?}");
+                if wgot.is_some() {
+                    word_hits += 1;
+                }
+            }
+        }
+        assert!(total_occs > 1000, "barely occurrences: {total_occs}");
+        assert!(word_hits > 100, "barely word hits: {word_hits}");
     }
 
     #[test]

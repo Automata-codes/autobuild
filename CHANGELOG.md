@@ -14476,6 +14476,45 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/660 projects.
+- Occurrence mapping gains a
+  differential fuzz net and a production
+  panic fix: over 2500 generated contents
+  (width-changing chars including dotted
+  capital I, Kelvin sign, sharp-s
+  variants, astral chars; needles exact/
+  case-variant/empty/absent) across all
+  case-insensitive x word mode
+  combinations, `match_occurrences`
+  (original-case substrings and char
+  starts) and `word_match_char_pos` are
+  cross-checked against a reference
+  restatement of the per-char
+  lowercase-width mapping. The net
+  immediately found a real latent panic:
+  `word_match_char_pos` with an empty
+  needle advanced one char per rejected
+  empty match and sliced past end of
+  string (start byte index 24 out of
+  bounds for length 23). Production grep
+  refuses empty needles upstream so no
+  live path reached it, but the helper
+  now returns None for empty needles
+  instead of panicking. After the fix
+  all generated cases agreed (reference
+  updated to the guarded semantics).
+  Result: clean. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-659 precedent). Suites: 687
+  default / 724 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 660 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): fix and net land
+  on suite evidence; dogfood must be
+  re-run once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/661 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

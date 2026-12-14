@@ -9528,6 +9528,21 @@
       "cost_usd": 0,
       "commit": "efe4fe1",
       "features": "Bounded-line excerpt helpers gain a differential fuzz net (test-only, no production change): bounded_line_content, bounded_line_around and bounded_line_around_ci share a 500-char window with elision markers, but hand coverage missed boundary positions and width-changing characters in the case-insensitive byte-to-char remapping. Over 2500 generated contents (prefix lengths straddling the 150-char lead-in and 500-char cap, unicode fillers incl. astral chars and sharp s, needles in exact/case-variant/absent/empty forms) all three helpers are cross-checked against a reference window model: identity at or under 500 chars, exact head-or-match-anchored window with 150-char lead-in clamped to the last full window, leading ellipsis only past the head, and exact (+N chars) elision accounting. The case-insensitive reference remaps through an independently built per-char byte-start table, exercising dotted capital I and Kelvin-sign width changes. Result: clean - all 7500 helper calls agreed. Net kept as regression protection (cycles 600/604/605/610/611/623/626/627/633/634/636/638-658 precedent). Suites green: 686 default / 723 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 660,
+      "date": "2026-12-12",
+      "project": "Abundancy CLI abundancy.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 71,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "4e04668",
+      "features": "Occurrence mapping gains a differential fuzz net AND a production panic fix: over 2500 generated contents (width-changing chars incl. dotted capital I, Kelvin sign, sharp-s variants, astral chars; needles exact/case-variant/empty/absent) across all case-insensitive x word mode combinations, match_occurrences (original-case substrings and char starts) and word_match_char_pos are cross-checked against a reference restatement of the per-char lowercase-width mapping. The net immediately found a real latent panic: word_match_char_pos with an empty needle advanced one char per rejected empty match and sliced past end of string (start byte index 24 out of bounds for length 23). Production grep refuses empty needles upstream so no live path reached it, but the helper now returns None for empty needles instead of panicking. After the fix all generated cases agreed (reference updated to the guarded semantics). Suites green: 687 default / 724 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code and net land on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
