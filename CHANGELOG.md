@@ -16379,6 +16379,37 @@
   a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/712 projects.
+- load_instances gains a named-refusal
+  pin net (benchmarks test-only, no
+  production change): the official-cohort
+  data loader validates operator-supplied
+  instances up front (file-level:
+  unreadable/invalid-UTF8/invalid-JSON/
+  non-list/empty; entry shape:
+  object-ness, every required key, string
+  types including the string-FAIL_TO_PASS
+  char-iteration trap, list-of-strings
+  test ids; content: non-empty problem
+  statement, non-empty FAIL_TO_PASS,
+  non-blank test ids; set semantics:
+  duplicate test ids within a list and
+  FAIL/PASS overlap refused; instance_id
+  single path component refusing traversal
+  spellings; repo owner/name slug shape;
+  7..64 hex base_commit) with duplicate
+  instance_ids refused across entries and
+  errors naming index and field. Only
+  eval_timeout_sec had pins before. The
+  256MiB size cap is not physically
+  exercised (disclosed). Bench suites:
+  121 tests OK (was 113); mock oracles OK
+  then 0/2. Dogfood cycle 712 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net
+  lands on suite evidence; dogfood must
+  be re-run once a valid key is restored
+  to /tmp/opencode/or_key.
+  Scorecard: 591/713 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -624,6 +624,159 @@ class InstanceEvalTimeoutTests(unittest.TestCase):
             self.assertIn("eval_timeout_sec", str(cm.exception), repr(v))
 
 
+class LoadInstancesRefusalTests(unittest.TestCase):
+    """load_instances refusal net (cycle 712): the cohort
+    data file is operator-supplied and every structural rule
+    must refuse by name up front (types, required keys,
+    non-empty content, dup/overlap test-id sets, single-
+    component instance_id, repo slug shape, hex commit,
+    duplicate instance ids) instead of crashing or
+    misbehaving mid-run. File-level refusals (missing,
+    invalid UTF-8, invalid JSON, non-list, empty list)
+    pinned too. The 256MiB size cap is not physically
+    exercised (same pattern as the recorder cap)."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="bench-instances-"))
+        self.path = self.tmp / "instances.json"
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def inst(self, **extra):
+        base = {
+            "instance_id": "demo-1",
+            "repo": "owner/name",
+            "base_commit": "0123abc",
+            "problem_statement": "fix it",
+            "test_patch": "diff",
+            "FAIL_TO_PASS": ["t1"],
+            "PASS_TO_PASS": ["t0"],
+        }
+        base.update(extra)
+        return base
+
+    def load_raw(self, raw: bytes):
+        self.path.write_bytes(raw)
+        return run_official.load_instances(self.path)
+
+    def load_obj(self, obj):
+        return self.load_raw(json.dumps(obj).encode("utf-8"))
+
+    def assertRefused(self, needle, fn):
+        with self.assertRaises(SystemExit) as cm:
+            fn()
+        self.assertIn(needle, str(cm.exception))
+
+    def test_file_level_refusals(self):
+        self.assertRefused("cannot read",
+                           lambda: run_official.load_instances(self.tmp / "nope.json"))
+        self.assertRefused("invalid UTF-8",
+                           lambda: self.load_raw(b"\xff\xfe["))
+        self.assertRefused("invalid JSON", lambda: self.load_raw(b"[1,"))
+        self.assertRefused("expected a JSON list", lambda: self.load_obj({}))
+        self.assertRefused("expected a JSON list", lambda: self.load_obj("x"))
+        self.assertRefused("no instances", lambda: self.load_obj([]))
+        # BOM-prefixed valid JSON loads (utf-8-sig decode).
+        raw = b"\xef\xbb\xbf" + json.dumps([self.inst()]).encode("utf-8")
+        self.assertEqual(len(self.load_raw(raw)), 1)
+
+    def test_entry_shape_refusals(self):
+        self.assertRefused("not a JSON object", lambda: self.load_obj([7]))
+        self.assertRefused("not a JSON object", lambda: self.load_obj([None]))
+        for key in run_official.REQUIRED_INSTANCE_KEYS:
+            entry = self.inst()
+            entry.pop(key)
+            self.assertRefused(f"missing {key!r}",
+                               lambda e=entry: self.load_obj([e]))
+        # Wrong scalar types per string field (incl. the
+        # string-FAIL_TO_PASS char-iteration trap).
+        for key in ("instance_id", "repo", "base_commit",
+                    "problem_statement", "test_patch"):
+            for bad in (7, None, True, ["x"]):
+                self.assertRefused("must be a string",
+                                   lambda k=key, b=bad: self.load_obj([self.inst(**{k: b})]))
+        for bad in ("t1", 7, {"t1": 1}):
+            self.assertRefused("must be a list of strings",
+                               lambda b=bad: self.load_obj([self.inst(FAIL_TO_PASS=b)]))
+        for bad in ([1], [None], [True]):
+            self.assertRefused("must be a list of strings",
+                               lambda b=bad: self.load_obj([self.inst(PASS_TO_PASS=b)]))
+
+    def test_content_refusals(self):
+        for bad in ("", "   ", "\n\t"):
+            self.assertRefused("non-empty", lambda b=bad: self.load_obj(
+                [self.inst(problem_statement=b)]))
+        self.assertRefused("non-empty list", lambda: self.load_obj(
+            [self.inst(FAIL_TO_PASS=[])]))
+        self.assertRefused("non-empty list", lambda: self.load_obj(
+            [self.inst(FAIL_TO_PASS=None)]))
+        for bad_list in ([""], ["  "], ["t1", ""]):
+            self.assertRefused("only non-empty strings",
+                               lambda b=bad_list: self.load_obj(
+                                   [self.inst(FAIL_TO_PASS=b)]))
+            self.assertRefused("only non-empty strings",
+                               lambda b=bad_list: self.load_obj(
+                                   [self.inst(PASS_TO_PASS=["t0"] + b)]))
+
+    def test_set_semantics_refusals(self):
+        self.assertRefused("duplicate test ids", lambda: self.load_obj(
+            [self.inst(FAIL_TO_PASS=["t1", "t1"])]))
+        self.assertRefused("duplicate test ids", lambda: self.load_obj(
+            [self.inst(PASS_TO_PASS=["t0", "t0"])]))
+        self.assertRefused("overlap", lambda: self.load_obj(
+            [self.inst(FAIL_TO_PASS=["t1"], PASS_TO_PASS=["t1"])]))
+        # Disjoint sets with the same ids in permuted slots load.
+        ok = self.load_obj([self.inst(FAIL_TO_PASS=["a", "b"],
+                                      PASS_TO_PASS=["c"])])
+        self.assertEqual(len(ok), 1)
+
+    def test_instance_id_path_component_refusals(self):
+        for bad in ("", ".", "..", "a/b", "../x", "a/", "/abs", "a\\b/x"):
+            # "a\\b/x" contains a slash so it is not one
+            # component on POSIX either (name != iid).
+            self.assertRefused("single path component",
+                               lambda b=bad: self.load_obj(
+                                   [self.inst(instance_id=b)]), )
+        for good in ("demo-1", "a.b_c", "UPPER", "x" * 100):
+            self.assertEqual(len(self.load_obj([self.inst(instance_id=good)])), 1)
+
+    def test_repo_slug_and_commit_refusals(self):
+        for bad in ("noslash", "a/b/c", "/name", "owner/", "owner//x",
+                    "-owner/name", "owner/-name", "./name", "owner/..",
+                    "own er/name", "owner/na me", "ownér/name", ""):
+            self.assertRefused("owner/name slug",
+                               lambda b=bad: self.load_obj([self.inst(repo=b)]))
+        for good in ("owner/name", "a-b.c_d/e-f.g_h", "A1/B2"):
+            self.assertEqual(len(self.load_obj([self.inst(repo=good)])), 1)
+        for bad in ("0123ab", "0123abcg", "g123abc", "0" * 65, "",
+                    " 0123abc", "0123abc ", "dead-beef"):
+            self.assertRefused("hex commit",
+                               lambda b=bad: self.load_obj(
+                                   [self.inst(base_commit=b)]))
+        for good in ("0123abc", "0" * 7, "0" * 64, "ABCDEF1"):
+            self.assertEqual(len(self.load_obj([self.inst(base_commit=good)])), 1)
+
+    def test_duplicate_instance_ids_refused(self):
+        pair = [self.inst(), self.inst(problem_statement="other")]
+        self.assertRefused("duplicate instance_id",
+                           lambda: self.load_obj(pair))
+        pair[1] = self.inst(instance_id="demo-2")
+        self.assertEqual(len(self.load_obj(pair)), 2)
+
+    def test_error_names_index_and_field(self):
+        entries = [self.inst(), self.inst(instance_id="ok-2", repo="bad")]
+        self.assertRefused("instance 1", lambda: self.load_obj(entries))
+        entries = [self.inst(), self.inst(instance_id="ok-2")]
+        entries[1].pop("repo")
+        self.assertRefused("instance 1 missing 'repo'",
+                           lambda: self.load_obj(entries))
+
+
 class JobsTests(unittest.TestCase):
     def setUp(self):
         import tempfile
