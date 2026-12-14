@@ -13878,6 +13878,41 @@
   be re-run once a valid key is restored
   to /tmp/opencode/or_key.
   Scorecard: 591/645 projects.
+- Edit seam gains a differential fuzz
+  net (test-only, no production change):
+  `edit_replace` (single, replace-all and
+  nth-occurrence scopes) is cross-checked
+  against an independent char-based
+  non-overlapping occurrence model over
+  800 generated cases (unicode contents,
+  overlapping find patterns like `aa` in
+  `aaaa`, replacement text containing the
+  find string, empty replacements,
+  occurrence 0 and out-of-range refusals,
+  scope-combination refusals), asserting
+  exact resulting file contents or
+  byte-identical files on refusal plus
+  the returned replacement count. One
+  reference-helper index bug was found
+  and fixed during development (1-based
+  vs 0-based splice selection). Result:
+  clean — all 800 cases agreed. Kept as
+  regression protection (cycles
+  604/605/610/611/623/626/627/633/634/636/
+  638-644 precedent). Suites: 671
+  default / 706 http green after two
+  distinct transient provider-test
+  failures on full http runs (targeted
+  reruns and a final full rerun all
+  green, disclosed here); release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 645 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/646 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -4479,6 +4479,111 @@ mod tests {
     }
 
     #[test]
+    fn edit_replace_differential_fuzz() {
+        // Edit differential net (cycle 645): edit_replace
+        // (single, replace-all and nth-occurrence scopes)
+        // is cross-checked against an independent
+        // char-based non-overlapping occurrence model over
+        // generated contents (unicode, overlapping find
+        // patterns like "aa" in "aaaa", replacement text
+        // containing the find string, empty replacements).
+        // Refusals must leave the file byte-identical.
+        fn ref_occs(text: &[char], find: &[char]) -> Vec<usize> {
+            let mut occ = Vec::new();
+            if find.is_empty() {
+                return occ;
+            }
+            let mut i = 0usize;
+            while i + find.len() <= text.len() {
+                if text[i..i + find.len()] == *find {
+                    occ.push(i);
+                    i += find.len();
+                } else {
+                    i += 1;
+                }
+            }
+            occ
+        }
+        fn splice(chars: &[char], occ: &[usize], find_len: usize, repl: &[char], which: Option<usize>) -> String {
+            let mut out: Vec<char> = Vec::new();
+            let mut cur = 0usize;
+            for (idx, pos) in occ.iter().enumerate() {
+                if which.is_none() || which == Some(idx) {
+                    out.extend_from_slice(&chars[cur..*pos]);
+                    out.extend_from_slice(repl);
+                    cur = pos + find_len;
+                }
+            }
+            out.extend_from_slice(&chars[cur..]);
+            out.iter().collect()
+        }
+        let mut state: u64 = 0x6564_6974_6469_6666;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let alphabet: &[char] = &['a', 'b', ' ', 'é', '🎉', '\n'];
+        let find_pool: &[&str] = &["a", "aa", "b", "é", "a b", "🎉", "ab", ""];
+        let repl_pool: &[&str] = &["X", "", "aa", "é🎉", "b a", "longer replacement"];
+        let dir = std::env::temp_dir().join(format!("ab-editfuzz-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut ok_cases = 0usize;
+        let mut err_cases = 0usize;
+        for _ in 0..800 {
+            let content: String = (0..(next() % 60) as usize)
+                .map(|_| alphabet[(next() as usize) % alphabet.len()])
+                .collect();
+            let find = find_pool[(next() as usize) % find_pool.len()];
+            let repl = repl_pool[(next() as usize) % repl_pool.len()];
+            let mode = next() % 4;
+            let (replace_all, occurrence) = match mode {
+                0 => (false, None),
+                1 => (true, None),
+                2 => (false, Some((next() % 5) as usize)),
+                _ => (true, Some(1)),
+            };
+            std::fs::write(dir.join("a.txt"), &content).unwrap();
+            let chars: Vec<char> = content.chars().collect();
+            let occ = ref_occs(&chars, &find.chars().collect::<Vec<char>>());
+            let find_len = find.chars().count();
+            let repl_chars: Vec<char> = repl.chars().collect();
+            let refusal = find.is_empty()
+                || find == repl
+                || (occurrence.is_some() && replace_all)
+                || occurrence == Some(0)
+                || occ.is_empty()
+                || (occurrence.is_none() && !replace_all && occ.len() > 1)
+                || occurrence.map(|k| k > occ.len()).unwrap_or(false);
+            let result = edit_replace(&dir, "a.txt", find, repl, true, replace_all, occurrence);
+            let after = std::fs::read_to_string(dir.join("a.txt")).unwrap();
+            if refusal {
+                err_cases += 1;
+                assert!(result.is_err(), "expected refusal find={find:?} occ={occurrence:?} all={replace_all}");
+                assert_eq!(after, content, "refusal modified file find={find:?}");
+            } else {
+                ok_cases += 1;
+                let (_, replaced) = result.unwrap();
+                let want = if replace_all {
+                    assert_eq!(replaced, occ.len());
+                    splice(&chars, &occ, find_len, &repl_chars, None)
+                } else if let Some(k) = occurrence {
+                    assert_eq!(replaced, 1);
+                    splice(&chars, &occ, find_len, &repl_chars, Some(k - 1))
+                } else {
+                    assert_eq!(replaced, 1);
+                    splice(&chars, &occ, find_len, &repl_chars, Some(0))
+                };
+                assert_eq!(after, want, "find={find:?} repl={repl:?} occ={occurrence:?} all={replace_all}");
+            }
+        }
+        assert!(ok_cases > 100, "barely edited: {ok_cases}");
+        assert!(err_cases > 100, "barely refused: {err_cases}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn edit_occurrence_replaces_only_nth_match() {
         // Nth-occurrence edit (cycle 573): occurrence=k
         // splices only the k-th non-overlapping match;
