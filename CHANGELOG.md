@@ -17089,6 +17089,38 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/732 projects.
+- _repair_imports gains pin tests
+  (benchmarks test-only, no production
+  change): the venv setup auto-installer
+  (probe top-level packages, install deps
+  named by No module named errors) had
+  no tests — a charset slip here turns
+  probe output into arbitrary install
+  arguments. Pinned with a scripted
+  run() stand-in: candidate selection
+  (top-3 sorted dirs with __init__.py,
+  skip-names tests/test/docs/doc/scripts/
+  examples excluded, no-init dirs
+  excluded), probe invocation shape
+  ([py,-c,import NAME], cwd=repo,
+  timeout=120), install only on rc!=0
+  with a clean No module named 'X'
+  capture (other ImportErrors,
+  shell-metachar and space-bearing names
+  never install), dashed module names
+  install, install failure ignored with
+  the note kept, re-probe loop bounded at
+  3 passes with per-pass notes joined by
+  '; ', clean probe breaks immediately.
+  Bench suites: 210 tests OK across six
+  modules (was 205); mock oracles OK
+  then 0/2. Dogfood cycle 732 recorded
+  as FAIL on infrastructure again
+  (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid
+  key is restored to /tmp/opencode/or_key.
+  Scorecard: 591/733 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

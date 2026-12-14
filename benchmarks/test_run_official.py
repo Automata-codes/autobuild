@@ -1420,5 +1420,139 @@ class OfficialMainGuardTests(unittest.TestCase):
         self.assertEqual(rc, 1)
 
 
+class RepairImportsPinTests(unittest.TestCase):
+    """_repair_imports pins (cycle 732): candidate selection
+    (top-3 sorted dirs with __init__.py, skip-names excluded),
+    probe/install loop bounded at 3 passes, install only on
+    a clean 'No module named X' with a safe module charset,
+    note text and join, install failure ignored (note kept),
+    and probe invocation shape."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="repair-imports-"))
+        self.repo = self.tmp / "repo"
+        self.repo.mkdir()
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def pkg(self, name, init=True):
+        d = self.repo / name
+        d.mkdir(parents=True, exist_ok=True)
+        if init:
+            (d / "__init__.py").write_text("", encoding="utf-8")
+        return d
+
+    def scripted_run(self, probe_results):
+        """probe_results: list of (rc, out) consumed in order;
+        install calls (cmd[0] != py probe) return (0, '')."""
+        from unittest import mock
+
+        calls = []
+
+        def fake(cmd, cwd=None, timeout=None, **kw):
+            calls.append((list(cmd), cwd, timeout))
+            if len(cmd) >= 3 and cmd[1] == "-c":
+                return probe_results.pop(0)
+            return (0, "")
+
+        return fake, calls
+
+    def test_candidate_selection_top3_sorted_skip_names(self):
+        for name in ("zeta", "alpha", "mid", "beta", "gamma"):
+            self.pkg(name)
+        for skip in ("tests", "test", "docs", "doc", "scripts", "examples"):
+            self.pkg(skip)
+        self.pkg("noinit", init=False)
+        fake, calls = self.scripted_run([(0, "")] * 3)
+        from unittest import mock
+
+        with mock.patch.object(run_official, "run", fake):
+            notes = run_official._repair_imports(
+                "py", self.repo, ["py", "-m", "pip", "install"], 60)
+        self.assertEqual(notes, "")
+        probed = [c[0][2] for c in calls]
+        self.assertEqual(probed,
+                         ["import alpha", "import beta", "import gamma"])
+        for _cmd, cwd, timeout in calls:
+            self.assertEqual(cwd, self.repo)
+            self.assertEqual(timeout, 120)
+
+    def test_missing_dep_installed_then_reprobe_clean(self):
+        self.pkg("pkgone")
+        fake, calls = self.scripted_run([
+            (1, "ModuleNotFoundError: No module named 'foo'"),
+            (0, ""),  # second-pass probe now clean
+        ])
+        from unittest import mock
+
+        with mock.patch.object(run_official, "run", fake):
+            notes = run_official._repair_imports(
+                "py", self.repo, ["py", "-m", "pip", "install"], 60)
+        self.assertEqual(notes, "installed missing dep foo for import pkgone")
+        installs = [c for c in calls if c[0][1] == "-m"]
+        self.assertEqual(installs[0][0], ["py", "-m", "pip", "install", "foo"])
+        self.assertEqual(installs[0][2], 60)
+
+    def test_persistent_missing_installs_each_pass_bounded(self):
+        self.pkg("pkgone")
+        fake, calls = self.scripted_run(
+            [(1, "No module named 'foo'")] * 3)
+        from unittest import mock
+
+        with mock.patch.object(run_official, "run", fake):
+            notes = run_official._repair_imports(
+                "py", self.repo, ["inst"], 60)
+        self.assertEqual(
+            notes,
+            "installed missing dep foo for import pkgone; "
+            "installed missing dep foo for import pkgone; "
+            "installed missing dep foo for import pkgone")
+        installs = [c for c in calls if c[0][0] == "inst"]
+        self.assertEqual(len(installs), 3)
+
+    def test_no_install_without_named_module(self):
+        self.pkg("pkgone")
+        from unittest import mock
+
+        for out in ("ImportError: boom",
+                    "No module named 'foo; rm -rf'",
+                    "No module named 'foo bar'",
+                    "SyntaxError: bad"):
+            fake, calls = self.scripted_run([(1, out)])
+            with mock.patch.object(run_official, "run", fake):
+                notes = run_official._repair_imports(
+                    "py", self.repo, ["inst"], 60)
+            self.assertEqual(notes, "", out)
+            self.assertEqual([c for c in calls if c[0][0] == "inst"], [], out)
+
+    def test_dashed_module_name_installs_and_install_failure_kept(self):
+        self.pkg("pkgone")
+        calls = []
+
+        def fake(cmd, cwd=None, timeout=None, **kw):
+            calls.append(list(cmd))
+            if len(cmd) >= 3 and cmd[1] == "-c":
+                # Fail once with the dashed dep, then clean.
+                probes = [c for c in calls if len(c) >= 3 and c[1] == "-c"]
+                if len(probes) == 1:
+                    return (1, "No module named 'foo-bar'")
+                return (0, "")
+            return (1, "install failed")  # install rc ignored
+
+        from unittest import mock
+
+        with mock.patch.object(run_official, "run", fake):
+            notes = run_official._repair_imports(
+                "py", self.repo, ["inst"], 60)
+        self.assertEqual(
+            notes, "installed missing dep foo-bar for import pkgone")
+        self.assertIn(["inst", "foo-bar"], calls)
+
+
 if __name__ == "__main__":
     unittest.main()
