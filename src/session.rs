@@ -1367,6 +1367,154 @@ mod tests {
     }
 
     #[test]
+    fn seed_from_store_composition_differential_fuzz() {
+        // seed_from_store composition net (cycle 707):
+        // missing store seeds 0 with no disclosure; otherwise
+        // load_recent(12) feeds seed_history, and only a full
+        // window (12 loaded) triggers the capped count +
+        // omitted-entries disclosure (total - loaded). Each
+        // planted store (missing, <12, ==12, >12 entries,
+        // garbage interleaves, blocked symlink) is checked
+        // against a manual composition on a twin agent:
+        // identical return value and identical resume_omitted
+        // disclosure.
+        fn twin<'a>(cfg: &'a crate::config::Config) -> Agent<'a> {
+            Agent::with_provider(
+                Box::new(crate::provider::MockProvider { model: "t".to_string() }),
+                cfg,
+            )
+        }
+        fn manual(store: &crate::session_store::SessionStore, agent: &mut Agent) -> usize {
+            if !store.path.exists() {
+                return 0;
+            }
+            let turns = store.load_recent(12);
+            let loaded = turns.len();
+            let seeded = agent.seed_history(turns);
+            if loaded >= 12 {
+                let (total, capped) = store.count_capped(16 * 1024 * 1024);
+                agent.note_resume_omitted(total.saturating_sub(loaded), capped);
+            }
+            seeded
+        }
+        let base = std::env::temp_dir().join(format!("ab-seed707-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let sdir = base.join(".autobuild").join("sessions");
+        std::fs::create_dir_all(&sdir).unwrap();
+        let file = sdir.join("session.jsonl");
+        let store = crate::session_store::SessionStore::new(&base);
+        let line_of = |role: &str, content: &str| {
+            format!(
+                "{{\"role\":\"{}\",\"content\":\"{}\"}}",
+                crate::mcp::json_escape(role),
+                crate::mcp::json_escape(content)
+            )
+        };
+        let cfg = crate::config::Config::default();
+        let check = |label: &str| {
+            let mut a = twin(&cfg);
+            let mut b = twin(&cfg);
+            let got = seed_from_store(&mut a, &store);
+            let want = manual(&store, &mut b);
+            assert_eq!(got, want, "{label} return");
+            assert_eq!(a.resume_omitted(), b.resume_omitted(), "{label} disclosure");
+        };
+        // Missing store.
+        check("missing");
+        // Empty file.
+        std::fs::write(&file, "").unwrap();
+        check("empty");
+        // 11 entries: below window, no disclosure.
+        let mut c = String::new();
+        for i in 0..11 {
+            c.push_str(&line_of(if i % 2 == 0 { "user" } else { "assistant" }, &format!("m{i}")));
+            c.push('\n');
+        }
+        std::fs::write(&file, &c).unwrap();
+        check("eleven");
+        {
+            let mut a = twin(&cfg);
+            assert_eq!(seed_from_store(&mut a, &store), 5);
+            assert_eq!(a.resume_omitted(), (0, false));
+        }
+        // Exactly 12: disclosure fires with omitted = 0.
+        let mut c12 = c.clone();
+        c12.push_str(&line_of("assistant", "m11"));
+        c12.push('\n');
+        std::fs::write(&file, &c12).unwrap();
+        check("twelve");
+        {
+            let mut a = twin(&cfg);
+            let _ = seed_from_store(&mut a, &store);
+            assert_eq!(a.resume_omitted(), (0, false));
+        }
+        // 30 entries: omitted = 18.
+        let mut c30 = String::new();
+        for i in 0..30 {
+            c30.push_str(&line_of(if i % 2 == 0 { "user" } else { "assistant" }, &format!("n{i}")));
+            c30.push('\n');
+        }
+        std::fs::write(&file, &c30).unwrap();
+        check("thirty");
+        {
+            let mut a = twin(&cfg);
+            let _ = seed_from_store(&mut a, &store);
+            assert_eq!(a.resume_omitted(), (18, false));
+        }
+        // Garbage interleaves do not count as entries.
+        let mut cg = String::from("garbage\n");
+        for i in 0..15 {
+            cg.push_str(&line_of(if i % 2 == 0 { "user" } else { "assistant" }, &format!("g{i}")));
+            cg.push_str("\nnot json\n");
+        }
+        std::fs::write(&file, &cg).unwrap();
+        check("garbage_mix");
+        {
+            let mut a = twin(&cfg);
+            let _ = seed_from_store(&mut a, &store);
+            assert_eq!(a.resume_omitted(), (3, false));
+        }
+        // Randomized entry counts across the window seam.
+        let mut state: u64 = 0x7365_6564_7073_7073;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        for _ in 0..24 {
+            let n = (next() % 40) as usize;
+            let mut c = String::new();
+            for i in 0..n {
+                if next() % 4 == 0 {
+                    c.push_str("junk line\n");
+                }
+                c.push_str(&line_of(if i % 2 == 0 { "user" } else { "assistant" }, &format!("r{i}")));
+                c.push('\n');
+            }
+            std::fs::write(&file, &c).unwrap();
+            check("randomized");
+        }
+        // Blocked (symlinked) store file: exists() true but
+        // load_recent refuses -> seeds 0, no disclosure.
+        #[cfg(unix)]
+        {
+            std::fs::write(sdir.join("real.jsonl"), "{}\n").unwrap();
+            let _ = std::fs::remove_file(&file);
+            std::os::unix::fs::symlink(sdir.join("real.jsonl"), &file).unwrap();
+            check("blocked_symlink");
+            let mut a = twin(&cfg);
+            assert_eq!(seed_from_store(&mut a, &store), 0);
+            assert_eq!(a.resume_omitted(), (0, false));
+            let _ = std::fs::remove_file(&file);
+            // Dangling symlink: exists() false -> fast path 0.
+            std::os::unix::fs::symlink(sdir.join("missing-target"), &file).unwrap();
+            check("dangling_symlink");
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn doctor_file_notes_differential_fuzz() {
         // Doctor file-notes differential net (cycle 664):
         // config_file_note (absent vs not-regular vs

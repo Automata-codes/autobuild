@@ -16187,6 +16187,43 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/707 projects.
+- seed_from_store composition gains a
+  differential fuzz net (test-only, no
+  production change): missing store seeds
+  0 with no disclosure; otherwise
+  load_recent(12) feeds seed_history, and
+  only a full window (12 loaded) triggers
+  the capped count plus omitted-entries
+  disclosure (total minus loaded).
+  Planted stores (missing, empty, 11,
+  exactly 12, 30 entries, garbage
+  interleaves, 24 randomized counts,
+  blocked symlinked and dangling stores)
+  are checked against a manual
+  composition on a twin agent: identical
+  return value and identical
+  resume_omitted disclosure; pinned
+  disclosures (11 entries: none and
+  returns 5 seeded pairs; 12: zero
+  omitted; 30: 18 omitted; 15 parseable
+  amid garbage: 3 omitted). One lifetime
+  compile fix (Agent borrows its Config;
+  helpers threaded the config through)
+  and one unused-mut warning fix in the
+  new test. Result: clean — all cases
+  agreed. Kept as regression protection
+  (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-706 precedent). Suites: 735
+  default / 772 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 707 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/708 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
