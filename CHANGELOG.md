@@ -15839,6 +15839,41 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/697 projects.
+- Session append torn-tail repair and
+  clear gain a differential fuzz net
+  (test-only, no production change):
+  `append` refuses symlinked or
+  non-regular session paths with exact
+  messages, creates parent dirs,
+  terminates a torn final line before
+  writing so the new entry is not glued
+  onto the fragment, serializes via
+  json_escape and fsyncs; `clear`
+  mirrors the symlink refusal and
+  tolerates a missing file. Over 10 seed
+  shapes (empty, newline-only,
+  terminated, unterminated-valid,
+  torn-mid-string, garbage,
+  invalid-UTF8 tails) x randomized
+  append sequences, file bytes and
+  `load()` are cross-checked against a
+  byte-level model; symlink-file,
+  symlink-dir and directory-path
+  refusals pinned with exact messages
+  and target-intact checks. Result:
+  clean — all generated cases agreed.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-696 precedent). Suites: 724
+  default / 761 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 697 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/698 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

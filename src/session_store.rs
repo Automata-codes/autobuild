@@ -609,6 +609,138 @@ mod tests {
     }
 
     #[test]
+    fn append_torn_tail_differential_fuzz() {
+        // append/clear differential net (cycle 697):
+        // append refuses symlinked or non-regular session
+        // paths with exact messages, creates parent dirs,
+        // repairs a torn tail (file not ending in newline:
+        // terminator written first so the new entry is not
+        // glued onto the fragment), serializes via
+        // json_escape, and fsyncs. clear mirrors the
+        // symlink refusal and tolerates a missing file.
+        // Generated seed bytes (terminated, torn, garbage,
+        // invalid-UTF8 tails) x append sequences are
+        // cross-checked byte-for-byte and via load().
+        fn line_of(role: &str, content: &str) -> String {
+            format!(
+                "{{\"role\":\"{}\",\"content\":\"{}\"}}",
+                crate::mcp::json_escape(role),
+                crate::mcp::json_escape(content)
+            )
+        }
+        let base = std::env::temp_dir().join(format!("ab-append-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let sdir = base.join(".autobuild").join("sessions");
+        std::fs::create_dir_all(&sdir).unwrap();
+        let file = sdir.join("session.jsonl");
+        let store = SessionStore::new(&base);
+        let seeds: Vec<(Vec<u8>, Vec<(String, String)>)> = vec![
+            (Vec::new(), vec![]),
+            (b"\n".to_vec(), vec![]),
+            (
+                format!("{}\n", line_of("user", "seeded")).into_bytes(),
+                vec![("user".into(), "seeded".into())],
+            ),
+            (
+                line_of("user", "seeded").into_bytes(),
+                vec![("user".into(), "seeded".into())],
+            ),
+            (b"{\"role\":\"user\",\"cont".to_vec(), vec![]),
+            (b"{\"role\":\"user\",\"cont\n".to_vec(), vec![]),
+            (b"garbage-no-newline".to_vec(), vec![]),
+            (vec![0xff, 0xfe], vec![]),
+            (b"x".to_vec(), vec![]),
+            (
+                format!("{}\n{{\"role\":\"user\",\"cont", line_of("assistant", "first")).into_bytes(),
+                vec![("assistant".into(), "first".into())],
+            ),
+        ];
+        let appends_pool: Vec<(String, String)> = vec![
+            ("user".into(), "hello".into()),
+            ("assistant".into(), "with \"quotes\" and \\ backslash".into()),
+            ("user".into(), "multi\nline\tcontent é".into()),
+            ("system".into(), String::new()),
+            ("user".into(), "y".repeat(300)),
+        ];
+        let mut state: u64 = 0x6170_7065_6e64_7474;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let mut compared = 0usize;
+        for (seed, seed_entries) in &seeds {
+            for trial in 0..12 {
+                std::fs::write(&file, seed).unwrap();
+                let mut want_bytes: Vec<u8> = seed.clone();
+                let mut want_entries: Vec<(String, String)> = seed_entries.clone();
+                let n = (next() % 4) as usize;
+                for _ in 0..n {
+                    let (role, content) = &appends_pool[(next() as usize) % appends_pool.len()];
+                    store.append(role, content).unwrap();
+                    if !want_bytes.is_empty() && *want_bytes.last().unwrap() != b'\n' {
+                        want_bytes.push(b'\n');
+                    }
+                    want_bytes.extend_from_slice(line_of(role, content).as_bytes());
+                    want_bytes.push(b'\n');
+                    want_entries.push((role.clone(), content.clone()));
+                }
+                let got_bytes = std::fs::read(&file).unwrap();
+                assert_eq!(got_bytes, want_bytes, "bytes trial={trial}");
+                assert_eq!(store.load(), want_entries, "load trial={trial}");
+                compared += 1;
+            }
+        }
+        assert!(compared >= 100, "barely compared: {compared}");
+        // Missing file: append creates dirs + file.
+        let _ = std::fs::remove_dir_all(base.join(".autobuild"));
+        store.append("user", "created").unwrap();
+        assert_eq!(store.load(), vec![("user".to_string(), "created".to_string())]);
+        // clear: removes, tolerates missing, append recreates.
+        store.clear().unwrap();
+        assert_eq!(store.load(), Vec::<(String, String)>::new());
+        store.clear().unwrap();
+        store.append("user", "after clear").unwrap();
+        assert_eq!(store.load().len(), 1);
+        // Blocked: symlinked session file refuses append+clear
+        // with the exact message and leaves the target intact.
+        #[cfg(unix)]
+        {
+            let _ = std::fs::remove_dir_all(base.join(".autobuild"));
+            std::fs::create_dir_all(&sdir).unwrap();
+            std::fs::write(sdir.join("real.jsonl"), "sentinel\n").unwrap();
+            std::os::unix::fs::symlink(sdir.join("real.jsonl"), &file).unwrap();
+            let e = store.append("user", "x").unwrap_err();
+            assert_eq!(e.kind(), std::io::ErrorKind::InvalidInput);
+            assert!(e.to_string().contains("refusing to follow symlinked session path"), "{e}");
+            let e = store.clear().unwrap_err();
+            assert!(e.to_string().contains("refusing to follow symlinked session path"), "{e}");
+            assert_eq!(std::fs::read_to_string(sdir.join("real.jsonl")).unwrap(), "sentinel\n");
+            let _ = std::fs::remove_file(&file);
+            // Blocked: symlinked sessions dir.
+            let _ = std::fs::remove_dir_all(base.join(".autobuild"));
+            std::fs::create_dir_all(base.join(".autobuild")).unwrap();
+            let elsewhere = base.join("elsewhere");
+            std::fs::create_dir_all(&elsewhere).unwrap();
+            std::os::unix::fs::symlink(&elsewhere, &sdir).unwrap();
+            let e = store.append("user", "x").unwrap_err();
+            assert!(e.to_string().contains("refusing to follow symlinked session path"), "{e}");
+            assert!(!elsewhere.join("session.jsonl").exists());
+            let _ = std::fs::remove_file(&sdir);
+        }
+        // Non-regular: directory at the session path.
+        let _ = std::fs::remove_dir_all(base.join(".autobuild"));
+        std::fs::create_dir_all(&sdir).unwrap();
+        std::fs::create_dir_all(&file).unwrap();
+        let e = store.append("user", "x").unwrap_err();
+        assert_eq!(e.kind(), std::io::ErrorKind::InvalidInput);
+        assert!(e.to_string().contains("refusing non-regular session path"), "{e}");
+        assert!(store.clear().is_err());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn count_export_differential_fuzz() {
         // count_capped / export_lines differential net
         // (cycle 696): count_inner streams split(b'\n')
