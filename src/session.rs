@@ -1367,6 +1367,228 @@ mod tests {
     }
 
     #[test]
+    fn doctor_display_differential_fuzz() {
+        // Doctor display differential net (cycle 663):
+        // provider/model/endpoint/workspace display lines
+        // and doctor_key_line compose clipping, credential
+        // redaction and blank/unknown/plaintext marks.
+        // Hand tests pin a few shapes; generated values
+        // (blank, whitespace, long, control-bearing,
+        // credentialed, scheme variants) are cross-checked
+        // against reference restatements incl. the exact
+        // model_line format and unknown-provider mark.
+        fn strip_ref(s: &str) -> String {
+            s.chars()
+                .filter(|c| *c == '\n' || *c == '\t' || !c.is_control())
+                .collect()
+        }
+        fn clip_ref(s: &str, max_chars: usize) -> String {
+            let s = strip_ref(s);
+            let count = s.chars().count();
+            if count <= max_chars {
+                s
+            } else {
+                let kept: String = s.chars().take(max_chars).collect();
+                format!("{kept}… (+{} chars)", count - max_chars)
+            }
+        }
+        const SENSITIVE: [&str; 10] = [
+            "api_key", "apikey", "key", "token", "access_token", "password",
+            "passwd", "secret", "auth", "authorization",
+        ];
+        fn redact_ref(url: &str) -> String {
+            let mut out = url.to_string();
+            if let Some(scheme_end) = out.find("://") {
+                let auth_start = scheme_end + 3;
+                let auth_end = out[auth_start..]
+                    .find(|c| c == '/' || c == '?' || c == '#')
+                    .map(|i| auth_start + i)
+                    .unwrap_or(out.len());
+                if let Some(at) = out[auth_start..auth_end].rfind('@') {
+                    let at = auth_start + at;
+                    if let Some(colon) = out[auth_start..at].find(':') {
+                        out.replace_range(auth_start + colon + 1..at, "***");
+                    }
+                }
+            }
+            if let Some(q) = out.find('?') {
+                let (head, rest) = out.split_at(q + 1);
+                let (query, frag) = match rest.find('#') {
+                    Some(h) => (&rest[..h], &rest[h..]),
+                    None => (rest, ""),
+                };
+                let redacted: Vec<String> = query
+                    .split('&')
+                    .map(|pair| {
+                        let key = pair.split('=').next().unwrap_or(pair);
+                        let lk = key.to_ascii_lowercase();
+                        if pair.contains('=') && SENSITIVE.contains(&lk.as_str()) {
+                            format!("{key}=***")
+                        } else {
+                            pair.to_string()
+                        }
+                    })
+                    .collect();
+                out = format!("{head}{}{frag}", redacted.join("&"));
+            }
+            out
+        }
+        fn endpoint_ref(endpoint: &str, dialed: bool) -> String {
+            let shown = if endpoint.trim().is_empty() {
+                "(empty)".to_string()
+            } else {
+                clip_ref(&redact_ref(endpoint), 120)
+            };
+            if !dialed {
+                format!("{shown} (unused)")
+            } else if endpoint
+                .trim_start()
+                .to_ascii_lowercase()
+                .starts_with("http://")
+            {
+                format!("{shown} (plaintext)")
+            } else {
+                shown
+            }
+        }
+        fn provider_ref(provider: &str) -> String {
+            if provider.trim().is_empty() {
+                "(default)".to_string()
+            } else {
+                clip_ref(provider, 120)
+            }
+        }
+        fn model_ref(model: &str) -> String {
+            if model.trim().is_empty() {
+                "(empty)".to_string()
+            } else {
+                clip_ref(model, 120)
+            }
+        }
+        let names: Vec<String> = vec![
+            String::new(),
+            " ".to_string(),
+            "http".to_string(),
+            "HTTP".to_string(),
+            " Http ".to_string(),
+            "mock".to_string(),
+            "bogus".to_string(),
+            "x".repeat(200),
+            "a\u{1b}[31mb".to_string(),
+            "é".repeat(130),
+            "https://user:s3cr3tpass@h/api?token=TOPSECRET&x=1".to_string(),
+            "http://h".to_string(),
+            "https://h".to_string(),
+            "HTTP://H".to_string(),
+            " http://h".to_string(),
+            "ftp://h".to_string(),
+            "h".repeat(200),
+        ];
+        for n in &names {
+            assert_eq!(provider_display_for(n), provider_ref(n), "provider {n:?}");
+            assert_eq!(model_display_for(n), model_ref(n), "model {n:?}");
+            for dialed in [true, false] {
+                assert_eq!(
+                    endpoint_display_for(n, dialed),
+                    endpoint_ref(n, dialed),
+                    "endpoint {n:?} dialed={dialed}"
+                );
+            }
+        }
+        // model_line full-format cross-check over combos.
+        let effectives = ["http", "mock", "error", "eff-name"];
+        let mut combos = 0usize;
+        for provider in &names {
+            for effective in effectives {
+                for endpoint in &names {
+                    for model in &names[..6] {
+                        for dropped in [false, true] {
+                            let mut cfg = Config::default();
+                            cfg.provider = provider.clone();
+                            cfg.endpoint = endpoint.clone();
+                            cfg.model = model.clone();
+                            let endpoint_display =
+                                endpoint_ref(endpoint, effective == "http");
+                            let mut pd = provider_ref(provider);
+                            let norm = provider.trim().to_ascii_lowercase();
+                            if !matches!(norm.as_str(), "http" | "mock" | "") {
+                                pd = format!("{pd} (unknown: expected http or mock)");
+                            }
+                            let suffix = if dropped {
+                                " reasoning=dropped (sticky after empty replies)"
+                            } else {
+                                ""
+                            };
+                            let want = format!(
+                                "provider={} ({}) model={} endpoint={}{}",
+                                pd,
+                                clip_ref(effective, 120),
+                                model_ref(model),
+                                endpoint_display,
+                                suffix
+                            );
+                            assert_eq!(
+                                model_line(&cfg, effective, dropped),
+                                want,
+                                "provider={provider:?} eff={effective} ep={endpoint:?} model={model:?} dropped={dropped}"
+                            );
+                            combos += 1;
+                        }
+                    }
+                }
+            }
+        }
+        assert!(combos > 2000, "barely combos: {combos}");
+        // doctor_key_line full boolean matrix.
+        for has_key in [false, true] {
+            for effective_http in [false, true] {
+                for sendable in [false, true] {
+                    let want = if !has_key {
+                        "api key: none — local provider active"
+                    } else if effective_http && sendable {
+                        "api key: present (env, never stored)"
+                    } else if effective_http {
+                        "api key: present (env, never stored; malformed: whitespace or control characters)"
+                    } else {
+                        "api key: present (env, never stored; unused: not an http provider)"
+                    };
+                    assert_eq!(
+                        doctor_key_line(has_key, effective_http, sendable),
+                        want,
+                        "keyline {has_key} {effective_http} {sendable}"
+                    );
+                }
+            }
+        }
+        // workspace_display_for over generated fs shapes.
+        let base = std::env::temp_dir().join(format!("ab-docdisp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join("dir1")).unwrap();
+        std::fs::write(base.join("file.txt"), "x").unwrap();
+        std::fs::create_dir_all(base.join("esc\u{1b}[31mRED")).unwrap();
+        let paths: Vec<std::path::PathBuf> = vec![
+            base.join("dir1"),
+            base.join("file.txt"),
+            base.join("missing"),
+            base.join("esc\u{1b}[31mRED"),
+            base.join("x".repeat(150)),
+            base.clone(),
+        ];
+        for p in &paths {
+            let shown = clip_ref(&p.display().to_string(), 120);
+            let want = if p.is_dir() {
+                shown
+            } else if p.exists() {
+                format!("{shown} (not a directory)")
+            } else {
+                format!("{shown} (missing)")
+            };
+            assert_eq!(workspace_display_for(p), want, "path={p:?}");
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn display_helpers_differential_fuzz() {
         // Display-helper differential net (cycle 662):
         // clip_display_line, bounded_display_lines,

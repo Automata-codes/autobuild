@@ -14602,6 +14602,48 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/663 projects.
+- Doctor display lines gain a
+  differential fuzz net (test-only, no
+  production change):
+  `provider_display_for`,
+  `model_display_for`,
+  `endpoint_display_for`,
+  `workspace_display_for`,
+  `doctor_key_line` and the composed
+  `model_line` were hand-spot-checked
+  only. Over generated name/endpoint/
+  model shapes (blank, whitespace, case
+  variants, overlong, control-bearing,
+  credentialed, every scheme variant)
+  each helper is cross-checked against
+  reference restatements (blank marks,
+  120-char clipping after control
+  stripping, credential redaction
+  composition, unused/plaintext marks,
+  unknown-provider suffix on the
+  normalized name), and `model_line` is
+  asserted byte-exact over provider x
+  effective x endpoint x model x
+  reasoning-dropped combinations (2000+
+  combos). `doctor_key_line` asserted
+  over its full boolean matrix;
+  `workspace_display_for` over generated
+  fs shapes (directory, file, missing,
+  ESC-bearing name, overlong missing
+  path). Result: clean — all generated
+  cases agreed. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-662 precedent). Suites: 690
+  default / 727 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 663 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/664 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
