@@ -13978,6 +13978,38 @@
   re-run once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/648 projects.
+- Undo journal gains a differential fuzz
+  net (test-only, no production change):
+  randomized push/pop/reload operations
+  on a real Agent (160 ops, binary
+  snapshots including empty and absent
+  markers, nested paths) are cross-checked
+  after every operation against an
+  independent stack model (depth cap 20
+  oldest-dropped, empty frames no-op),
+  asserting undo_depth, exact journal
+  replay via `load_undo_frames`,
+  fresh-Agent reload depth, and exact
+  filesystem bytes or absence after each
+  pop; a second phase replays 400 mutated
+  journal lines (garbage, blank, bad
+  base64, missing fields, stray frame/pop
+  markers) against a reference
+  implementation of the documented line
+  semantics. Result: clean — all
+  operations and replay cases agreed.
+  Kept as regression protection (cycles
+  604/605/610/611/623/626/627/633/634/636/
+  638-647 precedent). Suites: 677
+  default / 712 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 648 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/649 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

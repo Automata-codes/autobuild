@@ -8871,6 +8871,184 @@ mod tests {
     }
 
     #[test]
+    fn undo_journal_differential_fuzz() {
+        // Undo differential net (cycle 648): push/pop/reload
+        // operations on a real Agent are cross-checked
+        // against an independent stack model (depth cap 20,
+        // oldest dropped; empty frames are no-ops), comparing
+        // undo_depth, the on-disk journal replay
+        // (load_undo_frames) and exact filesystem state after
+        // every pop. A second phase feeds mutated journal
+        // files (garbage lines, bad base64, missing fields,
+        // stray markers) through the loader against a
+        // reference replay of the documented line semantics.
+        type Frame = Vec<(String, Option<Vec<u8>>)>;
+        let mut rng: u64 = 0x756e_646f_6a66_7a7a;
+        let mut next = move || {
+            rng ^= rng >> 12;
+            rng ^= rng << 25;
+            rng ^= rng >> 27;
+            rng.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let dir = std::env::temp_dir().join(format!("ab-undofuzz-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(
+            Box::new(crate::provider::MockProvider {
+                model: "t".to_string(),
+            }),
+            &cfg,
+        );
+        let pool = ["a.txt", "b.txt", "sub/c.txt"];
+        let mut model: Vec<Frame> = Vec::new();
+        let mut pushes = 0usize;
+        let mut pops = 0usize;
+        for op in 0..160 {
+            let kind = next() % 10;
+            if kind <= 5 {
+                pushes += 1;
+                let start = (next() % 3) as usize;
+                let k = 1 + (next() % 3) as usize;
+                let mut frame: Frame = Vec::new();
+                for i in 0..k {
+                    let rel = pool[(start + i) % 3].to_string();
+                    let snap = if next() % 4 == 0 {
+                        None
+                    } else {
+                        let len = (next() % 40) as usize;
+                        Some((0..len).map(|_| (next() >> 32) as u8).collect())
+                    };
+                    frame.push((rel, snap));
+                }
+                agent.push_undo_frame(frame.clone());
+                if model.len() >= 20 {
+                    model.remove(0);
+                }
+                model.push(frame);
+            } else if kind <= 8 {
+                pops += 1;
+                let expected = model.pop();
+                let got = agent.undo_last_turn_report();
+                match (&expected, &got) {
+                    (None, None) => {}
+                    (Some(frame), Some((restored, skipped))) => {
+                        let rels: Vec<String> =
+                            frame.iter().map(|(r, _)| r.clone()).collect();
+                        assert_eq!(restored, &rels, "op {op} kind {kind}");
+                        assert!(skipped.is_empty(), "op {op}: {skipped:?}");
+                        for (rel, snap) in frame {
+                            let p = dir.join(rel);
+                            match snap {
+                                Some(bytes) => assert_eq!(
+                                    std::fs::read(&p).unwrap(),
+                                    *bytes,
+                                    "op {op} rel {rel}"
+                                ),
+                                None => assert!(
+                                    std::fs::symlink_metadata(&p).is_err(),
+                                    "op {op} rel {rel} should be removed"
+                                ),
+                            }
+                        }
+                    }
+                    _ => panic!("op {op} kind {kind}: expected {expected:?} got {got:?}"),
+                }
+            } else {
+                let fresh = Agent::with_provider(
+                    Box::new(crate::provider::MockProvider {
+                        model: "t".to_string(),
+                    }),
+                    &cfg,
+                );
+                assert_eq!(fresh.undo_depth(), model.len(), "op {op} reload");
+            }
+            assert_eq!(agent.undo_depth(), model.len(), "op {op} kind {kind}");
+            assert_eq!(
+                load_undo_frames(&dir),
+                model,
+                "op {op} kind {kind} journal replay"
+            );
+        }
+        assert!(pushes > 40, "barely pushed: {pushes}");
+        assert!(pops > 15, "barely popped: {pops}");
+        // Phase B: mutated journal replay.
+        #[derive(Clone)]
+        enum Eff {
+            Snap(String, Option<Vec<u8>>),
+            Clear,
+            FrameMark,
+            PopMark,
+            Ignore,
+        }
+        let mut pool_lines: Vec<(&str, Eff)> = vec![
+            (
+                "{\"path\":\"a.txt\",\"exists\":true,\"data_b64\":\"eA==\"}",
+                Eff::Snap("a.txt".to_string(), Some(b"x".to_vec())),
+            ),
+            (
+                "{\"path\":\"b.txt\",\"exists\":false}",
+                Eff::Snap("b.txt".to_string(), None),
+            ),
+            (
+                "{\"path\":\"c.txt\",\"exists\":true,\"data_b64\":\"\"}",
+                Eff::Snap("c.txt".to_string(), Some(Vec::new())),
+            ),
+            (
+                "{\"path\":\"d.txt\",\"exists\":true,\"data_b64\":\"AAEC\"}",
+                Eff::Snap("d.txt".to_string(), Some(vec![0, 1, 2])),
+            ),
+            (
+                "{\"path\":\"d.txt\",\"exists\":true,\"data_b64\":\"!!!\"}",
+                Eff::Clear,
+            ),
+            ("{\"path\":\"e.txt\",\"exists\":true}", Eff::Clear),
+            ("{\"path\":\"f.txt\"}", Eff::Clear),
+            ("{\"frame\":true}", Eff::FrameMark),
+            ("{\"pop\":true}", Eff::PopMark),
+            ("garbage not json", Eff::Ignore),
+            ("", Eff::Ignore),
+        ];
+        let dir2 = std::env::temp_dir().join(format!("ab-undofuzzmut-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir2);
+        std::fs::create_dir_all(dir2.join(".autobuild")).unwrap();
+        let mut lines: Vec<&str> = Vec::new();
+        let mut frames: Vec<Frame> = Vec::new();
+        let mut pending: Frame = Vec::new();
+        for _ in 0..400 {
+            let (line, eff) = &pool_lines[(next() as usize) % pool_lines.len()];
+            lines.push(line);
+            match eff {
+                Eff::Snap(rel, snap) => pending.push((rel.clone(), snap.clone())),
+                Eff::Clear => pending.clear(),
+                Eff::FrameMark => {
+                    if !pending.is_empty() {
+                        if frames.len() >= 20 {
+                            frames.remove(0);
+                        }
+                        frames.push(std::mem::take(&mut pending));
+                    }
+                }
+                Eff::PopMark => {
+                    pending.clear();
+                    frames.pop();
+                }
+                Eff::Ignore => {}
+            }
+        }
+        pool_lines.clear();
+        std::fs::write(
+            dir2.join(".autobuild").join("undo.jsonl"),
+            format!("{}\n", lines.join("\n")),
+        )
+        .unwrap();
+        assert_eq!(load_undo_frames(&dir2), frames, "mutated replay");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[test]
     fn undo_depth_tracks_journal() {
         // Discoverability surface: one-shot runs report how many
         // turns remain undoable in a later interactive session.
