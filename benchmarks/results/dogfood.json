@@ -8763,6 +8763,21 @@
       "cost_usd": 0,
       "commit": "eb67795",
       "features": "list_files gains readable filter: optional readable_only (any read permission bit in the entry own mode, the find -readable sense in mode-bit form like cycle 583 executable_only; not access/ACL aware, disclosed in doc comment) on agent+MCP list via invalid_bool_arg plus bare readable_only and readable_only=true/false tokens on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after inum with a twenty-first exact count in list_files_capped_filtered and a shared list_readable_marker disclosure. Schema property, description, and /tools syntax updated. Tests list_readable_option, list_files_readable_argument, list_readable_tool, direct_list_readable_token RED->GREEN (targeted list suite 101 passed; one test-expectation fix for name-sort order sub/ before sub/inner.txt). Suites green: 594 default / 629 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 609,
+      "date": "2026-12-12",
+      "project": "Prime number CLI prime.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 31,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "c9ecc90",
+      "features": "list_files gains writable filter: optional writable_only (any write permission bit in the entry own mode, the find -writable sense in mode-bit form like cycles 583/608; not access/ACL aware, disclosed in doc comment) on agent+MCP list via invalid_bool_arg plus bare writable_only and writable_only=true/false tokens on the direct grammar (any order with existing list tokens, malformed values fail by name), applied after readable_only with a twenty-second exact count in list_files_capped_filtered and a shared list_writable_marker disclosure - completing the find access trio (executable 583, readable 608, writable 609). Schema property, description, and /tools syntax updated. Tests list_writable_option, list_files_writable_argument, list_writable_tool, direct_list_writable_token RED->GREEN (targeted list suite 105 passed). Suites green: 598 default / 633 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

@@ -312,7 +312,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only"],
+        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_stat" => &["path"],
         "autobuild_write" => &["path", "content", "create_only"],
@@ -438,6 +438,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "readable_only",
                 "{\"readable_only\":true}",
             )?;
+            let writable_only = invalid_bool_arg(
+                args,
+                "autobuild_list",
+                "writable_only",
+                "{\"writable_only\":true}",
+            )?;
             let min_links = invalid_u64_arg(
                 args,
                 "autobuild_list",
@@ -480,7 +486,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             } else {
                 Some(1)
             };
-            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped) =
+            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped) =
                 crate::tools::list_files_capped_filtered(
                     &list_root,
                     limit,
@@ -507,6 +513,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                     group,
                     inum,
                     readable_only,
+                    writable_only,
                 )
                 .map_err(|e| e.to_string())?;
             let mut body = if f.is_empty() {
@@ -630,6 +637,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 body.push_str(&format!(
                     "\n{}",
                     crate::tools::list_readable_marker(readable_skipped)
+                ));
+            }
+            if writable_skipped > 0 {
+                body.push_str(&format!(
+                    "\n{}",
+                    crate::tools::list_writable_marker(writable_skipped)
                 ));
             }
             Ok(body)
@@ -3110,6 +3123,30 @@ mod tests {
         .expect("tools/call must be answered");
         assert!(r.contains("doc.txt"), "{r}");
         assert!(!r.contains("locked.txt"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_writable_tool() {
+        // MCP parity for writable listing (cycle 609):
+        // entries with any write permission bit only.
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listwritable-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("doc.txt"), "x").unwrap();
+        std::fs::set_permissions(dir.join("doc.txt"), std::fs::Permissions::from_mode(0o644)).unwrap();
+        std::fs::write(dir.join("readonly.txt"), "x").unwrap();
+        std::fs::set_permissions(dir.join("readonly.txt"), std::fs::Permissions::from_mode(0o444)).unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"writable_only":true}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("doc.txt"), "{r}");
+        assert!(!r.contains("readonly.txt"), "{r}");
         assert!(!r.contains("\"isError\":true"), "{r}");
         let _ = std::fs::remove_dir_all(&dir);
     }

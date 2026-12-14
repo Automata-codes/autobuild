@@ -12537,6 +12537,47 @@
   re-run once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/609 projects.
+- `list_files` gains writable filter:
+  mapped from `find -writable` (GNU
+  findutils manual via the configured
+  websearch; verified locally: a
+  chmod-444 file is excluded, writable
+  entries and directories kept). Agent
+  and MCP list now accept `writable_only`
+  (via `invalid_bool_arg`) and the direct
+  grammar bare `writable_only` plus
+  `writable_only=true/false` tokens (any
+  order with the existing list tokens;
+  malformed values fail by name): entries
+  with no write permission bit are
+  skipped after `readable_only` with a
+  twenty-second exact count in
+  `list_files_capped_filtered` and a
+  shared `list_writable_marker`
+  disclosure. The check is any of the
+  three write bits in the entry's own
+  mode (the mode-bit form, like cycles
+  583/608; not access(2)/ACL aware,
+  disclosed in the doc comment) —
+  completing the find access trio
+  (executable 583, readable 608,
+  writable 609). Schema property,
+  description, and `/tools` syntax
+  updated. Tests `list_writable_option`,
+  `list_files_writable_argument`,
+  `list_writable_tool`, and
+  `direct_list_writable_token`
+  RED->GREEN (targeted list suite 105
+  passed). Suites: 598 default / 633
+  http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 609 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): code lands on
+  unit-suite evidence; dogfood must be
+  re-run once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/610 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
