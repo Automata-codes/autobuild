@@ -10683,6 +10683,21 @@
       "cost_usd": 0,
       "commit": "465c540",
       "features": "run_autobuild/run_codex invocation shapes gain pin tests (benchmarks test-only, no production change): the two agent subprocess wrappers had no direct tests (run_instance tests stub them). Pinned with a recording run_group stand-in: exact argv for ours (binary, --provider http, --model from AUTOBUILD_MODEL with the stealth/tinsel-alpha default and empty-string passthrough, --endpoint chat-completions URL, --unattended --allow-shell, prompt last), cwd/timeout/env identity hand-off, pass_key=True (only agent runs receive the provider key), verbatim result passthrough; alternate agent writes its CODEX_HOME config.toml byte-exact (openrouter provider, responses wire, danger-full-access sandbox), creates parent dirs, invokes exec -s danger-full-access with bypass flags and prompt last, injects CODEX_HOME into a COPY of the env leaving the caller dict unmutated, also pass_key=True. Bench suites: 232 tests OK across six modules (was 229); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 737,
+      "date": "2026-12-12",
+      "project": "Lucky number CLI lucky.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 67,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "7fa327e",
+      "features": "_run_task_body/run_task gain pin tests (benchmarks test-only, no production change): the local bench per-task pipeline (input staging, limits precedence, agent argv/env, checker isolation env, timeout-to-field mapping, bounded redacted tails, workspace lifecycle) had only a summary-level smoke test. Pinned with a scripted run_group stand-in: happy-path record fields exact (perf parse incl. reasoning, ERROR: counting, agent_exit, timeouts recorded), agent argv/env (pass_key=True, NO_COLOR, AUTOBUILD_MAX_TURNS) vs checker argv/env (PYTHONPATH=work first, key scrubbed by default), limits.json overriding args for agent/checker timeouts and max turns, input/ staged before the agent runs, agent TimeoutExpired records timeout status with partial output kept and checker still graded, checker TimeoutExpired fails the task with its tail, tails bounded (checker 1500, agent 3000) and key-redacted, keep_workspace field semantics, run_task BOM-stripped/stripped prompt hand-off, workspace removal after runs, oversize prompt refusal by name. Two test-harness fixes in the new net (exception dispatch order in the stand-in; inverted workspace-lifecycle assertion). Bench suites: 238 tests OK across six modules (was 232); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

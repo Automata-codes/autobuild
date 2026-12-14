@@ -1260,5 +1260,197 @@ class RunGroupAgreementTests(unittest.TestCase):
             self.assertTrue(got.startswith("ok"), name)
 
 
+class RunTaskBodyPinTests(unittest.TestCase):
+    """_run_task_body/run_task pins (cycle 737): input
+    staging, limits precedence (limits.json over args over
+    defaults), agent argv/env composition (NO_COLOR, max
+    turns, pass_key=True) vs checker env (PYTHONPATH=work
+    first, key scrubbed by default), agent/checker timeout
+    mapping to fields, pass = checker rc 0 only, ERROR:
+    counting, redacted bounded tails, workspace field and
+    retention lifecycle, BOM-stripped prompt, oversize
+    prompt refusal."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="run-task-body-"))
+        self._old_tasks = run_bench.TASKS_DIR
+        run_bench.TASKS_DIR = self.tmp / "tasks"
+        self.task_dir = run_bench.TASKS_DIR / "demo"
+        self.task_dir.mkdir(parents=True)
+        (self.task_dir / "check.py").write_text(
+            "import sys; sys.exit(0)\n", encoding="utf-8")
+        self.work = self.tmp / "work"
+        self.work.mkdir()
+
+    def tearDown(self):
+        import shutil
+
+        run_bench.TASKS_DIR = self._old_tasks
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def args(self, **kw):
+        import types
+
+        base = dict(binary="BIN", provider="mock", model="m",
+                    endpoint="http://x", timeout=60, max_turns=10)
+        base.update(kw)
+        return types.SimpleNamespace(**base)
+
+    def scripted(self, agent_result=(0, "perf 5ms · tools 2 · "
+                                       "provider mock · tok 3+4 $0.50 "
+                                       "cached 1 reasoning 9"),
+                 check_result=(0, "checker ok")):
+        import subprocess
+
+        calls = []
+
+        def fake(cmd, timeout=None, cwd=None, env=None, pass_key=False):
+            calls.append((list(cmd), timeout, cwd, env, pass_key))
+            if cmd[0] == "BIN":
+                if isinstance(agent_result, Exception):
+                    raise agent_result
+                return agent_result
+            if isinstance(check_result, Exception):
+                raise check_result
+            return check_result
+
+        return fake, calls
+
+    def run_body(self, fake, prompt="the prompt", keep=False, limits=None):
+        from unittest import mock
+
+        if limits is not None:
+            (self.task_dir / "limits.json").write_text(
+                json.dumps(limits), encoding="utf-8")
+        with mock.patch.object(run_bench, "run_group", fake):
+            return run_bench._run_task_body(
+                "demo", self.args(), self.task_dir, self.work,
+                prompt, keep)
+
+    def test_happy_path_fields_and_invocations(self):
+        fake, calls = self.scripted()
+        rec = self.run_body(fake)
+        self.assertTrue(rec["pass"])
+        self.assertEqual(rec["task"], "demo")
+        self.assertEqual(rec["tool_calls"], 2)
+        self.assertEqual(rec["prompt_tokens"], 3)
+        self.assertEqual(rec["completion_tokens"], 4)
+        self.assertEqual(rec["reasoning_tokens"], 9)
+        self.assertEqual(rec["cost_usd"], 0.5)
+        self.assertEqual(rec["tool_errors"], 0)
+        self.assertEqual(rec["agent_exit"], 0)
+        self.assertEqual(rec["agent_timeout_sec"], 60)
+        self.assertEqual(rec["max_turns"], 10)
+        self.assertEqual(rec["checker_timeout_sec"], 660)
+        self.assertEqual(rec["workspace"], "")
+        self.assertEqual(rec["checker"], "checker ok")
+        agent_call, check_call = calls
+        self.assertEqual(agent_call[0], [
+            "BIN", "--provider", "mock", "--model", "m",
+            "--endpoint", "http://x", "--unattended", "--allow-shell",
+            "the prompt"])
+        self.assertEqual(agent_call[1], 60)
+        self.assertEqual(agent_call[2], self.work)
+        self.assertEqual(agent_call[3]["NO_COLOR"], "1")
+        self.assertEqual(agent_call[3]["AUTOBUILD_MAX_TURNS"], "10")
+        self.assertTrue(agent_call[4])  # pass_key
+        # Checker: isolated cmd, PYTHONPATH=work first, key scrubbed.
+        self.assertEqual(check_call[1], 660)
+        self.assertTrue(check_call[3]["PYTHONPATH"].startswith(
+            str(self.work) + os.pathsep))
+        self.assertFalse(check_call[4])
+
+    def test_limits_precedence_and_input_staging(self):
+        (self.task_dir / "input").mkdir()
+        (self.task_dir / "input" / "seed.txt").write_text(
+            "seed\n", encoding="utf-8")
+        seen = {}
+
+        def fake(cmd, timeout=None, cwd=None, env=None, pass_key=False):
+            if cmd[0] == "BIN":
+                seen["seed"] = (self.work / "seed.txt").exists()
+                seen["timeout"] = timeout
+                seen["turns"] = env["AUTOBUILD_MAX_TURNS"]
+                return (0, "done")
+            seen["checker_timeout"] = timeout
+            return (0, "ok")
+
+        rec = self.run_body(
+            fake, limits={"timeout_sec": 7, "max_turns": 3,
+                          "checker_timeout_sec": 9})
+        self.assertTrue(seen["seed"])
+        self.assertEqual(seen["timeout"], 7)
+        self.assertEqual(seen["turns"], "3")
+        self.assertEqual(seen["checker_timeout"], 9)
+        self.assertEqual(rec["agent_timeout_sec"], 7)
+        self.assertEqual(rec["max_turns"], 3)
+        self.assertEqual(rec["checker_timeout_sec"], 9)
+
+    def test_agent_timeout_and_checker_timeout_mapping(self):
+        import subprocess
+
+        fake, _c = self.scripted(
+            agent_result=subprocess.TimeoutExpired(
+                cmd="x", timeout=60, output=b"partial perf"))
+        rec = self.run_body(fake)
+        self.assertEqual(rec["agent_exit"], "timeout")
+        self.assertTrue(rec["pass"])  # checker still passed
+        self.assertIn("partial perf", rec["agent_tail"])
+
+        fake, _c = self.scripted(
+            check_result=subprocess.TimeoutExpired(
+                cmd="y", timeout=660, output="slow checker"))
+        rec = self.run_body(fake)
+        self.assertFalse(rec["pass"])
+        self.assertEqual(rec["checker"], "slow checker")
+
+    def test_error_counting_and_tail_bounds_and_redaction(self):
+        from unittest import mock
+
+        agent_out = "ERROR: one\nERROR: two\n" + "z" * 4000
+        fake, _c = self.scripted(
+            agent_result=(1, agent_out),
+            check_result=(1, "c" * 2000))
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": "sekret"}):
+            rec = self.run_body(fake)
+        self.assertEqual(rec["tool_errors"], 2)
+        self.assertFalse(rec["pass"])
+        self.assertEqual(len(rec["agent_tail"]), 3000)
+        self.assertEqual(len(rec["checker"]), 1500)
+        self.assertNotIn("sekret", rec["agent_tail"] + rec["checker"])
+
+    def test_keep_workspace_field(self):
+        fake, _c = self.scripted()
+        rec = self.run_body(fake, keep=True)
+        self.assertEqual(rec["workspace"], str(self.work))
+
+    def test_run_task_prompt_bom_strip_and_lifecycle(self):
+        import contextlib
+        import io
+
+        (self.task_dir / "prompt.txt").write_bytes(
+            b"\xef\xbb\xbf  spaced prompt \n")
+        fake, calls = self.scripted()
+        from unittest import mock
+
+        with mock.patch.object(run_bench, "run_group", fake):
+            rec = run_bench.run_task("demo", self.args())
+        self.assertTrue(rec["pass"])
+        # Prompt handed to the agent is BOM-free and stripped.
+        self.assertEqual(calls[0][0][-1], "spaced prompt")
+        # Workspace removed after the run (no keep env), and
+        # the record reports no retained workspace.
+        self.assertEqual(rec["workspace"], "")
+        self.assertFalse(calls[0][2].exists())
+        # Oversize prompt refuses by name.
+        (self.task_dir / "prompt.txt").write_bytes(
+            b"x" * (run_bench.MAX_PROMPT_BYTES + 1))
+        with self.assertRaises(ValueError) as cm:
+            run_bench.run_task("demo", self.args())
+        self.assertIn("exceeds", str(cm.exception))
+
+
 if __name__ == "__main__":
     unittest.main()

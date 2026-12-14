@@ -17276,6 +17276,48 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/737 projects.
+- _run_task_body/run_task gain pin
+  tests (benchmarks test-only, no
+  production change): the local bench
+  per-task pipeline (input staging,
+  limits precedence, agent argv/env,
+  checker isolation env, timeout-to-
+  field mapping, bounded redacted tails,
+  workspace lifecycle) had only a
+  summary-level smoke test. Pinned with
+  a scripted run_group stand-in:
+  happy-path record fields exact (perf
+  parse incl. reasoning, ERROR: counting,
+  agent_exit, timeouts recorded), agent
+  argv/env (pass_key=True, NO_COLOR,
+  AUTOBUILD_MAX_TURNS) vs checker argv/
+  env (PYTHONPATH=work first, key
+  scrubbed by default), limits.json
+  overriding args for agent/checker
+  timeouts and max turns, input/ staged
+  before the agent runs, agent
+  TimeoutExpired records timeout status
+  with partial output kept and checker
+  still graded, checker TimeoutExpired
+  fails the task with its tail, tails
+  bounded (checker 1500, agent 3000) and
+  key-redacted, keep_workspace field
+  semantics, run_task BOM-stripped/
+  stripped prompt hand-off, workspace
+  removal after runs, oversize prompt
+  refusal by name. Two test-harness
+  fixes in the new net (exception
+  dispatch order in the stand-in;
+  inverted workspace-lifecycle
+  assertion). Bench suites: 238 tests OK
+  across six modules (was 232); mock
+  oracles OK then 0/2. Dogfood cycle 737
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid
+  key is restored to /tmp/opencode/or_key.
+  Scorecard: 591/738 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
