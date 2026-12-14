@@ -15032,6 +15032,44 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/674 projects.
+- Argument extraction gains an
+  exactness differential net (test-only,
+  no production change): `value_start`
+  (depth-aware top-level key scan with
+  raw key comparison so escaped keys
+  never match) drives
+  `arg_string`/`arg_u64`/`arg_i64`/
+  `bool_token` and was only
+  spot-checked plus panic-fuzzed via
+  `argument_keys`. Over 2500 generated
+  documents (nested same-name keys,
+  key-like strings in values, duplicates,
+  escaped keys, whitespace variants,
+  char mutations) all four extractors
+  are cross-checked against a char-level
+  reference scanner sharing only the
+  string decoder, including strict
+  token-boundary rules (floats/exponents/
+  trailing garbage refuse), i64 magnitude
+  edges (MIN via magnitude MAX+1),
+  quoted-boolean acceptance, and
+  `invalid_bool_arg` presence semantics
+  with exact error strings. One
+  index-paren warning fixed in the new
+  test. Result: clean — all generated
+  cases agreed in both feature sets. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-673 precedent). Suites: 701
+  default / 738 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 674 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/675 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

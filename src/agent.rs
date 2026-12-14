@@ -9354,6 +9354,217 @@ mod tests {
     }
 
     #[test]
+    fn arg_extraction_differential_fuzz() {
+        // Argument-extraction differential net (cycle 674):
+        // value_start (depth-aware top-level key scan with
+        // RAW key comparison, so escaped keys never match)
+        // drives arg_string/arg_u64/arg_i64/bool_token.
+        // Generated documents (nested same-name keys,
+        // key-like strings in values, duplicates, escaped
+        // keys, whitespace variants, mutations) are
+        // cross-checked against a char-level reference
+        // scanner sharing only the string decoder.
+        fn value_start_ref(json: &str, key: &str) -> Option<usize> {
+            let mut depth: i32 = 0;
+            let mut in_str = false;
+            let mut esc = false;
+            let mut str_start = 0usize;
+            let idxs: Vec<(usize, char)> = json.char_indices().collect();
+            let mut pos = 0usize;
+            while pos < idxs.len() {
+                let (i, c) = idxs[pos];
+                let clen = c.len_utf8();
+                if in_str {
+                    if esc {
+                        esc = false;
+                    } else if c == '\\' {
+                        esc = true;
+                    } else if c == '"' {
+                        in_str = false;
+                        if depth == 1 && &json[str_start + 1..i] == key {
+                            let mut j = pos + 1;
+                            while j < idxs.len() && idxs[j].1.is_whitespace() {
+                                j += 1;
+                            }
+                            if j < idxs.len() && idxs[j].1 == ':' {
+                                j += 1;
+                                while j < idxs.len() && idxs[j].1.is_whitespace() {
+                                    j += 1;
+                                }
+                                return Some(if j < idxs.len() {
+                                    idxs[j].0
+                                } else {
+                                    json.len()
+                                });
+                            }
+                        }
+                    }
+                    pos += 1;
+                    continue;
+                }
+                match c {
+                    '"' => {
+                        in_str = true;
+                        str_start = i;
+                    }
+                    '{' | '[' => depth += 1,
+                    '}' | ']' => depth -= 1,
+                    _ => {}
+                }
+                pos += 1;
+                let _ = clen;
+            }
+            None
+        }
+        fn arg_string_ref(json: &str, key: &str) -> Option<String> {
+            let start = value_start_ref(json, key)?;
+            parse_json_string(&json[start..])
+        }
+        fn boundary_ok(rest: &str, digs_len: usize) -> bool {
+            match rest[digs_len..].chars().next() {
+                None => true,
+                Some(c) => c.is_whitespace() || matches!(c, ',' | '}' | ']' | ':'),
+            }
+        }
+        fn arg_u64_ref(json: &str, key: &str) -> Option<u64> {
+            let start = value_start_ref(json, key)?;
+            let rest = json[start..].trim_start();
+            let digits: String = rest.chars().take_while(|c| c.is_ascii_digit()).collect();
+            if digits.is_empty() || !boundary_ok(rest, digits.len()) {
+                return None;
+            }
+            digits.parse().ok()
+        }
+        fn arg_i64_ref(json: &str, key: &str) -> Option<i64> {
+            let start = value_start_ref(json, key)?;
+            let rest = json[start..].trim_start();
+            let (neg, digits_part) = match rest.strip_prefix('-') {
+                Some(r) => (true, r),
+                None => (false, rest),
+            };
+            let digits: String = digits_part
+                .chars()
+                .take_while(|c| c.is_ascii_digit())
+                .collect();
+            if digits.is_empty() || !boundary_ok(digits_part, digits.len()) {
+                return None;
+            }
+            let mag: u64 = digits.parse().ok()?;
+            if neg {
+                if mag == (i64::MAX as u64) + 1 {
+                    Some(i64::MIN)
+                } else {
+                    i64::try_from(mag).ok().map(|v| -v)
+                }
+            } else {
+                i64::try_from(mag).ok()
+            }
+        }
+        fn bool_ref(json: &str, key: &str) -> Option<bool> {
+            let start = value_start_ref(json, key)?;
+            let v = json[start..].trim_start();
+            let tok_ok = |tok: &str| match v.strip_prefix(tok) {
+                Some(rest) => match rest.chars().next() {
+                    None => true,
+                    Some(c) => c.is_whitespace() || matches!(c, ',' | '}' | ']'),
+                },
+                None => false,
+            };
+            if tok_ok("true") || tok_ok("\"true\"") {
+                Some(true)
+            } else if tok_ok("false") || tok_ok("\"false\"") {
+                Some(false)
+            } else {
+                None
+            }
+        }
+        let mut state: u64 = 0x6172_6753_7461_7274;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let key_frags = [
+            "\"path\"", "\"limit\"", "\"n\"", "\"x\"", "\"pat\\u0068\"", "\"limit_count\"",
+            "\"a{b}\"",
+        ];
+        let val_frags = [
+            "\"text\"", "42", "-7", "2.5", "true", "false", "\"true\"", "null",
+            "{\"path\":\"nested\",\"n\":99}", "[\"path\",{\"limit\":1}]",
+            "\"esc\\\"aped\"", "007", "-9223372036854775808",
+        ];
+        let queries = ["path", "limit", "n", "x", "missing"];
+        let mut found = 0usize;
+        for _ in 0..2500 {
+            let nk = (next() % 5) as usize;
+            let mut doc = String::from("{");
+            for i in 0..nk {
+                if i > 0 {
+                    doc.push(',');
+                }
+                if next() % 3 == 0 {
+                    doc.push(' ');
+                }
+                doc.push_str(key_frags[(next() as usize) % key_frags.len()]);
+                if next() % 3 == 0 {
+                    doc.push(' ');
+                }
+                doc.push(':');
+                if next() % 3 == 0 {
+                    doc.push(' ');
+                }
+                doc.push_str(val_frags[(next() as usize) % val_frags.len()]);
+            }
+            doc.push('}');
+            if next() % 3 == 0 {
+                let mut chars: Vec<char> = doc.chars().collect();
+                for _ in 0..(1 + (next() % 2)) {
+                    if chars.is_empty() {
+                        break;
+                    }
+                    let i = (next() as usize) % chars.len();
+                    match next() % 3 {
+                        0 => chars[i] = ['"', '{', '}', '\\', ':'][(next() % 5) as usize],
+                        1 => {
+                            chars.remove(i);
+                        }
+                        _ => chars.insert(i, '"'),
+                    }
+                }
+                doc = chars.into_iter().collect();
+            }
+            for q in queries {
+                assert_eq!(arg_string(&doc, q), arg_string_ref(&doc, q), "arg_string q={q} doc={doc:?}");
+                assert_eq!(arg_u64(&doc, q), arg_u64_ref(&doc, q), "arg_u64 q={q} doc={doc:?}");
+                assert_eq!(arg_i64(&doc, q), arg_i64_ref(&doc, q), "arg_i64 q={q} doc={doc:?}");
+                assert_eq!(bool_token(&doc, q), bool_ref(&doc, q), "bool q={q} doc={doc:?}");
+                if value_start_ref(&doc, q).is_some() {
+                    found += 1;
+                }
+            }
+        }
+        assert!(found > 2000, "barely found: {found}");
+        // invalid_bool_arg presence semantics on constructed docs.
+        for raw in ["true", "false", "\"true\"", "yes", "1", "truex", "true ", " false", "TRUE", "null"] {
+            let doc = format!("{{\"flag\":{raw}}}");
+            let want: Result<bool, String> = match bool_ref(&doc, "flag") {
+                Some(v) => Ok(v),
+                None => Err(
+                    "invalid arg: flag (tool_t flag must be a boolean (true/false); e.g. flag=true)"
+                        .to_string(),
+                ),
+            };
+            assert_eq!(
+                invalid_bool_arg(&doc, "tool_t", "flag", "flag=true"),
+                want,
+                "boolarg raw={raw:?}"
+            );
+        }
+        assert_eq!(invalid_bool_arg("{\"x\":1}", "tool_t", "flag", "flag=true"), Ok(false));
+    }
+
+    #[test]
     fn argument_keys_exact_differential_fuzz() {
         // Argument-keys exactness net (cycle 673): the
         // cycle-604 net proved argument_keys never panics
