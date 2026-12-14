@@ -8958,6 +8958,21 @@
       "cost_usd": 0,
       "commit": "6e64f03",
       "features": "list_files gains change-time reference filter: optional cnewer (workspace-relative reference path resolved once via resolve_inside like cycles 599/620) keeping only entries whose own ctime tuple (seconds, nanoseconds via MetadataExt) is strictly after the reference ctime (the find -cnewer sense), on agent+MCP list via typed_string_arg plus cnewer=<path> token on the direct grammar (any order with existing list tokens, empty value fails by name, missing reference refuses by name at the seam), applied after anewer with a thirty-second exact count in list_files_capped_filtered and a shared list_cnewer_marker disclosure - completing the time-reference trio (newer_than mtime 599, anewer atime 620, cnewer ctime 621). Schema property, description, and /tools syntax updated. Tests list_cnewer_option, list_files_cnewer_argument, list_cnewer_tool, direct_list_cnewer_token RED->GREEN (targeted list suite 146 passed; fixtures create old/ref/new with 5ms sleeps because this filesystem quantizes ctimes to ~1ms ticks so back-to-back creations tie; cnewer tests stable across 3 reruns). Suites green: 640 default / 675 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 622,
+      "date": "2026-12-12",
+      "project": "Vigenere cipher CLI vigenere.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 75,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "c50bc6b",
+      "features": "stat_file surfaces identity metadata: StatInfo gains accessed_secs (portable accessed()), changed_secs (ctime), uid, gid, ino, dev and nlink from the entry own symlink_metadata (zero on non-Unix), and format_stat renders accessed/changed/uid-gid/inode-dev/links lines for files, directories, symlinks and others alike. This makes the same own-metadata fields the list filters act on (cycles 601-621: uid/gid/inode/device/links/atime/ctime) inspectable directly through the stat tool and MCP parity surface, matching the GNU stat field set verified locally (%X %Z %u %g %i %d %h). Test stat_file_identity_fields RED->GREEN (targeted stat suite 6 passed; fixture sets atime via File::set_times and asserts struct fields and rendered lines against independent symlink_metadata reads). Suites green: 641 default / 676 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

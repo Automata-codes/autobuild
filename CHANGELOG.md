@@ -13064,6 +13064,38 @@
   valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/622 projects.
+- `stat_file` surfaces identity metadata:
+  mapped from the GNU stat field set
+  (`%X` atime, `%Z` ctime, `%u`/`%g` owner,
+  `%i` inode, `%d` device, `%h` links;
+  verified locally with `stat -c`).
+  `StatInfo` gains `accessed_secs`
+  (portable `accessed()`), `changed_secs`
+  (ctime), `uid`, `gid`, `ino`, `dev` and
+  `nlink` from the entry's own
+  `symlink_metadata` (zero on non-Unix),
+  and `format_stat` renders
+  accessed/changed/uid-gid/inode-dev/links
+  lines for files, directories, symlinks
+  and others alike — making the same
+  own-metadata fields the list filters act
+  on (cycles 601-621) inspectable directly
+  through the stat tool and its MCP parity
+  surface. Test `stat_file_identity_fields`
+  RED->GREEN (targeted stat suite 6
+  passed; fixture sets atime via
+  `File::set_times` and asserts struct
+  fields and rendered lines against
+  independent `symlink_metadata` reads).
+  Suites: 641 default / 676 http green;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 622 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): code
+  lands on unit-suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/623 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -1141,6 +1141,43 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn stat_file_identity_fields() {
+        // Stat identity fields (cycle 622): accessed and
+        // changed times, owner uid/gid, inode, device and
+        // hard-link count surface the same own-metadata
+        // the list filters act on (the GNU stat field set).
+        use std::os::unix::fs::MetadataExt;
+        let dir = std::env::temp_dir().join(format!("ab-statid-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "x\n").unwrap();
+        std::fs::hard_link(dir.join("a.txt"), dir.join("b.txt")).unwrap();
+        let f = std::fs::OpenOptions::new().write(true).open(dir.join("a.txt")).unwrap();
+        f.set_times(
+            std::fs::FileTimes::new().set_accessed(
+                std::time::SystemTime::UNIX_EPOCH + std::time::Duration::from_secs(1_700_000_000),
+            ),
+        )
+        .unwrap();
+        drop(f);
+        let md = std::fs::symlink_metadata(dir.join("a.txt")).unwrap();
+        let info = stat_file(&dir, "a.txt").unwrap();
+        assert_eq!(info.accessed_secs, 1_700_000_000);
+        assert_eq!(info.changed_secs, md.ctime());
+        assert_eq!(info.uid, md.uid() as u64);
+        assert_eq!(info.gid, md.gid() as u64);
+        assert_eq!(info.ino, md.ino());
+        assert_eq!(info.dev, md.dev());
+        assert_eq!(info.nlink, 2);
+        let text = format_stat(&info);
+        assert!(text.contains("accessed: 1700000000"), "{text}");
+        assert!(text.contains(&format!("changed: {}", md.ctime())), "{text}");
+        assert!(text.contains(&format!("uid: {} gid: {}", md.uid(), md.gid())), "{text}");
+        assert!(text.contains(&format!("inode: {} dev: {}", md.ino(), md.dev())), "{text}");
+        assert!(text.contains("links: 2"), "{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn stat_file_metadata() {
         // Stat metadata (cycle 575): type/size/lines/mode
         // without content; binary and oversized files report
@@ -1247,7 +1284,14 @@ pub struct StatInfo {
     pub size: Option<u64>,
     pub lines: Option<usize>,
     pub modified_secs: u64,
+    pub accessed_secs: u64,
+    pub changed_secs: i64,
     pub mode: u32,
+    pub uid: u64,
+    pub gid: u64,
+    pub ino: u64,
+    pub dev: u64,
+    pub nlink: u64,
 }
 
 pub fn stat_file(workspace: &Path, rel: &str) -> Result<StatInfo, ToolError> {
@@ -1274,6 +1318,26 @@ pub fn stat_file(workspace: &Path, rel: &str) -> Result<StatInfo, ToolError> {
     };
     #[cfg(not(unix))]
     let mode = 0u32;
+    let accessed_secs = md
+        .accessed()
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    #[cfg(unix)]
+    let (changed_secs, uid, gid, ino, dev, nlink) = {
+        use std::os::unix::fs::MetadataExt as _;
+        (
+            md.ctime(),
+            md.uid() as u64,
+            md.gid() as u64,
+            md.ino(),
+            md.dev(),
+            md.nlink(),
+        )
+    };
+    #[cfg(not(unix))]
+    let (changed_secs, uid, gid, ino, dev, nlink) = (0i64, 0u64, 0u64, 0u64, 0u64, 0u64);
     if ft.is_symlink() {
         return Ok(StatInfo {
             path,
@@ -1282,6 +1346,13 @@ pub fn stat_file(workspace: &Path, rel: &str) -> Result<StatInfo, ToolError> {
             lines: None,
             modified_secs,
             mode,
+            accessed_secs,
+            changed_secs,
+            uid,
+            gid,
+            ino,
+            dev,
+            nlink,
         });
     }
     if ft.is_dir() {
@@ -1292,6 +1363,13 @@ pub fn stat_file(workspace: &Path, rel: &str) -> Result<StatInfo, ToolError> {
             lines: None,
             modified_secs,
             mode,
+            accessed_secs,
+            changed_secs,
+            uid,
+            gid,
+            ino,
+            dev,
+            nlink,
         });
     }
     if !ft.is_file() {
@@ -1302,6 +1380,13 @@ pub fn stat_file(workspace: &Path, rel: &str) -> Result<StatInfo, ToolError> {
             lines: None,
             modified_secs,
             mode,
+            accessed_secs,
+            changed_secs,
+            uid,
+            gid,
+            ino,
+            dev,
+            nlink,
         });
     }
     let size = md.len();
@@ -1353,6 +1438,13 @@ pub fn stat_file(workspace: &Path, rel: &str) -> Result<StatInfo, ToolError> {
         lines,
         modified_secs,
         mode,
+        accessed_secs,
+        changed_secs,
+        uid,
+        gid,
+        ino,
+        dev,
+        nlink,
     })
 }
 
@@ -1828,13 +1920,20 @@ pub fn list_mtime_marker(min_mtime: Option<u64>, max_mtime: Option<u64>, count: 
 /// counted), modified epoch seconds, and octal mode.
 pub fn format_stat(info: &StatInfo) -> String {
     format!(
-        "{}\ntype: {}\nsize: {}\nlines: {}\nmodified: {}\nmode: 0{:o}",
+        "{}\ntype: {}\nsize: {}\nlines: {}\nmodified: {}\naccessed: {}\nchanged: {}\nmode: 0{:o}\nuid: {} gid: {}\ninode: {} dev: {}\nlinks: {}",
         info.path.display(),
         info.kind,
         info.size.map(|n| n.to_string()).unwrap_or_else(|| "-".to_string()),
         info.lines.map(|n| n.to_string()).unwrap_or_else(|| "-".to_string()),
         info.modified_secs,
-        info.mode
+        info.accessed_secs,
+        info.changed_secs,
+        info.mode,
+        info.uid,
+        info.gid,
+        info.ino,
+        info.dev,
+        info.nlink
     )
 }
 
