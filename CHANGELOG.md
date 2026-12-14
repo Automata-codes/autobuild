@@ -13414,6 +13414,43 @@
   valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/631 projects.
+- Dogfood recorder gains a mutation
+  stress net and a bidi-control intake
+  fix: `validate()` refused Cc control
+  characters in text fields (CWE-150),
+  but bidi/format controls (Unicode
+  category Cf, e.g. U+200F and U+202E)
+  passed intake and reached rendered
+  `docs/DOGFOOD.md` output, where they
+  can visually reorder text. New
+  `benchmarks/test_record_dogfood.py`
+  mutates a valid record 1500 times
+  (type flips, deletions, unknown keys,
+  benign per-key values, and control/
+  bidi strings in text fields),
+  asserting each record either refuses
+  by name with `SystemExit` or validates
+  and renders with no Cc or bidi
+  controls. The net immediately found
+  the gap (U+200F reached rendered
+  output). Fix: `validate()` now also
+  refuses the bidi control set (U+061C,
+  U+200E/U+200F, U+202A-U+202E,
+  U+2066-U+2069) in
+  project/checker/commit/features. An
+  initial under-exercised success
+  counter was fixed by adding benign
+  per-key mutations so render assertions
+  run on hundreds of successes. Bench
+  suites: 88 tests green (86 + 2 new);
+  mock oracles OK then 0/2. Dogfood
+  cycle 631 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): fix lands on
+  fuzz+suite evidence; dogfood must be
+  re-run once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/632 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -48,6 +48,14 @@ INT_KEYS = ["cycle", "perf_ms", "tools", "prompt_tokens", "completion_tokens"]
 # records). Absent on legacy records - rendered "n/r", never
 # backfilled with a fabricated zero.
 OPTIONAL = {"tool_errors"}
+# Bidi/format controls (category Cf): invisible direction
+# overrides can visually reorder rendered markdown and
+# printed records (terminal/PDF spoofing), and esc() does
+# not neutralize them, so intake refuses them alongside
+# the Cc check in validate() (cycle 631 mutation net).
+BIDI_CONTROLS = frozenset(
+    "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
+)
 
 
 def write_atomic(path: Path, text: str) -> None:
@@ -135,6 +143,8 @@ def validate(rec: dict) -> None:
         # or rendered (CWE-150): refuse them at intake.
         if any(unicodedata.category(c) == "Cc" for c in rec[k]):
             raise SystemExit(f"{k} must not contain control characters")
+        if any(c in BIDI_CONTROLS for c in rec[k]):
+            raise SystemExit(f"{k} must not contain bidi control characters")
     for k in INT_KEYS:
         if not isinstance(rec[k], int) or isinstance(rec[k], bool):
             raise SystemExit(f"{k} must be int, got {rec[k]!r}")

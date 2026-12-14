@@ -9093,6 +9093,21 @@
       "cost_usd": 0,
       "commit": "6d814fb",
       "features": "stat_file gains birth-time field: StatInfo gains born_secs from entry_btime (cycle 628 helper, seconds component; 0 when birth time is unavailable, matching GNU stat %W semantics) computed once in stat_file for all kinds, and format_stat renders a born line after changed. This completes the stat time quartet (modified/accessed/changed/born) mirroring the list time filters (mtime ranges and references cycles 581-629) and the GNU stat field set verified locally (%W birth epoch seconds, 0 if unknown; websearch returned no results this cycle). Test stat_file_birth_field RED->GREEN (targeted stat suite 7 passed; assertion against an independent created() read of the fixture). Suites green: 659 default / 694 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 631,
+      "date": "2026-12-12",
+      "project": "Deterministic shuffle CLI seedshuffle.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 34,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "c9c783a",
+      "features": "Dogfood recorder gains a mutation stress net AND a bidi-control intake fix (real bug found): new benchmarks/test_record_dogfood.py mutates valid records 1500 times (type flips, deletions, unknown keys, benign per-key values, and control/bidi strings in text fields) asserting validate() either refuses by name or the record renders with no Cc or bidi controls. The net immediately found that bidi format controls (category Cf, e.g. U+200F, U+202E) passed the existing Cc-only check and reached rendered DOGFOOD.md output, where they can visually reorder text. Fix: validate() now also refuses the bidi control set (U+061C, U+200E/F, U+202A-U+202E, U+2066-U+2069) in project/checker/commit/features. Bench suites green: 88 tests (86 + 2 new; an initial under-exercised success counter was fixed by adding benign per-key mutations so the render assertions run on hundreds of successes). Mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): fix lands on fuzz+suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
