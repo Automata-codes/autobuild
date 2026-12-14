@@ -12887,6 +12887,50 @@
   valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/618 projects.
+- `list_files` gains case-insensitive
+  path glob filter: mapped from
+  `find -ipath` (GNU findutils manual via
+  the configured websearch; verified
+  locally: `-ipath './SUB/*'` matches the
+  lowercase sub/ tree while `-path` exact
+  case matches nothing). Agent and MCP
+  list now accept `ipath` (a glob via
+  `typed_string_arg`) and the direct
+  grammar an `ipath=<glob>` token (any
+  order with the existing list tokens;
+  empty values fail by name, an
+  unterminated character class refuses by
+  name at the seam): only entries whose
+  workspace-relative path matches the glob
+  ignoring case are kept — pattern and
+  path are both folded with
+  `to_lowercase`, like cycle 616 — applied
+  after `relpath` with a twenty-ninth
+  exact count in `list_files_capped_filtered`
+  and a shared `list_ipath_marker`
+  disclosure, completing the find
+  name/path quartet (`include`, `iname`
+  616, `relpath` 617, `ipath` 618). Schema
+  property, description, and `/tools`
+  syntax updated. Tests
+  `list_ipath_option`,
+  `list_files_ipath_argument`,
+  `list_ipath_tool`, and
+  `direct_list_ipath_token` RED->GREEN
+  (targeted list suite 134 passed).
+  Suites: 628 default / 663 http green
+  after one transient embedded-billing
+  failure on the first http run (targeted
+  rerun and full http rerun both green,
+  disclosed here); release http build ok;
+  mock oracles OK then 0/2. Dogfood cycle
+  618 recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): code lands on unit-suite
+  evidence; dogfood must be re-run once a
+  valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/619 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

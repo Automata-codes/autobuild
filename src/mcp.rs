@@ -312,7 +312,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
     // surface: unknown argument keys are a tool error, not
     // silently ignored.
     let allowed: &[&str] = match name {
-        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath"],
+        "autobuild_list" => &["path", "limit", "recursive", "depth", "include", "exclude", "exclude_dir", "sort", "reverse", "min_size", "max_size", "files_only", "dirs_only", "min_mtime", "max_mtime", "empty_only", "executable_only", "min_links", "mode", "mode_any", "mode_all", "newer_than", "user", "group", "inum", "readable_only", "writable_only", "samefile", "min_depth", "lname", "symlinks_only", "iname", "relpath", "ipath"],
         "autobuild_read" => &["path", "offset", "limit", "line"],
         "autobuild_stat" => &["path"],
         "autobuild_write" => &["path", "content", "create_only"],
@@ -489,6 +489,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "relpath",
                 "{\"relpath\":\"sub/*\"}",
             )?;
+            let ipath = typed_string_arg(
+                args,
+                "autobuild_list",
+                "ipath",
+                "{\"ipath\":\"SUB/*\"}",
+            )?;
             let user = invalid_u64_arg(
                 args,
                 "autobuild_list",
@@ -522,7 +528,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             } else {
                 Some(1)
             };
-            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped) =
+            let (f, truncated, unreadable_dirs, pruned_dirs, include_skipped, exclude_skipped, exclude_dir_skipped, size_skipped, type_skipped, mtime_skipped, empty_skipped, exec_skipped, links_skipped, mode_skipped, mode_any_skipped, mode_all_skipped, newer_skipped, user_skipped, group_skipped, inum_skipped, readable_skipped, writable_skipped, samefile_skipped, min_depth_skipped, lname_skipped, symlinks_skipped, iname_skipped, relpath_skipped, ipath_skipped) =
                 crate::tools::list_files_capped_filtered(
                     &list_root,
                     limit,
@@ -556,6 +562,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                     symlinks_only,
                     iname.as_deref(),
                     relpath.as_deref(),
+                    ipath.as_deref(),
                 )
                 .map_err(|e| e.to_string())?;
             let mut body = if f.is_empty() {
@@ -721,6 +728,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 body.push_str(&format!(
                     "\n{}",
                     crate::tools::list_relpath_marker(relpath.as_deref(), relpath_skipped)
+                ));
+            }
+            if ipath_skipped > 0 {
+                body.push_str(&format!(
+                    "\n{}",
+                    crate::tools::list_ipath_marker(ipath.as_deref(), ipath_skipped)
                 ));
             }
             Ok(body)
@@ -3454,6 +3467,27 @@ mod tests {
         cfg.workspace = dir.clone();
         let r = handle_line_with_config(
             r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"relpath":"sub/*"}}}"#,
+            &cfg,
+        )
+        .expect("tools/call must be answered");
+        assert!(r.contains("b.txt"), "{r}");
+        assert!(!r.contains("a.txt"), "{r}");
+        assert!(!r.contains("\"isError\":true"), "{r}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn list_ipath_tool() {
+        // MCP parity for case-insensitive path listing
+        // (cycle 618): relative-path glob ignoring case.
+        let dir = std::env::temp_dir().join(format!("ab-mcp-listipath-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("a.txt"), "x").unwrap();
+        std::fs::write(dir.join("sub/b.txt"), "x").unwrap();
+        let mut cfg = crate::config::Config::default();
+        cfg.workspace = dir.clone();
+        let r = handle_line_with_config(
+            r#"{"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"autobuild_list","arguments":{"ipath":"SUB/*"}}}"#,
             &cfg,
         )
         .expect("tools/call must be answered");

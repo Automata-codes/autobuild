@@ -8898,6 +8898,21 @@
       "cost_usd": 0,
       "commit": "3588432",
       "features": "list_files gains relative-path glob filter: optional relpath (glob matched against the workspace-relative path with / separators, * crossing /, no leading ./ prefix) on agent+MCP list via typed_string_arg plus relpath=<glob> token on the direct grammar (any order with existing list tokens, empty value fails by name, unterminated character class refused by name at the seam), applied after iname with a twenty-eighth exact count in list_files_capped_filtered and a shared list_relpath_marker disclosure. Schema property, description, and /tools syntax updated. Tests list_relpath_option, list_files_relpath_argument, list_relpath_tool, direct_list_relpath_token RED->GREEN (targeted list suite 130 passed). Suites green: 624 default / 659 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 618,
+      "date": "2026-12-12",
+      "project": "NATO phonetic alphabet CLI nato.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 91,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "155fc39",
+      "features": "list_files gains case-insensitive path glob filter: optional ipath (glob matched against the workspace-relative path with pattern and path both lowercased, the find -ipath sense) on agent+MCP list via typed_string_arg plus ipath=<glob> token on the direct grammar (any order with existing list tokens, empty value fails by name, unterminated character class refused by name at the seam), applied after relpath with a twenty-ninth exact count in list_files_capped_filtered and a shared list_ipath_marker disclosure - completing the find name/path quartet (name/include, iname 616, path/relpath 617, ipath 618). Schema property, description, and /tools syntax updated. Tests list_ipath_option, list_files_ipath_argument, list_ipath_tool, direct_list_ipath_token RED->GREEN (targeted list suite 134 passed). Suites green: 628 default / 663 http after one transient embedded-billing failure on the first http run (targeted rerun and full http rerun both green, disclosed); release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): code lands on unit-suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
