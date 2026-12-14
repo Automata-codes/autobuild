@@ -741,6 +741,123 @@ mod tests {
     }
 
     #[test]
+    fn load_recent_scaling_differential_fuzz() {
+        // load_recent adaptive-window scaling net
+        // (cycle 700): load_recent starts from a 256KiB tail
+        // window, discards the partial first line, and
+        // quadruples the window until max_entries parseable
+        // entries are collected or the whole file is scanned.
+        // For every generated store (small entries, single
+        // entries larger than the initial window at head/
+        // middle/tail, garbage interleaves, invalid UTF-8,
+        // torn final lines), load_recent(k) must equal the
+        // last-k suffix of the full load() for k in
+        // {0,1,2,6,100,usize::MAX}.
+        let base = std::env::temp_dir().join(format!("ab-tailwin-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let sdir = base.join(".autobuild").join("sessions");
+        std::fs::create_dir_all(&sdir).unwrap();
+        let file = sdir.join("session.jsonl");
+        let store = SessionStore::new(&base);
+        let line_of = |role: &str, content: &str| {
+            format!(
+                "{{\"role\":\"{}\",\"content\":\"{}\"}}",
+                crate::mcp::json_escape(role),
+                crate::mcp::json_escape(content)
+            )
+        };
+        let mut checked = 0usize;
+        let mut check = |label: &str, bytes: &[u8]| {
+            std::fs::write(&file, bytes).unwrap();
+            let full = store.load();
+            for k in [0usize, 1, 2, 6, 100, usize::MAX] {
+                let got = store.load_recent(k);
+                let want: Vec<(String, String)> =
+                    full.iter().skip(full.len().saturating_sub(k)).cloned().collect();
+                assert_eq!(got, want, "{label} k={k} fulllen={}", full.len());
+                checked += 1;
+            }
+        };
+        // Small store.
+        check(
+            "small",
+            format!("{}\n{}\n", line_of("user", "a"), line_of("assistant", "b")).as_bytes(),
+        );
+        // Many small entries well past one window.
+        let mut big = String::new();
+        for i in 0..4000 {
+            big.push_str(&line_of("user", &format!("entry-{i}")));
+            big.push('\n');
+        }
+        check("many_small", big.as_bytes());
+        // One huge entry in the middle (>256KiB), entries after it.
+        let mut mid = String::new();
+        mid.push_str(&line_of("user", "before"));
+        mid.push('\n');
+        mid.push_str(&line_of("assistant", &"h".repeat(300_000)));
+        mid.push('\n');
+        mid.push_str(&line_of("user", "after1"));
+        mid.push('\n');
+        mid.push_str(&line_of("assistant", "after2"));
+        mid.push('\n');
+        check("huge_middle", mid.as_bytes());
+        // Huge entry as the very last line (forces expansion
+        // even for k=1 when the window starts mid-entry).
+        let mut tail_huge = String::new();
+        for i in 0..50 {
+            tail_huge.push_str(&line_of("user", &format!("e{i}")));
+            tail_huge.push('\n');
+        }
+        tail_huge.push_str(&line_of("assistant", &"t".repeat(400_000)));
+        tail_huge.push('\n');
+        check("huge_tail", tail_huge.as_bytes());
+        // Huge entry first, then smalls (window starts inside it).
+        let mut head_huge = line_of("user", &"x".repeat(500_000));
+        head_huge.push('\n');
+        for i in 0..10 {
+            head_huge.push_str(&line_of("assistant", &format!("s{i}")));
+            head_huge.push('\n');
+        }
+        check("huge_head", head_huge.as_bytes());
+        // Garbage interleaved past the window; expansion must
+        // scan past unparseable lines to find k entries.
+        let mut garb = String::new();
+        garb.push_str(&line_of("user", "only-valid-early"));
+        garb.push('\n');
+        for _ in 0..3000 {
+            garb.push_str("not json at all\n");
+        }
+        check("garbage_after", garb.as_bytes());
+        // All garbage, large.
+        check("all_garbage", &b"junk line\n".repeat(40_000));
+        // Empty and newline-only.
+        check("empty", b"");
+        check("newlines", b"\n\n\n");
+        // Torn final line (no trailing newline) after valids.
+        let mut torn = String::new();
+        for i in 0..3000 {
+            torn.push_str(&line_of("user", &format!("t{i}")));
+            torn.push('\n');
+        }
+        torn.push_str("{\"role\":\"user\",\"content\":\"torn");
+        check("torn_tail", torn.as_bytes());
+        // Invalid UTF-8 inside a valid-shaped line past the window.
+        let mut inv = Vec::new();
+        for i in 0..3000 {
+            inv.extend_from_slice(line_of("user", &format!("v{i}")).as_bytes());
+            inv.push(b'\n');
+        }
+        inv.extend_from_slice(b"{\"role\":\"user\",\"content\":\"bad");
+        inv.push(0xff);
+        inv.extend_from_slice(b"bytes\"}\n");
+        inv.extend_from_slice(line_of("assistant", "final").as_bytes());
+        inv.push(b'\n');
+        check("invalid_utf8_tail", &inv);
+        assert!(checked >= 60, "barely checked: {checked}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn count_export_differential_fuzz() {
         // count_capped / export_lines differential net
         // (cycle 696): count_inner streams split(b'\n')

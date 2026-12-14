@@ -15945,6 +15945,36 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/700 projects.
+- load_recent adaptive-window scaling
+  gains a differential fuzz net
+  (test-only, no production change):
+  `load_recent` starts from a 256KiB tail
+  window, discards the partial first
+  line, and quadruples until
+  max_entries parseable entries are
+  collected or the whole file is scanned.
+  Generated stores (4000 small entries,
+  single entries larger than the initial
+  window at head/middle/tail, garbage
+  interleaves forcing expansion,
+  all-garbage large file, torn final
+  line, invalid UTF-8 in a tail entry)
+  must satisfy load_recent(k) == last-k
+  suffix of full load() for k in
+  0/1/2/6/100/MAX. Result: clean — all
+  generated cases agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-699 precedent). Suites: 727
+  default / 764 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 700 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/701 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
