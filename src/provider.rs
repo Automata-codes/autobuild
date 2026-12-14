@@ -3438,6 +3438,213 @@ mod tests {
 
     #[cfg(feature = "http")]
     #[test]
+    fn parse_chat_response_usage_differential_fuzz() {
+        // Usage-field differential net (cycle 657): the
+        // cycle-650 semantic net asserted only finite
+        // nonnegative cost, never exact token extraction.
+        // Generated usage objects (each key present, absent,
+        // or encoded as int/float/string/negative/huge/
+        // garbage, nested detail objects sometimes
+        // non-objects) are cross-checked against a reference
+        // model of the documented chains: prompt_tokens >
+        // input_tokens > prompt_eval_count; completion >
+        // output > eval_count; cached and reasoning detail
+        // chains; numeric strings and integral floats decode,
+        // everything else falls through; cost reads only the
+        // "cost" key, finite-nonnegative or zero.
+        use serde_json::Value;
+        fn u64_model(v: &Value) -> Option<u64> {
+            if let Some(n) = v.as_u64() {
+                return Some(n);
+            }
+            if let Some(f) = v.as_f64() {
+                return if f >= 0.0 && f.fract() == 0.0 && f <= u64::MAX as f64 {
+                    Some(f as u64)
+                } else {
+                    None
+                };
+            }
+            let s = v.as_str()?.trim();
+            if let Ok(n) = s.parse::<u64>() {
+                return Some(n);
+            }
+            let f: f64 = s.parse().ok()?;
+            if f >= 0.0 && f.fract() == 0.0 && f <= u64::MAX as f64 {
+                Some(f as u64)
+            } else {
+                None
+            }
+        }
+        fn first(u: &Value, paths: &[&[&str]]) -> Option<u64> {
+            for p in paths {
+                let mut cur = u;
+                for k in *p {
+                    cur = &cur[*k];
+                }
+                if let Some(v) = u64_model(cur) {
+                    return Some(v);
+                }
+            }
+            None
+        }
+        fn cost_model(v: &Value) -> f64 {
+            let f = if let Some(f) = v.as_f64() {
+                f
+            } else {
+                v.as_str()
+                    .and_then(|s| s.trim().parse::<f64>().ok())
+                    .unwrap_or(0.0)
+            };
+            if f.is_finite() && f >= 0.0 {
+                f
+            } else {
+                0.0
+            }
+        }
+        let mut state: u64 = 0x7573_6167_6566_7a7a;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let pool: Vec<Value> = vec![
+            serde_json::json!(100),
+            serde_json::json!(0),
+            serde_json::json!("120"),
+            serde_json::json!("45.0"),
+            serde_json::json!(12.0),
+            serde_json::json!(12.5),
+            serde_json::json!(-5),
+            serde_json::json!("abc"),
+            serde_json::json!(""),
+            serde_json::json!(" 42 "),
+            serde_json::json!(1e30),
+            serde_json::json!(true),
+            serde_json::json!(null),
+            serde_json::json!([]),
+            serde_json::json!({}),
+            serde_json::json!("3.5"),
+            serde_json::json!("-7"),
+        ];
+        let cost_pool: Vec<Value> = vec![
+            serde_json::json!(0.25),
+            serde_json::json!("0.5"),
+            serde_json::json!(-1.5),
+            serde_json::json!("NaN"),
+            serde_json::json!(2),
+            serde_json::json!("inf"),
+            serde_json::json!("abc"),
+            serde_json::json!(null),
+            serde_json::json!(0),
+        ];
+        let flat_keys = [
+            "prompt_tokens", "input_tokens", "prompt_eval_count",
+            "completion_tokens", "output_tokens", "eval_count",
+            "cached_tokens", "cache_read_input_tokens",
+            "prompt_cache_hit_tokens", "prompt_eval_cached_count",
+            "reasoning_tokens", "cost", "cost_usd",
+        ];
+        let mut nonzero_prompt = 0usize;
+        let mut nonzero_cached = 0usize;
+        let mut nonzero_reasoning = 0usize;
+        let mut nonzero_cost = 0usize;
+        for _ in 0..2000 {
+            let mut usage = serde_json::json!({});
+            if let Some(obj) = usage.as_object_mut() {
+                for k in flat_keys {
+                    if next() % 3 != 0 {
+                        obj.insert(
+                            k.to_string(),
+                            pool[(next() as usize) % pool.len()].clone(),
+                        );
+                    }
+                }
+                if next() % 4 == 0 {
+                    obj.insert(
+                        "cost".to_string(),
+                        cost_pool[(next() as usize) % cost_pool.len()].clone(),
+                    );
+                }
+            }
+            // Nested detail objects (sometimes non-objects).
+            let details = ["prompt_tokens_details", "input_tokens_details", "completion_tokens_details", "output_tokens_details"];
+            let detail_keys = ["cached_tokens", "reasoning_tokens"];
+            for d in details {
+                match next() % 4 {
+                    0 => {
+                        usage[d] = serde_json::json!({ detail_keys[(next() as usize) % 2]: pool[(next() as usize) % pool.len()] });
+                    }
+                    1 => {
+                        usage[d] = pool[(next() as usize) % pool.len()].clone();
+                    }
+                    _ => {}
+                }
+            }
+            let body = serde_json::json!({
+                "choices": [{"message": {"content": "ok"}, "finish_reason": "stop"}],
+                "usage": usage.clone(),
+            })
+            .to_string();
+            let reply = parse_chat_response(&body).expect("valid body must parse");
+            let want_prompt = first(
+                &usage,
+                &[&["prompt_tokens"], &["input_tokens"], &["prompt_eval_count"]],
+            )
+            .unwrap_or(0);
+            let want_completion = first(
+                &usage,
+                &[&["completion_tokens"], &["output_tokens"], &["eval_count"]],
+            )
+            .unwrap_or(0);
+            let want_cached = first(
+                &usage,
+                &[
+                    &["prompt_tokens_details", "cached_tokens"],
+                    &["cached_tokens"],
+                    &["cache_read_input_tokens"],
+                    &["prompt_cache_hit_tokens"],
+                    &["input_tokens_details", "cached_tokens"],
+                    &["prompt_eval_cached_count"],
+                ],
+            )
+            .unwrap_or(0);
+            let want_reasoning = first(
+                &usage,
+                &[
+                    &["completion_tokens_details", "reasoning_tokens"],
+                    &["output_tokens_details", "reasoning_tokens"],
+                    &["reasoning_tokens"],
+                ],
+            )
+            .unwrap_or(0);
+            let want_cost = cost_model(&usage["cost"]);
+            assert_eq!(reply.prompt_tokens, want_prompt, "prompt usage={usage}");
+            assert_eq!(reply.completion_tokens, want_completion, "completion usage={usage}");
+            assert_eq!(reply.cached_tokens, want_cached, "cached usage={usage}");
+            assert_eq!(reply.reasoning_tokens, want_reasoning, "reasoning usage={usage}");
+            assert_eq!(reply.cost_usd, want_cost, "cost usage={usage}");
+            if want_prompt > 0 {
+                nonzero_prompt += 1;
+            }
+            if want_cached > 0 {
+                nonzero_cached += 1;
+            }
+            if want_reasoning > 0 {
+                nonzero_reasoning += 1;
+            }
+            if want_cost > 0.0 {
+                nonzero_cost += 1;
+            }
+        }
+        assert!(nonzero_prompt > 200, "barely prompt: {nonzero_prompt}");
+        assert!(nonzero_cached > 50, "barely cached: {nonzero_cached}");
+        assert!(nonzero_reasoning > 50, "barely reasoning: {nonzero_reasoning}");
+        assert!(nonzero_cost > 50, "barely cost: {nonzero_cost}");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
     fn parse_chat_response_survives_mutation_fuzz() {
         // Stress net (cycle 600): mutated/truncated provider
         // bodies must never panic the parser, and any Ok

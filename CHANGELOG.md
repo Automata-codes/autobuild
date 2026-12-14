@@ -14352,6 +14352,48 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/657 projects.
+- Provider usage extraction gains a
+  differential fuzz net (test-only, no
+  production change; http-gated like the
+  parser): the cycle-650 semantic net
+  asserted only finite nonnegative cost,
+  never exact token fields. Over 2000
+  generated usage objects (each key
+  present/absent and encoded as int,
+  zero, float integral and fractional,
+  negative, huge, numeric and garbage
+  strings, bools, nulls, arrays, objects;
+  nested detail objects sometimes
+  non-objects), `parse_chat_response`
+  token fields are cross-checked against
+  a reference model of the documented
+  chains: prompt_tokens over
+  input_tokens over prompt_eval_count,
+  completion over output over eval_count,
+  the six-key cached chain and three-key
+  reasoning chain over nested details,
+  first decodable value wins (including
+  zero), numeric strings and integral
+  floats decode while fractional,
+  negative and overflow values fall
+  through, and cost reads only the cost
+  key with finite-nonnegative-or-zero
+  semantics (cost_usd key ignored).
+  Result: clean — all 2000 cases agreed
+  on all five fields. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-656 precedent). Suites: 684
+  default (unchanged, parser http-gated)
+  / 721 http green; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 657 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/658 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
