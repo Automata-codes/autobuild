@@ -3997,6 +3997,34 @@ mod tests {
 
     #[cfg(unix)]
     #[test]
+    fn run_shell_timeout_kills_term_ignoring_group() {
+        // Stress net (cycle 605): a command tree that ignores
+        // SIGTERM (trap '' TERM) with a nested grandchild must
+        // still die at the timeout via the group SIGKILL -
+        // no marker may be written after the deadline.
+        let dir = std::env::temp_dir().join(format!("ab-shellgrpterm-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let marker = dir.join("term-grandchild-survived.txt");
+        let cmd = "trap '' TERM; (sleep 2; touch term-grandchild-survived.txt) & echo started; sleep 30";
+        let start = std::time::Instant::now();
+        let (out, code) = run_shell_status(&dir, cmd, true, 1).unwrap();
+        let elapsed = start.elapsed();
+        assert_eq!(code, None);
+        assert!(out.contains("started"), "partial output lost:\n{out}");
+        assert!(
+            elapsed < std::time::Duration::from_secs(10),
+            "term-ignoring tree outlived its timeout grace: {elapsed:?}"
+        );
+        std::thread::sleep(std::time::Duration::from_millis(2500));
+        assert!(
+            !marker.exists(),
+            "SIGTERM-ignoring grandchild survived the group kill and wrote outside the turn"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
     fn grep_does_not_follow_symlinks_outside_workspace() {
         let base = std::env::temp_dir().join(format!("ab-greplink-{}", std::process::id()));
         let ws = base.join("ws");

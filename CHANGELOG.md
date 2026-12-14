@@ -12395,6 +12395,30 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/605 projects.
+- Shell timeout stress net proves the
+  group kill: `run_shell_timeout_kills_term_ignoring_group`
+  adds the SIGTERM-ignoring case to the
+  timeout suite — a `trap '' TERM` tree
+  with a nested grandchild that would
+  write a marker at 2s must still die at
+  the 1s timeout via the process-group
+  SIGKILL, return promptly, and preserve
+  partial stdout. No bug found (kill path
+  is already direct `libc::kill(-pgid,
+  SIGKILL)`, cycle 144); kept as
+  regression protection, closing the
+  backlog stress item for shell timeouts
+  (provider parsing 600, compaction 602,
+  session extraction 603, argument keys
+  604). Suites: 582 default / 616 http
+  green; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 605
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  code lands on stress+suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/606 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
