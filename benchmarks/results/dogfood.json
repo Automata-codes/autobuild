@@ -9243,6 +9243,21 @@
       "cost_usd": 0,
       "commit": "91ce498",
       "features": "Grep differential net extended to only-matching occurrence merging (test-only extension of cycles 638-639, no production change): four multi-needle searches per workspace (primary needle plus extra_patterns extras, incl. overlapping needles like nee/eedl and unicode patterns) cross-check grep_capped only_matching output against an independent reference implementing the documented GNU -o merge rule (occurrences from all needles sorted by (start, needle order), kept greedily non-overlapping). Result: clean - all 2100 searches (1980 selection + 120 only-matching) agreed exactly on tuples, counts and no-truncation. Suites green: 670 default / 705 http (test extended, counts unchanged); release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 641,
+      "date": "2026-12-12",
+      "project": "Temperature conversion CLI tempconv.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check",
+      "result": "fail",
+      "perf_ms": 51,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "eef0057",
+      "features": "Grep differential net extended to whole-line, count-only and files-only modes (test-only extension of cycles 638-640, no production change): whole-line selection (trimmed equality, case-insensitive variant folds both sides), count-only per-file counts (returned total counts emitted files, per cycle 554 hand-test semantics - the extension initially asserted the match total and was corrected against that documented contract), and files-only matching-file lists now cross-check against the reference over the same 30 workspaces and 11 needles. Result: clean - streaming selection and reference agreed on all 3420 searches (1980 selection + 120 only-matching + 660 whole-line + 660 count/files-only). Suites green: 670 default / 705 http (test extended, counts unchanged); release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

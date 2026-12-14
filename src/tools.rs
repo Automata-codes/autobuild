@@ -5939,6 +5939,106 @@ mod tests {
                 total_matches += want.len();
                 checked += 1;
             }
+            // Whole-line mode (cycle 641): trimmed line equals
+            // the needle (case-insensitive variant folds both).
+            for ci in [false, true] {
+                for &nd in needles {
+                    let (hits, truncated, n) = grep_capped(
+                        &dir, nd, 100000, ci, 0, false, false, false, 0, 0, 0,
+                        false, false, false, true, false, false, None, None,
+                        false, None, Vec::new(), false,
+                    )
+                    .unwrap();
+                    let mut want: Vec<(String, usize, String)> = Vec::new();
+                    for (rel, lines) in &files {
+                        if let Some(lines) = lines {
+                            for (i, line) in lines.iter().enumerate() {
+                                let t = line.trim();
+                                let m = if ci {
+                                    t.to_lowercase() == nd.to_lowercase()
+                                } else {
+                                    t == nd
+                                };
+                                if m {
+                                    want.push((rel.clone(), i + 1, line.clone()));
+                                }
+                            }
+                        }
+                    }
+                    want.sort();
+                    assert_eq!(real_hits(&dir, &hits), want, "whole_line ci={ci} nd={nd:?}");
+                    assert_eq!(n, want.len(), "whole_line count ci={ci} nd={nd:?}");
+                    assert!(!truncated, "whole_line truncated nd={nd:?}");
+                    total_matches += want.len();
+                    checked += 1;
+                }
+            }
+            // Count-only and files-only modes (cycle 641):
+            // per-file match counts and matching-file lists.
+            for &nd in needles {
+                let want_counts: Vec<(String, usize)> = files
+                    .iter()
+                    .filter_map(|(rel, lines)| {
+                        lines.as_ref().map(|ls| {
+                            (
+                                rel.clone(),
+                                ls.iter().filter(|l| l.contains(nd)).count(),
+                            )
+                        })
+                    })
+                    .filter(|(_, c)| *c > 0)
+                    .collect();
+                let want_total: usize = want_counts.iter().map(|(_, c)| c).sum();
+                let want_files: Vec<String> =
+                    want_counts.iter().map(|(r, _)| r.clone()).collect();
+                let prefix = format!("{}/", dir.display());
+                let (hits, truncated, n) = grep_capped(
+                    &dir, nd, 100000, false, 0, false, false, false, 0, 0, 0,
+                    true, false, false, false, false, false, None, None,
+                    false, None, Vec::new(), false,
+                )
+                .unwrap();
+                let mut got_counts: Vec<(String, usize)> = hits
+                    .iter()
+                    .filter(|h| !h.starts_with('['))
+                    .map(|h| {
+                        let rest = h.strip_prefix(&prefix).unwrap_or(h.as_str());
+                        let (rel, cnt) = rest.rsplit_once(':').unwrap();
+                        (rel.to_string(), cnt.parse::<usize>().unwrap())
+                    })
+                    .collect();
+                got_counts.sort();
+                let mut want_sorted = want_counts.clone();
+                want_sorted.sort();
+                assert_eq!(got_counts, want_sorted, "count_only nd={nd:?}");
+                // Count-only returns n = files emitted, not the
+                // match total (cycle 554 hand-test semantics).
+                assert_eq!(n, want_counts.len(), "count_only total nd={nd:?}");
+                assert!(!truncated, "count_only truncated nd={nd:?}");
+                let (hits, truncated, n) = grep_capped(
+                    &dir, nd, 100000, false, 0, false, false, true, 0, 0, 0,
+                    false, false, false, false, false, false, None, None,
+                    false, None, Vec::new(), false,
+                )
+                .unwrap();
+                let mut got_files: Vec<String> = hits
+                    .iter()
+                    .filter(|h| !h.starts_with('['))
+                    .map(|h| {
+                        h.strip_prefix(&prefix)
+                            .unwrap_or(h.as_str())
+                            .to_string()
+                    })
+                    .collect();
+                got_files.sort();
+                let mut want_files_sorted = want_files.clone();
+                want_files_sorted.sort();
+                assert_eq!(got_files, want_files_sorted, "files_only nd={nd:?}");
+                assert_eq!(n, want_files.len(), "files_only total nd={nd:?}");
+                assert!(!truncated, "files_only truncated nd={nd:?}");
+                total_matches += want_total;
+                checked += 2;
+            }
         }
         assert!(checked >= 300, "checked only {checked}");
         assert!(total_matches > 100, "corpus barely matched: {total_matches}");

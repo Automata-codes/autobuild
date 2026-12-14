@@ -13765,6 +13765,35 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/641 projects.
+- Grep differential net extended to
+  whole-line, count-only and files-only
+  modes (test-only extension of cycles
+  638-640, no production change):
+  whole-line selection (trimmed equality,
+  case-insensitive variant folds both
+  sides), count-only per-file counts
+  (returned total counts emitted files,
+  per cycle 554 hand-test semantics —
+  the extension initially asserted the
+  match total and was corrected against
+  that documented contract), and
+  files-only matching-file lists now
+  cross-check against the reference over
+  the same 30 workspaces and 11 needles.
+  Result: clean — all 3420 searches
+  (1980 selection + 120 only-matching +
+  660 whole-line + 660 count/files-only)
+  agreed exactly. Suites: 670 default /
+  705 http green (test extended, counts
+  unchanged); release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 641 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/642 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
