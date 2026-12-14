@@ -13096,6 +13096,43 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/623 projects.
+- Session store gains a
+  structure-aware mutation stress net
+  (test-only, no production change):
+  mapped from the JSON Lines
+  specification (jsonlines.org via the
+  configured websearch: each line a valid
+  JSON value terminated by a newline)
+  against the store's torn-tail
+  tolerance design. Test
+  `session_store_mutation_never_panics`
+  writes 2000 deterministic seeded
+  mutated byte files (byte flips including
+  invalid UTF-8, NUL, quotes and
+  backslashes; insertions; truncations;
+  slice duplications; every 50th a
+  >256KiB single entry exercising the
+  tail-window growth in `load_recent`) to
+  the real store path and asserts no
+  loader panics plus cross-loader
+  invariants every iteration:
+  `count() == load().len()`,
+  `load_recent(1/3/6)` equals the suffix
+  of `load()`, and `export_lines` length
+  matches `load()`. Result: clean — all
+  invariants held on all 2000 cases and
+  >500 iterations still parsed entries.
+  Kept as regression protection (cycles
+  604/605/610/611 precedent). Suites: 642
+  default / 677 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 623 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/624 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

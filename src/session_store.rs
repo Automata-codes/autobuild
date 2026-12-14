@@ -492,6 +492,104 @@ mod tests {
     }
 
     #[test]
+    fn session_store_mutation_never_panics() {
+        // Session-store mutation net (cycle 623):
+        // structure-aware mutated JSONL bytes (byte
+        // flips incl. invalid UTF-8 and NUL, insertions,
+        // truncations, duplications, occasional >256KiB
+        // single-line entries exercising the tail-window
+        // growth) must never panic any loader, and the
+        // cross-loader invariants must hold: count() ==
+        // load().len(), load_recent(n) is the suffix of
+        // load(), export_lines length matches load().
+        // Deterministic seed.
+        let dir = std::env::temp_dir().join(format!("ab-sessionfuzz-{}", std::process::id()));
+        let store = SessionStore::new(&dir);
+        std::fs::create_dir_all(store.path.parent().unwrap()).unwrap();
+        let base_line = |role: &str, content: &str| -> Vec<u8> {
+            format!(
+                "{{\"role\":\"{}\",\"content\":\"{}\"}}\n",
+                crate::mcp::json_escape(role),
+                crate::mcp::json_escape(content)
+            )
+            .into_bytes()
+        };
+        let mut base: Vec<u8> = Vec::new();
+        base.extend(base_line("user", "hello"));
+        base.extend(base_line("assistant", "wörld 🎉 \"quoted\" \\ slash"));
+        base.extend(base_line("user", "é and \\u00e9 escape"));
+        base.extend(base_line("assistant", "plain tail entry"));
+        let pool: &[u8] = &[0x00, 0xFF, 0x22, 0x5C, 0x0A, 0x7B, 0xC3, 0x28];
+        let mut state: u64 = 0xA076_1D64_78BD_642F;
+        let mut next = move || {
+            state ^= state >> 12;
+            state ^= state << 25;
+            state ^= state >> 27;
+            state.wrapping_mul(0x2545_F491_4F6C_DD1D)
+        };
+        let mut with_entries = 0usize;
+        for iter in 0..2000 {
+            let mut data: Vec<u8> = if iter % 50 == 49 {
+                // Giant-entry variant: one entry past the
+                // 256KiB initial tail window, then small ones.
+                let mut d = base_line("user", &"x".repeat(300_000));
+                d.extend(base_line("assistant", "after giant"));
+                d.extend(base_line("user", "tail"));
+                d
+            } else {
+                base.clone()
+            };
+            let ops = 1 + (next() % 3);
+            for _ in 0..ops {
+                if data.is_empty() {
+                    break;
+                }
+                match next() % 4 {
+                    0 => {
+                        let pos = (next() as usize) % data.len();
+                        data[pos] = pool[(next() as usize) % pool.len()];
+                    }
+                    1 => {
+                        let pos = (next() as usize) % (data.len() + 1);
+                        data.insert(pos, pool[(next() as usize) % pool.len()]);
+                    }
+                    2 => {
+                        let pos = (next() as usize) % (data.len() + 1);
+                        data.truncate(pos);
+                    }
+                    _ => {
+                        let pos = (next() as usize) % data.len();
+                        let chunk: Vec<u8> = data[pos..].iter().take(24).copied().collect();
+                        let at = (next() as usize) % (data.len() + 1);
+                        for (j, b) in chunk.iter().enumerate() {
+                            data.insert(at + j, *b);
+                        }
+                    }
+                }
+            }
+            std::fs::write(&store.path, &data).unwrap();
+            let full = store.load();
+            if !full.is_empty() {
+                with_entries += 1;
+            }
+            assert_eq!(store.count(), full.len(), "count/load diverge at iter {iter}");
+            for n in [1usize, 3, 6] {
+                let tail = store.load_recent(n);
+                let expect: Vec<(String, String)> = full
+                    .iter()
+                    .skip(full.len().saturating_sub(n))
+                    .cloned()
+                    .collect();
+                assert_eq!(tail, expect, "load_recent({n}) not suffix of load at iter {iter}");
+            }
+            let exported = store.export_lines().expect("regular readable store must export");
+            assert_eq!(exported.len(), full.len(), "export/load length diverge at iter {iter}");
+        }
+        assert!(with_entries > 500, "mutation corpus barely parsed entries: {with_entries}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn load_recent_keeps_only_tail() {
         // Resume only ever sends the last 6 turns: loading must not
         // materialize the whole transcript (or count it by reading
