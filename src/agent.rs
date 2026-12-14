@@ -20650,6 +20650,177 @@ mod tests {
     }
 
     #[test]
+    fn load_notes_composition_differential_fuzz() {
+        // load_notes composition differential net
+        // (cycle 693): load_notes = probe (256KiB cap,
+        // binary refusal) + checklist counts on BOM-stripped
+        // text + excerpt (dedup, 6000-char elision) + append
+        // of the true first unchecked item when the excerpt
+        // elided it. Each ingredient is netted separately;
+        // generated NOTES.md shapes (elided-middle first
+        // items, truncated reads, BOM, binary, lossy) are
+        // cross-checked field-by-field against a reference
+        // composition.
+        fn dedup_ref(text: &str) -> String {
+            fn key_of(line: &str) -> Option<String> {
+                let rest = line.strip_prefix("- [")?;
+                let end = rest.find(']')?;
+                let digits = &rest[..end];
+                if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+                    return None;
+                }
+                rest[end..].strip_prefix("] ").map(|s| s.to_string())
+            }
+            let mut out: Vec<Option<String>> = Vec::new();
+            let mut seen: Vec<(String, usize, usize)> = Vec::new();
+            for line in text.lines() {
+                match key_of(line) {
+                    Some(key) => {
+                        if let Some(e) = seen.iter_mut().find(|e| e.0 == key) {
+                            e.1 += 1;
+                            out[e.2] = None;
+                            e.2 = out.len();
+                            out.push(Some(line.to_string()));
+                        } else {
+                            seen.push((key, 1, out.len()));
+                            out.push(Some(line.to_string()));
+                        }
+                    }
+                    None => out.push(Some(line.to_string())),
+                }
+            }
+            if seen.iter().all(|(_, c, _)| *c == 1) {
+                return text.to_string();
+            }
+            for (_k, count, idx) in seen {
+                if count > 1 {
+                    if let Some(s) = &mut out[idx] {
+                        *s = format!("{s} (×{})", count);
+                    }
+                }
+            }
+            out.into_iter().filter_map(|x| x).collect::<Vec<_>>().join("\n")
+        }
+        fn excerpt_ref(t0: &str) -> Option<String> {
+            let t = t0.strip_prefix('\u{feff}').unwrap_or(t0);
+            if t.is_empty() {
+                return None;
+            }
+            let deduped = dedup_ref(t);
+            let total = deduped.chars().count();
+            if total <= 6000 {
+                Some(deduped)
+            } else {
+                let head: String = deduped.chars().take(2000).collect();
+                let tail: String = deduped.chars().skip(total - 4000).collect();
+                Some(format!(
+                    "{head}\n…[middle truncated: {} chars elided]…\n{tail}",
+                    total - 6000
+                ))
+            }
+        }
+        fn truncate_ref(s: &str, max_chars: usize) -> String {
+            let count = s.chars().count();
+            if count <= max_chars {
+                return s.to_string();
+            }
+            let kept: String = s.chars().take(max_chars).collect();
+            format!("{kept}\n…[truncated: +{} chars]", count - max_chars)
+        }
+        fn load_ref(content: &[u8]) -> Option<(String, usize, bool, Option<String>)> {
+            // Probe steps on the kept bytes.
+            let mut bytes: Vec<u8> = content[..content.len().min(256 * 1024 + 1)].to_vec();
+            let truncated = bytes.len() > 256 * 1024;
+            if truncated {
+                bytes.truncate(256 * 1024);
+            }
+            if crate::sandbox::looks_binary(&bytes) {
+                return None;
+            }
+            let text = String::from_utf8_lossy(&bytes).into_owned();
+            let count_text = text.strip_prefix('\u{feff}').unwrap_or(&text);
+            let unchecked = count_text
+                .lines()
+                .filter(|l| l.trim_start().starts_with("- [ ]"))
+                .count();
+            let first_unchecked = count_text.lines().find_map(|l| {
+                l.trim_start()
+                    .strip_prefix("- [ ]")
+                    .map(|r| r.trim().to_string())
+            });
+            let mut excerpt = excerpt_ref(&text)?;
+            if let Some(item) = &first_unchecked {
+                if !excerpt.contains(item.as_str()) {
+                    excerpt.push_str(&format!(
+                        "\n[next unchecked from elided middle]\n- [ ] {}",
+                        truncate_ref(item, 120)
+                    ));
+                }
+            }
+            Some((excerpt, unchecked, truncated, first_unchecked))
+        }
+        let base = std::env::temp_dir().join(format!("ab-loadnotes-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let mut checked = 0usize;
+        let mut check = |name: &str, content: &[u8]| {
+            std::fs::write(base.join("NOTES.md"), content).unwrap();
+            let got = load_notes(&base);
+            let want = load_ref(content);
+            match (got, want) {
+                (Some(g), Some(w)) => {
+                    assert_eq!(g.excerpt, w.0, "excerpt {name}");
+                    assert_eq!(g.unchecked, w.1, "unchecked {name}");
+                    assert_eq!(g.unchecked_at_least, w.2, "at_least {name}");
+                    assert_eq!(g.first_unchecked, w.3, "first {name}");
+                }
+                (None, None) => {}
+                (g, w) => panic!("outcome mismatch {name}: got_some={} want_some={}", g.is_some(), w.is_some()),
+            }
+            let _ = name;
+            checked += 1;
+            let _ = std::fs::remove_file(base.join("NOTES.md"));
+        };
+        check("empty", b"");
+        check("bom_only", "\u{feff}".as_bytes());
+        check("plain", b"hello notes\n");
+        check("small_checklist", b"- [ ] first task\n- [x] done\n- [ ] second\n");
+        check("binary", b"a\0b");
+        check("lossy", &[0xffu8, b'a', b'\n']);
+        // Elided-middle first unchecked: head has checked items
+        // only, the first unchecked item sits in the elided span.
+        let mut mid = String::from("- [x] done head\n");
+        mid.push_str(&"filler line\n".repeat(600));
+        mid.push_str("- [ ] buried middle task\n");
+        mid.push_str(&"tail filler\n".repeat(600));
+        check("elided_first", mid.as_bytes());
+        // First unchecked already visible in head: no append.
+        let mut vis = String::from("- [ ] visible first\n");
+        vis.push_str(&"filler\n".repeat(2000));
+        check("visible_first", vis.as_bytes());
+        // Long first item (>120 chars) in elided middle: append uses truncate().
+        let mut longfirst = String::from("head\n");
+        longfirst.push_str(&"filler\n".repeat(800));
+        longfirst.push_str(&format!("- [ ] {}\n", "y".repeat(300)));
+        longfirst.push_str(&"tail\n".repeat(800));
+        check("long_first_elided", longfirst.as_bytes());
+        // Oversized file: probe cap truncates; counts are lower bounds.
+        let mut huge = String::from("- [ ] first in huge\n");
+        huge.push_str(&"z\n".repeat(200000));
+        huge.push_str("- [ ] beyond cap\n");
+        check("huge", huge.as_bytes());
+        // Whitespace-only and BOM+content.
+        check("ws_only", b"  \n\n");
+        check("bom_content", "\u{feff}- [ ] bom task\n".as_bytes());
+        assert!(checked >= 10, "barely checked: {checked}");
+        // Missing and directory NOTES.md load nothing.
+        assert!(load_notes(&base).is_none());
+        std::fs::create_dir_all(base.join("NOTES.md")).unwrap();
+        assert!(load_notes(&base).is_none());
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn checklist_helpers_differential_fuzz() {
         // Checklist-counter differential net (cycle 681):
         // unchecked_checklist_items / first_unchecked_checklist_item
