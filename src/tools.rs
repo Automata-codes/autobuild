@@ -5734,13 +5734,13 @@ mod tests {
 
     #[test]
     fn grep_selection_differential_fuzz() {
-        // Grep selection differential net (cycle 638):
-        // default-option grep_capped (literal needle,
-        // case-sensitive, no context) is cross-checked
-        // against an independent whole-content reference
-        // over generated workspaces (unicode lines,
-        // regex-metachar needles, a binary file grep must
-        // skip, and a pruned target/ tree).
+        // Grep selection differential net (cycles 638/639):
+        // grep_capped across default, case-insensitive,
+        // word-match and invert modes (literal needles, no
+        // context) is cross-checked against an independent
+        // whole-content reference over generated workspaces
+        // (unicode lines, regex-metachar needles, a binary
+        // file grep must skip, and a pruned target/ tree).
         fn real_hits(dir: &std::path::Path, hits: &[String]) -> Vec<(String, usize, String)> {
             let prefix = format!("{}/", dir.display());
             let mut out = Vec::new();
@@ -5758,12 +5758,42 @@ mod tests {
             out.sort();
             out
         }
-        fn ref_matches(files: &[(String, Option<Vec<String>>)], needle: &str) -> Vec<(String, usize, String)> {
+        fn ref_matches(
+            files: &[(String, Option<Vec<String>>)],
+            needle: &str,
+            ci: bool,
+            word: bool,
+            invert: bool,
+        ) -> Vec<(String, usize, String)> {
+            fn line_matches(line: &str, needle: &str, ci: bool, word: bool) -> bool {
+                let (hay, ndl) = if ci {
+                    (line.to_lowercase(), needle.to_lowercase())
+                } else {
+                    (line.to_string(), needle.to_string())
+                };
+                let hc: Vec<char> = hay.chars().collect();
+                let nc: Vec<char> = ndl.chars().collect();
+                if nc.is_empty() || hc.len() < nc.len() {
+                    return false;
+                }
+                let is_word = |c: char| c.is_alphanumeric() || c == '_';
+                for i in 0..=(hc.len() - nc.len()) {
+                    if hc[i..i + nc.len()] == nc[..] {
+                        let before_ok = i == 0 || !is_word(hc[i - 1]);
+                        let after_ok =
+                            i + nc.len() >= hc.len() || !is_word(hc[i + nc.len()]);
+                        if !word || (before_ok && after_ok) {
+                            return true;
+                        }
+                    }
+                }
+                false
+            }
             let mut out = Vec::new();
             for (rel, lines) in files {
                 if let Some(lines) = lines {
                     for (i, line) in lines.iter().enumerate() {
-                        if line.contains(needle) {
+                        if line_matches(line, needle, ci, word) != invert {
                             out.push((rel.clone(), i + 1, line.clone()));
                         }
                     }
@@ -5813,25 +5843,46 @@ mod tests {
                     content.push('\n');
                 }
                 std::fs::write(dir.join(rel), &content).unwrap();
-                files.push((rel.to_string(), Some(lines)));
+                // Reference lines come from the written content
+                // itself (str::lines semantics), not the generator
+                // vec: join+optional-trailing cannot represent a
+                // final empty line the same way.
+                files.push((
+                    rel.to_string(),
+                    Some(content.lines().map(|s| s.to_string()).collect()),
+                ));
+                let _ = &lines;
             }
             std::fs::write(dir.join("bin.dat"), b"needle\x00here\nneedle\n").unwrap();
             files.push(("bin.dat".to_string(), None));
             std::fs::write(dir.join("target/x.txt"), "needle\n").unwrap();
             files.push(("target/x.txt".to_string(), None));
             for &nd in needles {
-                let (hits, truncated, n) = grep_capped(
-                    &dir, nd, 100000, false, 0, false, false, false, 0, 0, 0,
-                    false, false, false, false, false, false, None, None,
-                    false, None, Vec::new(), false,
-                )
-                .unwrap();
-                let want = ref_matches(&files, nd);
-                assert_eq!(real_hits(&dir, &hits), want, "needle {nd:?}");
-                assert_eq!(n, want.len(), "count needle {nd:?}");
-                assert!(!truncated, "unexpected truncation needle {nd:?}");
-                total_matches += want.len();
-                checked += 1;
+                for (ci, word, invert) in [
+                    (false, false, false),
+                    (true, false, false),
+                    (false, true, false),
+                    (true, true, false),
+                    (false, false, true),
+                    (true, false, true),
+                ] {
+                    let (hits, truncated, n) = grep_capped(
+                        &dir, nd, 100000, ci, 0, word, invert, false, 0, 0, 0,
+                        false, false, false, false, false, false, None, None,
+                        false, None, Vec::new(), false,
+                    )
+                    .unwrap();
+                    let want = ref_matches(&files, nd, ci, word, invert);
+                    assert_eq!(
+                        real_hits(&dir, &hits),
+                        want,
+                        "needle {nd:?} ci={ci} word={word} invert={invert}"
+                    );
+                    assert_eq!(n, want.len(), "count needle {nd:?} ci={ci} word={word} invert={invert}");
+                    assert!(!truncated, "unexpected truncation needle {nd:?}");
+                    total_matches += want.len();
+                    checked += 1;
+                }
             }
         }
         assert!(checked >= 300, "checked only {checked}");

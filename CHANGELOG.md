@@ -13706,6 +13706,36 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/639 projects.
+- Grep differential net extended to
+  case-insensitive, word-match and invert
+  modes (test-only extension of cycle
+  638, no production change): the
+  reference model now mirrors
+  `match_occurrences` semantics
+  (lowercased haystack/needle for ci,
+  alphanumeric-plus-underscore word
+  boundaries, predicate flip for invert)
+  and the corpus loops six mode
+  combinations per needle. The extension
+  immediately found one disagreement
+  that proved to be a reference-model
+  bug, not a product bug: generator line
+  lists do not map 1:1 to file lines
+  when the final generated line is empty
+  and no trailing newline is written
+  (Rust `lines()` semantics); fixing the
+  reference to derive lines from the
+  written content made all 1980 searches
+  (30 workspaces x 11 needles x 6 modes)
+  agree. Suites: 670 default / 705 http
+  green; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 639
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/640 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
