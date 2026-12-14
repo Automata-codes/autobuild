@@ -10,9 +10,11 @@ scratch copy of the task input and requires check.py to pass.
 import importlib.util
 import json
 import shutil
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 _spec = importlib.util.spec_from_file_location(
     "run_bench", Path(__file__).with_name("run_bench.py")
@@ -834,6 +836,191 @@ class WriteAtomicAgreementTests(unittest.TestCase):
             self.assertEqual(
                 order[1], ("replace", str(tmp), str(target)), name)
             self.assertEqual(target.read_text(encoding="utf-8"), "payload", name)
+
+
+class RunBenchMainRefusalTests(unittest.TestCase):
+    """run_bench.main() refusal pins (cycle 721): argparse
+    positive-int validators, unknown/traversal/duplicate task
+    ids, incomplete and effectively-empty task files, binary
+    executability, provider/endpoint/model guards (mirroring
+    the agent binary's own guards), output-path directory
+    refusal, and strict-mode exit semantics on a stub-binary
+    smoke run. Refusals must name the cause and happen
+    before any agent run."""
+
+    def setUp(self):
+        import tempfile
+
+        self._old_tasks = run_bench.TASKS_DIR
+        self.tmp = Path(tempfile.mkdtemp(prefix="runbench-main-"))
+        run_bench.TASKS_DIR = self.tmp
+        self.stub = self.tmp / "stub-agent"
+        self.stub.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        self.stub.chmod(0o755)
+        self.make_task("good")
+
+    def tearDown(self):
+        import shutil
+
+        run_bench.TASKS_DIR = self._old_tasks
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def make_task(self, name, prompt="do the thing\n",
+                  check="import sys; sys.exit(1)\n"):
+        d = self.tmp / name
+        d.mkdir(parents=True, exist_ok=True)
+        if prompt is not None:
+            (d / "prompt.txt").write_text(prompt, encoding="utf-8")
+        if check is not None:
+            (d / "check.py").write_text(check, encoding="utf-8")
+        return d
+
+    def main_argv(self, *extra):
+        return ["run_bench.py", *extra]
+
+    def assertMainRefused(self, needle, argv):
+        from unittest import mock
+
+        with mock.patch.object(sys, "argv", self.main_argv(*argv)):
+            with self.assertRaises(SystemExit) as cm:
+                run_bench.main()
+        self.assertIn(needle, str(cm.exception))
+
+    def test_argparse_positive_int_refusals(self):
+        for flag in ("--timeout", "--max-turns"):
+            for bad in ("0", "-3", "abc", "5.0", ""):
+                with mock.patch.object(
+                        sys, "argv", self.main_argv(flag, bad,
+                                                    "--tasks", "good")):
+                    with self.assertRaises(SystemExit) as cm:
+                        run_bench.main()
+                self.assertEqual(cm.exception.code, 2, (flag, bad))
+        with mock.patch.object(
+                sys, "argv", self.main_argv("--bogus-flag")):
+            with self.assertRaises(SystemExit) as cm:
+                run_bench.main()
+        self.assertEqual(cm.exception.code, 2)
+
+    def test_unknown_traversal_and_duplicate_task_ids(self):
+        for bad in ("missing", "..", ".", "a/b", "", "../good"):
+            self.assertMainRefused(
+                "unknown task id(s)",
+                ("--tasks", bad))
+        self.assertMainRefused(
+            "duplicate task id(s)",
+            ("--tasks", "good", "good"))
+
+    def test_incomplete_and_empty_task_files(self):
+        self.make_task("noprompt", prompt=None)
+        self.assertMainRefused(
+            "task file(s) missing",
+            ("--tasks", "noprompt"))
+        self.make_task("nocheck", check=None)
+        self.assertMainRefused(
+            "task file(s) missing",
+            ("--tasks", "nocheck"))
+        self.make_task("emptyprompt", prompt="  \n\n")
+        self.assertMainRefused(
+            "task file(s) empty",
+            ("--tasks", "emptyprompt"))
+        self.make_task("emptycheck", check='"""only a docstring"""\n')
+        self.assertMainRefused(
+            "task file(s) empty",
+            ("--tasks", "emptycheck"))
+
+    def test_binary_and_provider_refusals(self):
+        self.assertMainRefused(
+            "agent binary not executable",
+            ("--tasks", "good", "--binary", str(self.tmp / "nope")))
+        self.assertMainRefused(
+            "agent binary not executable",
+            ("--tasks", "good", "--binary", str(self.tmp)))  # dir
+        self.assertMainRefused(
+            "unknown provider",
+            ("--tasks", "good", "--binary", str(self.stub),
+             "--provider", "bogus"))
+        # Case/whitespace-normalized provider names pass the
+        # provider gate: " HTTP " reaches the later out-dir
+        # refusal instead of the provider refusal.
+        outdir = self.tmp / "outdir2"
+        outdir.mkdir()
+        self.assertMainRefused(
+            "output path is a directory",
+            ("--tasks", "good", "--binary", str(self.stub),
+             "--provider", " HTTP ", "--endpoint", "http://host",
+             "--out", str(outdir)))
+
+    def test_endpoint_and_model_guards(self):
+        base = ("--tasks", "good", "--binary", str(self.stub),
+                "--provider", "http")
+        self.assertMainRefused(
+            "empty endpoint", (*base, "--endpoint", ""))
+        self.assertMainRefused(
+            "empty endpoint", (*base, "--endpoint", "   "))
+        for bad_ep in ("ftp://host/x", "http://", "http:///path",
+                       "http://host:99999", "http://host:abc",
+                       "http://ho st/", "http://host/x\ty",
+                       "example.com/api"):
+            self.assertMainRefused(
+                "malformed endpoint", (*base, "--endpoint", bad_ep))
+        # Well-formed endpoints pass the guard (next refusal
+        # would be model-related or a run; give a valid model
+        # and an output dir to stop deterministically at the
+        # out-path check instead).
+        outdir = self.tmp / "outdir"
+        outdir.mkdir()
+        for good_ep in ("http://host", "https://user@host:8080/p?q=1",
+                        "http://[::1]:8080", "http://127.0.0.1:65535"):
+            self.assertMainRefused(
+                "output path is a directory",
+                (*base, "--endpoint", good_ep, "--out", str(outdir)))
+        # Model guards (valid endpoint, out dir stops later
+        # stages only after model checks pass - model first).
+        self.assertMainRefused(
+            "empty model",
+            (*base, "--endpoint", "http://host", "--model", ""))
+        for bad_model in ("a b", "a\tb", "mod el/x"):
+            self.assertMainRefused(
+                "malformed model",
+                (*base, "--endpoint", "http://host",
+                 "--model", bad_model))
+        # Mock provider skips endpoint/model guards entirely:
+        # empty endpoint reaches the out-dir refusal.
+        self.assertMainRefused(
+            "output path is a directory",
+            ("--tasks", "good", "--binary", str(self.stub),
+             "--provider", "mock", "--endpoint", "", "--model", "",
+             "--out", str(outdir)))
+
+    def test_out_path_is_directory_refused(self):
+        self.assertMainRefused(
+            "output path is a directory",
+            ("--tasks", "good", "--binary", str(self.stub),
+             "--provider", "mock", "--out", str(self.tmp)))
+
+    def test_stub_run_summary_and_strict_exit(self):
+        import contextlib
+        import io
+
+        from unittest import mock
+
+        out_path = self.tmp / "summary.json"
+        argv = ["--tasks", "good", "--binary", str(self.stub),
+                "--provider", "mock", "--out", str(out_path)]
+        with mock.patch.object(sys, "argv", self.main_argv(*argv)):
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = run_bench.main()
+        self.assertEqual(rc, 0)  # failures recorded, exit 0 w/o strict
+        summary = json.loads(out_path.read_text(encoding="utf-8"))
+        self.assertEqual(summary["passed"], 0)
+        self.assertEqual(summary["total"], 1)
+        self.assertEqual(summary["results"][0]["task"], "good")
+        self.assertFalse(summary["results"][0]["pass"])
+        with mock.patch.object(sys, "argv",
+                               self.main_argv(*argv, "--strict")):
+            with contextlib.redirect_stdout(io.StringIO()):
+                rc = run_bench.main()
+        self.assertEqual(rc, 1)
 
 
 if __name__ == "__main__":

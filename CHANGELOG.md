@@ -16683,6 +16683,52 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/721 projects.
+- run_bench.main() refusals gain a pin
+  net (benchmarks test-only, no
+  production change): flag-combination
+  and jobs/limits refusals existed, but
+  the pre-run guard chain was unpinned —
+  a cohort could burn agent runs on
+  typo'd inputs instead of refusing by
+  name. Pinned on a patched TASKS_DIR
+  with planted tasks: argparse
+  positive-int refusals (--timeout/
+  --max-turns 0/negative/non-numeric/
+  float-string exit 2, unknown flag exit
+  2); unknown, traversal (.., ., a/b,
+  ../x), empty and duplicate task ids
+  refused by name; incomplete tasks
+  (missing prompt/check) and
+  effectively-empty tasks (whitespace
+  prompt, docstring-only checker)
+  refused by name; non-executable/
+  missing/directory agent binary refused;
+  unknown provider refused while
+  case/whitespace-normalized names pass
+  the gate; endpoint guards for http
+  (empty, bad scheme, missing host, port
+  >65535, non-numeric port,
+  whitespace/tab anywhere refused;
+  userinfo, IPv6-literal and max-port
+  forms pass to the next stage); model
+  guards (empty, embedded whitespace/tab
+  refused); mock provider skipping
+  endpoint/model guards;
+  output-path-is-a-directory refusal; and
+  a stub-binary smoke run pinning summary
+  shape plus strict exit semantics (0
+  without --strict on failure, 1 with).
+  Two test-harness fixes in the new net
+  (missing sys/mock imports; dead helper
+  code removed). Bench suites: 173 tests
+  OK across six modules (was 166); mock
+  oracles OK then 0/2. Dogfood cycle 721
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid
+  key is restored to /tmp/opencode/or_key.
+  Scorecard: 591/722 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
