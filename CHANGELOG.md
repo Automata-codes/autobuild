@@ -16047,6 +16047,39 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/703 projects.
+- init_project differential edges gain
+  a fuzz net (test-only, no production
+  change): symlinked .autobuild refused
+  with the exact message and zero writes
+  (scaffold included); create_new
+  semantics pin existing config (regular
+  file, symlink-to-file, dangling
+  symlink, directory) as AlreadyExists
+  and never clobbered; custom config
+  bytes preserved; NOTES.md scaffold
+  create_new (existing notes and
+  symlinked notes untouched,
+  directory-as-notes tolerated);
+  template lines pinned
+  (model/provider/allow_shell); triple
+  re-init idempotence. Basic
+  created-vs-existing was already
+  hand-tested; the symlink/scaffold/
+  dangling edges were not. Result: clean
+  — all cases agreed. Kept as regression
+  protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-702 precedent). Suites: 731
+  default / 768 http green (bin tests
+  10 to 11); release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 703
+  recorded as FAIL on infrastructure
+  again (expired key, 401 before any
+  tool call): net lands on suite
+  evidence; dogfood must be re-run once
+  a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/704 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

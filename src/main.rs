@@ -230,6 +230,130 @@ mod tests {
     }
 
     #[test]
+    fn init_project_differential_edges() {
+        // init_project differential edges net (cycle 703):
+        // symlinked .autobuild refused with the exact message
+        // and zero writes (scaffold included); create_new
+        // semantics - existing config (file, symlink-to-file,
+        // dangling symlink, directory) is AlreadyExists and
+        // never clobbered; custom config bytes preserved;
+        // NOTES.md scaffold is create_new (existing notes and
+        // symlinked notes untouched, directory-as-notes
+        // tolerated); template content pinned. cfg.workspace
+        // is the only input (Config::default + override).
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::symlink;
+            let base = std::env::temp_dir().join(format!("ab-init703-{}", std::process::id()));
+            let cfg_for = |ws: &std::path::Path| {
+                let mut c = Config::default();
+                c.workspace = ws.to_path_buf();
+                c
+            };
+            let fresh = |label: &str| {
+                let ws = base.join(label);
+                let _ = std::fs::remove_dir_all(&ws);
+                std::fs::create_dir_all(&ws).unwrap();
+                ws
+            };
+            let _ = std::fs::remove_dir_all(&base);
+            std::fs::create_dir_all(&base).unwrap();
+            // 1) Symlinked .autobuild: exact refusal, no writes.
+            let ws = fresh("link-ab");
+            let outside = base.join("outside-ab");
+            std::fs::create_dir_all(&outside).unwrap();
+            symlink(&outside, ws.join(".autobuild")).unwrap();
+            let e = init_project(&cfg_for(&ws)).unwrap_err();
+            assert_eq!(e.kind(), std::io::ErrorKind::InvalidInput);
+            assert_eq!(e.to_string(), "refusing symlinked .autobuild path");
+            assert!(!outside.join("config").exists());
+            assert!(!ws.join("NOTES.md").exists());
+            // 2) Existing custom config preserved byte-for-byte;
+            // second init AlreadyExists; scaffold still seeded.
+            let ws = fresh("custom");
+            std::fs::create_dir_all(ws.join(".autobuild")).unwrap();
+            std::fs::write(ws.join(".autobuild").join("config"), "model=custom/model\n").unwrap();
+            match init_project(&cfg_for(&ws)).unwrap() {
+                InitOutcome::AlreadyExists(p) => assert_eq!(p, ws.join(".autobuild").join("config")),
+                InitOutcome::Created(p) => panic!("custom config claimed created: {p:?}"),
+            }
+            assert_eq!(
+                std::fs::read_to_string(ws.join(".autobuild").join("config")).unwrap(),
+                "model=custom/model\n"
+            );
+            let notes = std::fs::read_to_string(ws.join("NOTES.md")).unwrap();
+            assert!(notes.starts_with("# NOTES\n"), "{notes:?}");
+            assert!(notes.contains("- [ ] (list each required behavior here"), "{notes:?}");
+            // 3) Existing NOTES.md never overwritten.
+            std::fs::write(ws.join("NOTES.md"), "user notes\n").unwrap();
+            let _ = init_project(&cfg_for(&ws)).unwrap();
+            assert_eq!(std::fs::read_to_string(ws.join("NOTES.md")).unwrap(), "user notes\n");
+            // 4) Symlinked NOTES.md: create_new fails closed;
+            // link target untouched, init still succeeds.
+            let ws = fresh("link-notes");
+            let target = base.join("notes-target.md");
+            std::fs::write(&target, "target notes\n").unwrap();
+            symlink(&target, ws.join("NOTES.md")).unwrap();
+            let _ = init_project(&cfg_for(&ws)).unwrap();
+            assert_eq!(std::fs::read_to_string(&target).unwrap(), "target notes\n");
+            // 5) Directory in place of NOTES.md: tolerated.
+            let ws = fresh("dir-notes");
+            std::fs::create_dir_all(ws.join("NOTES.md")).unwrap();
+            match init_project(&cfg_for(&ws)).unwrap() {
+                InitOutcome::Created(_) => {}
+                InitOutcome::AlreadyExists(p) => panic!("fresh init claimed existing: {p:?}"),
+            }
+            // 6) Config as symlink to an existing file:
+            // exists() follows -> AlreadyExists, target intact.
+            let ws = fresh("link-config");
+            std::fs::create_dir_all(ws.join(".autobuild")).unwrap();
+            let ctarget = base.join("config-target");
+            std::fs::write(&ctarget, "model=linked\n").unwrap();
+            symlink(&ctarget, ws.join(".autobuild").join("config")).unwrap();
+            match init_project(&cfg_for(&ws)).unwrap() {
+                InitOutcome::AlreadyExists(_) => {}
+                InitOutcome::Created(p) => panic!("linked config claimed created: {p:?}"),
+            }
+            assert_eq!(std::fs::read_to_string(&ctarget).unwrap(), "model=linked\n");
+            // 7) Config as DANGLING symlink: exists() false, but
+            // create_new refuses -> AlreadyExists, no new file.
+            let ws = fresh("dangling-config");
+            std::fs::create_dir_all(ws.join(".autobuild")).unwrap();
+            symlink(base.join("no-such-target"), ws.join(".autobuild").join("config")).unwrap();
+            match init_project(&cfg_for(&ws)).unwrap() {
+                InitOutcome::AlreadyExists(_) => {}
+                InitOutcome::Created(p) => panic!("dangling config claimed created: {p:?}"),
+            }
+            assert!(!base.join("no-such-target").exists());
+            // 8) Created template content pinned.
+            let ws = fresh("template");
+            match init_project(&cfg_for(&ws)).unwrap() {
+                InitOutcome::Created(p) => {
+                    let text = std::fs::read_to_string(p).unwrap();
+                    assert!(text.starts_with("# Autobuild project config"), "{text:?}");
+                    assert!(text.contains("model=meta/muse-ember-1.1:free\n"), "{text:?}");
+                    assert!(text.contains("provider=http\n"), "{text:?}");
+                    assert!(text.contains("allow_shell=false\n"), "{text:?}");
+                }
+                InitOutcome::AlreadyExists(p) => panic!("template claimed existing: {p:?}"),
+            }
+            // 9) Idempotence: repeated inits keep reporting
+            // AlreadyExists and change nothing.
+            let before_cfg = std::fs::read(ws.join(".autobuild").join("config")).unwrap();
+            let before_notes = std::fs::read(ws.join("NOTES.md")).unwrap();
+            for _ in 0..3 {
+                match init_project(&cfg_for(&ws)).unwrap() {
+                    InitOutcome::AlreadyExists(_) => {}
+                    InitOutcome::Created(p) => panic!("re-init claimed created: {p:?}"),
+                }
+            }
+            assert_eq!(std::fs::read(ws.join(".autobuild").join("config")).unwrap(), before_cfg);
+            assert_eq!(std::fs::read(ws.join("NOTES.md")).unwrap(), before_notes);
+            let _ = std::fs::remove_dir_all(&base);
+        }
+    }
+
+    #[test]
     fn init_reports_created_vs_existing() {
         // init printed "Created ..." even when the config
         // already existed (or was a directory): the outcome
