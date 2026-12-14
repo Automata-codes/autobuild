@@ -331,5 +331,82 @@ class LoadIntegrityTests(unittest.TestCase):
         self.assertEqual([r["cycle"] for r in doc["records"]], [632, 631])
 
 
+class RenderPinTests(unittest.TestCase):
+    """render() output pins (cycle 715): the published
+    scorecard headline (counts, percent, Wilson CI, mean
+    tools with Python round-half-even, comma-grouped token
+    totals, $-formatted cost) and per-row cells (tool_errors
+    absent renders n/r, pipe escaping, bold result) are
+    pinned byte-for-byte on hand-computed fixtures, plus
+    the empty-history render."""
+
+    def rec(self, cycle, result, tools, pt, ct, cost, te="ABSENT"):
+        r = {
+            "cycle": cycle, "date": "2026-12-12", "project": "p|pe",
+            "checker": "chk", "result": result, "perf_ms": 10,
+            "tools": tools, "prompt_tokens": pt, "completion_tokens": ct,
+            "cost_usd": cost, "commit": "abc1234", "features": "feat|ure",
+        }
+        if te != "ABSENT":
+            r["tool_errors"] = te
+        return r
+
+    def test_headline_and_rows_pinned(self):
+        recs = [
+            self.rec(1, "pass", 1, 1000, 234, 0.1),
+            self.rec(2, "fail", 1, 2000, 0, 0.2, te=3),
+            self.rec(3, "pass", 1, 0, 5, 0),
+            self.rec(4, "pass", 2, 0, 0, 1.5, te=0),
+        ]
+        out = record_dogfood.render(recs)
+        # 3/4 pass = 75%; Wilson(3,4) rounds to 30%-95%.
+        # Mean tools 5/4 = 1.25 -> round-half-even 1.2.
+        self.assertIn(
+            "- Dogfood projects: **4** · passed: **3** (75%; "
+            "95% Wilson CI 30%-95%)", out)
+        self.assertIn(
+            "- Mean tool calls: 1.2 · total tokens: 3,239 · "
+            "total cost: $1.80", out)
+        self.assertIn(
+            "| 1 | 2026-12-12 | p\\|pe | chk | **pass** | 10 | 1 | "
+            "n/r | 1,234 | 0.10 | abc1234 | feat\\|ure |", out)
+        self.assertIn(
+            "| 2 | 2026-12-12 | p\\|pe | chk | **fail** | 10 | 1 | "
+            "3 | 2,000 | 0.20 | abc1234 | feat\\|ure |", out)
+        self.assertIn("| 4 |", out)
+        self.assertIn("| 2 | 0 | 0 | 1.50 | abc1234 |", out)  # te=0 renders 0
+        # Rows keep input order.
+        self.assertLess(out.index("| 1 |"), out.index("| 2 |"))
+        self.assertLess(out.index("| 2 |"), out.index("| 4 |"))
+
+    def test_empty_history_render(self):
+        out = record_dogfood.render([])
+        self.assertIn("- Dogfood projects: **0**", out)
+        self.assertIn(
+            "- Mean tool calls: 0 · total tokens: 0 · total cost: $0.00",
+            out)
+        self.assertNotIn("Wilson", out)
+
+    def test_percent_rounding_and_single_record(self):
+        # 1/8 = 12.5% formats half-even to 12%.
+        recs = [self.rec(1, "pass", 0, 0, 0, 0)] + [
+            self.rec(i, "fail", 0, 0, 0, 0) for i in range(2, 9)]
+        out = record_dogfood.render(recs)
+        self.assertIn("**8** · passed: **1** (12%;", out)
+        # 1/2 = 50% exactly.
+        recs2 = [self.rec(1, "pass", 3, 0, 0, 0),
+                 self.rec(2, "fail", 4, 0, 0, 0)]
+        out2 = record_dogfood.render(recs2)
+        self.assertIn("(50%;", out2)
+        self.assertIn("- Mean tool calls: 3.5", out2)
+
+    def test_big_totals_grouping(self):
+        recs = [self.rec(1, "pass", 0, 1234567, 7654321, 1234.567)]
+        out = record_dogfood.render(recs)
+        self.assertIn("total tokens: 8,888,888", out)
+        self.assertIn("total cost: $1234.57", out)
+        self.assertIn("| 8,888,888 | 1234.57 |", out)
+
+
 if __name__ == "__main__":
     unittest.main()

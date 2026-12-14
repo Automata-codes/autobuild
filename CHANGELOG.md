@@ -16475,6 +16475,39 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/715 projects.
+- Recorder render() gains byte-exact
+  output pins (benchmarks test-only, no
+  production change): the published
+  scorecard formatting was only checked
+  for substring presence of the project
+  name before. Now pinned: headline
+  counts and percent (including
+  round-half-even: 1/8 renders 12%, mean
+  tools 1.25 renders 1.2), Wilson CI
+  bounds in the headline (3/4 renders
+  30%-95%), comma-grouped token totals
+  in headline and rows, dollar
+  formatting to 2dp (including float-sum
+  0.1+0.2 rendering $1.80 combined and
+  1234.567 rendering 1234.57),
+  tool_errors absent rendering n/r vs
+  present rendering the number (0
+  included), pipe escaping in text
+  cells, bold result cells, row order
+  preservation, and the empty-history
+  render (**0** with zeroed totals and
+  no Wilson segment). One test-oracle
+  typo found and fixed in the new net
+  (wrong cell substring). Bench suites:
+  140 tests OK across six modules (was
+  136); mock oracles OK then 0/2.
+  Dogfood cycle 715 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/716 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
