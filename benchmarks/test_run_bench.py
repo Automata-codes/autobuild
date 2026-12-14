@@ -1452,5 +1452,138 @@ class RunTaskBodyPinTests(unittest.TestCase):
         self.assertIn("exceeds", str(cm.exception))
 
 
+class VerifyOracleEdgePinTests(unittest.TestCase):
+    """verify_oracle edge pins (cycle 740 supplement):
+    negative-control timeout counts as rejection (proceeds),
+    oracle failure tail redacted and bounded to 500 chars,
+    scratch dirs cleaned on success AND refusal, oracle
+    env PYTHONPATH=work, limits checker_timeout shared by
+    both checker runs, absent input/ dir still verifies."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="verify-oracle-edge-"))
+        self.task = self.tmp / "demo"
+        (self.task / "input").mkdir(parents=True)
+        (self.task / "input" / "a.txt").write_text(
+            "broken\n", encoding="utf-8")
+        (self.task / "check.py").write_text(
+            "import sys; sys.exit(0)\n", encoding="utf-8")
+        (self.task / "oracle.py").write_text(
+            "pass\n", encoding="utf-8")
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def scripted(self, neg, oracle_res, check_res):
+        """neg/oracle_res/check_res: (rc, out) tuples or
+        Exception instances raised on that stage."""
+        import subprocess
+
+        calls = []
+
+        def fake(cmd, timeout=None, cwd=None, env=None, pass_key=False):
+            calls.append((list(cmd), timeout, cwd, env))
+            joined = " ".join(cmd)
+            if "check.py" in joined:
+                # First check.py call is the negative control.
+                stage = neg if sum("check.py" in " ".join(c[0])
+                                    for c in calls) == 1 else check_res
+            else:
+                stage = oracle_res
+            if isinstance(stage, Exception):
+                raise stage
+            return stage
+
+        return fake, calls
+
+    def run_verify(self, fake, timeout=30):
+        from unittest import mock
+
+        with mock.patch.object(run_bench, "run_group", fake):
+            return run_bench.verify_oracle("demo", self.task, timeout=timeout)
+
+    def test_negative_timeout_counts_as_rejection(self):
+        import subprocess
+
+        fake, calls = self.scripted(
+            neg=subprocess.TimeoutExpired(cmd="c", timeout=660),
+            oracle_res=(0, ""),
+            check_res=(0, "ok"))
+        self.assertTrue(self.run_verify(fake))
+        self.assertEqual(len(calls), 3)
+
+    def test_oracle_failure_tail_redacted_and_bounded(self):
+        from unittest import mock
+
+        fake, _calls = self.scripted(
+            neg=(1, "rejected"),
+            oracle_res=(3, "x" * 1000 + " sekret tail"),
+            check_res=(0, ""))
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": "sekret"}):
+            with self.assertRaises(SystemExit) as cm:
+                self.run_verify(fake)
+        msg = str(cm.exception)
+        self.assertIn("oracle failed (rc=3)", msg)
+        self.assertNotIn("sekret", msg)
+        self.assertIn("***", msg)
+        self.assertLessEqual(len(msg), 600)
+
+    def test_scratch_dirs_cleaned_on_success_and_refusal(self):
+        import glob
+
+        def leftover():
+            return set(glob.glob(
+                os.path.join(tempfile.gettempdir(), "autobuild-oracle-*")))
+
+        before = leftover()
+        fake, _c = self.scripted(
+            neg=(1, "rejected"), oracle_res=(0, ""), check_res=(0, "ok"))
+        self.assertTrue(self.run_verify(fake))
+        fake, _c = self.scripted(
+            neg=(1, "rejected"), oracle_res=(1, "bad"), check_res=(0, ""))
+        with self.assertRaises(SystemExit):
+            self.run_verify(fake)
+        self.assertEqual(leftover() - before, set())
+
+    def test_limits_and_env_handoff(self):
+        (self.task / "limits.json").write_text(
+            json.dumps({"timeout_sec": 11, "checker_timeout_sec": 22}),
+            encoding="utf-8")
+        fake, calls = self.scripted(
+            neg=(1, "rejected"), oracle_res=(0, ""), check_res=(0, "ok"))
+        seen = {}
+        real_fake = fake
+
+        def spy(cmd, timeout=None, cwd=None, env=None, pass_key=False):
+            if "oracle.py" in " ".join(cmd):
+                seen["input_copied"] = (Path(cwd) / "a.txt").exists()
+            return real_fake(cmd, timeout=timeout, cwd=cwd, env=env,
+                             pass_key=pass_key)
+
+        self.assertTrue(self.run_verify(spy, timeout=99))
+        # Order: negative checker, oracle, positive checker.
+        self.assertEqual(calls[0][1], 22)   # checker timeout (limits)
+        self.assertEqual(calls[1][1], 11)   # oracle timeout (limits)
+        self.assertEqual(calls[2][1], 22)
+        # Oracle env PYTHONPATH points at its scratch workdir
+        # (the cwd), and the input copy was staged before it ran.
+        oracle_cwd = calls[1][2]
+        self.assertTrue(
+            calls[1][3]["PYTHONPATH"].startswith(str(oracle_cwd)))
+        self.assertTrue(seen["input_copied"])
+
+    def test_no_input_dir_still_verifies(self):
+        import shutil
+
+        shutil.rmtree(self.task / "input")
+        fake, _c = self.scripted(
+            neg=(1, "rejected"), oracle_res=(0, ""), check_res=(0, "ok"))
+        self.assertTrue(self.run_verify(fake))
+
+
 if __name__ == "__main__":
     unittest.main()
