@@ -6820,7 +6820,7 @@ mod tests {
         // required `cd sub && cmd` strings — the classic relative-
         // path mistake class. An explicit cwd parameter, jailed
         // to the workspace and validated before spawn, replaces it.
-        let dir = std::env::temp_dir().join(format!("ab-shellcwd-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ab-shellcwd2-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("a.txt"), "x").unwrap();
         let (out, code) = run_shell_status_in(&dir, "sub", "pwd", true, 10).unwrap();
@@ -10648,7 +10648,7 @@ mod tests {
         // Shallow listing (cycle 540): immediate entries
         // only, pruned names excluded, exact-cap truncation
         // (exactly max entries is NOT truncated).
-        let dir = std::env::temp_dir().join(format!("ab-listshallow-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ab-listshallow2-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sub/deep")).unwrap();
         std::fs::create_dir_all(dir.join("target")).unwrap();
         std::fs::write(dir.join("a.txt"), "x\n").unwrap();
@@ -10744,7 +10744,7 @@ mod tests {
         // reported clean no-matches, unlike the size/binary/
         // walk skips which are accounted. Count them with a
         // [skipped ...] marker (never their content/target).
-        let dir = std::env::temp_dir().join(format!("ab-greplink-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("ab-greplink2-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         std::fs::write(dir.join("target.txt"), "needle in target\n").unwrap();
         std::os::unix::fs::symlink("target.txt", dir.join("link.txt")).unwrap();

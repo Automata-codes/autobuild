@@ -2390,7 +2390,7 @@ mod tests {
             }
         }
         // workspace_display_for over generated fs shapes.
-        let base = std::env::temp_dir().join(format!("ab-docdisp-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("ab-docdisp2-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         std::fs::create_dir_all(base.join("dir1")).unwrap();
         std::fs::write(base.join("file.txt"), "x").unwrap();

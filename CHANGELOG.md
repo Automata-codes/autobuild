@@ -20849,6 +20849,33 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/849 projects.
+- Test temp-dir collisions fixed (test-
+  only renames, no production change):
+  following the cycle-848 collision, a
+  scan of every pid-only temp dir name in
+  the suites found five pairs of distinct
+  tests sharing one directory - append
+  (tools append vs session-store torn-
+  tail), docdisp (two doctor display
+  tests), greplink (two grep symlink
+  tests), listshallow (agent vs tools
+  shallow-list), shellcwd (two shell-cwd
+  tests). All run in one lib test binary
+  under parallel threads, so each pair
+  could corrupt the other intermittently.
+  Second site of each pair renamed
+  uniquely; affected tests verified
+  repeatedly green under parallel runs.
+  Suites: 810 default / 850 http green
+  (counts unchanged, renames only), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 849
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  fix lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/850 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

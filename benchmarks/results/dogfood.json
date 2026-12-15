@@ -12363,6 +12363,21 @@
       "cost_usd": 0,
       "commit": "06e43bb",
       "features": "Undo skipped-restore reporting gains sabotage pin tests (test-only, no production change): the read-only-target skip was already pinned; here both directory-target shapes are pinned - a byte restore landing on a directory reports skipped, a creation-removal landing on a directory reports skipped, the frame is popped either way, and both pops persist in the journal. Development caught a real test-infra hazard: the new test initially reused the existing skipped-restore test temp dir name, so parallel runs collided intermittently (one failure); renamed to a unique dir and verified stable over repeated parallel runs. Suites green: 810 default / 850 http (incl. 1 new lib test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 849,
+      "date": "2026-12-12",
+      "project": "7-smooth-number counting CLI smooth.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (7-smooth numbers below 60 listed independently: 1..10, 12, 14, 15, 16, 18, 20, 21, 24; counts 10 at 10, 46 at 100, 141 at 1000)",
+      "result": "fail",
+      "perf_ms": 36,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "3b9311e",
+      "features": "Test temp-dir collisions fixed (test-only renames, no production change): following the cycle-848 collision, a scan of every pid-only temp dir name in the suites found five pairs of distinct tests sharing one directory - ab-append (tools append vs session-store torn-tail), ab-docdisp (two doctor display tests), ab-greplink (two grep symlink tests), ab-listshallow (agent vs tools shallow-list), ab-shellcwd (two shell-cwd tests). All run in one lib test binary under parallel threads, so each pair could corrupt the other intermittently. Second site of each pair renamed uniquely; affected tests verified repeatedly green under parallel runs. Suites green: 810 default / 850 http (counts unchanged, renames only); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): fix lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

@@ -628,7 +628,7 @@ mod tests {
                 crate::mcp::json_escape(content)
             )
         }
-        let base = std::env::temp_dir().join(format!("ab-append-{}", std::process::id()));
+        let base = std::env::temp_dir().join(format!("ab-appendln-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         let sdir = base.join(".autobuild").join("sessions");
         std::fs::create_dir_all(&sdir).unwrap();
