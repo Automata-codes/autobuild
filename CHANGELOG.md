@@ -22655,6 +22655,37 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/916 projects.
+- Env verify/lessons empties gain
+  process-level pin tests (test-only, no
+  production change): blank env values
+  trim to empty meaning off (an empty env
+  value also overwrites any lower-layer
+  command or path, so the presence-based
+  trust promotion lands on a disabled
+  empty value), while whitespace
+  --verify/--lessons flags are parse
+  errors. New subprocess test pins env
+  verify/lessons empty and whitespace
+  shapes, a valid lessons path, the
+  shell_timeout 600s upper clamp, and both
+  flag refusals through the real binary,
+  verified manually first after reading
+  the set() overwrite semantics. Result:
+  clean — pin agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-915
+  precedent). Suites: 869 default / 912
+  http green (incl. 1 new cli_subcommands
+  test in both), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 916 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/917 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

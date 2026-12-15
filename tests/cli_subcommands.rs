@@ -763,6 +763,40 @@ fn flag_endpoint_and_env_model_process_surface() {
 }
 
 #[test]
+fn env_verify_lessons_empty_process_surface() {
+    // Env verify/lessons empties (cycle 916): blank env
+    // values trim to "" = off (an empty env value also
+    // overwrites any lower-layer command/path, so the
+    // presence-based trust promotion lands on an empty,
+    // disabled value); a whitespace --verify/--lessons
+    // flag is a parse error. Shell-timeout upper clamp
+    // (600s in set()) rides along. Verified manually first.
+    let dir = temp_workspace("envverify");
+    for (envs, want) in [
+        (&[("AUTOBUILD_VERIFY", "")][..], "verify=off"),
+        (&[("AUTOBUILD_VERIFY", "  ")][..], "verify=off"),
+        (&[("AUTOBUILD_LESSONS", "")][..], "lessons=off"),
+        (&[("AUTOBUILD_LESSONS", "notes.md")][..], "lessons=notes.md"),
+        (&[("AUTOBUILD_SHELL_TIMEOUT", "99999")][..], "shell_timeout=600s"),
+    ] {
+        let (code, stdout, stderr) = run_bin_env(&["doctor"], &dir, envs);
+        assert_eq!(code, 0, "{envs:?} stderr: {stderr}");
+        assert!(stdout.contains(want), "{envs:?} stdout: {stdout}");
+        assert!(stderr.is_empty(), "{envs:?} stderr: {stderr}");
+    }
+    for (args, want) in [
+        (&["--verify", "  ", "doctor"][..], "--verify needs a value"),
+        (&["--lessons", "  ", "doctor"][..], "--lessons needs a value"),
+    ] {
+        let (code, stdout, stderr) = run_bin(args, &dir);
+        assert_eq!(code, 2, "{args:?} stdout: {stdout} stderr: {stderr}");
+        assert!(stdout.is_empty(), "{args:?} stdout: {stdout}");
+        assert!(stderr.contains(want), "{args:?} stderr: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
