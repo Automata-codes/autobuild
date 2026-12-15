@@ -697,6 +697,48 @@ fn interactive_line_edges_process_surface() {
 }
 
 #[test]
+fn interactive_aliases_and_blanks_process_surface() {
+    // REPL alias/blank handling at the process level
+    // (cycle 820): blank and whitespace-only lines are
+    // skipped without a turn, /quit and /q alias /exit,
+    // and slash matching is case-insensitive (/EXIT
+    // works). In-process pins live at cycle 745; the
+    // stdin-lock wiring through the binary was unpinned
+    // for these spellings.
+    let dir = temp_workspace("aliases");
+    let (code, stdout, stderr) = run_bin_stdin(
+        &["--provider", "mock"],
+        &dir,
+        b"\n   \n/exit\n",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(!stdout.contains("Draft plan"), "{stdout}");
+    assert!(!stdout.contains("perf "), "{stdout}");
+
+    let (code, stdout, stderr) = run_bin_stdin(
+        &["--provider", "mock"],
+        &dir,
+        b"hello there\n/quit\n",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(stdout.matches("Draft plan").count(), 1, "{stdout}");
+
+    let (code, stdout, stderr) =
+        run_bin_stdin(&["--provider", "mock"], &dir, b"/q\n");
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(!stdout.contains("Draft plan"), "{stdout}");
+
+    let (code, stdout, stderr) = run_bin_stdin(
+        &["--provider", "mock"],
+        &dir,
+        b"hello there\n/EXIT\n",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(stdout.matches("Draft plan").count(), 1, "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;

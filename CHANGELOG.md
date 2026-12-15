@@ -20010,6 +20010,37 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/820 projects.
+- REPL alias and blank-line handling gain
+  process-level pin tests (test-only, no
+  production change): slash-delete dispatch
+  was pinned in-process at cycles 745/661
+  (exit spellings, case-insensitivity,
+  suggestion), but the stdin-lock wiring
+  through the real binary for the alias
+  spellings and blank-line skip was
+  unpinned. Pinned by spawning the binary
+  with piped stdin: blank and whitespace-
+  only lines are skipped without a turn
+  (no perf line, no draft), /quit after one
+  turn exits 0 with exactly one rendered
+  turn, bare /q exits 0 with no turn, and
+  uppercase /EXIT is accepted case-
+  insensitively after a turn. Result:
+  clean — all pins agreed on first run in
+  both feature sets. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-819 precedent).
+  Suites: 784 default / 821 http green
+  (incl. 1 new process test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 820
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/821 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
