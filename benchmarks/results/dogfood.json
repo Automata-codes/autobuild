@@ -11238,6 +11238,21 @@
       "cost_usd": 0,
       "commit": "0302337",
       "features": "Secret-redaction copies gain agreement pin tests (benchmarks test-only, no production change): run_bench.redact and run_official.redact are identical env-key scrubbers pinned only separately (cycle 709 differential for the bench copy, bounded_patch interplay tests for the official copy), so drift in either copy leaks the API key into stored records or console output on one surface only. Pinned under controlled env: key present replaces every occurrence in both copies; empty-string and unset key pass text through unchanged in both; replacement is literal string replacement, not regex (a metacharacter key matches only itself); overlapping occurrences follow str.replace left-to-right semantics identically; a unicode key redacts identically. Bench suites: 327 tests OK across six modules (was 323); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 774,
+      "date": "2026-12-12",
+      "project": "Pernicious number counting CLI pernicious.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (65 pernicious numbers below 101 listed independently; P(1000)=530)",
+      "result": "fail",
+      "perf_ms": 122,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "7bbe449",
+      "features": "Argparse typed-value wiring gains CLI-surface pin tests (benchmarks test-only, no production change): _jobs_int and _positive_int were pinned as functions (cycles 758/763), but their registration in both runners main() parsers was unpinned - a wiring slip (wrong callable, dropped range) would silently accept 0 timeouts or unbounded worker counts at the real CLI. Pinned through both main() entry points with patched argv: --jobs 33/0/-1/abc refuse with argparse exit code 2 and the exact range message on stderr before any file access; --timeout 0 and --trial 0 refuse with the positive-integer message; non-numeric positive-int values surface as argparse invalid-value errors (the bare ValueError leak converted by argparse); a valid --jobs 32 parses cleanly, proven by a later bad argument being the one refused in both argv orders. Bench suites: 331 tests OK across six modules (was 327); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

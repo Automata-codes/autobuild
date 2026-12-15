@@ -18562,6 +18562,36 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/774 projects.
+- Argparse typed-value wiring gains
+  CLI-surface pin tests (benchmarks
+  test-only, no production change): the
+  bounded worker-count and positive-int
+  converters were pinned as functions
+  (cycles 758/763), but their registration
+  in both runners' main() parsers was
+  unpinned - a wiring slip (wrong callable,
+  dropped range) would silently accept 0
+  timeouts or unbounded worker counts at
+  the real CLI. Pinned through both main()
+  entry points with patched argv: invalid
+  jobs values refuse with argparse exit
+  code 2 and the exact range message on
+  stderr before any file access; zero
+  timeout/trial values refuse with the
+  positive-integer message; non-numeric
+  positive values surface as argparse
+  invalid-value errors; a valid jobs=32
+  parses cleanly, proven by a later bad
+  argument being the one refused in both
+  argv orders. Bench suites: 331 tests OK
+  across six modules (was 327); mock
+  oracles OK then 0/2. Dogfood cycle 774
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/775 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

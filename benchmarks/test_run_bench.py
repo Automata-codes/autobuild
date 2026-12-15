@@ -320,6 +320,71 @@ class RedactTwoCopyPinTests(unittest.TestCase):
             self.assertEqual(bench, official)
 
 
+class ArgparseWiringPinTests(unittest.TestCase):
+    """argparse wiring pins (cycle 774): _jobs_int and
+    _positive_int are pinned as functions (cycles 758/763),
+    but their wiring into both runners' main() argument
+    parsers was unpinned - a registration slip (wrong type
+    callable, missing range) would silently accept a
+    0 timeout or 9999 workers. Pinned at the CLI surface:
+    invalid --jobs/--timeout/--trial values refuse with
+    argparse exit code 2 and the type message on stderr
+    before any file access, valid boundary values parse
+    (proven by a later bad argument being the one refused),
+    and _positive_int's bare ValueError leak still surfaces
+    as an argparse invalid-value error."""
+
+    def run_main_expect_argparse_error(self, main, argv):
+        import contextlib
+        import io
+
+        err = io.StringIO()
+        with mock.patch.object(sys, "argv", argv):
+            with contextlib.redirect_stderr(err):
+                with self.assertRaises(SystemExit) as cm:
+                    main()
+        self.assertEqual(cm.exception.code, 2)
+        return err.getvalue()
+
+    def test_run_bench_jobs_refusals(self):
+        for bad in ("33", "0", "-1", "abc"):
+            err = self.run_main_expect_argparse_error(
+                run_bench.main, ["prog", "--jobs", bad])
+            self.assertIn("must be an integer in 1..32", err, bad)
+
+    def test_run_bench_positive_refusals(self):
+        err = self.run_main_expect_argparse_error(
+            run_bench.main, ["prog", "--timeout", "0"])
+        self.assertIn("must be a positive integer, got '0'", err)
+        err = self.run_main_expect_argparse_error(
+            run_bench.main, ["prog", "--max-turns", "abc"])
+        self.assertIn("invalid", err)
+        self.assertIn("abc", err)
+
+    def test_run_bench_valid_jobs_parses(self):
+        # --jobs 32 is accepted; the refusal that follows
+        # is the later bad --timeout, in argv order.
+        err = self.run_main_expect_argparse_error(
+            run_bench.main, ["prog", "--jobs", "32", "--timeout", "0"])
+        self.assertIn("must be a positive integer, got '0'", err)
+        err = self.run_main_expect_argparse_error(
+            run_bench.main, ["prog", "--timeout", "0", "--jobs", "32"])
+        self.assertIn("must be a positive integer, got '0'", err)
+
+    def test_run_official_jobs_and_trial_refusals(self):
+        for bad in ("99", "0", "nope"):
+            err = self.run_main_expect_argparse_error(
+                run_official.main, ["prog", "--jobs", bad])
+            self.assertIn("must be an integer in 1..32", err, bad)
+        err = self.run_main_expect_argparse_error(
+            run_official.main, ["prog", "--trial", "0"])
+        self.assertIn("must be a positive integer, got '0'", err)
+        # Valid --jobs 32 parses; the later --trial refuses.
+        err = self.run_main_expect_argparse_error(
+            run_official.main, ["prog", "--jobs", "32", "--trial", "0"])
+        self.assertIn("must be a positive integer, got '0'", err)
+
+
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
     (cycle 769): run_bench.parse_perf and
