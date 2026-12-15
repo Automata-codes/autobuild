@@ -23157,6 +23157,41 @@
   be re-run once a valid key is restored
   to /tmp/opencode/or_key.
   Scorecard: 591/933 projects.
+- Tool-calls-present cell gains a process-
+  level pin test (test-only, no production
+  change; http feature only): both drop
+  triggers also require no tool calls - an
+  empty-content reply carrying a tool call
+  made visible progress (the tool executes
+  and its result feeds the next turn), so
+  reasoning stays requested. Cycles
+  925-932 pinned both triggers and the
+  requested/spent/content negative cells
+  through the binary against a stub
+  endpoint; the tool-calls cell was a
+  provider condition only. New subprocess
+  test serves a tool-call response
+  (read_file on a seeded file) with
+  reasoning spent and asserts execution,
+  delivery, and no suffix. Behavior
+  verified manually with a Python stub
+  first (tool executed, second request
+  still asked reasoning). Result: clean —
+  pin agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-932
+  precedent). Suites: 877 default / 929
+  http green (incl. 1 new http-gated
+  cli_subcommands test), zero warnings;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 933 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net
+  lands on suite evidence; dogfood must
+  be re-run once a valid key is restored
+  to /tmp/opencode/or_key.
+  Scorecard: 591/934 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
