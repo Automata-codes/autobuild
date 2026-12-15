@@ -20544,6 +20544,32 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/838 projects.
+- Retrieval prefetch no longer panics on
+  multibyte-led tokens (production fix):
+  the occurrence counter and the
+  definition-bonus closures advanced their
+  scan offset by one byte after a match;
+  for a token starting with a multibyte
+  char (salient tokens split on Unicode
+  alphanumeric, so accented identifiers
+  qualify) the next slice landed mid-char
+  and panicked the agent mid-turn.
+  Reproduced RED through the composed
+  retrieval path (mid-char byte index),
+  then advanced all three sites by one
+  full char instead of one byte. ASCII
+  behavior unchanged (one char is one
+  byte). Kept as a verified fix. Suites:
+  799 default / 839 http green (incl. 1
+  new regression test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 838
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  fix lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/839 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

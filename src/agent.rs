@@ -5543,7 +5543,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
             if before_ok && after_ok {
                 count += 1;
             }
-            from = start + 1;
+            from = start + line[start..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
         }
         count
     }
@@ -5581,7 +5581,13 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
                 {
                     return true;
                 }
-                from = from + rel + 1;
+                let mstart = from + rel;
+                from = mstart
+                    + line[mstart..]
+                        .chars()
+                        .next()
+                        .map(|c| c.len_utf8())
+                        .unwrap_or(1);
             }
             false
         };
@@ -5594,7 +5600,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
                 {
                     return true;
                 }
-                from = start + 1;
+                from = start + line[start..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
             }
             false
         };
@@ -12505,6 +12511,37 @@ mod tests {
         assert!(
             ctx.contains("ThetaPrecise"),
             "late-token definition never retrieved:\n{ctx}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn relevant_context_survives_multibyte_led_tokens() {
+        // Panic hunt (cycle 838): token_occurrences and the
+        // definition-bonus closures advance their scan offset
+        // by one BYTE after a match; a token starting with a
+        // multibyte char makes that offset land mid-char and
+        // the next str slice panics. Salient tokens split on
+        // Unicode alphanumeric, so an accented identifier is
+        // a legitimate retrieval token.
+        let dir = std::env::temp_dir().join(format!("ab-relmb-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("notes.txt"),
+            "\u{e9}\u{e9}\u{e9}\u{e9} \u{e9}\u{e9}\u{e9}\u{e9}\n\
+             x\u{e9}\u{e9}\u{e9}\u{e9} = \u{e9}\u{e9}\u{e9}\u{e9} =\n",
+        )
+        .unwrap();
+        let prompt = "fix `\u{e9}\u{e9}\u{e9}\u{e9}` now please";
+        let toks = salient_tokens(prompt);
+        assert!(
+            toks.iter().any(|t| t == "\u{e9}\u{e9}\u{e9}\u{e9}"),
+            "multibyte token not salient: {toks:?}"
+        );
+        let ctx = relevant_context(&dir, prompt);
+        assert!(
+            ctx.contains("\u{e9}\u{e9}\u{e9}\u{e9}"),
+            "multibyte line never retrieved:\n{ctx}"
         );
         let _ = std::fs::remove_dir_all(&dir);
     }
