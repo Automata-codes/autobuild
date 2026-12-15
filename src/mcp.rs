@@ -2810,6 +2810,108 @@ mod tests {
     }
 
     #[test]
+    fn serve_io_loop_edges_pin_net() {
+        // Serve-loop edge pins (cycle 779): traced parity,
+        // broken-pipe survival and invalid-UTF8 resync were
+        // pinned earlier; the remaining loop arms are
+        // pinned here: immediate EOF (no output), an
+        // unterminated final line still answered, the
+        // over-cap line's exact -32700 body with resync to
+        // the next request, a write failure after N
+        // successes stopping the loop with input unconsumed,
+        // and a flush failure stopping after the first
+        // response.
+        struct FailAfterWriter {
+            ok_writes: usize,
+            seen: Vec<u8>,
+        }
+        impl std::io::Write for FailAfterWriter {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                if self.ok_writes == 0 {
+                    return Err(std::io::Error::new(
+                        std::io::ErrorKind::BrokenPipe,
+                        "closed",
+                    ));
+                }
+                self.ok_writes -= 1;
+                self.seen.extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        struct FlushFailWriter {
+            seen: Vec<u8>,
+            flushes: usize,
+        }
+        impl std::io::Write for FlushFailWriter {
+            fn write(&mut self, buf: &[u8]) -> std::io::Result<usize> {
+                self.seen.extend_from_slice(buf);
+                Ok(buf.len())
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                self.flushes += 1;
+                Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "closed"))
+            }
+        }
+        let cfg = crate::config::Config::default();
+        let ping = |id: u32| format!("{{\"id\":{id},\"method\":\"ping\"}}\n");
+        // Immediate EOF: no output, clean return.
+        let mut input = std::io::Cursor::new(Vec::<u8>::new());
+        let mut out: Vec<u8> = Vec::new();
+        serve_io(&mut input, &mut out, &cfg);
+        assert!(out.is_empty());
+        // Unterminated final line is still answered.
+        let mut input = std::io::Cursor::new(
+            "{\"id\":5,\"method\":\"ping\"}".as_bytes().to_vec(),
+        );
+        let mut out: Vec<u8> = Vec::new();
+        serve_io(&mut input, &mut out, &cfg);
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("\"id\":5"), "{text}");
+        assert_eq!(text.lines().count(), 1, "{text}");
+        // Over-cap line: exact -32700 body, then resync.
+        let mut bytes = vec![b'a'; MAX_LINE_BYTES + 1];
+        bytes.push(b'\n');
+        bytes.extend_from_slice(ping(9).as_bytes());
+        let mut input = std::io::Cursor::new(bytes);
+        let mut out: Vec<u8> = Vec::new();
+        serve_io(&mut input, &mut out, &cfg);
+        let text = String::from_utf8(out).unwrap();
+        let mut lines = text.lines();
+        let first = lines.next().unwrap_or("");
+        assert_eq!(
+            first,
+            "{\"jsonrpc\":\"2.0\",\"id\":null,\"error\":{\"code\":-32700,\"message\":\"parse error: request line exceeds 16777216 byte limit\"}}"
+        );
+        let second = lines.next().unwrap_or("");
+        assert!(second.contains("\"id\":9"), "no resync after over-cap line: {text}");
+        // Write failure after successes stops the loop with
+        // input remaining unconsumed. (writeln! emits each
+        // response in two write calls here - payload then
+        // newline - so a budget of 4 lands two responses.)
+        let all = ping(1) + &ping(2) + &ping(3) + &ping(4);
+        let mut input = std::io::Cursor::new(all.as_bytes().to_vec());
+        let total = input.get_ref().len() as u64;
+        let mut writer = FailAfterWriter { ok_writes: 4, seen: Vec::new() };
+        serve_io(&mut input, &mut writer, &cfg);
+        let seen = String::from_utf8(writer.seen).unwrap();
+        assert_eq!(seen.lines().count(), 2, "{seen}");
+        assert!(seen.contains("\"id\":1") && seen.contains("\"id\":2"), "{seen}");
+        assert!(!seen.contains("\"id\":3"), "{seen}");
+        assert!(input.position() < total, "loop must stop mid-stream on write error");
+        // Flush failure stops after the first response.
+        let mut input = std::io::Cursor::new((ping(1) + &ping(2) + &ping(3)).into_bytes());
+        let mut writer = FlushFailWriter { seen: Vec::new(), flushes: 0 };
+        serve_io(&mut input, &mut writer, &cfg);
+        assert_eq!(writer.flushes, 1);
+        let seen = String::from_utf8(writer.seen).unwrap();
+        assert_eq!(seen.lines().count(), 1, "{seen}");
+        assert!(seen.contains("\"id\":1"), "{seen}");
+    }
+
+    #[test]
     fn serve_io_rejects_invalid_utf8_and_resyncs() {
         // MCP transports spec: messages MUST be UTF-8 encoded.
         // Lossy conversion silently mangled invalid bytes and

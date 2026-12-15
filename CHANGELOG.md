@@ -18745,6 +18745,41 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/779 projects.
+- MCP serve-loop remaining arms gain pin
+  tests (test-only, no production change):
+  traced-vs-untraced byte parity, broken-
+  pipe survival and invalid-UTF8 resync
+  were pinned earlier, but the loop-level
+  edges were not - immediate EOF, an
+  unterminated final line still answered,
+  the over-cap line exact parse-error body
+  with resync to the next request, a write
+  failure after successes stopping the loop
+  with input unconsumed, and a flush
+  failure stopping after the first
+  response. Pinned exactly those arms
+  through serve_io with counting writers
+  (the over-cap body byte-exact including
+  the 16777216 limit rendering, resync
+  proven by the following ping answer).
+  One test-fixture adjustment (each
+  response emits in two write calls on
+  this toolchain, so the fail-after budget
+  is expressed in calls with the landing
+  response counted in the comment).
+  Result: clean — all pins agreed. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-778
+  precedent). Suites: 759 default / 796
+  http green; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 779
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/780 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
