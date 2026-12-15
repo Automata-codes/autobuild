@@ -20071,6 +20071,34 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/822 projects.
+- REPL info-command arms gain process-
+  level pin tests (test-only, no production
+  change): model/theme/clear/undo dispatch
+  was pinned in-process at cycles 743-748,
+  but the stdin-lock wiring through the
+  real binary was unpinned. Pinned by
+  spawning the binary with piped stdin:
+  the model command renders the provider
+  and model line, the theme command prints
+  the palette header, clear reports the
+  honest cleared message, and undo on a
+  fresh session reports nothing to undo -
+  all without running a turn. Result:
+  clean — all pins agreed on first run in
+  both feature sets. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-821 precedent).
+  Suites: 786 default / 823 http green
+  (incl. 1 new process test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 822
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/823 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

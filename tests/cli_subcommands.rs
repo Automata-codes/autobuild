@@ -788,6 +788,32 @@ fn interactive_unknown_slash_process_surface() {
 }
 
 #[test]
+fn interactive_info_commands_process_surface() {
+    // Info-command arms at the process level (cycle
+    // 822): /model renders the provider/model line, /theme
+    // prints the palette header and roles, /clear reports
+    // the honest cleared message, and /undo on a fresh
+    // session reports nothing to undo - none of them run
+    // a turn. In-process pins live at cycles 743-748; the
+    // stdin-lock wiring through the real binary was
+    // unpinned for these arms.
+    let dir = temp_workspace("infocmds");
+    let (code, stdout, stderr) = run_bin_stdin(
+        &["--provider", "mock"],
+        &dir,
+        b"/model\n/theme\n/clear\n/undo\n/exit\n",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("provider=mock (mock)"), "{stdout}");
+    assert!(stdout.contains("model="), "{stdout}");
+    assert!(stdout.contains("Automata gray system:"), "{stdout}");
+    assert!(stdout.contains("Conversation cleared from memory and disk."), "{stdout}");
+    assert!(stdout.contains("undo: nothing to undo"), "{stdout}");
+    assert!(!stdout.contains("Draft plan"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;
