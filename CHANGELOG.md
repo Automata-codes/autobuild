@@ -18006,6 +18006,43 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/758 projects.
+- Official-runner argparse types and
+  second interval copy gain pin tests
+  (benchmarks test-only, no production
+  change): _jobs_int had zero test
+  references and _positive_int refusal
+  semantics were unpinned; a slip lets a
+  typo spawn an unbounded worker storm,
+  or a zero timeout silently instant-
+  fail every run instead of refusing at
+  parse time. The runner's score-interval
+  function is a second copy of the
+  comparison module's and must agree
+  exactly or the console headline
+  desyncs from comparison.md. Pinned:
+  _jobs_int accepts 1..32 inclusive and
+  refuses 0, 33, negatives, non-numeric,
+  float and hex strings with the exact
+  range message; _positive_int refuses
+  zero/negatives with its exact message
+  while non-numeric input leaks the bare
+  ValueError from int(); the two interval
+  copies agree exactly over grids up to
+  n=1000 plus spot z values, the n=0 case
+  and the published anchor, and both raise
+  TypeError out of range; p2p_total_for
+  maps missing/None/empty to 0;
+  instance_eval_timeout falls back only
+  when the key is absent. Bench suites:
+  293 tests OK across six modules (was
+  288); mock oracles OK then 0/2. Dogfood
+  cycle 758 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/759 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

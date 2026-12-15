@@ -28,6 +28,88 @@ XML = """<testsuites><testsuite name="pytest">
 </testsuite></testsuites>"""
 
 
+class OfficialArgTypeWilsonPinTests(unittest.TestCase):
+    """argparse type helpers + second wilson copy pins
+    (cycle 758): _jobs_int had zero test references and
+    _positive_int's refusal semantics were unpinned; a
+    slip lets a typo spawn an unbounded worker storm or a
+    zero timeout silently instant-fail a cohort.
+    run_official.wilson is a second copy of compare.wilson
+    (console headline must carry the same intervals as
+    comparison.md) - pinned by exact two-copy agreement.
+    p2p_total_for/instance_eval_timeout None edges pinned
+    as supplements to their existing references."""
+
+    def test_jobs_int_boundaries_and_refusals(self):
+        ate = run_official.argparse.ArgumentTypeError
+        for s, want in [("1", 1), ("32", 32), ("16", 16),
+                        (" 12 ", 12), ("+5", 5)]:
+            self.assertEqual(run_official._jobs_int(s), want, s)
+        for s in ["0", "33", "-1", "100", "abc", "3.5", "0x10", ""]:
+            with self.assertRaises(ate, msg=s):
+                run_official._jobs_int(s)
+        with self.assertRaises(ate) as cm:
+            run_official._jobs_int("33")
+        self.assertEqual(str(cm.exception),
+                         "must be an integer in 1..32, got '33'")
+        with self.assertRaises(ate) as cm:
+            run_official._jobs_int("abc")
+        self.assertIn("got 'abc'", str(cm.exception))
+
+    def test_positive_int_semantics(self):
+        ate = run_official.argparse.ArgumentTypeError
+        self.assertEqual(run_official._positive_int("5"), 5)
+        self.assertEqual(run_official._positive_int(" 7 "), 7)
+        for s in ["0", "-3"]:
+            with self.assertRaises(ate, msg=s):
+                run_official._positive_int(s)
+        with self.assertRaises(ate) as cm:
+            run_official._positive_int("0")
+        self.assertEqual(str(cm.exception),
+                         "must be a positive integer, got '0'")
+        # Non-numeric input leaks the bare ValueError from
+        # int() (argparse still surfaces it as invalid).
+        for s in ["abc", "3.5", ""]:
+            with self.assertRaises(ValueError, msg=s):
+                run_official._positive_int(s)
+
+    def test_wilson_two_copy_agreement(self):
+        spec = importlib.util.spec_from_file_location(
+            "compare_wilson_ref", Path(__file__).with_name("compare.py"))
+        compare = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(compare)
+        for n in (1, 2, 5, 10, 100, 176, 1000):
+            for k in range(n + 1):
+                self.assertEqual(run_official.wilson(k, n),
+                                 compare.wilson(k, n), f"{k}/{n}")
+        for z in (1.0, 2.576):
+            for k, n in [(0, 10), (5, 10), (58, 176), (100, 100)]:
+                self.assertEqual(run_official.wilson(k, n, z),
+                                 compare.wilson(k, n, z), f"{k}/{n} z={z}")
+        self.assertEqual(run_official.wilson(0, 0), (0.0, 0.0))
+        self.assertEqual(round(run_official.wilson(58, 176)[0], 4), 0.2644)
+        with self.assertRaises(TypeError):
+            run_official.wilson(10, 5)
+
+    def test_p2p_total_edges(self):
+        self.assertEqual(run_official.p2p_total_for({}), 0)
+        self.assertEqual(
+            run_official.p2p_total_for({"PASS_TO_PASS": None}), 0)
+        self.assertEqual(
+            run_official.p2p_total_for({"PASS_TO_PASS": []}), 0)
+        self.assertEqual(
+            run_official.p2p_total_for({"PASS_TO_PASS": ["a", "b"]}), 2)
+
+    def test_instance_eval_timeout_edges(self):
+        self.assertEqual(run_official.instance_eval_timeout({}, 600), 600)
+        self.assertEqual(
+            run_official.instance_eval_timeout({"eval_timeout_sec": 30}, 600),
+            30)
+        # Explicit None passes through (validated at load).
+        self.assertIsNone(run_official.instance_eval_timeout(
+            {"eval_timeout_sec": None}, 600))
+
+
 class JunitStatusTests(unittest.TestCase):
     def test_parse_statuses(self):
         st = run_official.parse_junit_statuses(XML)
