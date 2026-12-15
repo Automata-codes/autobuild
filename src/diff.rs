@@ -177,6 +177,74 @@ mod tests {
     use super::*;
 
     #[test]
+    fn render_diff_budget_boundary_pin_net() {
+        // Render-budget boundary pins (cycle 772):
+        // render_diff_bounds_alternating_changes bounds the
+        // 240-line budget loosely (<=260 lines, marker with
+        // a digit). Pinned exactly here: at-budget renders
+        // have no elision marker, one diff line over the
+        // budget elides exactly the remainder, mid-run
+        // budget exhaustion inside a long run's head still
+        // emits that run's quantified marker before the
+        // global one, and the global marker count equals
+        // diff lines minus diff lines actually emitted
+        // (markers excluded).
+        fn alternating(pairs: usize) -> (String, String) {
+            let mut old = Vec::new();
+            let mut new = Vec::new();
+            for i in 0..pairs {
+                old.push(format!("same{i}"));
+                new.push(format!("same{i}"));
+                old.push(format!("old{i}"));
+                new.push(format!("new{i}"));
+            }
+            (old.join("\n"), new.join("\n"))
+        }
+        // Exactly at budget: 80 pairs = 240 diff lines, all
+        // rendered, no marker.
+        let (o, n) = alternating(80);
+        let s = render_diff(&o, &n);
+        assert_eq!(s.lines().count(), 240);
+        assert!(!s.contains("elided"), "{s}");
+        // One pair over: 243 diff lines, 240 emitted, the
+        // remaining 3 quantified in the global marker.
+        let (o, n) = alternating(81);
+        let s = render_diff(&o, &n);
+        assert_eq!(s.lines().count(), 241);
+        assert!(s.contains("  … (3 further change lines elided in display)"), "{s}");
+        // 300 pairs: 900 diff lines, 240 emitted, 660 left.
+        let (o, n) = alternating(300);
+        let s = render_diff(&o, &n);
+        assert_eq!(s.lines().count(), 241);
+        assert!(s.contains("  … (660 further change lines elided in display)"), "{s}");
+        // Budget exhausts inside a long remove run's head:
+        // 79 pairs (237 emitted) + 100 removes + 100 adds.
+        let mut old = Vec::new();
+        let mut new = Vec::new();
+        for i in 0..79 {
+            old.push(format!("same{i}"));
+            new.push(format!("same{i}"));
+            old.push(format!("old{i}"));
+            new.push(format!("new{i}"));
+        }
+        for i in 0..100 {
+            old.push(format!("r{i}"));
+        }
+        for i in 0..100 {
+            new.push(format!("a{i}"));
+        }
+        let s = render_diff(&old.join("\n"), &new.join("\n"));
+        // 235 emitted before the remove run (79 contexts +
+        // 78 full pairs); the run merges the last pair's
+        // remove (101 lines): 3 head + marker (the marker
+        // itself consumes a budget slot) + 1 tail line reach
+        // 240, so 241 lines total and 437-239=198 elided.
+        assert_eq!(s.lines().count(), 241, "{s}");
+        assert!(s.contains("  … (95 removed lines)"), "{s}");
+        assert!(s.contains("  … (198 further change lines elided in display)"), "{s}");
+    }
+
+    #[test]
     fn render_diff_bounds_alternating_changes() {
         // Per-run elision only caps LONG same-kind runs: edits
         // alternating every line produce runs of length 1, so a

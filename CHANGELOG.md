@@ -18490,6 +18490,49 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/772 projects.
+- render_diff global budget boundaries
+  gain exact-accounting pin tests
+  (test-only, no production change): the
+  alternating-changes test bounded output
+  loosely (at most 260 lines, marker
+  carrying some digit), leaving the exact
+  elision arithmetic unpinned - the check
+  that emits the global marker counts diff
+  lines actually emitted excluding
+  markers, the per-run marker itself
+  consumes a budget slot, and exhaustion
+  inside a long run head still emits that
+  run marker before the global one.
+  Pinned: exactly-at-budget renders (240
+  diff lines) have no marker; one pair
+  over elides exactly 3 with the exact
+  marker line and 241 total lines; 900
+  diff lines elide exactly 660; mid-run
+  exhaustion after 235 emitted lines
+  merges the last pair remove into a
+  101-line run, emits 3 head lines plus
+  its quantified marker plus 1 tail line,
+  then the global marker quantifying 198
+  elided of 437 total diff lines (241
+  rendered lines). One test-oracle
+  arithmetic fix in the new net (initial
+  expectation forgot the run marker
+  consumes budget and that DP merges the
+  boundary remove into the long run;
+  corrected after the failure diff).
+  Result: clean — all pins agreed. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770/771
+  precedent). Suites: 755 default / 792
+  http green; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 772
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/773 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
