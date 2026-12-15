@@ -3,7 +3,7 @@
 //! All behaviour lives in the `autobuild_lib` crate (see `src/lib.rs`).
 
 use autobuild_lib::agent::Agent;
-use autobuild_lib::cli::{parse_args, Action};
+use autobuild_lib::cli::{parse_args, Action, ParsedArgs};
 use autobuild_lib::config::Config;
 use autobuild_lib::{mcp, session, theme};
 use std::process::ExitCode;
@@ -69,44 +69,17 @@ fn main() -> ExitCode {
         Ok(p) => p,
         Err(e) => {
             let mut err = std::io::stderr().lock();
-            out_line(&mut err, &format!("autobuild: {e}\n\n{HELP}"));
-            return ExitCode::from(2);
+            return parse_error_to(&mut err, &e);
         }
     };
 
     let mut cfg = Config::load();
-    if parsed.allow_shell {
-        cfg.allow_shell = true;
-    }
-    if parsed.unattended {
-        cfg.set("auto_approve", "true");
-    }
-    if let Some(v) = &parsed.model {
-        cfg.set("model", v);
-    }
-    if let Some(v) = &parsed.provider {
-        cfg.set("provider", v);
-    }
-    if let Some(v) = &parsed.endpoint {
-        cfg.set("endpoint", v);
-    }
-    if let Some(v) = parsed.max_turns {
-        cfg.set("max_turns", &v.to_string());
-    }
-    if let Some(v) = &parsed.verify_command {
-        cfg.set("verify_command", v);
-        cfg.verify_trusted = true;
-    }
-    if let Some(v) = &parsed.lessons_file {
-        cfg.set("lessons_file", v);
-        cfg.lessons_trusted = true;
-    }
+    apply_parsed_overrides(&mut cfg, &parsed);
 
     match parsed.action {
         Action::Help => {
             let mut out = std::io::stdout().lock();
-            out_str(&mut out, HELP);
-            ExitCode::SUCCESS
+            help_to(&mut out)
         }
         Action::Version => {
             let mut out = std::io::stdout().lock();
@@ -445,6 +418,99 @@ mod tests {
         cfg.workspace = dir.clone();
         assert_eq!(export_traces(&cfg), ExitCode::FAILURE);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn main_overrides_and_parse_error_pin_net() {
+        // Override/parse-error/help pins (cycle 777): the
+        // parsed-flags-to-config override block in main()
+        // was unpinned wiring (parse_args itself was fuzzed
+        // at cycle 654, but applying the result to Config
+        // was not), as were the parse-error arm (exit 2 +
+        // HELP to stderr) and the help arm. Pinned: defaults
+        // leave cfg untouched (incl. never clearing a
+        // config-file allow_shell), each override lands via
+        // set() semantics (trim, blank-identity keep,
+        // max_turns clamps), verify/lessons trust follows
+        // presence of the flag (even blank), parse errors
+        // render the exact envelope with exit 2, and help
+        // writes HELP verbatim with SUCCESS even on a
+        // failing writer.
+        struct FailWriter;
+        impl std::io::Write for FailWriter {
+            fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "closed"))
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        // Defaults are a no-op (and never clear allow_shell).
+        let mut cfg = Config::default();
+        cfg.allow_shell = true;
+        let (m, p, e, t) = (cfg.model.clone(), cfg.provider.clone(), cfg.endpoint.clone(), cfg.max_turns);
+        apply_parsed_overrides(&mut cfg, &ParsedArgs::default());
+        assert!(cfg.allow_shell);
+        assert_eq!((cfg.model.as_str(), cfg.provider.as_str(), cfg.endpoint.as_str(), cfg.max_turns),
+                   (m.as_str(), p.as_str(), e.as_str(), t));
+        assert!(!cfg.auto_approve && !cfg.verify_trusted && !cfg.lessons_trusted);
+        // Individual overrides.
+        let mut cfg = Config::default();
+        let mut parsed = ParsedArgs::default();
+        parsed.allow_shell = true;
+        parsed.unattended = true;
+        parsed.model = Some("  spaced/model ".to_string());
+        parsed.provider = Some("MOCK".to_string());
+        parsed.endpoint = Some("https://example.test/v1".to_string());
+        parsed.max_turns = Some(7);
+        parsed.verify_command = Some("make check".to_string());
+        parsed.lessons_file = Some("notes.md".to_string());
+        apply_parsed_overrides(&mut cfg, &parsed);
+        assert!(cfg.allow_shell && cfg.auto_approve);
+        assert_eq!(cfg.model, "spaced/model");
+        assert_eq!(cfg.provider, "MOCK");
+        assert_eq!(cfg.endpoint, "https://example.test/v1");
+        assert_eq!(cfg.max_turns, 7);
+        assert_eq!(cfg.verify_command, "make check");
+        assert!(cfg.verify_trusted);
+        assert_eq!(cfg.lessons_file, "notes.md");
+        assert!(cfg.lessons_trusted);
+        // Blank identity keeps current; blank verify still
+        // flips trust (presence, not value, grants trust).
+        let mut cfg = Config::default();
+        let m0 = cfg.model.clone();
+        let mut parsed = ParsedArgs::default();
+        parsed.model = Some("   ".to_string());
+        parsed.verify_command = Some("".to_string());
+        parsed.lessons_file = Some("  ".to_string());
+        apply_parsed_overrides(&mut cfg, &parsed);
+        assert_eq!(cfg.model, m0);
+        assert_eq!(cfg.verify_command, "");
+        assert!(cfg.verify_trusted);
+        assert_eq!(cfg.lessons_file, "");
+        assert!(cfg.lessons_trusted);
+        // max_turns clamps through set().
+        let mut cfg = Config::default();
+        let mut parsed = ParsedArgs::default();
+        parsed.max_turns = Some(0);
+        apply_parsed_overrides(&mut cfg, &parsed);
+        assert_eq!(cfg.max_turns, 1);
+        parsed.max_turns = Some(9999);
+        apply_parsed_overrides(&mut cfg, &parsed);
+        assert_eq!(cfg.max_turns, 200);
+        // Parse-error arm: exact envelope, exit 2.
+        let mut err: Vec<u8> = Vec::new();
+        assert_eq!(parse_error_to(&mut err, "bad flag"), ExitCode::from(2));
+        assert_eq!(
+            String::from_utf8(err).unwrap(),
+            format!("autobuild: bad flag\n\n{HELP}\n")
+        );
+        // Help arm: verbatim HELP, SUCCESS even when dead.
+        let mut out: Vec<u8> = Vec::new();
+        assert_eq!(help_to(&mut out), ExitCode::SUCCESS);
+        assert_eq!(String::from_utf8(out).unwrap(), HELP);
+        let mut fw = FailWriter;
+        assert_eq!(help_to(&mut fw), ExitCode::SUCCESS);
     }
 
     #[test]
@@ -910,6 +976,45 @@ fn seed_notes_scaffold(workspace: &std::path::Path) {
 /// a store past the 64MiB counting cap is refused by name
 /// rather than partially exported. Missing store exports
 /// nothing and succeeds (empty trace).
+fn parse_error_to<W: std::io::Write + ?Sized>(err: &mut W, e: &str) -> ExitCode {
+    out_line(err, &format!("autobuild: {e}\n\n{HELP}"));
+    ExitCode::from(2)
+}
+
+fn help_to<W: std::io::Write + ?Sized>(out: &mut W) -> ExitCode {
+    out_str(out, HELP);
+    ExitCode::SUCCESS
+}
+
+fn apply_parsed_overrides(cfg: &mut Config, parsed: &ParsedArgs) {
+    if parsed.allow_shell {
+        cfg.allow_shell = true;
+    }
+    if parsed.unattended {
+        cfg.set("auto_approve", "true");
+    }
+    if let Some(v) = &parsed.model {
+        cfg.set("model", v);
+    }
+    if let Some(v) = &parsed.provider {
+        cfg.set("provider", v);
+    }
+    if let Some(v) = &parsed.endpoint {
+        cfg.set("endpoint", v);
+    }
+    if let Some(v) = parsed.max_turns {
+        cfg.set("max_turns", &v.to_string());
+    }
+    if let Some(v) = &parsed.verify_command {
+        cfg.set("verify_command", v);
+        cfg.verify_trusted = true;
+    }
+    if let Some(v) = &parsed.lessons_file {
+        cfg.set("lessons_file", v);
+        cfg.lessons_trusted = true;
+    }
+}
+
 fn version_to<W: std::io::Write + ?Sized>(out: &mut W) -> ExitCode {
     out_line(out, &format!("autobuild {} (Automata · autocodes)", theme::VERSION));
     ExitCode::SUCCESS

@@ -18660,6 +18660,48 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/777 projects.
+- Main override application and parse-
+  error/help arms gain pin tests over a
+  behavior-identical extraction (test-only
+  plus pure extraction, no behavioral
+  change): parse_args itself was fuzzed
+  at cycle 654, but applying ParsedArgs to
+  Config in main() was unpinned wiring
+  (which fields each flag touches, trust
+  promotion from presence alone, blank-
+  identity keep-current through set(),
+  max_turns clamping through set(), and
+  allow_shell never being cleared by an
+  absent flag), as were the parse-error
+  envelope with exit code 2 and the help
+  arm output. The override block and both
+  arms now delegate to writer-parameterized
+  helpers with identical behavior. Pinned:
+  defaults leave cfg untouched including a
+  preset allow_shell; each override lands
+  (model trimmed by set(), provider case
+  preserved for the factory to normalize,
+  endpoint and max_turns via set() with
+  clamps 0 to 1 and 9999 to 200);
+  verify/lessons trust follows flag
+  presence even for blank values; parse
+  errors render the exact prefixed
+  envelope plus HELP on stderr with exit
+  2; help writes HELP verbatim with
+  SUCCESS even on a failing writer.
+  Result: clean — all pins agreed on first
+  run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775/776 precedent). Suites: 757 default
+  / 794 http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood cycle
+  777 recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/778 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
