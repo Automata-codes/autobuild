@@ -739,6 +739,55 @@ fn interactive_aliases_and_blanks_process_surface() {
 }
 
 #[test]
+fn interactive_unknown_slash_process_surface() {
+    // Unknown-slash handling at the process level (cycle
+    // 821): a near-miss spelling suggests the intended
+    // command, a distant spelling gets no suggestion, a
+    // known command with trailing words is refused by
+    // name, and /help prints the command list - all
+    // without running a turn. In-process pins live at
+    // cycles 661/745/748; the stdin-lock wiring through
+    // the real binary was unpinned for these arms.
+    let dir = temp_workspace("unknownslash");
+    let (code, stdout, stderr) = run_bin_stdin(
+        &["--provider", "mock"],
+        &dir,
+        b"/usag\n/exit\n",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("Unknown command. Did you mean /usage? Try /help"), "{stdout}");
+    assert!(!stdout.contains("Draft plan"), "{stdout}");
+
+    let (code, stdout, stderr) = run_bin_stdin(
+        &["--provider", "mock"],
+        &dir,
+        b"/boguscmd\n/exit\n",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("Unknown command. Try /help"), "{stdout}");
+    assert!(!stdout.contains("Did you mean"), "{stdout}");
+
+    let (code, stdout, stderr) = run_bin_stdin(
+        &["--provider", "mock"],
+        &dir,
+        b"/help extra\n/exit\n",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("/help takes no arguments. Try /help"), "{stdout}");
+
+    let (code, stdout, stderr) = run_bin_stdin(
+        &["--provider", "mock"],
+        &dir,
+        b"/help\n/exit\n",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("/doctor"), "{stdout}");
+    assert!(stdout.contains("traces"), "{stdout}");
+    assert!(!stdout.contains("Draft plan"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;

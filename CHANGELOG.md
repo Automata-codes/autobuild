@@ -20041,6 +20041,36 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/821 projects.
+- Unknown-slash handling gains process-
+  level pin tests (test-only, no production
+  change): suggestion dispatch was pinned
+  in-process at cycles 661/745/748, but the
+  stdin-lock wiring through the real binary
+  for the unknown-command arms was
+  unpinned. Pinned by spawning the binary
+  with piped stdin: a near-miss spelling
+  renders the suggestion naming the
+  intended command, a distant spelling
+  renders the bare unknown-command message
+  with no suggestion, a known command with
+  trailing words is refused by name, and
+  the help command prints the command list
+  - all without running a turn. Result:
+  clean — all pins agreed on first run in
+  both feature sets. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-820 precedent).
+  Suites: 785 default / 822 http green
+  (incl. 1 new process test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 821
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/822 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
