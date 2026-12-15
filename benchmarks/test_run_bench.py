@@ -753,6 +753,68 @@ class MockRunSubprocessPinTests(unittest.TestCase):
         self.assertEqual(rows[0]["regraded"], True)
 
 
+    def test_regrade_strict_and_skipped_out_subprocess(self):
+        # Strict exit + skipped-only regrade-out (cycle
+        # 961): --strict turns a failed regrade into exit 1
+        # (CI gate), and --regrade-out over records that
+        # were all skipped writes an empty graded results
+        # file - never pass=False rows that compare.py
+        # would silently re-score as failures. Verified
+        # manually first in a temp layout.
+        import subprocess
+        import tempfile
+
+        tmp = Path(tempfile.mkdtemp(prefix="runbench-regrade4-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bench, binary = self._layout(tmp)
+        base = [
+            sys.executable, str(bench / "run_bench.py"),
+            "--provider", "mock",
+            "--binary", str(binary),
+        ]
+        env = dict(os.environ)
+        env["AUTOBUILD_BENCH_KEEP_WORKSPACE"] = "1"
+        out = tmp / "out.json"
+        proc = subprocess.run(
+            base + ["--tasks", "fix-average", "--out", str(out)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+            env=env,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        data = json.loads(out.read_text(encoding="utf-8"))
+        workspace = data["results"][0].get("workspace") or ""
+        if workspace:
+            self.addCleanup(shutil.rmtree, workspace, ignore_errors=True)
+
+        proc = subprocess.run(
+            base + ["--regrade", str(out), "--strict"],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+            env=env,
+        )
+        self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+        self.assertIn("regraded 1 record(s): 0 pass, 1 fail, 0 skipped",
+                      proc.stdout)
+
+        out2 = tmp / "out2.json"
+        proc = subprocess.run(
+            base + ["--tasks", "fix-average", "add-slugify",
+                    "--out", str(out2)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        regraded_out = tmp / "regraded.json"
+        proc = subprocess.run(
+            base + ["--regrade", str(out2),
+                    "--regrade-out", str(regraded_out)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        self.assertIn("0 graded record(s)", proc.stdout)
+        rows = json.loads(
+            regraded_out.read_text(encoding="utf-8"))["results"]
+        self.assertEqual(rows, [])
+
+
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
     (cycle 769): run_bench.parse_perf and

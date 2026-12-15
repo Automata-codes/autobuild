@@ -24040,6 +24040,39 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/961 projects.
+- Regrade strict-exit and skipped-only
+  out gain process-level pin tests (test-
+  only, no production change): --strict
+  turns a failed regrade into exit 1 (CI
+  gate), and --regrade-out over records
+  that were all skipped writes an empty
+  graded results file - never pass=False
+  rows that compare.py would silently re-
+  score as failures. Cycles 958-960 pinned
+  unknown-task refusal, retained re-check,
+  and the pass-flip; the strict exit code
+  and skipped-only persistence assembled
+  through the real interpreter were
+  unpinned. New subprocess test pins both
+  shapes in a copied layout, probed
+  manually first (strict regrade of a
+  failing retained workspace exits 1;
+  skipped-only regrade-out writes empty
+  results at exit 0). Result: clean — pin
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-960 precedent).
+  Suites: bench 395 tests green across six
+  modules (incl. 1 new strict/skipped
+  subprocess test); mock oracles OK then
+  0/2. Dogfood cycle 961 recorded as FAIL
+  on infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/962 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
