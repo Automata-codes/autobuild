@@ -25,6 +25,58 @@ record_dogfood = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(record_dogfood)
 
 
+class EscPinTests(unittest.TestCase):
+    """esc() pins (cycle 763): the one-line markdown-cell
+    escaper (pipe -> backslash-pipe, newline -> space, no
+    other normalization) had only indirect render coverage.
+    Pinned literally (incl. CR survival, pre-existing
+    backslash handling, str() coercion of non-strings) and
+    differentially against a per-character model over
+    generated strings."""
+
+    def test_literal_cases(self):
+        e = record_dogfood.esc
+        self.assertEqual(e("a|b"), "a\\|b")
+        self.assertEqual(e("a\nb"), "a b")
+        self.assertEqual(e("a\r\nb"), "a\r b")
+        self.assertEqual(e("\\|"), "\\\\|")
+        self.assertEqual(e("||\n\n"), "\\|\\|  ")
+        self.assertEqual(e(""), "")
+        self.assertEqual(e("plain"), "plain")
+        self.assertEqual(e(123), "123")
+        self.assertEqual(e(None), "None")
+        self.assertEqual(e(1.5), "1.5")
+        self.assertEqual(e(True), "True")
+
+    def test_differential_model(self):
+        alphabet = ["a", "|", "\\", "\n", "\r", " ", "é", "="]
+
+        def model(s):
+            out = []
+            for c in str(s):
+                if c == "|":
+                    out.append("\\|")
+                elif c == "\n":
+                    out.append(" ")
+                else:
+                    out.append(c)
+            return "".join(out)
+
+        state = 0x65736331
+
+        def nxt():
+            nonlocal state
+            state ^= state >> 12
+            state ^= state << 25
+            state ^= state >> 27
+            return (state * 0x2545F4914F6CDD1D) & (2**64 - 1)
+
+        for _ in range(2000):
+            n = nxt() % 24
+            s = "".join(alphabet[nxt() % len(alphabet)] for _ in range(n))
+            self.assertEqual(record_dogfood.esc(s), model(s), repr(s))
+
+
 class WriteNamedPinTests(unittest.TestCase):
     """write_named pins (cycle 759): the recorder's named
     write surface converts OSError from write_atomic into

@@ -314,6 +314,18 @@ class RunBenchCopyAgreementPinTests(unittest.TestCase):
                              outcome(run_official._jobs_int, s), s)
 
 
+    def test_positive_int_two_copy_agreement(self):
+        def outcome(fn, s):
+            try:
+                return ("ok", fn(s))
+            except Exception as e:
+                return (type(e).__name__, str(e))
+
+        for s in ["1", "5", " 7 ", "+3", "0", "-3", "abc", "3.5", ""]:
+            self.assertEqual(outcome(run_bench._positive_int, s),
+                             outcome(run_official._positive_int, s), s)
+
+
 class IsolatedCheckerCmdPinTests(unittest.TestCase):
     """isolated_checker_cmd pins (cycle 759): the checker
     invocation must not be hijackable by workspace files

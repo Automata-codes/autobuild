@@ -18188,6 +18188,39 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/763 projects.
+- Recorder cell escaper and second
+  positive-int copy gain pin tests
+  (benchmarks test-only, no production
+  change): the recorder's markdown-cell
+  escaper (pipe escaping and newline
+  folding) had only indirect render
+  coverage, so a slip breaks table
+  alignment or lets a newline forge extra
+  rows in the published scorecard; the
+  bench runner's positive-int argparse
+  type is the second copy of the official
+  runner's, pinned at cycle 758 only for
+  the official copy. Pinned: esc literal
+  semantics (pipe to backslash-pipe,
+  newline to space, carriage return
+  survives, pre-existing backslash
+  untouched, str() coercion for numbers/
+  None/bool) plus a 2000-case differential
+  against a per-character model over a
+  mixed alphabet; two-copy positive-int
+  agreement on value or exception type and
+  message over nine probe strings
+  including whitespace-padded, zero,
+  negative and non-numeric forms. Bench
+  suites: 309 tests OK across six modules
+  (was 306); mock oracles OK then 0/2.
+  Dogfood cycle 763 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/764 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
