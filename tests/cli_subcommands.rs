@@ -1904,6 +1904,97 @@ fn tool_calls_present_no_drop_process_surface() {
 }
 
 #[test]
+#[cfg(feature = "http")]
+fn http_500_retry_recovery_process_surface() {
+    // HTTP 500 retry recovery (cycle 934): transient
+    // provider 500s retry with backoff inside http_chat
+    // and the turn completes once the endpoint recovers;
+    // unit retry pins exist, but the assembled chain
+    // (ureq transport -> retry -> agent loop -> rendered
+    // answer) through the real binary was unpinned.
+    // Verified manually first (two 500s then 200, ~5s).
+    use std::io::{Read as _, Write as _};
+    let recovered = r#"{"choices":[{"message":{"content":"recovered ok","tool_calls":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":5,"total_tokens":105}}"#;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind stub");
+    let port = listener.local_addr().expect("stub addr").port();
+    std::thread::spawn(move || {
+        let mut served = 0usize;
+        loop {
+            let Ok((mut sock, _)) = listener.accept() else {
+                return;
+            };
+            let mut data: Vec<u8> = Vec::new();
+            let mut buf = [0u8; 8192];
+            while !data.windows(4).any(|w| w == b"\r\n\r\n") {
+                match sock.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => data.extend_from_slice(&buf[..n]),
+                    Err(_) => break,
+                }
+                if data.len() > 1_048_576 {
+                    break;
+                }
+            }
+            let head_end = data
+                .windows(4)
+                .position(|w| w == b"\r\n\r\n")
+                .map(|p| p + 4)
+                .unwrap_or(data.len());
+            let head = String::from_utf8_lossy(&data[..head_end]).to_ascii_lowercase();
+            let mut clen = 0usize;
+            for line in head.lines() {
+                if let Some(v) = line.strip_prefix("content-length:") {
+                    clen = v.trim().parse().unwrap_or(0);
+                }
+            }
+            while data.len() < head_end + clen {
+                match sock.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => data.extend_from_slice(&buf[..n]),
+                    Err(_) => break,
+                }
+            }
+            let resp = if served < 2 {
+                served += 1;
+                let err_body = "{\"error\":{\"message\":\"boom\"}}";
+                format!(
+                    "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    err_body.len(),
+                    err_body
+                )
+            } else {
+                served += 1;
+                format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    recovered.len(),
+                    recovered
+                )
+            };
+            let _ = sock.write_all(resp.as_bytes());
+            let _ = sock.flush();
+        }
+    });
+
+    let dir = temp_workspace("retry500");
+    let endpoint = format!("http://127.0.0.1:{port}/chat");
+    let (code, stdout, stderr) = run_bin_env(
+        &[
+            "--provider",
+            "http",
+            "--endpoint",
+            &endpoint,
+            "--unattended",
+            "hi there",
+        ],
+        &dir,
+        &[("AUTOBUILD_API_KEY", "test-key")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("recovered ok"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
