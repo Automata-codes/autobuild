@@ -11118,6 +11118,21 @@
       "cost_usd": 0,
       "commit": "ff0c961",
       "features": "load_instances acceptance edges gain pin tests (benchmarks test-only, no production change): the cycle-712 net pins refusals exhaustively, but what loads was only partly pinned - PASS_TO_PASS optionality, extra-key preservation and no-trim id semantics decide whether valid operator data runs at all and whether returned records keep their fields. Pinned: PASS_TO_PASS absent, None and empty all load (it is not a required key); unknown extra keys incl. nested values survive into the returned data; test ids are never trimmed so whitespace-padded ids are distinct set members and do not overlap their trimmed forms in either list; a unicode-whitespace-only problem statement is refused through str.strip() semantics; a backslash-only instance_id is a single POSIX path component and loads (skipped dynamically off POSIX). Bench suites: 316 tests OK across six modules (was 311); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 766,
+      "date": "2026-12-12",
+      "project": "No-consecutive-ones CLI fibbinary.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (counts incl. 0: C(100)=34, C(1000)=144)",
+      "result": "fail",
+      "perf_ms": 36,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "0c074c1",
+      "features": "char_width range boundaries gain literal pin tests (test-only, no production change): fit/frame layout was differentially fuzzed at cycle 666, but the hand-rolled terminal-width range table itself had no literal pins, and a fuzz model sharing the same table cannot catch table drift. Pinned at both edges of every range (combining zero-width range, Hangul Jamo, CJK radicals/ideographs, Hangul syllables, compatibility ideographs, vertical forms, fullwidth, fullwidth signs, emoji block, plane-2 ideographs) plus documented quirks: only U+0300..U+036F measures zero (other combining marks, ZWJ and controls measure 1, with fit dropping controls separately), Yi syllables and halfwidth katakana measure 1, Hangul medial vowels measure 1. Suites green: 751 default / 788 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

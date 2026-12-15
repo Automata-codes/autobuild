@@ -18283,6 +18283,39 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/766 projects.
+- char_width range boundaries gain
+  literal pin tests (test-only, no
+  production change): fit/frame layout
+  was differentially fuzzed at cycle 666,
+  but the hand-rolled terminal-width
+  range table itself had no literal pins,
+  and a fuzz model sharing the same table
+  cannot catch table drift. Pinned at
+  both edges of every range (combining
+  zero-width range, Hangul Jamo, CJK
+  radicals/ideographs, Hangul syllables,
+  compatibility ideographs, vertical
+  forms, fullwidth, fullwidth signs,
+  emoji block, plane-2 ideographs) plus
+  documented quirks: only U+0300..U+036F
+  measures zero (other combining marks,
+  ZWJ and controls measure 1, with fit
+  dropping controls separately), Yi
+  syllables and halfwidth katakana
+  measure 1, Hangul medial vowels measure
+  1. Result: clean — all pins agreed on
+  first run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765 precedent).
+  Suites: 751 default / 788 http green;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 766 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net lands
+  on suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/767 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -170,6 +170,38 @@ mod tests {
     use super::*;
 
     #[test]
+    fn char_width_range_boundaries_pin_net() {
+        // char_width boundary pins (cycle 766): fit/frame
+        // were differentially fuzzed at cycle 666, but the
+        // hand-rolled range table itself had no literal
+        // pins - a table edit silently reflows every frame.
+        // Pinned at both edges of every range plus the
+        // documented quirks (only U+0300..036F combining
+        // is zero-width, controls measure 1 here and are
+        // dropped by fit instead, Yi/halfwidth/ZWJ are 1).
+        let cases: &[(char, usize)] = &[
+            ('a', 1), (' ', 1), ('\n', 1), ('\u{7f}', 1), ('…', 1),
+            ('\u{200d}', 1), ('\u{20d0}', 1), ('\u{fe20}', 1),
+            ('\u{a000}', 1), ('\u{ff61}', 1), ('\u{1160}', 1),
+            ('\u{2ff}', 1), ('\u{300}', 0), ('\u{345}', 0), ('\u{36f}', 0),
+            ('\u{370}', 1),
+            ('\u{10ff}', 1), ('\u{1100}', 2), ('\u{115f}', 2),
+            ('\u{2e7f}', 1), ('\u{2e80}', 2), ('\u{9fff}', 2),
+            ('\u{d7a3}', 2), ('\u{d7a4}', 1),
+            ('\u{f900}', 2), ('\u{faff}', 2), ('\u{fb00}', 1),
+            ('\u{fe6f}', 2), ('\u{fe70}', 1),
+            ('\u{ff00}', 2), ('\u{ff60}', 2),
+            ('\u{ffe0}', 2), ('\u{ffe6}', 2), ('\u{ffe7}', 1),
+            ('\u{1f300}', 2), ('\u{1f600}', 2), ('\u{1faff}', 2),
+            ('\u{1fb00}', 1),
+            ('\u{20000}', 2), ('\u{3fffd}', 2), ('\u{3fffe}', 1),
+        ];
+        for (c, want) in cases {
+            assert_eq!(char_width(*c), *want, "U+{:04X}", *c as u32);
+        }
+    }
+
+    #[test]
     fn tui_fit_frame_differential_fuzz() {
         // TUI differential net (cycle 666): fit() width
         // accounting (wide/combining/control chars, suffix
