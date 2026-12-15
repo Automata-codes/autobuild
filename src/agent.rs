@@ -12951,6 +12951,49 @@ mod tests {
     }
 
     #[test]
+    fn lessons_excerpt_pins() {
+        // Direct pins (cycle 884): excerpt sizing had composed
+        // differential coverage. Semantics: leading BOM
+        // stripped, empty after strip is None, <=6000 chars
+        // pass through (post-dedupe), larger texts keep
+        // 2000 head + 4000 tail with exact elision count.
+        assert_eq!(lessons_excerpt_from_trimmed(""), None);
+        assert_eq!(lessons_excerpt_from_trimmed("\u{feff}"), None);
+        assert_eq!(
+            lessons_excerpt_from_trimmed("\u{feff}hello\n"),
+            Some("hello\n".to_string())
+        );
+        assert_eq!(
+            lessons_excerpt_from_trimmed("plain text"),
+            Some("plain text".to_string())
+        );
+
+        let exact = "x".repeat(6000);
+        assert_eq!(lessons_excerpt_from_trimmed(&exact), Some(exact.clone()));
+
+        let over = "y".repeat(6001);
+        let got = lessons_excerpt_from_trimmed(&over).unwrap();
+        assert_eq!(
+            got,
+            format!(
+                "{}\n…[middle truncated: 1 chars elided]…\n{}",
+                "y".repeat(2000),
+                "y".repeat(4000)
+            )
+        );
+
+        // Dedupe runs before sizing: a folded duplicate brings
+        // an over-cap text back under the cap with no marker.
+        let body = "a".repeat(2995);
+        let text = format!("- [1] {body}\n- [2] {body}\n");
+        assert!(text.chars().count() > 6000);
+        let got = lessons_excerpt_from_trimmed(&text).unwrap();
+        assert!(got.contains("(×2)"), "{got}");
+        assert!(!got.contains("middle truncated"), "{got}");
+        assert!(got.chars().count() <= 6000, "{}", got.chars().count());
+    }
+
+    #[test]
     fn dedup_lesson_lines_pins() {
         // Direct pins (cycle 883): folding semantics had
         // composed differential coverage. Duplicates fold to
