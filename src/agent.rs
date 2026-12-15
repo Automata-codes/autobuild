@@ -9094,6 +9094,121 @@ mod tests {
     }
 
     #[test]
+    fn load_undo_frames_direct_pins() {
+        // Direct pins (cycle 846): the journal loader's
+        // replay rules had composed differential coverage;
+        // here the specific state machine: pop lines discard
+        // pending plus the last frame, a bad base64 payload
+        // poisons (clears) the whole pending frame, cap is
+        // twenty frames oldest-dropped, and an unterminated
+        // trailing frame is dropped.
+        let dir = std::env::temp_dir().join(format!("ab-jrnload-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let journal = undo_journal_path(&dir);
+        let entry = |p: &str, b64: &str| {
+            format!(r#"{{"path":"{p}","exists":true,"data_b64":"{b64}"}}"#)
+        };
+        let frame_end = "{\"frame\":true}\n";
+
+        // Missing journal loads empty.
+        assert!(load_undo_frames(&dir).is_empty());
+
+        // Two plain frames round-trip in order.
+        std::fs::write(
+            &journal,
+            format!(
+                "{}\n{}{}\n{}",
+                entry("a.txt", "aGk="),
+                frame_end,
+                entry("b.txt", "aGk="),
+                frame_end
+            ),
+        )
+        .unwrap();
+        let frames = load_undo_frames(&dir);
+        assert_eq!(frames.len(), 2);
+        assert_eq!(frames[0], vec![("a.txt".to_string(), Some(b"hi".to_vec()))]);
+        assert_eq!(frames[1], vec![("b.txt".to_string(), Some(b"hi".to_vec()))]);
+
+        // Pop discards pending and the last committed frame.
+        std::fs::write(
+            &journal,
+            format!(
+                "{}\n{}{}\n{{\"pop\":true}}\n{}\n{}",
+                entry("a.txt", "aGk="),
+                frame_end,
+                entry("b.txt", "aGk="),
+                entry("c.txt", "aGk="),
+                frame_end
+            ),
+        )
+        .unwrap();
+        let frames = load_undo_frames(&dir);
+        assert_eq!(frames.len(), 1);
+        assert_eq!(frames[0][0].0, "c.txt");
+
+        // Pop with nothing committed is a no-op, not a panic.
+        std::fs::write(&journal, "{\"pop\":true}\n").unwrap();
+        assert!(load_undo_frames(&dir).is_empty());
+
+        // Bad base64 poisons the pending frame only.
+        std::fs::write(
+            &journal,
+            format!(
+                "{}\n{}\n{}\n{}",
+                entry("good.txt", "aGk="),
+                entry("bad.txt", "!!!"),
+                entry("later.txt", "aGk="),
+                frame_end
+            ),
+        )
+        .unwrap();
+        let frames = load_undo_frames(&dir);
+        assert_eq!(frames, vec![vec![("later.txt".to_string(), Some(b"hi".to_vec()))]]);
+
+        // Neither exists spelling also poisons pending.
+        std::fs::write(
+            &journal,
+            format!(
+                "{}\n{{\"path\":\"weird.txt\"}}\n{}\n{}",
+                entry("good.txt", "aGk="),
+                entry("later.txt", "aGk="),
+                frame_end
+            ),
+        )
+        .unwrap();
+        let frames = load_undo_frames(&dir);
+        assert_eq!(frames, vec![vec![("later.txt".to_string(), Some(b"hi".to_vec()))]]);
+
+        // Unterminated trailing frame is dropped.
+        std::fs::write(&journal, format!("{}\n{}", entry("a.txt", "aGk="), entry("b.txt", "aGk="))).unwrap();
+        assert!(load_undo_frames(&dir).is_empty());
+
+        // exists:false records an absence marker.
+        std::fs::write(
+            &journal,
+            format!("{{\"path\":\"gone.txt\",\"exists\":false}}\n{frame_end}"),
+        )
+        .unwrap();
+        assert_eq!(
+            load_undo_frames(&dir),
+            vec![vec![("gone.txt".to_string(), None)]]
+        );
+
+        // Twenty-frame cap drops the oldest.
+        let mut many = String::new();
+        for i in 0..21 {
+            many.push_str(&format!("{}\n{frame_end}", entry(&format!("f{i}.txt"), "aGk=")));
+        }
+        std::fs::write(&journal, many).unwrap();
+        let frames = load_undo_frames(&dir);
+        assert_eq!(frames.len(), 20);
+        assert_eq!(frames[0][0].0, "f1.txt");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn compact_undo_journal_direct_pins() {
         // Direct pins (cycle 845): compaction had only the
         // composed over-cap test. Pinned: missing journal

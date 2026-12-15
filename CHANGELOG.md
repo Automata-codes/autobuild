@@ -20764,6 +20764,35 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/846 projects.
+- Undo journal loader gains direct pin
+  tests (test-only, no production change):
+  replay rules had composed differential
+  coverage; here the specific state
+  machine is pinned - pop lines discard
+  pending plus the last committed frame
+  (no-op when empty), a bad base64 payload
+  or a missing exists spelling poisons
+  (clears) only the pending frame,
+  unterminated trailing frames are
+  dropped, exists:false records an absence
+  marker, and the twenty-frame cap drops
+  the oldest. One compile fix during
+  development (ambiguous empty-vector
+  assertions). Result: green on rerun.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-845
+  precedent). Suites: 808 default / 848
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 846 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/847 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
