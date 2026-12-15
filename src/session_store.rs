@@ -55,24 +55,26 @@ fn session_component_non_regular(path: &std::path::Path) -> bool {
         || parent.map(component_bad).unwrap_or(false)
 }
 
-/// True when the session file's parent directory exists as a
-/// directory but cannot be opened (e.g. mode 000): stat of
+/// True when a directory component of the session path
+/// (.autobuild or sessions/) exists as a directory but
+/// cannot be opened (e.g. mode 000): stat of
 /// the child then fails EACCES, exists() reads false, and
 /// the open-error clause above never fires - the store
-/// would masquerade as empty. A parent that opens fine, or
-/// a missing parent (append creates it), is not blocked; a
-/// child that still opens (ACLs) is not blocked either.
+/// would masquerade as empty. A missing component (append
+/// creates it) or a child that still opens (ACLs) is not
+/// blocked.
 fn session_parent_unreadable(path: &std::path::Path) -> bool {
-    let Some(parent) = path.parent() else {
-        return false;
+    let parent = path.parent();
+    let base = parent.and_then(|p| p.parent());
+    let component_bad = |c: &std::path::Path| {
+        c.symlink_metadata()
+            .map(|m| m.file_type().is_dir())
+            .unwrap_or(false)
+            && std::fs::File::open(c).is_err()
     };
-    let Ok(md) = parent.symlink_metadata() else {
-        return false;
-    };
-    if !md.file_type().is_dir() {
-        return false;
-    }
-    std::fs::File::open(parent).is_err() && std::fs::File::open(path).is_err()
+    (base.map(component_bad).unwrap_or(false)
+        || parent.map(component_bad).unwrap_or(false))
+        && std::fs::File::open(path).is_err()
 }
 
 fn symlink_refused() -> std::io::Error {
@@ -566,6 +568,16 @@ mod tests {
         assert!(store.blocked());
         assert_eq!(store.export_lines(), Err("blocked"));
         std::fs::set_permissions(&sessions, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(!store.blocked());
+
+        // .autobuild/ itself unreadable: same masquerade.
+        let base = dir.join(".autobuild");
+        std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::File::open(&base).is_err() {
+            assert!(session_parent_unreadable(&store.path));
+            assert!(store.blocked());
+        }
+        std::fs::set_permissions(&base, std::fs::Permissions::from_mode(0o755)).unwrap();
         assert!(!store.blocked());
         let _ = std::fs::remove_dir_all(&dir);
     }

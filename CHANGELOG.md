@@ -23706,6 +23706,41 @@
   re-run once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/950 projects.
+- PRODUCTION FIX: the session_parent_unreadable
+  probe now covers the .autobuild base
+  component as well as sessions/. Pre-fix
+  probe: mode 000 on .autobuild made traces
+  exit 0 silent-empty and doctor report
+  sessions=0 entries, because child stat
+  fails EACCES through either component.
+  Fix extends the helper to probe both
+  directory components (open fails on
+  either AND child cannot be opened);
+  missing components and openable children
+  stay unblocked. Post-fix: traces exits 1
+  with the named blocked refusal and doctor
+  reports sessions=blocked, both instant.
+  Unit pins extended (base leg in
+  session_parent_unreadable_pins) plus a
+  unix-gated process pin
+  (unreadable_autobuild_dir_process_surface,
+  root-skipping). Result: clean — pins
+  agreed on first run. Kept as a production
+  fix with regression pins (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-949
+  precedent). Suites: 889 default / 948
+  http green (incl. 1 extended lib test
+  and 1 new cli_subcommands test in both),
+  zero warnings; release http build ok;
+  mock oracles OK then 0/2. Dogfood cycle
+  950 recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): fix lands on unit plus process
+  evidence; dogfood must be re-run once a
+  valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/951 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
