@@ -22469,6 +22469,33 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/909 projects.
+- Flag spelling edges gain process-level
+  pin tests (test-only, no production
+  change): boolean flags reject =value as
+  unknown flags (only value flags split on
+  equals), repeated value flags are last-
+  wins, and an unknown single-dash token
+  is an unknown-flag error rather than a
+  prompt. New subprocess test pins
+  --yes=true and --allow-shell=x refusals,
+  -x refusal, and --model/--provider repeat
+  last-wins on the doctor line, verified
+  manually against the release binary
+  first. Result: clean — pin agreed on
+  first run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-908 precedent). Suites: 862 default
+  / 905 http green (incl. 1 new
+  cli_subcommands test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 909
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/910 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

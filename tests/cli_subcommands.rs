@@ -515,6 +515,39 @@ fn flag_equals_and_clamp_process_surface() {
 }
 
 #[test]
+fn flag_spelling_edges_process_surface() {
+    // Flag spelling edges (cycle 909): boolean flags do not
+    // accept =value (only value flags split on '='); repeated
+    // value flags are last-wins; an unknown single-dash token
+    // is an unknown-flag error, not a prompt. Verified
+    // manually against the release binary first.
+    let dir = temp_workspace("flagedge");
+    for (args, want) in [
+        (&["--yes=true", "doctor"][..], "unknown flag: --yes=true"),
+        (&["--allow-shell=x", "doctor"][..], "unknown flag: --allow-shell=x"),
+        (&["-x"][..], "unknown flag: -x"),
+    ] {
+        let (code, stdout, stderr) = run_bin(args, &dir);
+        assert_eq!(code, 2, "{args:?} stdout: {stdout} stderr: {stderr}");
+        assert!(stdout.is_empty(), "{args:?} stdout: {stdout}");
+        assert!(stderr.contains(want), "{args:?} stderr: {stderr}");
+    }
+    for (args, want) in [
+        (&["--model", "a", "--model", "b", "doctor"][..], "model=b"),
+        (
+            &["--provider", "http", "--provider", "mock", "doctor"][..],
+            "provider=mock",
+        ),
+    ] {
+        let (code, stdout, stderr) = run_bin(args, &dir);
+        assert_eq!(code, 0, "{args:?} stderr: {stderr}");
+        assert!(stdout.contains(want), "{args:?} stdout: {stdout}");
+        assert!(stderr.is_empty(), "{args:?} stderr: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
