@@ -24546,6 +24546,36 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/977 projects.
+- Recorder unknown-argv fallthrough gains a
+  process-level pin test (test-only, no
+  production change): the recorder has no
+  argparse surface, so --help, --bogus, and
+  a bare positional all fall through to the
+  regenerate path at exit 0 writing the
+  markdown from stored records. Cycles
+  951/971 pinned recorder subprocess
+  refusals and valid flows; the unknown-
+  argv characterization assembled through
+  the real interpreter was unpinned. New
+  subprocess test pins all three argv
+  shapes against a seeded store, probed
+  manually first (each exit 0 with wrote
+  docs/DOGFOOD.md; with a corrupt store the
+  same argv refuses at load first, exit 1).
+  Result: clean — pin agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-976
+  precedent). Suites: bench 414 tests green
+  across six modules (incl. 1 new unknown-
+  argv subprocess test); mock oracles OK
+  then 0/2. Dogfood cycle 977 recorded as
+  FAIL on infrastructure again (expired key,
+  401 before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/978 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

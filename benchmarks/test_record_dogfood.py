@@ -847,6 +847,19 @@ class RecorderSubprocessPinTests(unittest.TestCase):
             self.assertEqual(self.json_path.read_bytes(), before)
             self.assertFalse(self.md_path.exists())
 
+    def test_bare_run_ignores_unknown_argv_subprocess(self):
+        # Unknown argv falls through to regenerate (cycle
+        # 977): the recorder has no --help/argparse surface;
+        # any argv that is not --add regenerates the
+        # markdown from the stored records at exit 0.
+        # Verified manually first in a temp layout.
+        self.seed_store([valid_record()])
+        for argv in [("--help",), ("--bogus",), ("extra-positional",)]:
+            proc = self.run_script(*argv)
+            self.assertEqual(proc.returncode, 0, (argv, proc.stdout, proc.stderr))
+            self.assertIn("wrote docs/DOGFOOD.md (1 records)", proc.stdout)
+            self.assertTrue(self.md_path.exists())
+
     def test_bom_and_invalid_utf8_store_refuse_exit1(self):
         # BOM / invalid-UTF8 store (cycle 971): load()
         # decodes strict utf-8, so a BOM-prefixed store
