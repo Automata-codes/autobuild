@@ -20,6 +20,7 @@ pub mod cli;
 pub mod config;
 pub mod diff;
 pub mod json;
+pub mod logo_art;
 pub mod mcp_client;
 pub mod mcp;
 pub mod provider;

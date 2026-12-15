@@ -3663,7 +3663,7 @@ fn interactive_info_commands_process_surface() {
     assert_eq!(code, 0, "stderr: {stderr}");
     assert!(stdout.contains("provider=mock (mock)"), "{stdout}");
     assert!(stdout.contains("model="), "{stdout}");
-    assert!(stdout.contains("Automata gray system:"), "{stdout}");
+    assert!(stdout.contains("Automata navy/amber system:"), "{stdout}");
     assert!(stdout.contains("Conversation cleared from memory and disk."), "{stdout}");
     assert!(stdout.contains("undo: nothing to undo"), "{stdout}");
     assert!(!stdout.contains("Draft plan"), "{stdout}");

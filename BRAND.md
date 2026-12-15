@@ -6,11 +6,15 @@ everywhere: Autobuild.
 
 ## Mark
 
-Original gear-robot, drawn for Autobuild (`assets/logo.svg`, `assets/icon.svg`):
-a 10-tooth steel gear in the Automata metal gradient (`#f2f4f7 → #767b85`),
-dark face, code-chevrons `</>` as the brow, the family smile, and Automata's
-single red antenna light `#c43b3b`. It works at 16 px as a favicon glyph and
-as the 1024 px rounded-square icon on `#0c0e10`.
+Gold gear-robot, drawn for Autobuild (`branding/logo.png` at 1024 px,
+`branding/icon-64.png`, vector twin `assets/logo.svg`/`assets/icon.svg`):
+a 10-tooth amber gear (`#f0a22e`) glowing on deep navy (`#0a0d18`), a silver
+robot head with an amber antenna light (`#f7b733`), and a black face screen
+carrying the amber terminal prompt `>_` — the product in one glyph. In the
+terminal the splash renders this exact asset (`scripts/render_logo.py` →
+`src/logo_art.rs`): truecolor half-blocks where supported, braille dots
+otherwise, plain wordmark in pipes. It works at 16 px as a favicon glyph and
+as the 1024 px rounded-square icon.
 
 It deliberately does **not** resemble any upstream coding-agent mark: no
 upstream logo, shape, colour-pair or letterform trick is reused.
@@ -19,16 +23,17 @@ upstream logo, shape, colour-pair or letterform trick is reused.
 
 | Role | Hex | Use |
 | --- | --- | --- |
-| bg | `#0c0e10` | app background |
-| bg-elev / bg-card | `#141619` / `#181b1f` | panels, cards |
-| border | `#262a30` | hairlines |
+| bg | `#0a0d18` | app background (matches the mark's navy) |
+| bg-elev / bg-card | `#111524` / `#171c2e` | panels, cards |
+| border | `#232a42` | hairlines |
 | text / text-dim | `#eceef1` / `#9ba1ab` | primary / secondary |
-| accent | `#c9ced6` | steel accent, buttons |
+| accent | `#c9ced6` | silver robot steel, buttons |
 | ok / warn / err | `#46a866` / `#d0a92b` / `#cf4a43` | status only |
-| antenna-red | `#c43b3b` | the one warm note — logo dot, alerts |
+| gear-amber | `#f0a22e` | the one warm note — gear ring, splash rule |
+| antenna-amber | `#f7b733` | antenna light in the mark |
 
-Steel-gray first, colour only when it means something. That restraint is
-what reads "pro" next to louder tools.
+Navy and silver first, amber only when it means something. That restraint
+is what reads "pro" next to louder tools.
 
 ## Voice
 

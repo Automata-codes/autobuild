@@ -1,18 +1,18 @@
 //! Automata brand theme for the terminal.
 //!
-//! Palette is taken from the Automata product family (the `auta` control
-//! plane): a restrained steel-gray system on near-black, with a single red
-//! antenna accent. This module is the single source of truth in Rust;
+//! Palette is taken from the Autobuild mark (`branding/logo.png`): deep
+//! navy backgrounds, the silver robot steel, and the gear's amber as the
+//! single warm accent. This module is the single source of truth in Rust;
 //! `branding/tokens.json` mirrors it for web/docs use.
 
 pub const VERSION: &str = "0.3.0";
 
-pub const BG: &str = "#0c0e10";
-pub const BG_ELEV: &str = "#141619";
-pub const BG_CARD: &str = "#181b1f";
-pub const BG_HOVER: &str = "#20242a";
-pub const BORDER: &str = "#262a30";
-pub const BORDER_STRONG: &str = "#363b43";
+pub const BG: &str = "#0a0d18";
+pub const BG_ELEV: &str = "#111524";
+pub const BG_CARD: &str = "#171c2e";
+pub const BG_HOVER: &str = "#20273d";
+pub const BORDER: &str = "#232a42";
+pub const BORDER_STRONG: &str = "#37415f";
 pub const TEXT: &str = "#eceef1";
 pub const TEXT_DIM: &str = "#9ba1ab";
 pub const TEXT_FAINT: &str = "#666c76";
@@ -22,12 +22,17 @@ pub const ACCENT_INK: &str = "#111317";
 pub const OK: &str = "#46a866";
 pub const WARN: &str = "#d0a92b";
 pub const ERR: &str = "#cf4a43";
-/// The one warm note in the system: the gear-robot's antenna light.
-pub const ANTENNA_RED: &str = "#c43b3b";
+/// The gear amber: the one warm note in the system, sampled from
+/// the brand mark's gear ring.
+pub const GEAR_AMBER: &str = "#f0a22e";
+/// The robot's antenna light, in the mark's glowing amber.
+pub const ANTENNA_AMBER: &str = "#f7b733";
+/// Background baked into `branding/logo.png` (matches BG).
+pub const LOGO_BG: &str = "#0a0d18";
 
 /// Every brand token by role — the Rust mirror of `branding/tokens.json`.
 /// Future TUI surfaces (and tests) consume the palette through here.
-pub fn palette() -> [(&'static str, &'static str); 16] {
+pub fn palette() -> [(&'static str, &'static str); 18] {
     [
         ("bg", BG),
         ("bg-elev", BG_ELEV),
@@ -44,7 +49,9 @@ pub fn palette() -> [(&'static str, &'static str); 16] {
         ("ok", OK),
         ("warn", WARN),
         ("err", ERR),
-        ("antenna-red", ANTENNA_RED),
+        ("gear-amber", GEAR_AMBER),
+        ("antenna-amber", ANTENNA_AMBER),
+        ("logo-bg", LOGO_BG),
     ]
 }
 
@@ -95,45 +102,90 @@ pub fn paint(hex: &str, s: &str) -> String {
     }
 }
 
-/// Terminal splash: the Autobuild gear-robot in ASCII.
-/// Gear ring on top, smiling face, red antenna dot (rendered as `*`).
-pub const SPLASH: &str = r"
-        . - ~ * ~ - .
-      /   \ | | | /   \
-     |  .------------.  |
-     | |  o        o  | |
-     | |      __      | |
-  ---| |     |  |     | |---
-     | |     \__/     | |
-     |  '------------'  |
-      \   / | | | \   /
-        ' - ~   ~ - '
-";
+/// Truecolor capability predicate (pure, testable): COLORTERM or
+/// TERM_PROGRAM naming a truecolor terminal, a truecolor TERM, or
+/// xterm-256color (xterm.js / GNOME / most modern terminals render
+/// 24-bit sequences even under that TERM name).
+fn truecolor_enabled(
+    colorterm: Option<&str>,
+    term_program: Option<&str>,
+    term: Option<&str>,
+) -> bool {
+    let has = |v: Option<&str>, words: &[&str]| {
+        v.map(|s| {
+            let s = s.trim().to_ascii_lowercase();
+            words.iter().any(|w| s.contains(w))
+        })
+        .unwrap_or(false)
+    };
+    has(colorterm, &["truecolor", "24bit"])
+        || has(
+            term_program,
+            &["iterm", "wezterm", "vscode", "ghostty", "kitty", "alacritty"],
+        )
+        || has(
+            term,
+            &["kitty", "wezterm", "ghostty", "alacritty", "24bit", "truecolor"],
+        )
+        || term.map(|t| t.trim() == "xterm-256color").unwrap_or(false)
+}
 
+pub fn truecolor() -> bool {
+    truecolor_enabled(
+        std::env::var("COLORTERM").ok().as_deref(),
+        std::env::var("TERM_PROGRAM").ok().as_deref(),
+        std::env::var("TERM").ok().as_deref(),
+    )
+}
+
+fn paint_if(on: bool, hex: &str, s: &str) -> String {
+    if on {
+        fg(hex, s)
+    } else {
+        s.to_string()
+    }
+}
+
+/// Terminal splash: the Autobuild mark rendered from
+/// `branding/logo.png` (see `crate::logo_art`). Tiers degrade
+/// gracefully — truecolor half-blocks, then monochrome braille,
+/// then the plain wordmark for pipes/logs.
 pub fn splash() -> String {
+    let color = use_color();
+    splash_render(color, color && truecolor())
+}
+
+fn splash_render(color: bool, truecolor: bool) -> String {
     let mut out = String::new();
-    out.push_str(&paint(ACCENT_STRONG, "  AUTOBUILD"));
-    out.push_str(&paint(
+    let mut art_width = 0usize;
+    if truecolor {
+        out.push_str(crate::logo_art::LOGO_ART);
+        out.push('\n');
+        art_width = 46;
+    } else if color {
+        for line in crate::logo_art::LOGO_BRAILLE.lines() {
+            out.push_str(&paint_if(true, ACCENT, line));
+            out.push('\n');
+        }
+        art_width = 23;
+    }
+    if art_width > 0 {
+        // Amber rule under the mark, sized to the art.
+        out.push_str(&paint_if(color, GEAR_AMBER, &"─".repeat(art_width)));
+        out.push('\n');
+    }
+    let indent = if art_width > 0 { "   " } else { "  " };
+    out.push_str(&paint_if(color, ACCENT_STRONG, &format!("{indent}AUTOBUILD")));
+    out.push_str(&paint_if(
+        color,
         TEXT_DIM,
         &format!("  by Automata  ·  autocodes {VERSION}"),
     ));
     out.push('\n');
-    // Antenna dot in brand red, rest of the mark in steel gray.
-    let art = SPLASH.replace("* ~", "* ~").replace(". -", ". -");
-    for line in art.lines() {
-        if line.contains('*') {
-            let (a, b) = line.split_once('*').unwrap_or((line, ""));
-            out.push_str(&paint(ACCENT, a));
-            out.push_str(&paint(ANTENNA_RED, "*"));
-            out.push_str(&paint(ACCENT, b));
-        } else {
-            out.push_str(&paint(ACCENT, line));
-        }
-        out.push('\n');
-    }
-    out.push_str(&paint(
+    out.push_str(&paint_if(
+        color,
         TEXT_DIM,
-        "  A professional coding agent in your terminal. Type /help for commands.\n",
+        &format!("{indent}A professional coding agent in your terminal. Type /help for commands.\n"),
     ));
     out
 }
@@ -261,14 +313,14 @@ mod tests {
                 }
             }
         }
-        // Palette: 16 unique roles, every value valid hex,
+        // Palette: 18 unique roles, every value valid hex,
         // constants mirrored by role.
         let pal = palette();
-        assert_eq!(pal.len(), 16);
+        assert_eq!(pal.len(), 18);
         let mut roles: Vec<&str> = pal.iter().map(|(r, _)| *r).collect();
         roles.sort();
         roles.dedup();
-        assert_eq!(roles.len(), 16, "duplicate palette roles");
+        assert_eq!(roles.len(), 18, "duplicate palette roles");
         for (_, v) in pal {
             assert!(hex_to_rgb(v).is_some(), "palette value invalid: {v}");
             assert!(v.starts_with('#') && v.len() == 7 && v == v.to_ascii_lowercase());
@@ -281,50 +333,69 @@ mod tests {
             ("text-dim", TEXT_DIM), ("text-faint", TEXT_FAINT),
             ("accent", ACCENT), ("accent-strong", ACCENT_STRONG),
             ("accent-ink", ACCENT_INK), ("ok", OK), ("warn", WARN),
-            ("err", ERR), ("antenna-red", ANTENNA_RED),
+            ("err", ERR), ("gear-amber", GEAR_AMBER),
+            ("antenna-amber", ANTENNA_AMBER), ("logo-bg", LOGO_BG),
         ] {
             assert_eq!(by_role.get(role), Some(&konst), "role {role}");
         }
-        // Splash: stripping ANSI escapes reconstructs every
-        // non-empty art line verbatim.
-        let raw = splash();
-        let mut stripped = String::new();
-        let mut chars = raw.chars().peekable();
-        while let Some(c) = chars.next() {
-            if c == '\x1b' {
-                if chars.peek() == Some(&'[') {
-                    chars.next();
-                    for c2 in chars.by_ref() {
-                        if c2 == 'm' {
-                            break;
+        // Splash tiers: stripping ANSI escapes always leaves the
+        // wordmark; the truecolor tier carries half-block art and
+        // the color tier carries braille dots; the plain tier is
+        // escape-free (pipes/logs stay clean).
+        fn strip_ansi(raw: &str) -> String {
+            let mut stripped = String::new();
+            let mut chars = raw.chars().peekable();
+            while let Some(c) = chars.next() {
+                if c == '\x1b' {
+                    if chars.peek() == Some(&'[') {
+                        chars.next();
+                        for c2 in chars.by_ref() {
+                            if c2 == 'm' {
+                                break;
+                            }
                         }
                     }
+                } else {
+                    stripped.push(c);
                 }
-            } else {
-                stripped.push(c);
+            }
+            stripped
+        }
+        for (color, truecolor) in [(false, false), (true, false), (true, true)] {
+            let raw = splash_render(color, truecolor);
+            let stripped = strip_ansi(&raw);
+            assert!(stripped.contains("AUTOBUILD"), "{stripped}");
+            assert!(stripped.contains("Automata"), "{stripped}");
+            if truecolor {
+                assert!(stripped.contains('▀'), "half-block art lost");
+            }
+            if color && !truecolor {
+                assert!(
+                    stripped.chars().any(|c| ('\u{2800}'..='\u{28ff}').contains(&c)),
+                    "braille art lost"
+                );
+            }
+            if !color {
+                assert!(!raw.contains('\x1b'), "plain tier must not emit escapes");
+                assert!(!stripped.contains('▀'), "plain tier must not emit art");
             }
         }
-        for line in SPLASH.lines() {
-            if !line.trim().is_empty() {
-                assert!(stripped.contains(line), "splash line lost: {line:?}");
-            }
-        }
-        assert!(stripped.contains("AUTOBUILD"));
-        assert!(stripped.contains("Automata"));
     }
 
     #[test]
     fn palette_matches_automata_system() {
-        assert_eq!(BG, "#0c0e10");
-        assert_eq!(BG_CARD, "#181b1f");
+        assert_eq!(BG, "#0a0d18");
+        assert_eq!(BG_CARD, "#171c2e");
         assert_eq!(TEXT, "#eceef1");
         assert_eq!(ACCENT, "#c9ced6");
-        assert_eq!(ANTENNA_RED, "#c43b3b");
+        assert_eq!(GEAR_AMBER, "#f0a22e");
+        assert_eq!(ANTENNA_AMBER, "#f7b733");
+        assert_eq!(LOGO_BG, "#0a0d18");
     }
 
     #[test]
     fn hex_parsing() {
-        assert_eq!(hex_to_rgb("#0c0e10"), Some((12, 14, 16)));
+        assert_eq!(hex_to_rgb("#0a0d18"), Some((10, 13, 24)));
         assert_eq!(hex_to_rgb("nope"), None);
         assert_eq!(hex_to_rgb("#abc"), None);
         // 6-byte strings with multibyte chars spanning a slice
@@ -377,5 +448,27 @@ mod tests {
         let s = splash();
         assert!(s.contains("AUTOBUILD"));
         assert!(s.contains("Automata"));
+    }
+
+    #[test]
+    fn truecolor_capability_matrix() {
+        // Explicit truecolor signals win.
+        assert!(truecolor_enabled(Some("truecolor"), None, None));
+        assert!(truecolor_enabled(Some("24bit"), None, None));
+        assert!(truecolor_enabled(None, Some("iTerm.app"), None));
+        assert!(truecolor_enabled(None, Some("vscode"), None));
+        // Known truecolor TERM families.
+        assert!(truecolor_enabled(None, None, Some("xterm-kitty")));
+        assert!(truecolor_enabled(None, None, Some("wezterm")));
+        assert!(truecolor_enabled(None, None, Some("xterm-ghostty")));
+        // Web terminals (ttyd/xterm.js) report xterm-256color and
+        // render 24-bit sequences.
+        assert!(truecolor_enabled(None, None, Some("xterm-256color")));
+        // Plain/dumb/unknown terms stay on the braille/plain tiers.
+        assert!(!truecolor_enabled(None, None, Some("xterm")));
+        assert!(!truecolor_enabled(None, None, Some("screen")));
+        assert!(!truecolor_enabled(None, None, Some("dumb")));
+        assert!(!truecolor_enabled(None, None, None));
+        assert!(!truecolor_enabled(Some(""), Some(""), Some("")));
     }
 }

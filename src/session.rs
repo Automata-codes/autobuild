@@ -758,7 +758,7 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                 }
             }
             "/theme" => {
-                if writeln!(out, "  Automata gray system:").is_err() {
+                if writeln!(out, "  Automata navy/amber system:").is_err() {
                     return;
                 }
                 for (role, hex) in theme::palette() {
@@ -2227,7 +2227,7 @@ mod tests {
         assert_eq!(std::fs::read_to_string(base.join("a.txt")).unwrap(), "old-a\n");
         // /theme lists the palette header and a role row.
         let text = run_input_tui(&base, b"/theme\n/exit\n", false);
-        assert!(text.contains("Automata gray system:"), "{text}");
+        assert!(text.contains("Automata navy/amber system:"), "{text}");
         assert!(text.contains("accent"), "{text}");
         // TUI splash frame with status bar.
         let text = run_input_tui(&base, b"/exit\n", true);
@@ -4005,7 +4005,7 @@ mod tests {
             ("/exitx", "Did you mean /exit?", "takes no arguments"),
             ("/zzzzzz", "Unknown command. Try /help", "Did you mean"),
             ("/usage", "usage: 0 turn(s)", "Unknown command"),
-            ("/theme", "Automata gray system:", "Unknown command"),
+            ("/theme", "Automata navy/amber system:", "Unknown command"),
             ("/tools", "list [path]", "Unknown command"),
             ("/doctor", "api key:", "Unknown command"),
             ("/clear", "Conversation cleared from memory and disk.", "Unknown command"),
