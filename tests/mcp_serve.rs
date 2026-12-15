@@ -174,6 +174,80 @@ fn mcp_serve_cursor_and_call_arguments_process_surface() {
     assert!(lines[1].contains("\"result\""), "{}", lines[1]);
 }
 
+fn run_serve_keep(input: &[u8]) -> (String, String, bool, std::path::PathBuf) {
+    // Like run_serve but keeps the workspace dir so the
+    // caller can assert on filesystem side effects (cycle
+    // 827 denial pin). Caller removes the dir.
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1000);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "ab-mcpserve-keep-{}-{n}",
+        std::process::id()
+    ));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_autobuild"));
+    cmd.arg("mcp-serve")
+        .current_dir(&dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .env_remove("AUTOBUILD_MCP_TRACE")
+        .env_remove("AUTOBUILD_API_KEY");
+    let mut child = cmd.spawn().expect("spawn autobuild mcp-serve");
+    {
+        let mut stdin = child.stdin.take().expect("stdin");
+        stdin.write_all(input).expect("write requests");
+    }
+    let mut status = None;
+    for _ in 0..500 {
+        match child.try_wait().expect("try_wait") {
+            Some(s) => {
+                status = Some(s);
+                break;
+            }
+            None => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
+    let status = status.unwrap_or_else(|| {
+        let _ = child.kill();
+        panic!("mcp-serve did not exit on stdin EOF within 10s");
+    });
+    let output = child.wait_with_output().expect("wait_with_output");
+    (
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+        status.success(),
+        dir,
+    )
+}
+
+#[test]
+fn mcp_serve_write_and_shell_denied_process_surface() {
+    // Approval gating at the process level (cycle 827):
+    // with no auto_approve/allow_shell config, a write call
+    // is denied naming the gate and creates no file, and a
+    // shell call is denied naming its gate. In-process
+    // pins live at cycle 692; the stdio wiring through
+    // the real binary was unpinned.
+    let input = concat!(
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"autobuild_write\",\"arguments\":{\"path\":\"note.txt\",\"content\":\"hi\"}}}\n",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"autobuild_run\",\"arguments\":{\"command\":\"echo hi\"}}}\n",
+    );
+    let (stdout, stderr, ok, dir) = run_serve_keep(input.as_bytes());
+    assert!(ok, "exit status not success; stderr: {stderr}");
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 2, "stdout: {stdout}");
+    assert!(
+        lines[0].contains("denied: write requires approval"),
+        "{}",
+        lines[0]
+    );
+    assert!(lines[1].contains("allow_shell"), "{}", lines[1]);
+    assert!(!dir.join("note.txt").exists(), "denied write created a file");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
 #[test]
 fn mcp_serve_trace_env_adds_stderr_only() {
     let (stdout, stderr, ok) = run_serve(SESSION.as_bytes(), true);

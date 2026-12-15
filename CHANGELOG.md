@@ -20225,6 +20225,33 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/827 projects.
+- MCP approval gating gains a process-level
+  pin test (test-only, no production
+  change): write/append/edit/shell denials
+  without operator config were pinned in-
+  process at cycle 692, but the stdio
+  wiring through the real serve binary was
+  unpinned. Pinned by spawning the binary:
+  a write call is denied naming the
+  approval gate and creates no file in the
+  spawn workspace (filesystem side effect
+  asserted), and a shell call is denied
+  naming its gate. Result: clean — all
+  pins agreed on first run in both feature
+  sets. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-826 precedent). Suites: 791 default
+  / 828 http green (incl. 1 new process
+  test in both), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 827 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/828 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
