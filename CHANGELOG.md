@@ -24206,6 +24206,35 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/966 projects.
+- run_official dataset-shape refusals gain
+  process-level pin tests (test-only, no
+  production change): the real interpreter
+  invocation cells - empty instances list,
+  invalid JSON, and a non-list document
+  each refuse by name at exit 1 before any
+  instance work, writing no output file.
+  Cycle 965 pinned missing-dataset and
+  invalid-choice refusals; the shape
+  refusals assembled through the binary
+  were unpinned. New subprocess test pins
+  all three shapes with hermetic --data
+  paths, probed manually first in a temp
+  dir (all exit 1 with the named refusals,
+  no output file). Result: clean — pins
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-965 precedent).
+  Suites: bench 401 tests green across six
+  modules (incl. 1 new dataset-shape
+  subprocess test); mock oracles OK then
+  0/2. Dogfood cycle 966 recorded as FAIL
+  on infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/967 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

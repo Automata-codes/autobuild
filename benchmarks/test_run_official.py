@@ -2853,6 +2853,30 @@ class RunOfficialSubprocessPinTests(unittest.TestCase):
             self.assertIn(missing, proc.stderr)
             self.assertEqual(proc.stdout, "")
 
+    def test_dataset_shape_refusals_subprocess(self):
+        # Dataset shape refusals (cycle 966): an empty
+        # instances list, invalid JSON, and a non-list
+        # document each refuse by name at exit 1 before any
+        # instance work, writing no output file. Verified
+        # manually first in a temp dir.
+        import tempfile
+
+        cases = [
+            ("[]", "no instances in data file"),
+            ("{bad", "invalid JSON"),
+            ('{"instances": []}', "expected a JSON list of instances"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, (body, want) in enumerate(cases):
+                data = Path(tmp) / f"data{i}.json"
+                data.write_text(body, encoding="utf-8")
+                out = Path(tmp) / f"out{i}.json"
+                proc = self.run_script("--data", str(data), "--out", str(out))
+                self.assertEqual(proc.returncode, 1, (body, proc.stdout, proc.stderr))
+                self.assertIn(want, proc.stderr)
+                self.assertEqual(proc.stdout, "")
+                self.assertFalse(out.exists())
+
     def test_invalid_agent_choice_exit2(self):
         proc = self.run_script("--agent", "bogus")
         self.assertEqual(proc.returncode, 2, (proc.stdout, proc.stderr))
