@@ -1222,6 +1222,58 @@ class JobsTests(unittest.TestCase):
         self.assertEqual([r["task"] for r in data["results"]],
                          ["fix-average"])
 
+    def test_runner_exception_record_shape_and_summary(self):
+        # Runner-exception record shape pins (cycle 798):
+        # the synthetic failure record is exact (zeroed
+        # metrics, agent_exit None, runner-exception checker
+        # text) and flows through build_summary with the
+        # usual rounding (pass_rate 3dp, means 1dp).
+        import contextlib
+        import io
+        from unittest import mock
+
+        def fake_run_task(tid, args):
+            if tid == "add-slugify":
+                raise FileNotFoundError("missing binary")
+            return {
+                "task": tid, "pass": True, "seconds": 0.0,
+                "tool_calls": 1, "prompt_tokens": 1,
+                "completion_tokens": 1, "cost_usd": 0.0,
+                "tool_errors": 0, "checker": "",
+                "agent_tail": "", "workspace": "",
+            }
+
+        with mock.patch.object(run_bench, "run_task", fake_run_task):
+            with mock.patch.object(run_bench.sys, "argv", self._argv()):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc = run_bench.main()
+        self.assertEqual(rc, 0)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        bad = data["results"][1]
+        self.assertEqual(bad, {
+            "task": "add-slugify",
+            "pass": False,
+            "seconds": 0.0,
+            "tool_calls": 0,
+            "prompt_tokens": 0,
+            "completion_tokens": 0,
+            "cost_usd": 0.0,
+            "tool_errors": 0,
+            "agent_exit": None,
+            "checker": "runner exception: FileNotFoundError: missing binary",
+            "agent_tail": "",
+            "workspace": "",
+        })
+        self.assertEqual(data["passed"], 2)
+        self.assertEqual(data["total"], 3)
+        self.assertEqual(data["pass_rate"], 0.667)
+        self.assertEqual(data["mean_seconds"], 0.0)
+        self.assertEqual(data["mean_tool_calls"], 0.7)
+        self.assertEqual(data["total_tokens"], 4)
+        self.assertEqual(data["total_tool_errors"], 0)
+        self.assertEqual(data["reasoning_dropped_runs"], 0)
+        self.assertEqual(data["total_cost_usd"], 0.0)
+
     def test_jobs_parallel_keyboard_interrupt_persists_completed(self):
         # Parallel interrupt pin (cycle 796): with --jobs 2,
         # a KeyboardInterrupt surfacing from a worker takes

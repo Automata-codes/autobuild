@@ -19352,6 +19352,31 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/798 projects.
+- Runner-exception record shape and local
+  summary aggregation gain pin tests
+  (benchmarks test-only, no production
+  change): the local runner isolation
+  behavior was pinned at cycle 797, but
+  not the exact synthetic record shape or
+  the summary field arithmetic over a
+  mixed cohort. Pinned: the exception
+  record equals the exact zeroed dict
+  (runner-exception checker text with the
+  exception type name, agent_exit None,
+  zeroed metrics), and the summary over
+  the mixed cohort reports passed 2 of 3,
+  pass_rate 0.667 (3dp), mean_seconds 0.0,
+  mean_tool_calls 0.7 (1dp rounding of
+  2/3), total_tokens 4, and zeroed error/
+  cost/dropped totals. Bench suites: 358
+  tests OK across six modules (was 357);
+  mock oracles OK then 0/2. Dogfood cycle
+  798 recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/799 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
