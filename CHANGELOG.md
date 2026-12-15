@@ -24487,6 +24487,35 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/975 projects.
+- run_bench nested --out parent creation
+  gains a process-level pin test (test-only,
+  no production change): a normal mock run
+  with --out under nonexistent directories
+  creates the parents on demand and writes
+  the results file there at exit 0 with the
+  expected single failing record. Cycles
+  955-974 pinned assembled run/regrade/
+  oracle subprocess shapes with pre-created
+  output parents; the on-demand parent
+  creation in the normal-run write path was
+  unpinned. New subprocess test pins the
+  shape in a copied layout, probed manually
+  first (exit 0, results file written under
+  deep/deeper with the fix-average record).
+  Result: clean — pin agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-974
+  precedent). Suites: bench 412 tests green
+  across six modules (incl. 1 new nested-out
+  subprocess test); mock oracles OK then
+  0/2. Dogfood cycle 975 recorded as FAIL
+  on infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/976 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -977,6 +977,34 @@ class MockRunSubprocessPinTests(unittest.TestCase):
         self.assertEqual(proc.stdout, "")
 
 
+    def test_mock_run_nested_out_subprocess(self):
+        # Nested --out parents (cycle 975): a normal mock
+        # run with --out under nonexistent directories
+        # creates the parents on demand and writes the
+        # results file there at exit 0. Verified manually
+        # first in a temp layout.
+        import subprocess
+        import tempfile
+
+        tmp = Path(tempfile.mkdtemp(prefix="runbench-nested-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bench, binary = self._layout(tmp)
+        out = tmp / "deep" / "deeper" / "out.json"
+        self.assertFalse(out.parent.exists())
+        proc = subprocess.run(
+            [sys.executable, str(bench / "run_bench.py"),
+             "--provider", "mock", "--binary", str(binary),
+             "--tasks", "fix-average", "--out", str(out)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        self.assertTrue(out.exists())
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(len(data["results"]), 1)
+        self.assertEqual(data["results"][0]["task"], "fix-average")
+        self.assertIs(data["results"][0]["pass"], False)
+
+
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
     (cycle 769): run_bench.parse_perf and
