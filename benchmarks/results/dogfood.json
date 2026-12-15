@@ -11988,6 +11988,21 @@
       "cost_usd": 0,
       "commit": "e64aa09",
       "features": "Remaining REPL info arms gain process-level pin tests (test-only, no production change): /tools syntax generation, /usage accumulation and interactive /traces export were pinned in-process at cycles 743-748/386, but the stdin-lock wiring through the real binary was unpinned (and the --traces subcommand pin at cycle 782 covers only the flag path). Pinned by spawning the binary with piped stdin: /tools prints the generated syntax line, /usage on a fresh session reports 0 turn(s), and /traces in a resumed session exports the stored turn lines verbatim (including the stored draft text) without running a new turn. One test-oracle correction during development (the export legitimately contains the stored draft text). Suites green: 787 default / 824 http (incl. 1 new process test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 824,
+      "date": "2026-12-12",
+      "project": "Squarefree counting CLI squarefree.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (squarefree numbers below 50 listed independently: 1, 2, 3, 5, 6, 7, 10, 11, 13, 14; counts 7 at 10, 61 at 100, 608 at 1000)",
+      "result": "fail",
+      "perf_ms": 49,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "a15515c",
+      "features": "MCP malformed-input arms gain process-level pin tests plus a test-harness isolation fix (test-only, no production change): non-JSON, invalid-UTF8 and over-cap lines earning -32700 responses with resync were pinned in-process at cycles 690/779, but the stdin wiring through the real mcp-serve binary was unpinned. The new test exposed a real harness bug: run_serve used a pid-only temp dir shared by parallel test threads in one process, so concurrent spawns collided (default-features run failed once, http passed by luck); fixed with a per-call atomic sequence suffix. Pinned: each malformed shape earns exactly one -32700 line and the following valid ping is still answered. Suites green after the fix: 788 default / 825 http (incl. 1 new process test in both); zero warnings; release http build ok; mock oracles OK then 0/2 (run pre-fix). Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

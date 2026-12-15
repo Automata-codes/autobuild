@@ -12,7 +12,14 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 fn run_serve(input: &[u8], trace: bool) -> (String, String, bool) {
-    let dir = std::env::temp_dir().join(format!("ab-mcpserve-{}", std::process::id()));
+    // Unique per call: tests in this binary run in
+    // parallel threads of one process (cycle 824 fix).
+    static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+    let n = SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    let dir = std::env::temp_dir().join(format!(
+        "ab-mcpserve-{}-{n}",
+        std::process::id()
+    ));
     let _ = std::fs::remove_dir_all(&dir);
     std::fs::create_dir_all(&dir).unwrap();
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_autobuild"));
@@ -75,6 +82,46 @@ fn mcp_serve_process_answers_in_order_and_exits_on_eof() {
     assert!(lines[2].contains("\"id\":3"), "{}", lines[2]);
     assert!(lines[2].contains("autobuild_list"), "{}", lines[2]);
     assert!(stderr.is_empty(), "untraced stderr must be empty: {stderr}");
+}
+
+#[test]
+fn mcp_serve_parse_and_oversize_errors_process_surface() {
+    // Malformed-input arms at the process level (cycle
+    // 824): a non-JSON line and an invalid-UTF8 line each
+    // earn a -32700 parse-error response, an over-cap line
+    // earns the same with resync, and the following valid
+    // ping is still answered. In-process pins live at
+    // cycles 690/779; the stdin wiring through the real
+    // binary was unpinned for these arms.
+    let ping = "{\"jsonrpc\":\"2.0\",\"id\":9,\"method\":\"ping\"}\n";
+
+    let mut input = b"not json\n".to_vec();
+    input.extend_from_slice(ping.as_bytes());
+    let (stdout, _stderr, ok) = run_serve(&input, false);
+    assert!(ok, "exit status not success");
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 2, "stdout: {stdout}");
+    assert!(lines[0].contains("\"code\":-32700"), "{}", lines[0]);
+    assert!(lines[1].contains("\"id\":9"), "{}", lines[1]);
+
+    let mut input = vec![0xff, 0xfe, b'\n'];
+    input.extend_from_slice(ping.as_bytes());
+    let (stdout, _stderr, ok) = run_serve(&input, false);
+    assert!(ok, "exit status not success");
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 2, "stdout: {stdout}");
+    assert!(lines[0].contains("\"code\":-32700"), "{}", lines[0]);
+    assert!(lines[1].contains("\"id\":9"), "{}", lines[1]);
+
+    let mut input = vec![b'x'; 16 * 1024 * 1024 + 10];
+    input.push(b'\n');
+    input.extend_from_slice(ping.as_bytes());
+    let (stdout, _stderr, ok) = run_serve(&input, false);
+    assert!(ok, "exit status not success");
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 2, "stdout: {stdout}");
+    assert!(lines[0].contains("\"code\":-32700"), "{}", lines[0]);
+    assert!(lines[1].contains("\"id\":9"), "{}", lines[1]);
 }
 
 #[test]

@@ -20133,6 +20133,39 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/824 projects.
+- MCP malformed-input arms gain process-
+  level pin tests plus a test-harness
+  isolation fix (test-only, no production
+  change): non-JSON, invalid-UTF8 and over-
+  cap lines earning the parse-error
+  response with resync were pinned in-
+  process at cycles 690/779, but the stdin
+  wiring through the real serve binary was
+  unpinned. The new test exposed a real
+  harness bug: the serve runner used a
+  pid-only temp dir shared by parallel
+  test threads in one process, so
+  concurrent spawns collided (the default-
+  features run failed once; http passed by
+  luck); fixed with a per-call atomic
+  sequence suffix. Pinned: each malformed
+  shape earns exactly one parse-error line
+  and the following valid ping is still
+  answered. Result: green on rerun in both
+  feature sets. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-823 precedent).
+  Suites: 788 default / 825 http green
+  (incl. 1 new process test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 824
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/825 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
