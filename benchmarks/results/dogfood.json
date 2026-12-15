@@ -12078,6 +12078,21 @@
       "cost_usd": 0,
       "commit": "73242cf",
       "features": "Embedded error-status reader gains direct pin tests (test-only, no production change): embedded_error_status had zero direct test references (exercised only through stub-server billing nets), leaving its precedence and range edges unpinned. Pinned over 19 hand cases: top-level error wins over choices-level (a codeless top-level error yields None even when a choices error carries a code), numeric codes must fit u16 (65535 ok, 65536 and 70000 refused), string codes parse as u16 (leading zeros ok), negatives/floats/bools/garbage refused, null error and empty choices refused. Suites green: 792 default / 830 http (incl. 1 new http-gated test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 830,
+      "date": "2026-12-12",
+      "project": "Happy-number counting CLI happy.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (happy numbers below 60 listed independently: 1, 7, 10, 13, 19, 23, 28, 31, 32, 44, 49; counts 3 at 10, 20 at 100, 143 at 1000)",
+      "result": "fail",
+      "perf_ms": 63,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "c2f382b",
+      "features": "Cost reader gains direct pin tests (test-only, no production change): usage_f64 guards perf-line totals against NaN/infinity poisoning yet had zero direct test references. Pinned: plain numbers and trimmed numeric strings count; NaN/inf/overflow strings, negatives, nulls, bools, arrays, objects and garbage all read as zero; an overflowing bare JSON number is rejected by the parser before the reader ever sees it (boundary pinned). One test-oracle correction during development (the 1e400 parse assumption). Suites green: 792 default / 831 http (incl. 1 new http-gated test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

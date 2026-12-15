@@ -2202,6 +2202,43 @@ mod tests {
 
     #[cfg(feature = "http")]
     #[test]
+    fn usage_f64_pins() {
+        // Direct pins (cycle 830): the cost reader guards
+        // perf-line totals against NaN/inf poisoning (one
+        // bad reply would zero every later total), but had
+        // zero direct test references. Semantics: numbers
+        // and numeric strings (trimmed) count when finite
+        // and non-negative; everything else is zero.
+        use serde_json::json;
+        assert_eq!(usage_f64(&json!(0.5)), 0.5);
+        assert_eq!(usage_f64(&json!(2)), 2.0);
+        assert_eq!(usage_f64(&json!("0.25")), 0.25);
+        assert_eq!(usage_f64(&json!(" 1.5 ")), 1.5);
+        assert_eq!(usage_f64(&json!("1e3")), 1000.0);
+        assert_eq!(usage_f64(&json!("NaN")), 0.0);
+        assert_eq!(usage_f64(&json!("inf")), 0.0);
+        assert_eq!(usage_f64(&json!("-inf")), 0.0);
+        assert_eq!(usage_f64(&json!("1e400")), 0.0);
+        assert_eq!(usage_f64(&json!(-3.5)), 0.0);
+        assert_eq!(usage_f64(&json!("-2")), 0.0);
+        assert_eq!(usage_f64(&json!(null)), 0.0);
+        assert_eq!(usage_f64(&json!(true)), 0.0);
+        assert_eq!(usage_f64(&json!([1, 2])), 0.0);
+        assert_eq!(usage_f64(&json!({"x": 1})), 0.0);
+        assert_eq!(usage_f64(&json!("abc")), 0.0);
+        assert_eq!(usage_f64(&json!("")), 0.0);
+        assert_eq!(usage_f64(&json!("0x10")), 0.0);
+        assert_eq!(usage_f64(&json!(0)), 0.0);
+        // A bare 1e400 in JSON text is rejected by serde at
+        // parse time, so the finite guard only ever sees it
+        // via the string form (pinned above).
+        assert!(serde_json::from_str::<serde_json::Value>("1e400").is_err());
+        let tiny = usage_f64(&json!("5e-324"));
+        assert!(tiny > 0.0 && tiny.is_finite(), "tiny={tiny}");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
     fn reasoning_max_models_get_larger_completion_budget() {
         // Live evidence (cycle 238 probe): with reasoning effort
         // max + max_tokens 4096, an agent-shaped request returns
