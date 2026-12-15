@@ -19851,6 +19851,40 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/815 projects.
+- Unknown-provider one-shot surface gains
+  a process-level pin test (test-only, no
+  production change): the factory error
+  provider path was pinned in-process at
+  cycles 97/768 (selection, message
+  spelling) and the agent provider-error
+  summary composition in-process, but the
+  assembled flag-to-factory-to-loop-to-
+  render chain through the real binary was
+  unpinned - a wiring slip (wrong provider
+  name in the summary, nonzero exit on
+  handled errors) would only surface for
+  real invocations. Pinned by spawning
+  with an unknown provider: exit 0
+  (one-shot always succeeds - the error is
+  the turn result), stdout carries the
+  Provider error (error / <model>) summary
+  naming the unknown provider verbatim
+  plus the perf line. Result: clean — all
+  pins agreed on first run in both feature
+  sets. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-801/802-814 precedent). Suites: 778
+  default / 815 http green (incl. 1 new
+  process test in both), zero warnings;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 815 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net lands
+  on suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/816 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

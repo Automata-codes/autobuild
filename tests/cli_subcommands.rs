@@ -552,6 +552,27 @@ fn doctor_capped_and_oversize_process_surface() {
 }
 
 #[test]
+fn once_unknown_provider_process_surface() {
+    // Unknown-provider one-shot at the process level
+    // (cycle 815): the factory's ErrorProvider surfaces
+    // through the agent loop as a rendered
+    // "Provider error (error / <model>): unknown provider:
+    // bogus ..." summary while the process still exits 0
+    // (once_to always succeeds - the error is the turn
+    // result, not a process failure). In-process factory
+    // pins live at cycles 97/768; this pins the assembled
+    // flag -> factory -> loop -> render chain.
+    let dir = temp_workspace("bogusprov");
+    let (code, stdout, stderr) =
+        run_bin(&["--provider", "bogus", "say hello"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("Provider error (error /"), "{stdout}");
+    assert!(stdout.contains("unknown provider: bogus"), "{stdout}");
+    assert!(stdout.contains("perf "), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;
