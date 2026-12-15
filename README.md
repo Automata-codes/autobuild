@@ -64,6 +64,7 @@ semicolon-separated specs. Their tools appear to the model as
 | Providers | Offline deterministic mock by default; `HttpProvider` with `--features http` |
 | MCP server | `autobuild mcp-serve` — stdio `initialize` / `ping` / `tools/list` / gated `tools/call` |
 | MCP client | Connects operator-configured external MCP servers (`mcp_server=name=command args`); their tools are approval-gated and exposed as `mcp__<server>__<tool>` |
+| Subagents | `spawn_subagent` runs a bounded nested agent (same provider, own context, <=10 turns, depth 1) on one self-contained task and returns its report; it runs unapproved internally (config policy only), is not counted in parent token accounting, and is loop-only (not exposed over MCP) |
 | `doctor` / `init` | Health check (incl. progress-notes state); per-project config + `NOTES.md` scaffold |
 
 ## Architecture

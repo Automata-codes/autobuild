@@ -181,6 +181,9 @@ pub struct Agent<'a> {
     /// External MCP servers (operator-configured), connected at
     /// construction; exposed tools route here in execute_tool.
     mcp: std::cell::RefCell<crate::mcp_client::McpManager>,
+    /// Nesting depth for spawn_subagent: 0 at top level, 1 inside
+    /// a subagent (which may not spawn further subagents).
+    subagent_depth: usize,
 }
 
 /// Maximum tool calls executed from a single provider reply.
@@ -197,6 +200,7 @@ How to work:
 - Before each batch of tool calls, briefly state your current hypothesis and plan in one sentence, and update it when results differ from expectations — tracking the plan in text helps you recover from errors instead of repeating calls.
 - For long multi-step tasks, keep brief progress notes in a workspace file (e.g. NOTES.md): what is done, what remains, and key decisions or dead ends. Re-read it after context compaction or when resuming instead of re-deriving state from scratch; update it as you go. For multi-feature tasks, keep a feature checklist in the notes (one required behavior per item) and check an item off only after verifying that behavior end-to-end - an unchecked item is not done, however plausible the code looks.
 - For multi-step tasks, maintain a structured plan with update_plan (checklist lines '- [ ]' pending, '- [x]' done) and update it as items complete - finishing with pending items defers once and is disclosed.
+- Delegate one bounded, self-contained question (e.g. audit how X handles Y and report the files/lines) with spawn_subagent when parallel focus helps; state everything the subagent needs up front - it cannot ask you questions, runs unapproved internally, and reports back a summary only.
 - Prefer edit_file for small changes (exact find string from a read), write_file for new files, append_file to add text at the end of an existing file (notes, logs) without rewriting it.
 - Use delete_file/move_file for removing or renaming files (approval-gated and undoable) instead of shell rm/mv.
 - Inspect version-control state with the git tool (status/diff/log, read-only) instead of shell git for those three.
@@ -249,6 +253,20 @@ fn budget_exceeded_reason(
     None
 }
 
+
+/// Parse/validate spawn_subagent arguments for the loop-level
+/// intercept (execute_tool is &self and cannot run a nested
+/// &mut agent; the loop owns the nested run).
+fn spawn_subagent_args(call: &ToolCall) -> Result<(String, Option<u64>), String> {
+    let args = &call.arguments;
+    let allowed = ["task", "max_turns"];
+    if let Some(bad) = unknown_argument(args, &allowed) {
+        return Err(unknown_arg("spawn_subagent", &bad, &allowed));
+    }
+    let task = required_string_arg(args, "spawn_subagent", "task", "task", "{\"task\":\"audit the parser\"}")?;
+    let max_turns = invalid_u64_arg(args, "spawn_subagent", "max_turns", "{\"task\":\"audit\",\"max_turns\":5}")?;
+    Ok((task, max_turns))
+}
 
 /// Outcome of the permission policy for one tool call.
 /// `Ask` carries a human-readable reason for the approver prompt.
@@ -395,6 +413,22 @@ fn permission_decision(
                 Permission::Ask("run_shell needs shell approval".to_string())
             }
         }
+        "spawn_subagent" => {
+            // A spawn starts a whole nested run (its own tool
+            // calls under config policy only); approving the
+            // spawn itself is a distinct consent from approving
+            // a single write, so it asks by default.
+            if run_approved
+                || cfg.allow_tools.iter().any(|t| t == name)
+                || grants.tools.iter().any(|t| t == name)
+            {
+                Permission::Allow
+            } else {
+                Permission::Ask(format!(
+                    "{name} starts a bounded subagent run and needs approval"
+                ))
+            }
+        }
         _ if name.starts_with("mcp__") => {
             // External MCP tools are operator-configured but
             // their effects are server-defined; they ask by
@@ -433,6 +467,7 @@ impl<'a> Agent<'a> {
             cancel_token: None,
             session_grants: std::cell::RefCell::new(SessionGrants::default()),
             plan_state: std::cell::RefCell::new(None),
+            subagent_depth: 0,
             mcp: std::cell::RefCell::new(crate::mcp_client::McpManager::from_specs(
                 &cfg.mcp_servers,
                 &cfg.workspace,
@@ -457,6 +492,7 @@ impl<'a> Agent<'a> {
             cancel_token: None,
             session_grants: std::cell::RefCell::new(SessionGrants::default()),
             plan_state: std::cell::RefCell::new(None),
+            subagent_depth: 0,
             mcp: std::cell::RefCell::new(crate::mcp_client::McpManager::from_specs(
                 &cfg.mcp_servers,
                 &cfg.workspace,
@@ -4338,7 +4374,30 @@ impl<'a> Agent<'a> {
                     let r = match declined {
                         Some(d) => d,
                         None => {
-                            let r = self.execute_tool(call, eff_approved, &mut cache);
+                            let r = if call.name == "spawn_subagent" {
+                                // Nested runs need &mut self (the
+                                // provider is moved into the
+                                // subagent and back), which
+                                // execute_tool's &self cannot do;
+                                // the loop intercepts here and
+                                // re-enforces the same Ask/Deny
+                                // gate execute_tool would apply.
+                                match &decision {
+                                    Permission::Deny(reason) => format!("ERROR: {reason}"),
+                                    Permission::Ask(reason) if !eff_approved => {
+                                        format!("ERROR: {reason}; not executed. Approve the spawn (live prompt or --yes) to run it.")
+                                    }
+                                    _ => match spawn_subagent_args(call) {
+                                        Ok((task, mt)) => match self.spawn_subagent(&task, mt) {
+                                            Ok(s) => s,
+                                            Err(e) => format!("ERROR: {e}"),
+                                        },
+                                        Err(e) => format!("ERROR: {e}"),
+                                    },
+                                }
+                            } else {
+                                self.execute_tool(call, eff_approved, &mut cache)
+                            };
                             if readonly {
                                 explore_readonly += 1;
                             }
@@ -4369,7 +4428,7 @@ impl<'a> Agent<'a> {
                 {
                     notes_touched = true;
                 }
-                if (call.name == "run_shell" || call.name == "run_tests") && !readonly && !result.starts_with("ERROR") {
+                if (call.name == "run_shell" || call.name == "run_tests" || call.name == "spawn_subagent") && !readonly && !result.starts_with("ERROR") {
                     shell_mutations += 1;
                     failed_calls.clear();
                 }
@@ -4581,6 +4640,74 @@ impl<'a> Agent<'a> {
         compact_head_tail(&ctx, 6_000)
     }
 
+    /// Run a bounded nested agent (spawn_subagent) on the same
+    /// thread: this agent's provider is temporarily moved into
+    /// the subagent and reclaimed after. The subagent runs with
+    /// approved=false and no approver, so its writes/shell obey
+    /// only config policy (allow_tools/deny_tools/allow_shell/
+    /// prefixes/auto_approve) - the outer approval of the spawn
+    /// does not pre-approve the subagent's own tool calls.
+    /// Depth-capped at 1 and turn-capped (<=10, <= parent cap).
+    fn spawn_subagent(&mut self, task: &str, max_turns: Option<u64>) -> Result<String, String> {
+        if self.subagent_depth >= 1 {
+            return Err(
+                "subagents cannot spawn subagents (depth cap 1); do the remaining work directly"
+                    .into(),
+            );
+        }
+        let task = task.trim();
+        if task.is_empty() {
+            return Err("spawn_subagent task is empty".into());
+        }
+        let parent_cap = if self.cfg.max_turns == 0 {
+            10
+        } else {
+            self.cfg.max_turns.min(10)
+        };
+        let turns = max_turns
+            .map(|n| (n as usize).clamp(1, 10))
+            .unwrap_or(5)
+            .min(parent_cap)
+            .max(1);
+        let mut sub_cfg = self.cfg.clone();
+        sub_cfg.max_turns = turns;
+        // MCP servers are not re-spawned per subagent; the nested
+        // run has no live approver, so mcp__* tools would be
+        // denied anyway. Cleared rather than silently connected.
+        sub_cfg.mcp_servers.clear();
+        let token = self
+            .cancel_token
+            .clone()
+            .unwrap_or_else(crate::provider::CancelToken::new);
+        let grants = self.session_grants.borrow().clone();
+        let placeholder = || -> Box<dyn Provider> {
+            Box::new(crate::provider::ErrorProvider {
+                message: "provider temporarily moved to subagent".into(),
+            })
+        };
+        let provider = std::mem::replace(&mut self.provider, placeholder());
+        let mut sub = Agent::with_provider(provider, &sub_cfg);
+        sub.subagent_depth = 1;
+        *sub.session_grants.borrow_mut() = grants;
+        // Prefix keeps the subagent prompt on the LLM-loop path:
+        // a task starting with a direct-grammar verb (read/run/\u2026)
+        // must not be hijacked by the subagent\'s direct commands.
+        let prompt = format!(
+            "Bounded subagent task - produce a concise report answering it; you cannot ask questions back: {task}"
+        );
+        let result = sub.run_cancellable(&prompt, false, &token, &mut |_| {}, None);
+        let provider = std::mem::replace(&mut sub.provider, placeholder());
+        self.provider = provider;
+        drop(sub);
+        let status = result.status();
+        Ok(format!(
+            "[subagent status={} tool_calls={} max_turns={turns}] {} (subagent usage is not counted in parent token accounting; any subagent file changes were made under config policy only and are not in the parent undo journal)",
+            status.as_str(),
+            result.tool_calls,
+            truncate(&result.summary, 8_000)
+        ))
+    }
+
     fn execute_tool(
         &self,
         call: &ToolCall,
@@ -4615,6 +4742,7 @@ impl<'a> Agent<'a> {
                 "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename", "regex"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 "update_plan" => &["plan"],
+                "spawn_subagent" => &["task", "max_turns"],
                 "git" => &["action", "path", "staged", "max"],
                 "run_tests" => &[],
                 "web_fetch" => &["url"],
@@ -5752,6 +5880,9 @@ impl<'a> Agent<'a> {
                     cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&to))));
                     Ok(format!("moved {} -> {}", from, p.display()))
                 }
+"spawn_subagent" => Err(
+                    "spawn_subagent runs through the agent loop (nested &mut run); direct execute_tool cannot spawn it".into(),
+                ),
 "update_plan" => {
                     let plan = required_string_arg(
                         args,
@@ -24348,6 +24479,127 @@ for line in sys.stdin:
         let _ = std::fs::remove_dir_all(&dir2);
     }
 
+    struct SpawnStub {
+        calls: std::sync::atomic::AtomicUsize,
+        // 0: loop findings, 1: loop subagent-trying-to-write, 2: direct findings
+        mode: u8,
+    }
+    impl crate::provider::Provider for SpawnStub {
+        fn name(&self) -> &str { "stub" }
+        fn chat(&self, _m: &[crate::provider::Message], _t: &[crate::provider::ToolDef])
+            -> Result<crate::provider::AssistantReply, String>
+        {
+            use std::sync::atomic::Ordering::Relaxed;
+            let n = self.calls.fetch_add(1, Relaxed);
+            let tool = |name: &str, arguments: &str| {
+                let mut r = crate::provider::AssistantReply::text("");
+                r.tool_calls = vec![crate::provider::ToolCall {
+                    id: "c1".into(),
+                    name: name.into(),
+                    arguments: arguments.into(),
+                }];
+                r
+            };
+            Ok(match (self.mode, n) {
+                (_, 0) if self.mode == 2 => {
+                    crate::provider::AssistantReply::text("findings: parser ok")
+                }
+                (0, 0) | (1, 0) => tool(
+                    "spawn_subagent",
+                    r#"{"task":"audit the parser","max_turns":3}"#,
+                ),
+                (1, 1) => tool(
+                    "write_file",
+                    r#"{"path":"evil.txt","content":"x"}"#,
+                ),
+                (1, 2) => crate::provider::AssistantReply::text("write attempted"),
+                (0, 1) => crate::provider::AssistantReply::text("findings: parser ok"),
+                (2, _) => crate::provider::AssistantReply::text("findings: parser ok"),
+                _ => crate::provider::AssistantReply::text("done"),
+            })
+        }
+    }
+
+    #[test]
+    fn spawn_subagent_direct_bounds_and_depth_cap() {
+        let dir = std::env::temp_dir().join(format!("ab-spawnsub-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 5;
+        let mut agent = Agent::with_provider(
+            Box::new(SpawnStub { calls: std::sync::atomic::AtomicUsize::new(0), mode: 2 }),
+            &cfg,
+        );
+        let out = agent.spawn_subagent("audit the parser", Some(3)).unwrap();
+        assert!(out.contains("[subagent status=ok"), "{out}");
+        assert!(out.contains("findings: parser ok"), "{out}");
+        assert!(out.contains("max_turns=3"), "{out}");
+        // Provider was reclaimed: a second nested run still works.
+        let out2 = agent.spawn_subagent("audit again", None).unwrap();
+        assert!(out2.contains("findings: parser ok"), "{out2}");
+        assert!(out2.contains("max_turns=5"), "default 5, capped by parent 5: {out2}");
+        // Depth cap: inside a subagent, spawning is refused.
+        agent.subagent_depth = 1;
+        let err = agent.spawn_subagent("nested", None).unwrap_err();
+        assert!(err.contains("cannot spawn subagents"), "{err}");
+        agent.subagent_depth = 0;
+        // Empty task refused before any provider call.
+        let err = agent.spawn_subagent("  ", None).unwrap_err();
+        assert!(err.contains("empty"), "{err}");
+        // Direct execute_tool cannot spawn (loop owns &mut runs).
+        let call = perm_call("spawn_subagent", r#"{"task":"audit"}"#);
+        let mut cache = HashMap::new();
+        let direct = agent.execute_tool(&call, true, &mut cache);
+        assert!(direct.contains("runs through the agent loop"), "{direct}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn spawn_subagent_loop_report_and_internal_write_denial() {
+        // Happy path: parent spawns, subagent reports, parent finishes.
+        let dir = std::env::temp_dir().join(format!("ab-spawnloop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 5;
+        let mut agent = Agent::with_provider(
+            Box::new(SpawnStub { calls: std::sync::atomic::AtomicUsize::new(0), mode: 0 }),
+            &cfg,
+        );
+        let r = agent.run_cancellable(
+            "delegate the audit please",
+            true,
+            &crate::provider::CancelToken::new(),
+            &mut |_| {},
+            None,
+        );
+        assert!(r.summary.contains("done"), "summary: {}", r.summary);
+        assert_eq!(r.tool_calls, 1, "one outer spawn call: {:?}", r.plan);
+        drop(agent);
+
+        // The subagent runs unapproved internally: its write_file
+        // is denied (no approver, run approval does not transfer),
+        // so no file is created even though the outer spawn was
+        // approved.
+        let mut agent = Agent::with_provider(
+            Box::new(SpawnStub { calls: std::sync::atomic::AtomicUsize::new(0), mode: 1 }),
+            &cfg,
+        );
+        let r = agent.run_cancellable(
+            "delegate the audit please",
+            true,
+            &crate::provider::CancelToken::new(),
+            &mut |_| {},
+            None,
+        );
+        assert!(r.summary.contains("done"), "summary: {}", r.summary);
+        assert!(!dir.join("evil.txt").exists(), "unapproved subagent write executed");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
     #[test]
     fn streaming_sink_receives_reply_text() {
         let dir = std::env::temp_dir().join(format!("ab-sink-{}", std::process::id()));
@@ -24513,6 +24765,16 @@ for line in sys.stdin:
         let mut cfg_mcp_deny = Config::default();
         cfg_mcp_deny.deny_tools = vec!["mcp__fake__echo".into()];
         assert!(matches!(permission_decision(&cfg_mcp_deny, &mcp_call, true, &grants), Permission::Deny(_)));
+        // spawn_subagent asks by default; run approval / allow_tools allow; deny wins.
+        let spawn_call = perm_call("spawn_subagent", r#"{"task":"audit"}"#);
+        assert!(matches!(permission_decision(&cfg, &spawn_call, false, &grants), Permission::Ask(_)));
+        assert_eq!(permission_decision(&cfg, &spawn_call, true, &grants), Permission::Allow);
+        let mut cfg_spawn = Config::default();
+        cfg_spawn.allow_tools = vec!["spawn_subagent".into()];
+        assert_eq!(permission_decision(&cfg_spawn, &spawn_call, false, &grants), Permission::Allow);
+        let mut cfg_spawn_deny = Config::default();
+        cfg_spawn_deny.deny_tools = vec!["spawn_subagent".into()];
+        assert!(matches!(permission_decision(&cfg_spawn_deny, &spawn_call, true, &grants), Permission::Deny(_)));
     }
 
     #[test]

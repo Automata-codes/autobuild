@@ -1,5 +1,79 @@
 # Changelog
 
+## Unreleased — general-task hardening (Phases 1–7)
+
+- **Trust hardening**: repo `.autobuild/config` can no longer set
+  `verify_command(s)`, `lessons_file`, `provider`, `endpoint`,
+  permission-policy lists, or spawn MCP servers (operator config
+  and env only; violations disclosed by `doctor`); home config
+  outranks repo config. `provider=http` without a key now fails
+  closed instead of silently using the offline mock; bearer keys
+  only go to HTTPS (or loopback) endpoints. Shell children get an
+  allowlisted environment (no `*_KEY`/`*_TOKEN` inheritance unless
+  listed in `AUTOBUILD_SHELL_PASSTHROUGH`), output captures are
+  `0600` and size-capped, and timed-out/cancelled shells lose
+  their whole process group. Session/undo stores are `0700`/`0600`
+  and new projects gitignore `.autobuild/`.
+- **Phase 1 — survival**: per-model context/output profiles
+  (no more fixed 4096 cap), configurable `context_window_tokens` /
+  `max_output_tokens` / `temperature`, one-shot fallback model,
+  token estimation with proactive compaction at 80% of budget and
+  compact-and-retry on provider overflow, length-truncation
+  continuation.
+- **Phase 2 — streaming & budgets**: SSE streaming provider path
+  preserving blocking semantics (429 backoff, error
+  classification, `max_tokens` adaptation) with retries only
+  before the first delta; cooperative cancellation
+  (`CancelToken`) through provider and shell; wall-clock / token /
+  cost budgets (`max_wall_seconds`, `max_total_tokens`,
+  `max_cost_usd`, config/env only).
+- **Phase 3 — permissions & planning**: `deny_tools` /
+  `allow_tools` / `allow_shell_prefixes` policy (deny wins; shell
+  prefixes never match across shell metacharacters), live
+  REPL approval prompt (once / always-this-session / never;
+  headless runs deny with a remedy), structured `update_plan`
+  checklist carried through compaction, multiple pipe-separated
+  verify commands, and an honest `Verified: NOT RUN` finish
+  instead of looping when shell consent is absent.
+- **Phase 4 — everyday toolset**: approval-gated `delete_file` /
+  `move_file` (undo-snapshotted), regex mode for `grep`,
+  read-only `git status/diff/log` executed without a shell and
+  with repo hooks/config neutralized, auto-detected `run_tests`
+  (fixed command per ecosystem, consent-gated), SSRF-guarded
+  `web_fetch` (http builds only), and all-or-nothing
+  `apply_patch` unified-diff application. Agent surface: 16
+  tools (with Phase 7 subagents); MCP server exposes 10.
+- **Phase 5 — sessions & headless**: `--json` one-shot output
+  with honest `TurnStatus` exit codes (0 ok / 1 incomplete or
+  error / 130 cancelled — a deliberate contract change), named
+  sessions (`--session <name>`, `/sessions`, `/session <name>`,
+  `traces` parity), live REPL token streaming beneath the
+  prompt line, and Ctrl-C cancellation wired through the loop.
+- **Phase 6 — MCP client**: operator-only `mcp_server=<name>=<cmd>`
+  config (or `AUTOBUILD_MCP_SERVERS`) spawns external stdio MCP
+  servers with an allowlisted environment and no shell; their
+  tools appear as approval-gated `mcp__<server>__<tool>` and in
+  `doctor` / `/tools`. Backed by a new dependency-free JSON
+  parser (`src/json.rs`) so default builds stay stdlib-only.
+- **Phase 7 — sandbox & subagents**: `--sandbox-shell` /
+  `sandbox_shell` / `AUTOBUILD_SANDBOX_SHELL=1` runs shell under
+  bubblewrap (workspace writable, rest of the filesystem
+  read-only, ephemeral `/tmp`) and refuses outright when `bwrap`
+  is missing — never silently unsandboxed. `spawn_subagent`
+  runs a bounded nested agent (same provider, own context,
+  ≤10 turns, depth 1) returning a report; it runs unapproved
+  internally (config policy only), its usage is not counted in
+  parent token accounting, and it is loop-only (not on MCP).
+- **Known limits (unchanged)**: prefix grants are consent
+  conveniences, not a security boundary — use `--sandbox-shell`
+  for filesystem containment; the sandbox is Linux/bubblewrap
+  only and does not unshare the network; `web_fetch` guards IP
+  literals but cannot fully prevent DNS-rebinding; subagents
+  are sequential (same thread) and cannot ask questions; there
+  is no Windows parity, persistent grant store, or plugin
+  system; prompt-injection defenses are labeling/bounding, not
+  immunity.
+
 ## Unreleased — benchmark suite v2
 - Harder standardized-style tasks: multi-file bugfix, SWE-style
   duration parser, terminal script diagnosis, Rust `cargo test` fix.

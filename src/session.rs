@@ -439,6 +439,7 @@ fn tools_syntax_line() -> String {
             "edit_file" => "edit <path>: a => b --yes".to_string(),
             "grep" => "grep [-e <pat>]... [-f <file>]... [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [-i] [-w] [-x] [-a] [-q] [-b] [-h] [-v] [-l] [-L] [-c] [-o] [-m<n>] [-B<n>] [-A<n>] [-C<n>] <term> [in <path>]".to_string(),
             "run_shell" => "run <cmd> (shell opt-in)".to_string(),
+            "spawn_subagent" => "spawn_subagent <task> [max_turns=<n>]".to_string(),
             "git" => "git <status|diff|log> [path] (read)".to_string(),
             "run_tests" => "run_tests (shell opt-in)".to_string(),
             "web_fetch" => "web_fetch <url>".to_string(),
@@ -2603,10 +2604,10 @@ mod tests {
         // name must appear exactly once.
         let line = splash_tools_line();
         assert!(line.starts_with("tools: "), "{line}");
-        for short in ["list", "read", "grep", "edit", "write", "append", "run", "update_plan", "delete", "move", "git", "run_tests", "web_fetch", "apply_patch"] {
+        for short in ["list", "read", "grep", "edit", "write", "append", "run", "update_plan", "delete", "move", "git", "run_tests", "web_fetch", "apply_patch", "spawn_subagent"] {
             assert!(line.contains(short), "missing {short}: {line}");
         }
-        assert_eq!(line.matches(" · ").count(), 14, "{line}");
+        assert_eq!(line.matches(" · ").count(), 15, "{line}");
     }
 
     #[test]
@@ -2633,10 +2634,11 @@ mod tests {
             "apply_patch <patch> --yes",
             "delete <path> --yes",
             "move <from> => <to> --yes",
+            "spawn_subagent <task> [max_turns=<n>]",
         ] {
             assert!(line.contains(frag), "missing {frag}: {line}");
         }
-        assert_eq!(line.matches(" · ").count(), 14, "{line}");
+        assert_eq!(line.matches(" · ").count(), 15, "{line}");
     }
 
     #[test]
@@ -3372,7 +3374,7 @@ mod tests {
         // definition add/remove/reorder or fragment edit
         // must update this test deliberately), and both
         // lines are recomputed from tool_definitions().
-        let syntax_table: [(&str, &str); 15] = [
+        let syntax_table: [(&str, &str); 16] = [
             ("list_files", "list [path] [depth=<n>] [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [sort=<key>] [reverse] [min_size=<bytes>] [max_size=<bytes>] [files_only] [dirs_only] [min_mtime=<sec>] [max_mtime=<sec>] [empty_only] [executable_only] [min_links=<n>] [mode=<octal>] [mode_any=<octal>] [mode_all=<octal>] [newer_than=<path>] [user=<uid>] [group=<gid>] [inum=<n>] [readable_only] [writable_only] [samefile=<path>] [min_depth=<n>] [lname=<glob>] [symlinks_only] [iname=<glob>] [relpath=<glob>] [ipath=<glob>] [ilname=<glob>] [anewer=<path>] [cnewer=<path>] [min_atime=<sec>] [max_atime=<sec>] [min_ctime=<sec>] [max_ctime=<sec>] [bnewer=<path>] [min_btime=<sec>] [max_btime=<sec>] [min_used_days=<n>] [max_used_days=<n>] [max_links=<n>] (read)"),
             ("read_file", "read <path> [offset=<n>|line=<n>]"),
             ("stat_file", "stat <path> (read)"),
@@ -3388,6 +3390,7 @@ mod tests {
             ("delete_file", "delete <path> --yes"),
             ("move_file", "move <from> => <to> --yes"),
             ("update_plan", "update_plan"),
+            ("spawn_subagent", "spawn_subagent <task> [max_turns=<n>]"),
         ];
         let short_table: [(&str, &str); 6] = [
             ("list_files", "list"),
@@ -3398,7 +3401,7 @@ mod tests {
             ("run_shell", "run"),
         ];
         let defs = crate::provider::tool_definitions();
-        assert_eq!(defs.len(), 15, "tool count drifted: {:?}", defs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>());
+        assert_eq!(defs.len(), 16, "tool count drifted: {:?}", defs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>());
         let def_names: Vec<&str> = defs.iter().map(|d| d.name.as_str()).collect();
         let table_names: Vec<&str> = syntax_table.iter().map(|(n, _)| *n).collect();
         assert_eq!(def_names, table_names, "definition order drifted");
@@ -4798,7 +4801,7 @@ mod tests {
         assert!(line.contains("effort=max"), "{line}");
         assert!(line.contains("verify=off"), "{line}");
         assert!(line.contains("lessons=off"), "{line}");
-        assert!(line.contains("tools=15"), "{line}");
+        assert!(line.contains("tools=16"), "{line}");
         assert!(line.contains("shell_timeout=180"), "{line}");
         cfg.verify_command = "cargo test".to_string();
         cfg.lessons_file = ".autobuild/lessons.md".to_string();

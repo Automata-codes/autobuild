@@ -178,11 +178,13 @@ fn tools_list_json() -> String {
     let mut out = String::from("[");
     // update_plan is agent-loop state (in-memory plan); a
     // stateless MCP call cannot carry it, so it is not exposed.
+    // spawn_subagent is likewise loop-only (it runs a nested
+    // &mut agent on this thread; there is no loop here).
     // delete_file/move_file are likewise loop-only for now
     // (approval/undo are loop concepts; see Phase 4 notes).
     let defs: Vec<_> = crate::provider::tool_definitions()
         .into_iter()
-         .filter(|d| !matches!(d.name.as_str(), "update_plan" | "delete_file" | "move_file" | "web_fetch" | "apply_patch"))
+         .filter(|d| !matches!(d.name.as_str(), "update_plan" | "delete_file" | "move_file" | "web_fetch" | "apply_patch" | "spawn_subagent"))
         .collect();
     for (i, def) in defs.iter().enumerate() {
         let (mcp_name, title) = match def.name.as_str() {
