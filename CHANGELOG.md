@@ -18422,6 +18422,41 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/770 projects.
+- validate() refusal precedence and
+  calendar edges gain pin tests
+  (benchmarks test-only, no production
+  change): the per-rule pins (cycle 708)
+  check each rule alone, but the order in
+  which simultaneous violations refuse
+  (missing before unknown, tool_errors
+  before result before date before text
+  fields in declared order, int keys in
+  declared order before cost) and the
+  exact emitted key lists were unpinned,
+  and two calendar forms that pass the
+  digit-shape regex (unicode decimal
+  digits, year 0000) were untested.
+  Pinned: missing-keys refusal names keys
+  in REQUIRED order and precedes unknown-
+  keys (which lists sorted); the full
+  precedence chain tool_errors, result,
+  date, project-control, project-empty;
+  int-key order with the type-vs-negative
+  message split and cost checked last;
+  unicode-digit and year-0000 dates
+  refused through strptime; non-dict
+  records pinned to current behavior
+  (empty list refuses naming every
+  required key, None raises TypeError).
+  Bench suites: 323 tests OK across six
+  modules (was 318); mock oracles OK then
+  0/2. Dogfood cycle 770 recorded as FAIL
+  on infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/771 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

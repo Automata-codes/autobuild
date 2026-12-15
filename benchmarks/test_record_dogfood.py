@@ -244,6 +244,89 @@ class ValidateMutationNetTests(unittest.TestCase):
         self.assertTrue(refusals > 100, f"barely refused: {refusals}")
 
 
+class ValidatePrecedencePinTests(unittest.TestCase):
+    """validate() precedence and calendar-edge pins (cycle
+    770 supplement): the per-rule pins (cycle 708) check
+    each rule alone; here the refusal ORDER when several
+    rules are broken at once is pinned (missing before
+    unknown, tool_errors before result before date before
+    text fields infield order, int keys in declared order
+    before cost), message key lists are pinned in their
+    emitted order, and calendar edges the regex alone
+    would pass (unicode decimal digits, year 0000) refuse
+    through strptime. Non-dict records pin current
+    behavior (list -> missing-keys refusal with every key
+    named; None -> TypeError)."""
+
+    def assertRefused(self, rec, needle):
+        with self.assertRaises(SystemExit) as cm:
+            record_dogfood.validate(rec)
+        self.assertIn(needle, str(cm.exception))
+
+    def test_missing_before_unknown_and_listed(self):
+        rec = valid_record()
+        rec.pop("date")
+        rec.pop("tools")
+        rec["surprise"] = 1
+        self.assertRefused(rec, "missing keys: ['date', 'tools']")
+        rec = valid_record()
+        rec["zzz"] = 1
+        rec["aaa"] = 2
+        self.assertRefused(rec, "unknown keys: ['aaa', 'zzz']")
+
+    def test_rule_precedence_chain(self):
+        rec = valid_record()
+        rec["tool_errors"] = -1
+        rec["result"] = "bogus"
+        rec["date"] = "bogus"
+        self.assertRefused(rec, "tool_errors")
+        rec = valid_record()
+        rec["result"] = "bogus"
+        rec["date"] = "bogus"
+        self.assertRefused(rec, "result must be pass|fail")
+        rec = valid_record()
+        rec["date"] = "bogus"
+        rec["project"] = "bad\x07field"
+        self.assertRefused(rec, "date must be YYYY-MM-DD")
+        rec = valid_record()
+        rec["project"] = "bad\x07field"
+        rec["checker"] = ""
+        self.assertRefused(rec, "project must not contain control")
+        rec = valid_record()
+        rec["project"] = ""
+        self.assertRefused(rec, "project must be a non-empty string")
+
+    def test_int_key_order_and_message_split(self):
+        rec = valid_record()
+        rec["cycle"] = "x"
+        rec["tools"] = "y"
+        self.assertRefused(rec, "cycle must be int")
+        rec = valid_record()
+        rec["tools"] = -1
+        rec["cost_usd"] = "x"
+        self.assertRefused(rec, "tools must be >= 0")
+        rec = valid_record()
+        rec["cost_usd"] = float("nan")
+        rec["cycle"] = -1
+        self.assertRefused(rec, "cycle must be >= 0")
+
+    def test_calendar_unicode_and_year_zero(self):
+        for bad in ("٢٠٢٦-١٢-١٢", "0000-01-01", "0000-02-29"):
+            rec = valid_record()
+            rec["date"] = bad
+            self.assertRefused(rec, "date must be YYYY-MM-DD")
+
+    def test_non_dict_records(self):
+        with self.assertRaises(SystemExit) as cm:
+            record_dogfood.validate([])
+        msg = str(cm.exception)
+        self.assertIn("missing keys", msg)
+        for key in record_dogfood.REQUIRED:
+            self.assertIn(key, msg)
+        with self.assertRaises(TypeError):
+            record_dogfood.validate(None)
+
+
 class ValidateRulePinTests(unittest.TestCase):
     """Per-rule refusal pins (cycle 708 supplement to the
     631 mutation net): every documented validate() rule is
