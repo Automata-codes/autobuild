@@ -24364,6 +24364,37 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/971 projects.
+- Remaining strict-utf8 loaders gain
+  process-level pin tests (test-only, no
+  production change): run_bench
+  regrade_results decodes strict utf-8 so a
+  BOM results file refuses as invalid at
+  exit 1 before any checker runs, and
+  record_dogfood load() decodes strict
+  utf-8 so a BOM store refuses as invalid
+  JSON and non-UTF8 bytes refuse as invalid
+  UTF-8, both exit 1 with no writes. Cycle
+  970 pinned compare (strict) vs merge
+  (utf-8-sig); cycles 969-970 pinned
+  run_official. New subprocess tests pin
+  both remaining loaders, probed manually
+  first (regrade BOM: exit 1 Unexpected
+  UTF-8 BOM; recorder BOM: exit 1 invalid
+  JSON, bad bytes: exit 1 invalid UTF-8).
+  Result: clean — pins agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-970
+  precedent). Suites: bench 408 tests green
+  across six modules (incl. 2 new BOM/UTF8
+  subprocess tests); mock oracles OK then
+  0/2. Dogfood cycle 971 recorded as FAIL
+  on infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/972 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

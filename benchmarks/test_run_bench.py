@@ -947,6 +947,36 @@ class MockRunSubprocessPinTests(unittest.TestCase):
                       proc.stdout)
 
 
+    def test_regrade_bom_refuses_subprocess(self):
+        # BOM results file (cycle 971): regrade_results
+        # decodes strict utf-8 (like compare.load, unlike
+        # merge/run_official utf-8-sig), so a BOM-prefixed
+        # results file refuses as invalid at exit 1 before
+        # any checker runs. Verified manually first.
+        import subprocess
+        import tempfile
+
+        tmp = Path(tempfile.mkdtemp(prefix="runbench-bom-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bench, binary = self._layout(tmp)
+        results = tmp / "bomresults.json"
+        results.write_bytes(
+            b"\xef\xbb\xbf"
+            + json.dumps({"results": [
+                {"task": "fix-average", "pass": True,
+                 "workspace": str(tmp / "ws")}]}).encode())
+        proc = subprocess.run(
+            [sys.executable, str(bench / "run_bench.py"),
+             "--provider", "mock", "--binary", str(binary),
+             "--regrade", str(results)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+        self.assertIn("invalid results file", proc.stderr)
+        self.assertIn("BOM", proc.stderr)
+        self.assertEqual(proc.stdout, "")
+
+
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
     (cycle 769): run_bench.parse_perf and

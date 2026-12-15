@@ -847,6 +847,31 @@ class RecorderSubprocessPinTests(unittest.TestCase):
             self.assertEqual(self.json_path.read_bytes(), before)
             self.assertFalse(self.md_path.exists())
 
+    def test_bom_and_invalid_utf8_store_refuse_exit1(self):
+        # BOM / invalid-UTF8 store (cycle 971): load()
+        # decodes strict utf-8, so a BOM-prefixed store
+        # refuses as invalid JSON and non-UTF8 bytes refuse
+        # as invalid UTF-8 - both exit 1 with no writes.
+        # Verified manually first in a temp layout.
+        self.json_path.write_bytes(
+            b"\xef\xbb\xbf" + json.dumps(
+                {"records": [valid_record()]}).encode())
+        before = self.json_path.read_bytes()
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+        self.assertIn("invalid JSON", proc.stderr)
+        self.assertIn("BOM", proc.stderr)
+        self.assertEqual(self.json_path.read_bytes(), before)
+        self.assertFalse(self.md_path.exists())
+
+        self.json_path.write_bytes(b'{"records": [{"x": "\xff"}]}')
+        before = self.json_path.read_bytes()
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+        self.assertIn("invalid UTF-8", proc.stderr)
+        self.assertEqual(self.json_path.read_bytes(), before)
+        self.assertFalse(self.md_path.exists())
+
     def test_valid_add_and_bare_run_subprocess(self):
         proc = self.run_script("--add", json.dumps(valid_record()))
         self.assertEqual(proc.returncode, 0, proc.stderr)
