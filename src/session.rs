@@ -1252,6 +1252,65 @@ mod tests {
     }
 
     #[test]
+    fn endpoint_and_workspace_display_pins() {
+        // Direct pins (cycle 875): doctor/model display
+        // segments had composed coverage. Endpoint: undialed
+        // endpoints marked (unused), dialed cleartext marked
+        // (plaintext) case-insensitively after leading space,
+        // empty renders (empty), credentials redacted inside.
+        // Workspace: missing/not-a-directory marked, existing
+        // dirs bare.
+        assert_eq!(
+            endpoint_display_for("https://api.example.com", true),
+            "https://api.example.com"
+        );
+        assert_eq!(
+            endpoint_display_for("http://localhost:9/x", true),
+            "http://localhost:9/x (plaintext)"
+        );
+        assert_eq!(
+            endpoint_display_for("HTTP://LOCALHOST/x", true),
+            "HTTP://LOCALHOST/x (plaintext)"
+        );
+        assert_eq!(
+            endpoint_display_for("  http://x", true),
+            "  http://x (plaintext)"
+        );
+        assert_eq!(
+            endpoint_display_for("http://x", false),
+            "http://x (unused)"
+        );
+        assert_eq!(endpoint_display_for("https://x", false), "https://x (unused)");
+        assert_eq!(endpoint_display_for("", true), "(empty)");
+        assert_eq!(endpoint_display_for("   ", false), "(empty) (unused)");
+        assert_eq!(
+            endpoint_display_for("https://user:pw@h.example/", true),
+            "https://user:***@h.example/"
+        );
+        let long_ep = format!("https://{}.example/", "a".repeat(140));
+        let shown = endpoint_display_for(&long_ep, true);
+        assert!(shown.contains("… (+"), "long endpoint not clipped: {shown}");
+        assert!(shown.starts_with("https://aaaa"), "{shown}");
+
+        let dir = std::env::temp_dir().join(format!("ab-wsdisp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("f.txt");
+        std::fs::write(&file, "x").unwrap();
+        assert_eq!(workspace_display_for(&dir), dir.display().to_string());
+        assert_eq!(
+            workspace_display_for(&file),
+            format!("{} (not a directory)", file.display())
+        );
+        let missing = dir.join("missing");
+        assert_eq!(
+            workspace_display_for(&missing),
+            format!("{} (missing)", missing.display())
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn strip_and_redact_pins() {
         // Direct pins (cycle 874): terminal-control stripping
         // and URL credential redaction had composed coverage
