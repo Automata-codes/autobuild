@@ -5486,6 +5486,83 @@ mod tests {
     use super::*;
 
     #[test]
+    fn read_window_capped_and_page_marker_pins() {
+        // Direct pins (cycle 893): the paged-read window core
+        // and its continuation marker had no direct tests
+        // (only composed read-tool coverage). Semantics:
+        // char windows are char-based with has_more only when
+        // a char past the cap was probed; line windows count
+        // total lines only on EOF; the marker's next offset
+        // saturates.
+        let ws = std::env::temp_dir().join(format!(
+            "ab-readwin893-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&ws);
+        std::fs::create_dir_all(&ws).unwrap();
+        let write = |name: &str, bytes: &[u8]| {
+            std::fs::write(ws.join(name), bytes).unwrap();
+        };
+        write("alpha.txt", b"abcdefghij");
+        write("lines.txt", b"ab\ncd\nef\n");
+        write("noeol.txt", b"ab\ncd\nef");
+        write("empty.txt", b"");
+        write("utf8.txt", "\u{e9}\u{e9}\u{e9}".as_bytes());
+        write("bad.txt", &[0xff, b'a', b'\n']);
+        write("bin.dat", &[0u8, 1, 2, 3]);
+
+        let chars = |rel: &str, off: usize, max: usize| {
+            read_window_capped(&ws, rel, WindowStart::Chars(off), max).unwrap()
+        };
+        assert_eq!(chars("alpha.txt", 0, 5), ("abcde".to_string(), true, None));
+        assert_eq!(chars("alpha.txt", 0, 20), ("abcdefghij".to_string(), false, None));
+        assert_eq!(chars("alpha.txt", 2, 3), ("cde".to_string(), true, None));
+        assert_eq!(chars("alpha.txt", 8, 5), ("ij".to_string(), false, None));
+        assert_eq!(chars("alpha.txt", 20, 5), (String::new(), false, None));
+        assert_eq!(chars("alpha.txt", 0, 0), (String::new(), true, None));
+        assert_eq!(chars("alpha.txt", 0, 10), ("abcdefghij".to_string(), false, None));
+        assert_eq!(chars("utf8.txt", 0, 2), ("\u{e9}\u{e9}".to_string(), true, None));
+        assert_eq!(
+            chars("bad.txt", 0, 10),
+            ("\u{fffd}a\n".to_string(), false, None)
+        );
+        assert!(read_window_capped(&ws, "missing.txt", WindowStart::Chars(0), 5).is_err());
+        assert!(read_window_capped(&ws, "bin.dat", WindowStart::Chars(0), 5).is_err());
+
+        let line = |rel: &str, start: usize, max: usize| {
+            read_window_capped(&ws, rel, WindowStart::Line(start), max).unwrap()
+        };
+        assert_eq!(line("lines.txt", 1, 3), ("ab\n".to_string(), true, None));
+        assert_eq!(
+            line("noeol.txt", 2, 100),
+            ("cd\nef".to_string(), false, Some(3))
+        );
+        assert_eq!(line("empty.txt", 1, 100), (String::new(), false, Some(0)));
+        assert_eq!(
+            line("lines.txt", 1, 100),
+            ("ab\ncd\nef\n".to_string(), false, Some(3))
+        );
+        assert_eq!(line("lines.txt", 5, 100), (String::new(), false, Some(3)));
+        // Pinned as-is: the in-window newline probed past the
+        // char cap counts as has-more, so total stays None.
+        assert_eq!(line("lines.txt", 3, 2), ("ef".to_string(), true, None));
+
+        assert_eq!(
+            read_page_marker(0, 0),
+            "[… 0 chars shown; more available — read again with offset=0 …]"
+        );
+        assert_eq!(
+            read_page_marker(100, 50),
+            "[… 100 chars shown; more available — read again with offset=150 …]"
+        );
+        assert_eq!(
+            read_page_marker(10, usize::MAX),
+            "[… 10 chars shown; more available — read again with offset=18446744073709551615 …]"
+        );
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
     fn read_bounded_capture_differential_fuzz() {
         // Bounded-capture composition net (cycle 699):
         // captures up to 32KiB pass through lossy-verbatim;

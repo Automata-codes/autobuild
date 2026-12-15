@@ -22017,6 +22017,35 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/893 projects.
+- Paged-read window core and page marker
+  gain direct pin tests (test-only, no
+  production change): both had zero direct
+  test references. Pinned: char-window
+  boundary semantics (has_more only when
+  a char past cap is probed, exact-cap EOF
+  is not has_more, zero-cap probes),
+  char-based multibyte paging, lossy
+  invalid-byte decoding, line-window
+  totals only on EOF incl. empty file and
+  past-end start, and the saturating
+  continuation offset (one oracle
+  correction: an in-window newline probed
+  past cap counts as has_more). Result:
+  clean after oracle correction. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-892
+  precedent). Suites: 848 default / 891
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 893 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/894 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
