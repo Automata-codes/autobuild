@@ -17707,6 +17707,41 @@
   dogfood must be re-run once a valid
   key is restored to /tmp/opencode/or_key.
   Scorecard: 591/750 projects.
+- Config env mapping and set() clamps
+  gain pin tests (test-only, no
+  production change): parse_kv and merge
+  trust were netted at cycle 653 and
+  trust-flag presence at the env layer
+  hand-tested; the full nine-variable env
+  mapping, blank-value semantics, numeric
+  clamps and bool spellings at the set()
+  layer were unpinned. Pinned: all nine
+  AUTOBUILD_* vars map to their fields;
+  blank identity values keep current
+  fields while blank verify/lessons store
+  empty (off) yet presence still flips
+  their trust flags; max_turns clamps
+  1..=200 and shell_timeout 1..=600 with
+  unparseable keeping current; boolean
+  spellings accept only 1/true/yes/on
+  trimmed case-insensitively (2/enabled/
+  empty disable); keys canonicalize
+  trim+lowercase so Model and MAX_TURNS
+  work; unknown keys stored inertly;
+  identity values trimmed. Result:
+  clean — all pins agreed. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-749 precedent). Suites: 746
+  default / 783 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 750 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/751 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

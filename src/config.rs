@@ -550,6 +550,107 @@ mod tests {
     }
 
     #[test]
+    fn env_mapping_and_set_clamps_pin_net() {
+        // Env/set pin net (cycle 750): apply_env_from maps
+        // all nine AUTOBUILD_* vars through set(); identity
+        // fields trim and ignore blank values, verify/
+        // lessons blanks store "" (off), numerics clamp
+        // (max_turns 1..=200, shell_timeout 1..=600,
+        // unparseable keeps current), booleans accept only
+        // 1/true/yes/on case-insensitively trimmed, keys
+        // canonicalize (trim+lowercase), unknown keys are
+        // stored without field effect, and trust flags
+        // follow presence of the env var (even blank).
+        let env_all = |pairs: &[(&str, &str)]| {
+            let owned: Vec<(String, String)> =
+                pairs.iter().map(|(k, v)| (k.to_string(), v.to_string())).collect();
+            move |k: &str| {
+                owned.iter().find(|(ek, _)| ek == k).map(|(_, v)| v.clone())
+            }
+        };
+        // Full mapping table.
+        let mut c = Config::default();
+        c.apply_env_from(&env_all(&[
+            ("AUTOBUILD_MODEL", "env/model"),
+            ("AUTOBUILD_PROVIDER", "mock"),
+            ("AUTOBUILD_ENDPOINT", "http://env.example/v1"),
+            ("AUTOBUILD_MAX_TURNS", "33"),
+            ("AUTOBUILD_UNATTENDED", "1"),
+            ("AUTOBUILD_ALLOW_SHELL", "yes"),
+            ("AUTOBUILD_VERIFY", "make check"),
+            ("AUTOBUILD_LESSONS", "env-lessons.md"),
+            ("AUTOBUILD_SHELL_TIMEOUT", "45"),
+        ]));
+        assert_eq!(c.model, "env/model");
+        assert_eq!(c.provider, "mock");
+        assert_eq!(c.endpoint, "http://env.example/v1");
+        assert_eq!(c.max_turns, 33);
+        assert!(c.auto_approve);
+        assert!(c.allow_shell);
+        assert_eq!(c.verify_command, "make check");
+        assert_eq!(c.lessons_file, "env-lessons.md");
+        assert_eq!(c.shell_timeout, 45);
+        assert!(c.verify_trusted && c.lessons_trusted);
+        // Blank identity values keep current; blank
+        // verify/lessons store "" (off) but presence still
+        // flips trust (flags follow applied values).
+        let mut c = Config::default();
+        let (m0, p0, e0) = (c.model.clone(), c.provider.clone(), c.endpoint.clone());
+        c.apply_env_from(&env_all(&[
+            ("AUTOBUILD_MODEL", "  "),
+            ("AUTOBUILD_PROVIDER", ""),
+            ("AUTOBUILD_ENDPOINT", ""),
+            ("AUTOBUILD_VERIFY", ""),
+            ("AUTOBUILD_LESSONS", "  "),
+        ]));
+        assert_eq!((c.model.as_str(), c.provider.as_str(), c.endpoint.as_str()),
+                   (m0.as_str(), p0.as_str(), e0.as_str()));
+        assert_eq!(c.verify_command, "");
+        assert_eq!(c.lessons_file, "");
+        assert!(c.verify_trusted && c.lessons_trusted);
+        // Numeric clamps and unparseable-keeps-current.
+        let mut c = Config::default();
+        c.set("max_turns", "0");
+        assert_eq!(c.max_turns, 1);
+        c.set("max_turns", "999");
+        assert_eq!(c.max_turns, 200);
+        c.set("max_turns", "abc");
+        assert_eq!(c.max_turns, 200);
+        c.set("max_turns", " 42 ");
+        assert_eq!(c.max_turns, 42);
+        c.set("shell_timeout", "0");
+        assert_eq!(c.shell_timeout, 1);
+        c.set("shell_timeout", "9999");
+        assert_eq!(c.shell_timeout, 600);
+        let kept = c.shell_timeout;
+        c.set("shell_timeout", "nope");
+        assert_eq!(c.shell_timeout, kept);
+        // Boolean spellings via env.
+        for (val, want) in [
+            ("1", true), ("true", true), ("TRUE", true), ("Yes", true),
+            ("ON", true), (" on ", true), ("0", false), ("false", false),
+            ("off", false), ("", false), ("2", false), ("enabled", false),
+        ] {
+            let mut c = Config::default();
+            c.apply_env_from(&env_all(&[("AUTOBUILD_ALLOW_SHELL", val)]));
+            assert_eq!(c.allow_shell, want, "allow_shell={val:?}");
+            assert!(config_bool_enabled(val) == want, "bool {val:?}");
+        }
+        // Key canonicalization + unknown keys stored inertly.
+        let mut c = Config::default();
+        c.set(" Model ", "canon/model");
+        assert_eq!(c.model, "canon/model");
+        c.set("MAX_TURNS", "7");
+        assert_eq!(c.max_turns, 7);
+        c.set("mystery_key", "zzz");
+        assert_eq!(c.values.get("mystery_key").map(|s| s.as_str()), Some("zzz"));
+        assert_eq!(c.model, "canon/model");
+        // Identity trimming on provider/model via set().
+        c.set("provider", "  mock  ");
+        assert_eq!(c.provider, "mock");
+    }
+
+    #[test]
     fn empty_home_is_treated_as_absent() {
         // HOME="" mapped to a relative ".autocodes" path, so a
         // workspace-local .autocodes/config merged as
