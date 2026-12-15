@@ -326,7 +326,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_write" => &["path", "content", "create_only"],
         "autobuild_append" => &["path", "content"],
         "autobuild_edit" => &["path", "find", "replace", "replace_all", "occurrence"],
-        "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename"],
+        "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename", "regex"],
         "autobuild_run" => &["command", "cwd", "timeout"],
         _ => &[],
     };
@@ -1077,6 +1077,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 "suppress_filename",
                 "{\"pattern\":\"needle\",\"suppress_filename\":true}",
             )?;
+            let regex_mode = invalid_bool_arg(
+                args,
+                "autobuild_grep",
+                "regex",
+                "{\"pattern\":\"needle\",\"regex\":true}",
+            )?;
             let include = typed_string_arg(
                 args,
                 "autobuild_grep",
@@ -1121,7 +1127,17 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             )?);
             let search_root = crate::tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                 .map_err(|e| e.to_string())?;
-            crate::tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, patterns, suppress_filename)
+            {
+                let compiled = if regex_mode {
+                    Some(crate::tools::compile_grep_regex(&pattern, case_insensitive).map_err(|e| e.to_string())?)
+                } else {
+                    None
+                };
+                match &compiled {
+                    Some(re) => crate::tools::grep_capped_re(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, patterns, suppress_filename, re),
+                    None => crate::tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, patterns, suppress_filename),
+                }
+            }
                 .map(|(hits, truncated, n)| {
                     if exists_only {
                         let base = if n > 0 { "found" } else { "(no matches)" };

@@ -21,6 +21,9 @@ default = []
 http = ["dep:ureq", "dep:serde_json"]
 
 [dependencies]
+# Regular-expression support for grep's regex=true mode.
+# Linear-time matching (no catastrophic backtracking).
+regex = "1"
 ureq = { version = "2", optional = true, features = ["tls"] }
 serde_json = { version = "1", optional = true }
 

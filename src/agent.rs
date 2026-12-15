@@ -4419,7 +4419,7 @@ impl<'a> Agent<'a> {
                 "write_file" => &["path", "content", "create_only"],
                 "append_file" => &["path", "content"],
                 "edit_file" => &["path", "find", "replace", "replace_all", "occurrence"],
-                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename"],
+                "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename", "regex"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 "update_plan" => &["plan"],
                 "delete_file" => &["path"],
@@ -5348,6 +5348,12 @@ impl<'a> Agent<'a> {
                         "suppress_filename",
                         "{\"pattern\":\"needle\",\"suppress_filename\":true}",
                     )?;
+                    let regex_mode = invalid_bool_arg(
+                        args,
+                        "grep",
+                        "regex",
+                        "{\"pattern\":\"needle\",\"regex\":true}",
+                    )?;
                     let include = typed_string_arg(
                         args,
                         "grep",
@@ -5392,7 +5398,17 @@ impl<'a> Agent<'a> {
                     )?);
                     let search_root = tools::resolve_dir_in_workspace(ws, root_rel.as_deref())
                         .map_err(|e| e.to_string())?;
-                    tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, patterns, suppress_filename)
+                    {
+                        let compiled = if regex_mode {
+                            Some(tools::compile_grep_regex(&pattern, case_insensitive).map_err(|e| e.to_string())?)
+                        } else {
+                            None
+                        };
+                        match &compiled {
+                            Some(re) => tools::grep_capped_re(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, patterns, suppress_filename, re),
+                            None => tools::grep_capped(&search_root, &pattern, limit, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, patterns, suppress_filename),
+                        }
+                    }
                         .map(|(h, truncated, n)| {
                             if exists_only {
                                 let base = if n > 0 { "found" } else { "(no matches)" };
@@ -24438,6 +24454,38 @@ mod tests {
         let restored = agent.undo_last_turn_report();
         assert!(restored.is_some(), "delete must leave an undo frame");
         assert_eq!(std::fs::read_to_string(dir.join("keep.txt")).unwrap(), "precious");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn grep_regex_mode_matches_and_validates() {
+        let dir = std::env::temp_dir().join(format!("ab-grepregex-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.rs"), "fn alpha() {}\nfn beta2() {}\nlet x = 1;\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::new(&cfg);
+        let mut cache = HashMap::new();
+        // Regex anchors/classes/case-insensitive classes work.
+        let call = perm_call("grep", r#"{"pattern":"^fn\\s+\\w+\\d?\\(","regex":true}"#);
+        let out = agent.execute_tool(&call, false, &mut cache);
+        assert!(out.contains("fn alpha"), "out: {out}");
+        assert!(out.contains("fn beta2"), "out: {out}");
+        assert!(!out.contains("let x"), "out: {out}");
+        // Literal mode still does NOT interpret the same pattern.
+        let lit = perm_call("grep", r#"{"pattern":"^fn\\s"}"#);
+        let out2 = agent.execute_tool(&lit, false, &mut cache);
+        assert!(!out2.contains("fn alpha"), "literal must not regex-match: {out2}");
+        // Invalid regex refuses by name.
+        let bad = perm_call("grep", r#"{"pattern":"([","regex":true}"#);
+        let out3 = agent.execute_tool(&bad, false, &mut cache);
+        assert!(out3.starts_with("ERROR"), "out: {out3}");
+        assert!(out3.to_lowercase().contains("regex"), "out: {out3}");
+        // regex + word combination refused.
+        let combo = perm_call("grep", r#"{"pattern":"fn\\w+","regex":true,"word":true}"#);
+        let out4 = agent.execute_tool(&combo, false, &mut cache);
+        assert!(out4.starts_with("ERROR"), "out: {out4}");
+        assert!(out4.contains("word"), "out: {out4}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

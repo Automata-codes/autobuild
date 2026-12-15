@@ -4454,6 +4454,47 @@ fn glob_match(tokens: &[GlobToken], name: &str) -> bool {
     dp[0][0]
 }
 
+/// Compile a grep regex pattern (Rust regex syntax, linear-time
+/// engine). Invalid patterns refuse by name with the error.
+pub fn compile_grep_regex(pattern: &str, case_insensitive: bool) -> Result<regex::Regex, ToolError> {
+    regex::RegexBuilder::new(pattern)
+        .case_insensitive(case_insensitive)
+        .size_limit(1024 * 1024)
+        .build()
+        .map_err(|e| ToolError::Denied(format!("grep refused: invalid regex {pattern:?}: {e}")))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn grep_capped_re(
+    workspace: &Path,
+    needle: &str,
+    max: usize,
+    case_insensitive: bool,
+    context: usize,
+    word: bool,
+    invert: bool,
+    files_only: bool,
+    max_per_file: usize,
+    context_before: usize,
+    context_after: usize,
+    count_only: bool,
+    only_matching: bool,
+    files_without_match: bool,
+    whole_line: bool,
+    binary_as_text: bool,
+    exists_only: bool,
+    include: Option<String>,
+    exclude: Option<String>,
+    byte_offset: bool,
+    exclude_dir: Option<String>,
+    extra_patterns: Vec<String>,
+    suppress_filename: bool,
+    regex_re: &regex::Regex,
+) -> Result<(Vec<String>, bool, usize), ToolError> {
+    grep_capped_inner(workspace, needle, max, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, extra_patterns, suppress_filename, Some(regex_re))
+}
+
+#[allow(clippy::too_many_arguments)]
 pub fn grep_capped(
     workspace: &Path,
     needle: &str,
@@ -4479,8 +4520,61 @@ pub fn grep_capped(
     extra_patterns: Vec<String>,
     suppress_filename: bool,
 ) -> Result<(Vec<String>, bool, usize), ToolError> {
+    grep_capped_inner(workspace, needle, max, case_insensitive, context, word, invert, files_only, max_per_file, context_before, context_after, count_only, only_matching, files_without_match, whole_line, binary_as_text, exists_only, include, exclude, byte_offset, exclude_dir, extra_patterns, suppress_filename, None)
+}
+
+fn grep_capped_inner(
+    workspace: &Path,
+    needle: &str,
+    max: usize,
+    case_insensitive: bool,
+    context: usize,
+    word: bool,
+    invert: bool,
+    files_only: bool,
+    max_per_file: usize,
+    context_before: usize,
+    context_after: usize,
+    count_only: bool,
+    only_matching: bool,
+    files_without_match: bool,
+    whole_line: bool,
+    binary_as_text: bool,
+    exists_only: bool,
+    include: Option<String>,
+    exclude: Option<String>,
+    byte_offset: bool,
+    exclude_dir: Option<String>,
+    extra_patterns: Vec<String>,
+    suppress_filename: bool,
+    regex_re: Option<&regex::Regex>,
+) -> Result<(Vec<String>, bool, usize), ToolError> {
     if needle.is_empty() {
         return Err(ToolError::Denied("grep pattern must not be empty".into()));
+    }
+    // Regex-mode combinations: the regex engine owns selection;
+    // literal-mode refinements would silently change meaning.
+    if regex_re.is_some() {
+        if word {
+            return Err(ToolError::Denied(
+                "grep refused: regex cannot combine with word (drop one of them)".into(),
+            ));
+        }
+        if whole_line {
+            return Err(ToolError::Denied(
+                "grep refused: regex cannot combine with whole_line (anchor the pattern with ^...$ instead)".into(),
+            ));
+        }
+        if only_matching {
+            return Err(ToolError::Denied(
+                "grep refused: regex cannot combine with only_matching (use literal mode for occurrence output)".into(),
+            ));
+        }
+        if !extra_patterns.is_empty() {
+            return Err(ToolError::Denied(
+                "grep refused: regex cannot combine with patterns/pattern_file (single regex pattern only; use | alternation inside the pattern)".into(),
+            ));
+        }
     }
     // Multi-pattern validation (cycle 567): additional
     // patterns OR with the primary (the -e sense). Entries
@@ -4876,7 +4970,9 @@ pub fn grep_capped(
             .iter()
             .enumerate()
             .filter(|(_, line)| {
-                let hit = if whole_line {
+                let hit = if let Some(re) = regex_re {
+                    re.is_match(line)
+                } else if whole_line {
                     // Whole-line selection (cycle 557): the
                     // POSIX -x sense - the line must equal the
                     // pattern exactly (case-insensitively when
@@ -5122,7 +5218,7 @@ pub fn grep_capped(
                         });
                         pos.map(|i| needles[i]).unwrap_or(needle)
                     };
-                    let shown_line = if invert {
+                    let shown_line = if invert || regex_re.is_some() {
                         bounded_line_window(line.trim(), None)
                     } else if word {
                         bounded_line_window(
@@ -5198,7 +5294,7 @@ pub fn grep_capped(
     // expected to match. Say so with the remedy instead of a
     // bare no-matches (least-surprise results). Fires only on
     // zero real hits; a literal hit suppresses it exactly.
-    if hits.is_empty() && !invert && looks_regex_shaped(needle) {
+    if hits.is_empty() && !invert && regex_re.is_none() && looks_regex_shaped(needle) {
         hits.push(
             "[hint: this pattern looks like a regular expression, but grep searches for a literal substring: try a plain substring, or use run_shell with grep -E for regex search]"
                 .to_string(),
