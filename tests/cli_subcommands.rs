@@ -380,6 +380,28 @@ fn interactive_tui_process_surface() {
 }
 
 #[test]
+fn env_bogus_provider_process_surface() {
+    // Env-sourced unknown provider at the process level
+    // (cycle 904): the flag form is pinned (cycle 815) and
+    // the env mapping in-process (cycle 750), but the
+    // env -> config merge -> factory -> loop chain with an
+    // invalid value was unpinned. The turn still exits 0
+    // (the error is the turn result) with empty stderr.
+    let dir = temp_workspace("envbogus");
+    let (code, stdout, stderr) = run_bin_env(
+        &["hi there"],
+        &dir,
+        &[("AUTOBUILD_PROVIDER", "bogus")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("Provider error (error /"), "{stdout}");
+    assert!(stdout.contains("unknown provider: bogus"), "{stdout}");
+    assert!(stdout.contains("perf "), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
