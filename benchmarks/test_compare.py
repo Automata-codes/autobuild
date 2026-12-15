@@ -838,5 +838,84 @@ class MainRenderPinTests(unittest.TestCase):
         self.assertEqual(sidecar, {"rows": [], "detail": {}})
 
 
+class WilsonPinTests(unittest.TestCase):
+    """wilson() pins (cycle 756): the interval behind every
+    published headline had no direct test reference. Pinned
+    differentially against an independently written Wilson
+    formula over a k/n/z grid, against literal published
+    anchors, endpoint and degenerate semantics (n==0,
+    z==0), symmetry/monotonicity invariants, and out-of-
+    range inputs raising TypeError."""
+
+    def ref(self, k, n, z):
+        if n == 0:
+            return (0.0, 0.0)
+        p = k / n
+        den = 1 + z * z / n
+        centre = (p + z * z / (2 * n)) / den
+        half = z * ((p * (1 - p) / n + z * z / (4 * n * n)) ** 0.5) / den
+        return (max(0.0, centre - half), min(1.0, centre + half))
+
+    def test_differential_grid(self):
+        for z in (1.96, 1.0, 2.576):
+            for n in (1, 2, 3, 5, 10, 100, 176, 1000):
+                for k in range(n + 1):
+                    lo, hi = compare.wilson(k, n, z)
+                    elo, ehi = self.ref(k, n, z)
+                    self.assertAlmostEqual(lo, elo, places=12, msg=f"{k}/{n} z={z}")
+                    self.assertAlmostEqual(hi, ehi, places=12, msg=f"{k}/{n} z={z}")
+
+    def test_published_anchors(self):
+        lo, hi = compare.wilson(58, 176)
+        self.assertEqual((round(lo, 4), round(hi, 4)), (0.2644, 0.4020))
+        lo, hi = compare.wilson(58, 175)
+        self.assertEqual((round(lo, 4), round(hi, 4)), (0.2660, 0.4041))
+
+    def test_endpoints(self):
+        for n in (1, 10, 100, 1000):
+            lo, _hi = compare.wilson(0, n)
+            self.assertLess(abs(lo), 1e-12, f"wilson(0,{n}) lo={lo}")
+            _lo, hi = compare.wilson(n, n)
+            self.assertLess(abs(hi - 1.0), 1e-12, f"wilson({n},{n}) hi={hi}")
+        self.assertEqual(round(compare.wilson(0, 10)[1], 4), 0.2775)
+        lo, hi = compare.wilson(1, 1)
+        self.assertEqual(round(lo, 4), 0.2065)
+        self.assertLess(abs(hi - 1.0), 1e-12)
+
+    def test_degenerate_cases(self):
+        self.assertEqual(compare.wilson(0, 0), (0.0, 0.0))
+        self.assertEqual(compare.wilson(5, 0), (0.0, 0.0))
+        self.assertEqual(compare.wilson(3, 10, 0.0), (0.3, 0.3))
+        self.assertEqual(compare.wilson(0, 10, 0.0), (0.0, 0.0))
+        self.assertEqual(compare.wilson(10, 10, 0.0), (1.0, 1.0))
+
+    def test_invariants_symmetry_monotonicity(self):
+        for n in (10, 100):
+            prev_lo = -1.0
+            for k in range(n + 1):
+                lo, hi = compare.wilson(k, n)
+                p = k / n
+                self.assertGreaterEqual(lo, 0.0)
+                self.assertLessEqual(hi, 1.0)
+                self.assertLessEqual(lo, p + 1e-12)
+                self.assertGreaterEqual(hi, p - 1e-12)
+                self.assertGreaterEqual(lo, prev_lo)
+                prev_lo = lo
+                slo, shi = compare.wilson(n - k, n)
+                self.assertAlmostEqual(lo, 1.0 - shi, places=12)
+                self.assertAlmostEqual(hi, 1.0 - slo, places=12)
+
+    def test_wider_z_wider_interval(self):
+        lo_n, hi_n = compare.wilson(50, 100, 1.0)
+        lo_w, hi_w = compare.wilson(50, 100, 2.576)
+        self.assertLess(lo_w, lo_n)
+        self.assertGreater(hi_w, hi_n)
+
+    def test_out_of_range_raises(self):
+        for k, n in [(10, 5), (11, 10), (-1, 10)]:
+            with self.assertRaises(TypeError, msg=f"{k}/{n}"):
+                compare.wilson(k, n)
+
+
 if __name__ == "__main__":
     unittest.main()

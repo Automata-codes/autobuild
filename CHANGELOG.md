@@ -17936,6 +17936,40 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/756 projects.
+- Score-interval function gains
+  differential and invariant pin tests
+  (benchmarks test-only, no production
+  change): the 95% score interval behind
+  every published headline had zero
+  direct test references (grep-verified);
+  a slip in its centre/half-width algebra
+  or clamping would silently misstate
+  every reported confidence interval.
+  Pinned: agreement with an independently
+  written formula over a grid (k=0..n for
+  n in 1,2,3,5,10,100,176,1000 at z=1.96,
+  1.0 and 2.576, tolerance 1e-12); literal
+  published anchors (58/176 rounds to
+  0.2644-0.4020, 58/175 to 0.2660-0.4041);
+  endpoints (lo at k=0 is 0, hi at k=n is
+  1); degenerate n=0 returns (0.0, 0.0)
+  for any k and z=0 collapses to the point
+  rate; invariants (bounds inside [0,1],
+  interval covers the raw rate, lo
+  monotone in k, k versus n-k symmetry);
+  wider z strictly widens; out-of-range
+  counts raise TypeError through the
+  complex square root, pinning current
+  refusal semantics. Bench suites: 282
+  tests OK across six modules (was 275);
+  mock oracles OK then 0/2. Dogfood
+  cycle 756 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/757 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
