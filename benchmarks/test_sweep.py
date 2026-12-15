@@ -558,5 +558,24 @@ class SweepMessageExactnessPinTests(unittest.TestCase):
         self.assertIn("NOTICE.txt", out)
 
 
+    def test_hostile_filename_controls_stripped_in_verdict(self):
+        # _disp pin (cycle 887): filenames are attacker-
+        # controlled — ESC/newline/BEL/C1 bytes in a name must
+        # never reach the verdict output (no escape injection,
+        # no forged extra log lines), while the hit itself is
+        # still reported once, on one line.
+        nasty = "evil\x1b[31m\nname\x07\x85.txt"
+        (self.root / nasty).write_text("codex inside\n", encoding="utf-8")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertNotIn("\x1b", out)
+        self.assertNotIn("\x07", out)
+        self.assertNotIn("\x85", out)
+        hit_lines = [ln for ln in out.splitlines() if "codex" in ln and "contains" in ln]
+        self.assertEqual(len(hit_lines), 1, out)
+        self.assertIn("evil[31mname", hit_lines[0])
+        self.assertNotIn("evil\nname", out)
+
+
 if __name__ == "__main__":
     unittest.main()

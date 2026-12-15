@@ -21853,6 +21853,32 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/887 projects.
+- Sweep hostile-filename display pin
+  added (test-only, no production change):
+  the verdict path strips Cc controls
+  from filenames before printing, but
+  only a unicode-verbatim case was
+  pinned. New subprocess test plants a
+  filename containing ESC, newline, BEL
+  and a C1 control plus a banned term:
+  the sweep still fails closed with
+  exactly one hit line, no raw control
+  bytes anywhere in stdout, and the
+  sanitized name intact on that single
+  line. Result: clean — pin agreed on
+  first run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-886 precedent). Suites: bench 373
+  tests green across six modules (incl. 1
+  new sweep test); mock oracles OK then
+  0/2. Dogfood cycle 887 recorded as FAIL
+  on infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/888 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
