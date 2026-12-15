@@ -8999,6 +8999,62 @@ mod tests {
     }
 
     #[test]
+    fn snapshot_for_undo_and_frame_lines_pins() {
+        // Direct pins (cycle 841): snapshot capture semantics
+        // had only composed undo coverage. Rules: missing
+        // files record an absence marker; regular files up
+        // to 1MiB record their bytes; oversized/non-regular
+        // targets record NOTHING (undo cannot restore them);
+        // first snapshot of a normalized path wins; jail
+        // escapes and empty paths are skipped.
+        let dir = std::env::temp_dir().join(format!("ab-snapundo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut frame: Vec<(String, Option<Vec<u8>>)> = Vec::new();
+
+        snapshot_for_undo(&dir, "missing.txt", &mut frame);
+        assert_eq!(frame, vec![("missing.txt".to_string(), None)]);
+
+        std::fs::write(dir.join("a.txt"), "hello").unwrap();
+        snapshot_for_undo(&dir, "a.txt", &mut frame);
+        assert_eq!(frame[1], ("a.txt".to_string(), Some(b"hello".to_vec())));
+
+        // Duplicate (./ spelling) keeps the first bytes.
+        std::fs::write(dir.join("a.txt"), "changed").unwrap();
+        snapshot_for_undo(&dir, "./a.txt", &mut frame);
+        assert_eq!(frame.len(), 2);
+        assert_eq!(frame[1].1, Some(b"hello".to_vec()));
+
+        // Oversized existing file: recorded nowhere.
+        std::fs::write(dir.join("big.bin"), vec![0u8; 1024 * 1024 + 1]).unwrap();
+        snapshot_for_undo(&dir, "big.bin", &mut frame);
+        assert_eq!(frame.len(), 2);
+
+        // Directory and jail escape: skipped.
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        snapshot_for_undo(&dir, "sub", &mut frame);
+        snapshot_for_undo(&dir, "../outside.txt", &mut frame);
+        snapshot_for_undo(&dir, "", &mut frame);
+        snapshot_for_undo(&dir, "./", &mut frame);
+        assert_eq!(frame.len(), 2);
+
+        // Frame serialization pins.
+        let lines = undo_frame_lines(&frame);
+        assert_eq!(
+            lines,
+            vec![
+                r#"{"path":"missing.txt","exists":false}"#.to_string(),
+                r#"{"path":"a.txt","exists":true,"data_b64":"aGVsbG8="}"#.to_string(),
+            ]
+        );
+        assert_eq!(
+            undo_frame_lines(&[("a\"b".to_string(), None)]),
+            vec![r#"{"path":"a\"b","exists":false}"#.to_string()]
+        );
+        assert!(undo_frame_lines(&[]).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn undo_journal_compacts_past_cap() {
         // Bounded-everything: the append-only journal must not
         // grow without bound in a long-lived workspace. Past the

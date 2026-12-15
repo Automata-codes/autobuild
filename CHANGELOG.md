@@ -20627,6 +20627,36 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/841 projects.
+- Undo snapshot capture gains direct pin
+  tests (test-only, no production change):
+  capture and frame serialization had only
+  composed undo coverage. Pinned: missing
+  files record an absence marker; regular
+  files up to the one-megabyte bound
+  record their bytes; oversized or non-
+  regular targets record nothing at all
+  (undo cannot restore them - asymmetry
+  now explicit); first snapshot of a
+  normalized path wins even across ./
+  spellings and later edits; jail escapes
+  and empty paths skipped. Frame lines
+  pinned byte-exact including JSON
+  escaping of paths. Result: clean — all
+  pins agreed on first run. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-840
+  precedent). Suites: 803 default / 843
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 841 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/842 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
