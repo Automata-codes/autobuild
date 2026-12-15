@@ -1634,6 +1634,112 @@ fn length_exhausted_drop_process_surface() {
 }
 
 #[test]
+#[cfg(feature = "http")]
+fn reasoning_non_triggers_process_surface() {
+    // Reasoning-drop non-triggers (cycle 931): the drop
+    // requires reasoning actually requested AND (for the
+    // silent-stop path) reasoning tokens spent. A non-muse
+    // model (reasoning never requested) and a zero-reasoning
+    // silent reply under the default model must both leave
+    // the sticky mark unset. Verified manually first
+    // (request pattern reasoning off/off, then on/on).
+    use std::io::{Read as _, Write as _};
+    let recovered = r#"{"choices":[{"message":{"content":"recovered ok","tool_calls":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":5,"total_tokens":105}}"#;
+    let silent_reasoning = r#"{"choices":[{"message":{"content":"","tool_calls":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":5000,"reasoning_tokens":4990,"total_tokens":5100}}"#;
+    let silent_zero = r#"{"choices":[{"message":{"content":"","tool_calls":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":0,"total_tokens":100}}"#;
+
+    let dir = temp_workspace("nondrop");
+    let run_scenario = |first: &'static str, model: Option<&str>| {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind stub");
+        let port = listener.local_addr().expect("stub addr").port();
+        std::thread::spawn(move || {
+            let mut served = 0usize;
+            loop {
+                let Ok((mut sock, _)) = listener.accept() else {
+                    return;
+                };
+                let mut data: Vec<u8> = Vec::new();
+                let mut buf = [0u8; 8192];
+                while !data.windows(4).any(|w| w == b"\r\n\r\n") {
+                    match sock.read(&mut buf) {
+                        Ok(0) => break,
+                        Ok(n) => data.extend_from_slice(&buf[..n]),
+                        Err(_) => break,
+                    }
+                    if data.len() > 1_048_576 {
+                        break;
+                    }
+                }
+                let head_end = data
+                    .windows(4)
+                    .position(|w| w == b"\r\n\r\n")
+                    .map(|p| p + 4)
+                    .unwrap_or(data.len());
+                let head =
+                    String::from_utf8_lossy(&data[..head_end]).to_ascii_lowercase();
+                let mut clen = 0usize;
+                for line in head.lines() {
+                    if let Some(v) = line.strip_prefix("content-length:") {
+                        clen = v.trim().parse().unwrap_or(0);
+                    }
+                }
+                while data.len() < head_end + clen {
+                    match sock.read(&mut buf) {
+                        Ok(0) => break,
+                        Ok(n) => data.extend_from_slice(&buf[..n]),
+                        Err(_) => break,
+                    }
+                }
+                let body = if served == 0 { first } else { recovered };
+                served += 1;
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes());
+                let _ = sock.flush();
+            }
+        });
+        let endpoint = format!("http://127.0.0.1:{port}/chat");
+        let mut args: Vec<String> = vec![
+            "--provider".into(),
+            "http".into(),
+            "--endpoint".into(),
+            endpoint,
+        ];
+        if let Some(m) = model {
+            args.push("--model".into());
+            args.push(m.to_string());
+        }
+        let arg_refs: Vec<&str> = args.iter().map(|s| s.as_str()).collect();
+        run_bin_inner(
+            &arg_refs,
+            &dir,
+            Some(b"hi\n/model\n/exit\n"),
+            &[("AUTOBUILD_API_KEY", "test-key")],
+        )
+    };
+
+    let (code, stdout, stderr) = run_scenario(silent_reasoning, Some("some/other-model"));
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("recovered ok"), "{stdout}");
+    assert!(
+        !stdout.contains("reasoning=dropped (sticky after empty replies)"),
+        "{stdout}"
+    );
+
+    let (code, stdout, stderr) = run_scenario(silent_zero, None);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("recovered ok"), "{stdout}");
+    assert!(
+        !stdout.contains("reasoning=dropped (sticky after empty replies)"),
+        "{stdout}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock

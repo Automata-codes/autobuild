@@ -23094,6 +23094,37 @@
   be re-run once a valid key is restored
   to /tmp/opencode/or_key.
   Scorecard: 591/931 projects.
+- Reasoning-drop non-triggers gain
+  process-level pin tests (test-only, no
+  production change; http feature only):
+  cycles 925-930 pinned both triggers
+  (silent-stop with reasoning spent,
+  length-exhausted) through the binary
+  against a stub endpoint; the negative
+  cells - a non-muse model never
+  requesting reasoning, and a silent
+  empty reply with zero reasoning tokens
+  spent under the default model - must
+  leave the sticky mark unset. New
+  subprocess test pins both shapes,
+  verified manually first (request
+  patterns reasoning off/off and on/on
+  with no suffix rendered). Result: clean
+  — pin agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-930
+  precedent). Suites: 877 default / 927
+  http green (incl. 1 new http-gated
+  cli_subcommands test), zero warnings;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 931 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net
+  lands on suite evidence; dogfood must
+  be re-run once a valid key is restored
+  to /tmp/opencode/or_key.
+  Scorecard: 591/932 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

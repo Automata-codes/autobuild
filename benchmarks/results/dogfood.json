@@ -13593,6 +13593,21 @@
       "cost_usd": 0,
       "commit": "4a252b2",
       "features": "Length-exhausted reasoning drop gains a process-level pin test (test-only, no production change; http feature only): cycles 925-929 pinned the silent-stop trigger, its reset/re-trap, perf markers, and usage aggregation against a stub endpoint; the other trigger - a reasoning-requested reply exhausted at finish_reason length with reasoning tokens spent, dropping reasoning for the in-call retry and staying sticky - was provider-unit-pinned only. New subprocess test serves length-empty, empty-stop, then recovered responses and asserts recovery plus both suffix renderings. Behavior verified manually with a Python stub first (request pattern reasoning on/off/off; perf carried reasoning 15900 and dropped). Suites green: 877 default / 926 http (incl. 1 new http-gated cli_subcommands test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 931,
+      "date": "2026-12-15",
+      "project": "Sigma summatory CLI sigmasum.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt by two independent methods agreeing (direct divisor sums and the floor-sum identity: sigma begins 1, 3, 4, 7, 6, 12, 8, 15, 13, 18; summatory values 1 at 1, 21 at 5, 87 at 10, 8299 at 100, 823081 at 1000)",
+      "result": "fail",
+      "perf_ms": 71,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "c40bd88",
+      "features": "Reasoning-drop non-triggers gain process-level pin tests (test-only, no production change; http feature only): cycles 925-930 pinned both triggers (silent-stop with reasoning spent, length-exhausted) through the binary against a stub endpoint; the negative cells - a non-muse model never requesting reasoning, and a silent empty reply with zero reasoning tokens spent under the default model - must leave the sticky mark unset. New subprocess test pins both shapes, verified manually first (request patterns reasoning off/off and on/on with no suffix rendered). Suites green: 877 default / 927 http (incl. 1 new http-gated cli_subcommands test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
