@@ -23447,6 +23447,38 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/942 projects.
+- FIFO session path gains process-level
+  pin tests (test-only, no production
+  change): a planted pipe at the session
+  path must be refused by metadata before
+  any open (opening a FIFO blocks until a
+  writer appears and reads carry no
+  timeout), so traces fails closed
+  instantly and doctor reports
+  sessions=blocked. Cycles 855/941 pinned
+  blocked predicates and traces refusal
+  for directory/symlink shapes; the FIFO
+  shape - the one that hangs naive opens
+  - was process-unpinned (the test harness
+  kills after 10s, so a hang fails loudly).
+  New subprocess test mkfifos the session
+  path and pins both surfaces, verified
+  manually first (both instant, no hang).
+  Result: clean — pin agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-941
+  precedent). Suites: 879 default / 938
+  http green (incl. 1 new unix-gated
+  cli_subcommands test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 942
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/943 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

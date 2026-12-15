@@ -2557,6 +2557,43 @@ fn traces_blocked_store_process_surface() {
 }
 
 #[test]
+#[cfg(unix)]
+fn fifo_session_path_refuses_without_hanging_process_surface() {
+    // FIFO session path (cycle 942): a planted pipe at the
+    // session path must be refused by metadata before any
+    // open (opening a FIFO blocks until a writer appears,
+    // and reads carry no timeout). traces fails closed
+    // instantly; doctor reports sessions=blocked. The
+    // harness kills the child after 10s, so a hang fails
+    // loudly. Verified manually first (both instant).
+    let dir = temp_workspace("fifostore");
+    let sessions = dir.join(".autobuild").join("sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    let fifo = sessions.join("session.jsonl");
+    let status = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .expect("spawn mkfifo");
+    assert!(status.success(), "mkfifo failed");
+
+    let (code, stdout, stderr) = run_bin(&["traces"], &dir);
+    assert_eq!(code, 1, "stdout: {stdout} stderr: {stderr}");
+    assert!(stdout.is_empty(), "stdout: {stdout}");
+    assert!(
+        stderr.contains("traces: session store blocked"),
+        "stderr: {stderr}"
+    );
+
+    let (code, stdout, stderr) = run_bin(&["doctor"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("sessions=blocked (resume disabled)"),
+        "{stdout}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
