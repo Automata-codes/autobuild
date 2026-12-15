@@ -1381,6 +1381,50 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn resolve_dir_in_workspace_pins() {
+        // Direct pins (cycle 863): the scoped-directory
+        // resolver behind list/grep roots had only composed
+        // coverage. None passes the workspace through
+        // untouched (even a missing one); files and missing
+        // paths refuse by name with the original spelling;
+        // jail escapes error instead.
+        let dir = std::env::temp_dir().join(format!("ab-resdir-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        std::fs::write(dir.join("f.txt"), "x").unwrap();
+
+        assert_eq!(resolve_dir_in_workspace(&dir, None).unwrap(), dir);
+        let missing_ws = dir.join("no-ws");
+        assert_eq!(
+            resolve_dir_in_workspace(&missing_ws, None).unwrap(),
+            missing_ws
+        );
+
+        let got = resolve_dir_in_workspace(&dir, Some("sub")).unwrap();
+        assert_eq!(got, crate::sandbox::resolve_inside(&dir, "sub").unwrap());
+
+        match resolve_dir_in_workspace(&dir, Some("f.txt")) {
+            Err(ToolError::Denied(m)) => assert_eq!(m, "path is not a directory: f.txt"),
+            other => panic!("file must refuse by name, got {other:?}"),
+        }
+        match resolve_dir_in_workspace(&dir, Some("missing-dir")) {
+            Err(ToolError::Denied(m)) => {
+                assert_eq!(m, "path is not a directory: missing-dir")
+            }
+            other => panic!("missing must refuse by name, got {other:?}"),
+        }
+        assert!(resolve_dir_in_workspace(&dir, Some("../escape")).is_err());
+
+        #[cfg(unix)]
+        {
+            let link = dir.join("linkdir");
+            std::os::unix::fs::symlink(dir.join("sub"), &link).unwrap();
+            assert!(resolve_dir_in_workspace(&dir, Some("linkdir")).is_ok());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn entry_mode_pins() {
         // Direct pins (cycle 862): the mode accessor behind
         // mode filters masks to the low 12 bits (including
