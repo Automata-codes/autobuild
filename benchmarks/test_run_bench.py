@@ -815,6 +815,39 @@ class MockRunSubprocessPinTests(unittest.TestCase):
         self.assertEqual(rows, [])
 
 
+    def test_regrade_combination_guards_subprocess(self):
+        # Regrade combination guards (cycle 962): --tasks
+        # cannot combine with --regrade (regrade covers every
+        # record; scope with --tasks in a normal run) and
+        # --jobs cannot combine with --regrade (sequential in
+        # file order); both refuse by name at exit 1 before
+        # any checker runs. Verified manually first.
+        import subprocess
+        import tempfile
+
+        tmp = Path(tempfile.mkdtemp(prefix="runbench-guard-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bench, binary = self._layout(tmp)
+        base = [
+            sys.executable, str(bench / "run_bench.py"),
+            "--provider", "mock",
+            "--binary", str(binary),
+            "--regrade", str(tmp / "out.json"),
+        ]
+        for extra, want in [
+            (["--tasks", "fix-average"],
+             "--tasks cannot combine with --regrade"),
+            (["--jobs", "2"],
+             "--jobs cannot combine with --regrade"),
+        ]:
+            proc = subprocess.run(
+                base + extra,
+                capture_output=True, text=True, timeout=180, cwd=str(tmp),
+            )
+            self.assertEqual(proc.returncode, 1, (extra, proc.stdout, proc.stderr))
+            self.assertIn(want, proc.stderr)
+
+
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
     (cycle 769): run_bench.parse_perf and
