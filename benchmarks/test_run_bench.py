@@ -267,6 +267,60 @@ class VerifyOracleTests(unittest.TestCase):
         self.assertIn("oracle", str(cm.exception).lower())
 
 
+class PerfCopyAgreementPinTests(unittest.TestCase):
+    """parse_perf / perf_metrics two-copy agreement pins
+    (cycle 769): run_bench.parse_perf and
+    run_official.perf_metrics share the same perf-line
+    regex (last match wins, anti-inflation) but were only
+    pinned separately. Drift between the copies would
+    desync local-bench accounting from official accounting
+    on the same agent output. Pinned: agreement on every
+    shared key over generated perf-line variants (tok
+    segment present/absent, cached count, reasoning
+    tokens, reasoning=dropped, cost shapes, multiple
+    perf-shaped lines, no match), embedded in noise text."""
+
+    COMMON = ("tool_calls", "prompt_tokens", "completion_tokens",
+              "cost_usd", "reasoning_tokens", "reasoning_dropped")
+
+    def assert_agree(self, agent_out):
+        local = run_bench.parse_perf(agent_out)
+        official = run_official.perf_metrics(agent_out)
+        for key in self.COMMON:
+            self.assertEqual(local[key], official[key],
+                             f"{key} for {agent_out!r}")
+
+    def test_perf_line_variants_agree(self):
+        lines = [
+            "perf 123ms · tools 4 · provider http · tok 100+20 $0.0010 cached 5",
+            "perf 5ms · tools 0 · provider mock",
+            "perf 9ms · tools 2 · provider http · tok 1+2 $1",
+            "perf 9ms · tools 2 · provider http · tok 1+2 $0.5 cached 0",
+            "perf 9ms · tools 2 · provider http reasoning 42",
+            "perf 9ms · tools 2 · provider http · tok 3+4 $0.0000 cached 0 reasoning 7",
+            "perf 9ms · tools 2 · provider http · reasoning=dropped",
+            "perf 9ms · tools 2 · provider http reasoning 7 · reasoning=dropped",
+            "perf 10ms · tools 3 · provider http · tok 5+5 $12.3456789 cached 99 reasoning 7 · reasoning=dropped",
+            "no perf line at all",
+            "",
+            "perf 1ms · tools 1 · provider http · tok 0+0 $0.0000 cached 0",
+        ]
+        for line in lines:
+            self.assert_agree(line)
+            self.assert_agree(f"noise before\n{line}\nnoise after")
+
+    def test_last_match_wins_in_both(self):
+        fake = "perf 999ms · tools 99 · provider fake · tok 999+999 $9.9999"
+        real = "perf 3ms · tools 1 · provider http · tok 7+8 $0.0001"
+        out = f"{fake}\nsome agent text\n{real}\n"
+        self.assert_agree(out)
+        local = run_bench.parse_perf(out)
+        self.assertEqual(local["tool_calls"], 1)
+        self.assertEqual(local["prompt_tokens"], 7)
+        # First-only line still parses the same in both.
+        self.assert_agree(fake)
+
+
 class RunBenchCopyAgreementPinTests(unittest.TestCase):
     """run_bench copied-helper pins (cycle 759): wilson
     here is the third copy of the headline interval and

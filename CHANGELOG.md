@@ -18390,6 +18390,38 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/769 projects.
+- Perf-line parser copies gain agreement
+  pin tests (benchmarks test-only, no
+  production change): the local runner's
+  parse_perf and the official runner's
+  perf_metrics share the same last-match-
+  wins perf regex (the anti-inflation
+  rule from cycle 626) but were pinned
+  only separately, so a drift in either
+  copy desyncs local-bench accounting
+  from official accounting on identical
+  agent output. Pinned: exact agreement
+  on every shared key (tool_calls,
+  prompt/completion tokens, cost_usd
+  rounded to 6dp, reasoning_tokens,
+  reasoning_dropped) over generated perf-
+  line variants - tok segment present and
+  absent, cached counts, reasoning tokens,
+  reasoning=dropped, both combined, cost
+  shapes ($1, $0.5, six-decimal rounding),
+  multiple perf-shaped lines with last-
+  match-wins in both parsers, no-match
+  zero defaults, and lines embedded in
+  surrounding noise text. Bench suites:
+  318 tests OK across six modules (was
+  316); mock oracles OK then 0/2. Dogfood
+  cycle 769 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/770 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
