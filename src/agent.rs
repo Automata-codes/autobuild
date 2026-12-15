@@ -9261,6 +9261,26 @@ mod tests {
     }
 
     #[test]
+    fn load_undo_frames_tail_window_pins() {
+        // Tail-window pins (cycle 853): past the 16MiB load
+        // cap the loader seeks into the tail and skips the
+        // first (partial) line; frames entirely before the
+        // window never resurrect, and the surviving newest
+        // frame loads intact.
+        let dir = std::env::temp_dir().join(format!("ab-jrntail-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let journal = undo_journal_path(&dir);
+        let old_frame = "{\"path\":\"old.txt\",\"exists\":true,\"data_b64\":\"b2xk\"}\n{\"frame\":true}\n";
+        let filler = "x".repeat(17 * 1024 * 1024);
+        let new_frame = "{\"path\":\"new.txt\",\"exists\":false}\n{\"frame\":true}\n";
+        std::fs::write(&journal, format!("{old_frame}{filler}\n{new_frame}")).unwrap();
+        let frames = load_undo_frames(&dir);
+        assert_eq!(frames, vec![vec![("new.txt".to_string(), None)]]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn undo_journal_blocked_matrix_pins() {
         // Direct pins (cycle 852): the blocked predicate had
         // only the symlinked-file append case (cycle 842).
