@@ -171,25 +171,26 @@ const SLASH_COMMANDS: [&str; 12] = [
     "/help", "/model", "/tools", "/doctor", "/traces", "/undo", "/usage", "/theme", "/clear", "/exit", "/quit", "/q",
 ];
 
+fn edit_distance(a: &str, b: &str) -> usize {
+    let a: Vec<char> = a.chars().collect();
+    let b: Vec<char> = b.chars().collect();
+    let mut prev: Vec<usize> = (0..=b.len()).collect();
+    let mut cur = vec![0usize; b.len() + 1];
+    for i in 1..=a.len() {
+        cur[0] = i;
+        for j in 1..=b.len() {
+            let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 };
+            cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
+        }
+        std::mem::swap(&mut prev, &mut cur);
+    }
+    prev[b.len()]
+}
+
 fn suggest_command(command_key: &str) -> Option<&'static str> {
     let token = command_key.split_whitespace().next()?;
     if token.len() > 32 {
         return None;
-    }
-    fn edit_distance(a: &str, b: &str) -> usize {
-        let a: Vec<char> = a.chars().collect();
-        let b: Vec<char> = b.chars().collect();
-        let mut prev: Vec<usize> = (0..=b.len()).collect();
-        let mut cur = vec![0usize; b.len() + 1];
-        for i in 1..=a.len() {
-            cur[0] = i;
-            for j in 1..=b.len() {
-                let cost = if a[i - 1] == b[j - 1] { 0 } else { 1 };
-                cur[j] = (prev[j] + 1).min(cur[j - 1] + 1).min(prev[j - 1] + cost);
-            }
-            std::mem::swap(&mut prev, &mut cur);
-        }
-        prev[b.len()]
     }
     SLASH_COMMANDS
         .iter()
@@ -1249,6 +1250,26 @@ mod tests {
         render_turn_to(&mut buf, "hello", &result).unwrap();
         let text = String::from_utf8_lossy(&buf);
         assert!(text.contains("done") && text.contains("perf 3ms"), "{text}");
+    }
+
+    #[test]
+    fn edit_distance_pins() {
+        // Direct pins (cycle 880) over the extracted pure
+        // core: classic Levenshtein over chars (no
+        // transposition discount), symmetric, empty-string
+        // edges, and multibyte counted per char.
+        assert_eq!(edit_distance("", ""), 0);
+        assert_eq!(edit_distance("abc", "abc"), 0);
+        assert_eq!(edit_distance("", "abc"), 3);
+        assert_eq!(edit_distance("abc", ""), 3);
+        assert_eq!(edit_distance("kitten", "sitting"), 3);
+        assert_eq!(edit_distance("flaw", "lawn"), 2);
+        assert_eq!(edit_distance("ab", "ba"), 2);
+        assert_eq!(edit_distance("/usag", "/usage"), 1);
+        assert_eq!(edit_distance("/boguscmd", "/usage"), edit_distance("/usage", "/boguscmd"));
+        assert_eq!(edit_distance("caf\u{e9}", "cafe"), 1);
+        assert_eq!(edit_distance("\u{1f600}a", "\u{1f600}b"), 1);
+        assert_eq!(edit_distance("aaaa", "bbbb"), 4);
     }
 
     #[test]

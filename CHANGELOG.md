@@ -21664,6 +21664,34 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/880 projects.
+- Slash-suggestion edit distance extracted
+  to a testable seam (behavior-identical
+  extraction, no production change): the
+  distance core was nested inside the
+  suggestion picker, reachable only
+  composed through the slash differential
+  net. Lifted verbatim to module level
+  and pinned directly: classic
+  Levenshtein over chars (transposition
+  costs 2, no discount), empty-string
+  edges, symmetry spot-checks, and
+  multibyte counted per char. Neighboring
+  slash dispatch tests re-verified green
+  after the extraction. Result: clean.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-879
+  precedent). Suites: 836 default / 880
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 880 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): extraction lands
+  on suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/881 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
