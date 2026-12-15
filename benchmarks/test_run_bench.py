@@ -267,6 +267,59 @@ class VerifyOracleTests(unittest.TestCase):
         self.assertIn("oracle", str(cm.exception).lower())
 
 
+class RedactTwoCopyPinTests(unittest.TestCase):
+    """redact() two-copy agreement pins (cycle 773):
+    run_bench.redact and run_official.redact are identical
+    env-key scrubbers (replace the AUTOBUILD_API_KEY value
+    with ***), pinned only separately (709 differential for
+    the bench copy, bounded_patch tests for the official
+    copy). Drift in either copy lets a key leak into
+    stored records or console output on one surface.
+    Pinned under controlled env: set, empty, and unset key,
+    literal (non-regex) replacement of metachar keys,
+    overlapping occurrences, whole-text key, unicode key."""
+
+    def redact_both(self, text):
+        return (run_bench.redact(text), run_official.redact(text))
+
+    def test_key_present_replaces_all(self):
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": "sekrit"}):
+            bench, official = self.redact_both("a sekrit b sekrit c")
+            self.assertEqual(bench, "a *** b *** c")
+            self.assertEqual(bench, official)
+            bench, official = self.redact_both("sekrit")
+            self.assertEqual(bench, "***")
+            self.assertEqual(bench, official)
+
+    def test_key_absent_or_empty_passthrough(self):
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": ""}):
+            bench, official = self.redact_both("a sekrit b")
+            self.assertEqual(bench, "a sekrit b")
+            self.assertEqual(bench, official)
+        env = {k: v for k, v in os.environ.items()
+               if k != "AUTOBUILD_API_KEY"}
+        with mock.patch.dict(os.environ, env, clear=True):
+            bench, official = self.redact_both("a sekrit b")
+            self.assertEqual(bench, "a sekrit b")
+            self.assertEqual(bench, official)
+
+    def test_literal_not_regex(self):
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": "a.b*c"}):
+            bench, official = self.redact_both("x a.b*c y axxbzc")
+            self.assertEqual(bench, "x *** y axxbzc")
+            self.assertEqual(bench, official)
+
+    def test_overlapping_and_unicode_keys(self):
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": "aa"}):
+            bench, official = self.redact_both("aaaa")
+            self.assertEqual(bench, "******")
+            self.assertEqual(bench, official)
+        with mock.patch.dict(os.environ, {"AUTOBUILD_API_KEY": "kéy"}):
+            bench, official = self.redact_both("a kéy b")
+            self.assertEqual(bench, "a *** b")
+            self.assertEqual(bench, official)
+
+
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
     (cycle 769): run_bench.parse_perf and

@@ -18533,6 +18533,35 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/773 projects.
+- Secret-redaction copies gain agreement
+  pin tests (benchmarks test-only, no
+  production change): the local runner's
+  and official runner's redact helpers
+  are identical env-key scrubbers pinned
+  only separately (cycle 709 differential
+  for one copy, bounded-patch interplay
+  tests for the other), so drift in
+  either copy leaks the env key into
+  stored records or console output on one
+  surface only. Pinned under controlled
+  env: key present replaces every
+  occurrence in both copies; empty-string
+  and unset key pass text through
+  unchanged in both; replacement is
+  literal string replacement, not regex
+  (a metacharacter key matches only
+  itself); overlapping occurrences follow
+  left-to-right replacement semantics
+  identically; a unicode key redacts
+  identically. Bench suites: 327 tests OK
+  across six modules (was 323); mock
+  oracles OK then 0/2. Dogfood cycle 773
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/774 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

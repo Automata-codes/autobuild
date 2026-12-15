@@ -11223,6 +11223,21 @@
       "cost_usd": 0,
       "commit": "4ccaceb",
       "features": "render_diff global budget boundaries gain exact-accounting pin tests (test-only, no production change): the alternating-changes test bounded output loosely (at most 260 lines, marker carrying some digit), leaving the exact elision arithmetic unpinned - the check that emits the global marker counts diff lines actually emitted excluding markers, the per-run marker itself consumes a budget slot, and exhaustion inside a long run head still emits that run marker before the global one. Pinned: exactly-at-budget renders (240 diff lines) have no marker; one pair over elides exactly 3 with the exact marker line and 241 total lines; 900 diff lines elide exactly 660; mid-run exhaustion after 235 emitted lines merges the last pair remove into a 101-line run, emits 3 head lines plus its quantified marker plus 1 tail line, then the global marker quantifying 198 elided of 437 total diff lines (241 rendered lines). One test-oracle arithmetic fix in the new net (initial expectation forgot the run marker consumes budget and that DP merges the boundary remove into the long run; corrected after the failure diff). Suites green: 755 default / 792 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 773,
+      "date": "2026-12-12",
+      "project": "Non-decreasing digits CLI nondec.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (counts 54 at 100, 219 at 1000 by direct digit scan)",
+      "result": "fail",
+      "perf_ms": 70,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "0302337",
+      "features": "Secret-redaction copies gain agreement pin tests (benchmarks test-only, no production change): run_bench.redact and run_official.redact are identical env-key scrubbers pinned only separately (cycle 709 differential for the bench copy, bounded_patch interplay tests for the official copy), so drift in either copy leaks the API key into stored records or console output on one surface only. Pinned under controlled env: key present replaces every occurrence in both copies; empty-string and unset key pass text through unchanged in both; replacement is literal string replacement, not regex (a metacharacter key matches only itself); overlapping occurrences follow str.replace left-to-right semantics identically; a unicode key redacts identically. Bench suites: 327 tests OK across six modules (was 323); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
