@@ -19063,6 +19063,30 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/788 projects.
+- Sweep root-shape handling gains pin
+  tests (benchmarks test-only, no
+  production change): earlier sweep nets
+  use a readable directory root; a
+  chmod-0 root and a regular-file root
+  both fail closed as INCOMPLETE naming
+  '.' (the walk-error relative name of the
+  root itself, same shape as the missing-
+  root net), and a trailing-slash root
+  argument still reports clean relative
+  paths with no dot-slash prefix. Pinned:
+  locked root INCOMPLETE with the '.'
+  entry and exit 1; file-as-root
+  INCOMPLETE exit 1; trailing-slash root
+  hit line uses the bare relative
+  filename. Bench suites: 346 tests OK
+  across six modules (was 343); mock
+  oracles OK then 0/2. Dogfood cycle 788
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/789 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

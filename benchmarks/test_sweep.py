@@ -291,6 +291,61 @@ class SweepEndToEndTests(unittest.TestCase):
         self.assertIn("edge.bin", out)
 
 
+class SweepRootShapePinTests(unittest.TestCase):
+    """Sweep root-shape pins (cycle 788 supplement):
+    earlier nets use a readable directory root. Pinned
+    here: a chmod-0 root and a regular-file root both
+    fail closed as INCOMPLETE naming '.' (the walk-error
+    relative name of the root itself, same shape as the
+    missing-root net), and a trailing-slash root argument
+    still reports clean relative paths with no './'
+    prefix."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sweep-rootshape-"))
+        self.root = self.tmp / "tree"
+        self.root.mkdir()
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_sweep(self, *args):
+        proc = subprocess.run(
+            [sys.executable, str(SWEEP), *args],
+            capture_output=True, text=True, timeout=120,
+        )
+        return proc.returncode, proc.stdout + proc.stderr
+
+    def test_locked_root_fails_closed(self):
+        import os
+
+        (self.root / "a.txt").write_text("clean\n", encoding="utf-8")
+        os.chmod(self.root, 0)
+        try:
+            rc, out = self.run_sweep(str(self.root))
+        finally:
+            os.chmod(self.root, 0o700)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP INCOMPLETE", out)
+        self.assertIn("\n.\n", out)
+
+    def test_file_root_fails_closed(self):
+        f = self.root / "a.txt"
+        f.write_text("clean\n", encoding="utf-8")
+        rc, out = self.run_sweep(str(f))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP INCOMPLETE", out)
+
+    def test_trailing_slash_root_relative_paths(self):
+        (self.root / "a.txt").write_text("codex inside\n", encoding="utf-8")
+        rc, out = self.run_sweep(str(self.root) + "/")
+        self.assertEqual(rc, 1, out)
+        self.assertIn("a.txt: contains 'codex'", out)
+        self.assertNotIn("./a.txt", out)
+
+
 class SweepHitListPinTests(unittest.TestCase):
     """Sweep hit-list completeness pins (cycle 787
     supplement): the unreadable list truncates at 20 with
