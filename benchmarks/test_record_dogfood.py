@@ -124,6 +124,45 @@ class EscPinTests(unittest.TestCase):
             self.assertEqual(record_dogfood.esc(s), model(s), repr(s))
 
 
+class WriteAtomicPinTests(unittest.TestCase):
+    """write_atomic direct pins (cycle 897): temp+fsync+rename
+    must leave the target byte-identical when the write fails
+    (a regression to direct truncation would corrupt the
+    scorecard JSON on interruption); success leaves no .tmp
+    residue and overwrites exactly."""
+
+    def test_success_overwrites_and_leaves_no_tmp(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "data.json"
+            p.write_text("old\n", encoding="utf-8")
+            record_dogfood.write_atomic(p, "new \u00e9 content\n")
+            self.assertEqual(p.read_text(encoding="utf-8"), "new \u00e9 content\n")
+            self.assertFalse(Path(str(p) + ".tmp").exists())
+            self.assertEqual(sorted(x.name for x in Path(d).iterdir()), ["data.json"])
+
+    def test_blocked_tmp_preserves_original(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "data.json"
+            p.write_text("precious\n", encoding="utf-8")
+            (Path(d) / "data.json.tmp").mkdir()
+            with self.assertRaises(OSError):
+                record_dogfood.write_atomic(p, "replacement\n")
+            self.assertEqual(p.read_text(encoding="utf-8"), "precious\n")
+
+    def test_missing_parent_raises_and_creates_nothing(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "nope" / "data.json"
+            with self.assertRaises(OSError):
+                record_dogfood.write_atomic(p, "x\n")
+            self.assertFalse((Path(d) / "nope").exists())
+
+
 class WriteNamedPinTests(unittest.TestCase):
     """write_named pins (cycle 759): the recorder's named
     write surface converts OSError from write_atomic into

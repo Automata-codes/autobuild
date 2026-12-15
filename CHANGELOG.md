@@ -22130,6 +22130,32 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/897 projects.
+- Recorder atomic-write failure semantics
+  gain direct pin tests (test-only, no
+  production change): write_named pins
+  existed (success and named SystemExit),
+  but write_atomic itself never had direct
+  pins for its core promise. New tests
+  pin: success overwrites byte-exactly
+  (incl. unicode) leaving no .tmp residue,
+  a blocked .tmp path raises OSError with
+  the pre-existing target byte-identical,
+  and a missing parent raises OSError
+  creating nothing. Result: clean — all
+  pins agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-896
+  precedent). Suites: bench 377 tests
+  green across six modules (incl. 3 new
+  record_dogfood tests); mock oracles OK
+  then 0/2. Dogfood cycle 897 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net
+  lands on suite evidence; dogfood must
+  be re-run once a valid key is restored
+  to /tmp/opencode/or_key.
+  Scorecard: 591/898 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
