@@ -9,7 +9,7 @@
   </defs>
   <rect width="1024" height="1024" rx="180" fill="#0a0d18"/>
   <path fill="url(#gold)" fill-rule="evenodd"
-        d="M6 Z M512,272 a240,240 0 1,0 0,480 a240,240 0 1,0 0,-480 Z"/>
+        d="M7 Z M512,272 a240,240 0 1,0 0,480 a240,240 0 1,0 0,-480 Z"/>
   <rect x="499" y="262" width="26" height="130" fill="#b2bac8"/>
   <circle cx="512" cy="252" r="46" fill="#ffb742"/>
   <rect x="300" y="356" width="424" height="350" rx="74" fill="url(#silver)" stroke="#545c6c" stroke-width="8"/>

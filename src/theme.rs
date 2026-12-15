@@ -161,20 +161,26 @@ fn splash_render(color: bool, truecolor: bool) -> String {
     if truecolor {
         out.push_str(crate::logo_art::LOGO_ART);
         out.push('\n');
-        art_width = 46;
+        art_width = 72;
     } else if color {
         for line in crate::logo_art::LOGO_BRAILLE.lines() {
             out.push_str(&paint_if(true, ACCENT, line));
             out.push('\n');
         }
-        art_width = 23;
+        art_width = 36;
     }
     if art_width > 0 {
         // Amber rule under the mark, sized to the art.
         out.push_str(&paint_if(color, GEAR_AMBER, &"─".repeat(art_width)));
         out.push('\n');
     }
-    let indent = if art_width > 0 { "   " } else { "  " };
+    let indent = if art_width >= 72 {
+        "               "
+    } else if art_width > 0 {
+        "   "
+    } else {
+        "  "
+    };
     out.push_str(&paint_if(color, ACCENT_STRONG, &format!("{indent}AUTOBUILD")));
     out.push_str(&paint_if(
         color,

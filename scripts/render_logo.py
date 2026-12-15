@@ -2,11 +2,11 @@
 """Render branding/logo.png into src/logo_art.rs (terminal splash art).
 
 Two tiers, generated from the exact brand asset:
-- LOGO_ART: truecolor half-block art (46 cols x 23 rows). Each cell encodes
+- LOGO_ART: truecolor half-block art (72 cols x 36 rows). Each cell encodes
   the top/bottom source pixels as fg/bg; background-matching pixels become
   transparent (space / single half-block), so the mark floats on any
   terminal background.
-- LOGO_BRAILLE: monochrome braille-dot rendering (23 x 12 cells) for
+- LOGO_BRAILLE: monochrome braille-dot rendering (36 x 18 cells) for
   terminals without truecolor.
 
 Run: python3 scripts/render_logo.py
@@ -17,7 +17,7 @@ import pathlib
 from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-COLS = 46  # pixel columns (half-block rows = COLS // 2)
+COLS = 72  # pixel columns (half-block rows = COLS // 2)
 ESC = "\\x1b"  # literal escape text for the Rust source
 
 
@@ -30,6 +30,15 @@ def bg_colour(img):
 
 def dist(a, b):
     return math.sqrt(sum((a[i] - b[i]) ** 2 for i in range(3)))
+
+
+# Round RGB channels to steps of 16 before emitting truecolor
+# sequences. Visually indistinguishable at splash size, but
+# neighbouring pixels collapse into shared runs, keeping the
+# splash small enough to never stall a pipe (a raw per-pixel
+# dump at 72 cols exceeds a 64KiB pipe buffer).
+def quantize(rgb):
+    return tuple(min(255, ((v + 8) // 16) * 16) for v in rgb)
 
 
 def fg_seq(rgb):
@@ -50,11 +59,11 @@ def render_half_block(px, bg, threshold=30.0):
             t_ink = dist(top, bg) > threshold
             b_ink = dist(bot, bg) > threshold
             if t_ink and b_ink:
-                want = (top, bot, "▀")
+                want = (quantize(top), quantize(bot), "▀")
             elif t_ink:
-                want = (top, None, "▀")
+                want = (quantize(top), None, "▀")
             elif b_ink:
-                want = (bot, None, "▄")
+                want = (quantize(bot), None, "▄")
             else:
                 want = (None, None, " ")
             if want != state:
