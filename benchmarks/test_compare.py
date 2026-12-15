@@ -921,6 +921,84 @@ class CompareAggregatorEdgePinTests(unittest.TestCase):
         self.assertEqual(agg["total_tool_errors"], 0)
 
 
+class CompareWriteFailurePinTests(unittest.TestCase):
+    """compare.main write-failure pins (cycle 810): both
+    output writes share one named SystemExit refusal
+    ('cannot write comparison outputs in {RESULTS}: ...'),
+    and the markdown is written BEFORE the JSON sidecar -
+    so a second-write failure leaves a fresh markdown
+    beside a stale/absent sidecar (partial publish). The
+    success rendering is pinned byte-exact at cycle 719;
+    the failure arms were unpinned. Pinned: read-only
+    RESULTS dir refuses by name creating nothing; a
+    first-write failure creates nothing; a second-write
+    failure leaves the new markdown in place with no
+    sidecar."""
+
+    def setUp(self):
+        import tempfile
+
+        self._old = compare.RESULTS
+        self.tmp = Path(tempfile.mkdtemp(prefix="compare-writefail-"))
+        compare.RESULTS = self.tmp
+
+    def tearDown(self):
+        import shutil
+
+        compare.RESULTS = self._old
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def test_readonly_results_dir_refused_by_name(self):
+        import os
+
+        ro = self.tmp / "ro"
+        ro.mkdir()
+        compare.RESULTS = ro
+        os.chmod(ro, 0o555)
+        try:
+            with self.assertRaises(SystemExit) as cm:
+                compare.main()
+            self.assertIn(
+                f"cannot write comparison outputs in {ro}:",
+                str(cm.exception))
+            self.assertFalse((ro / "comparison.md").exists())
+        finally:
+            os.chmod(ro, 0o755)
+
+    def test_first_write_failure_writes_nothing(self):
+        from unittest import mock
+
+        def always_fail(path, text):
+            raise OSError("no space")
+
+        with mock.patch.object(compare, "write_atomic", always_fail):
+            with self.assertRaises(SystemExit) as cm:
+                compare.main()
+        self.assertIn("cannot write comparison outputs", str(cm.exception))
+        self.assertFalse((self.tmp / "comparison.md").exists())
+        self.assertFalse((self.tmp / "comparison.json").exists())
+
+    def test_second_write_failure_partial_publish(self):
+        from unittest import mock
+
+        real = compare.write_atomic
+        calls = []
+
+        def fail_second(path, text):
+            calls.append(path.name)
+            if len(calls) == 2:
+                raise OSError("disk full")
+            return real(path, text)
+
+        with mock.patch.object(compare, "write_atomic", fail_second):
+            with self.assertRaises(SystemExit) as cm:
+                compare.main()
+        self.assertIn("cannot write comparison outputs", str(cm.exception))
+        self.assertEqual(calls, ["comparison.md", "comparison.json"])
+        self.assertTrue((self.tmp / "comparison.md").exists())
+        self.assertFalse((self.tmp / "comparison.json").exists())
+
+
 class WilsonPinTests(unittest.TestCase):
     """wilson() pins (cycle 756): the interval behind every
     published headline had no direct test reference. Pinned

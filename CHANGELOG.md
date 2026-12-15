@@ -19713,6 +19713,34 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/810 projects.
+- Comparison output write failures gain
+  pin tests (benchmarks test-only, no
+  production change): both output writes
+  in main share one named refusal and the
+  markdown is written BEFORE the JSON
+  sidecar, so a second-write failure leaves
+  a fresh markdown beside an absent or
+  stale sidecar (partial publish). The
+  success rendering is pinned byte-exact
+  at cycle 719; the failure arms were
+  unpinned. Pinned: a read-only results
+  directory refuses by name creating
+  nothing (restored writable in a finally
+  block); a first-write failure creates
+  neither output; a second-write failure
+  (mocked write failing on the sidecar
+  call) leaves the new markdown in place
+  with no sidecar written, and the refusal
+  names the outputs directory. Bench
+  suites: 366 tests OK across six modules
+  (was 363); mock oracles OK then 0/2.
+  Dogfood cycle 810 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/811 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
