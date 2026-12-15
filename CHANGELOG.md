@@ -21806,6 +21806,31 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/885 projects.
+- Checklist counters gain direct pin
+  tests (test-only, no production change):
+  the unchecked counters shared by the
+  finish gate and doctor had composed
+  coverage. Pinned: trim-start dash-
+  bracket-space prefix counting (case-
+  sensitive, mid-line mentions excluded,
+  no-space-after-bracket counts), and
+  first-unchecked extraction with trimmed
+  text incl. the empty-item edge. Result:
+  clean — all pins agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-884
+  precedent). Suites: 841 default / 885
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 885 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/886 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

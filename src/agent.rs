@@ -12951,6 +12951,27 @@ mod tests {
     }
 
     #[test]
+    fn checklist_counter_pins() {
+        // Direct pins (cycle 885): the checklist counters
+        // shared by the finish gate and doctor had composed
+        // coverage. Semantics: trim-start "- [ ]" prefix
+        // (case-sensitive), first item text trimmed.
+        assert_eq!(unchecked_checklist_items(""), 0);
+        assert_eq!(unchecked_checklist_items("- [ ] a\n- [x] b\n- [ ] c\n"), 2);
+        assert_eq!(unchecked_checklist_items("  - [ ] indented\n\t- [ ] tabbed\n"), 2);
+        assert_eq!(unchecked_checklist_items("- [X] upper\n- [] empty\n- [ ]no-space\n"), 1);
+        assert_eq!(unchecked_checklist_items("text - [ ] mid-line\n"), 0);
+
+        assert_eq!(
+            first_unchecked_checklist_item("- [x] done\n- [ ]   spaced task  \n- [ ] later\n"),
+            Some("spaced task".to_string())
+        );
+        assert_eq!(first_unchecked_checklist_item("- [ ]"), Some("".to_string()));
+        assert_eq!(first_unchecked_checklist_item("nothing here\n"), None);
+        assert_eq!(first_unchecked_checklist_item(""), None);
+    }
+
+    #[test]
     fn lessons_excerpt_pins() {
         // Direct pins (cycle 884): excerpt sizing had composed
         // differential coverage. Semantics: leading BOM
