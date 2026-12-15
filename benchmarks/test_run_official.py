@@ -1786,6 +1786,70 @@ class OfficialMainGuardTests(unittest.TestCase):
              "--binary", str(self.binary), "--out", str(self.out),
              "--work-root", str(blocker / "work")])
 
+    def test_summary_totals_rounding_and_exclusions(self):
+        # Summary totals pins (cycle 792 supplement): the
+        # happy-path test asserts total_tokens on uniform
+        # records; pinned here are the aggregation edges -
+        # seconds round half-even to 1dp (2.25 -> 2.2),
+        # cost rounds to 6dp, total_tokens sums only
+        # prompt+completion (a reported-total field on the
+        # record is excluded), resolved counts by
+        # truthiness (1 counts), infra_fail counts by exact
+        # status, reasoning_dropped_runs counts truthy
+        # flags, and missing metric fields default to zero
+        # without crashing the summary.
+        import contextlib
+        import io
+
+        def fake(inst, args):
+            base = {
+                "instance_id": inst["instance_id"],
+                "agent": args.agent, "trial": args.trial,
+                "status": "resolved", "resolved": True,
+                "agent_seconds": 0.0, "tool_calls": 1,
+                "prompt_tokens": 1, "completion_tokens": 1,
+                "cost_usd": 0.0,
+            }
+            if inst["instance_id"] == "demo-a":
+                base.update({
+                    "agent_seconds": 2.25, "prompt_tokens": 10,
+                    "completion_tokens": 5, "cost_usd": 0.1234567,
+                    "total_tokens_reported": 999999,
+                    "reasoning_dropped": True,
+                })
+            else:
+                base.update({"resolved": 1, "status": "infra_fail"})
+            return base
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = self.run_main(self.argv(), fake=fake)
+        self.assertEqual(rc, 0)
+        doc = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(doc["instances"], 2)
+        self.assertEqual(doc["resolved"], 2)  # True and 1 both count
+        self.assertEqual(doc["infra_fail"], 1)
+        self.assertEqual(doc["total_seconds"], 2.2)  # round-half-even 1dp
+        self.assertEqual(doc["total_tokens"], 17)  # reported-total excluded
+        self.assertEqual(doc["total_cost_usd"], 0.123457)  # 6dp rounding
+        self.assertEqual(doc["reasoning_dropped_runs"], 1)
+
+        # Missing metric fields default to zero.
+        def fake_minimal(inst, args):
+            return {
+                "instance_id": inst["instance_id"],
+                "agent": args.agent, "trial": args.trial,
+                "status": "resolved", "resolved": True,
+            }
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = self.run_main(self.argv(), fake=fake_minimal)
+        self.assertEqual(rc, 0)
+        doc = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(doc["total_seconds"], 0.0)
+        self.assertEqual(doc["total_tokens"], 0)
+        self.assertEqual(doc["total_cost_usd"], 0.0)
+        self.assertEqual(doc["reasoning_dropped_runs"], 0)
+
     def test_happy_path_and_strict_semantics(self):
         seen = []
 

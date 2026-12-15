@@ -19166,6 +19166,37 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/792 projects.
+- Official summary aggregation edges gain
+  pin tests (benchmarks test-only, no
+  production change): the happy-path main
+  test asserts total_tokens on uniform
+  records, but build_summary aggregation
+  edges were unpinned - seconds rounding
+  half-even to 1dp, cost rounding at 6dp,
+  total_tokens summing only
+  prompt+completion (a record's reported-
+  total field excluded), resolved counting
+  by truthiness, infra_fail counting by
+  exact status, reasoning_dropped_runs
+  counting, and missing metric fields
+  defaulting to zero. Pinned through
+  main() runs with stubbed run_instance:
+  mixed records (2.25s half-even to 2.2,
+  cost 0.1234567 to 0.123457, reported-
+  total 999999 excluded from totals,
+  resolved=1 counts, one infra_fail status
+  counted, one dropped run counted) and a
+  minimal-record run where every metric
+  defaults to zero without crashing the
+  summary. Bench suites: 352 tests OK
+  across six modules (was 351); mock
+  oracles OK then 0/2. Dogfood cycle 792
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/793 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
