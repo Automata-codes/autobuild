@@ -20252,6 +20252,39 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/828 projects.
+- Undo-journal base64 decoder gains a
+  differential fuzz net (test-only, no
+  production change): the snapshot decoder
+  had zero direct test references (only a
+  few shapes through journal replay),
+  leaving its lenient edge semantics
+  unpinned - lengths congruent 1 mod 4
+  refused, equals only as trailing padding
+  per chunk, unpadded tails, all-pad
+  chunks emitting a zero byte. Pinned
+  against an independent oracle over hand
+  cases, six thousand seeded mutations and
+  encode/decode round-trips for lengths
+  zero through sixty-four: clean
+  agreement. One unused-variable warning
+  in the new test fixed before landing.
+  Result: green. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-827 precedent).
+  Suites: 792 default / 829 http green
+  (incl. 1 new lib test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Two transient
+  billing-test flakes in the first http
+  run, targeted and full reruns green,
+  disclosed. Dogfood cycle 828 recorded
+  as FAIL on infrastructure again
+  (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/829 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

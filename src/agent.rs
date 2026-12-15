@@ -8866,6 +8866,93 @@ mod tests {
     }
 
     #[test]
+    fn b64_decode_differential_fuzz() {
+        // Undo-journal restore decodes snapshot bytes with
+        // b64_decode (cycle 828): previously only a few
+        // shapes were exercised through replay (valid
+        // padded, empty, one invalid). This pins the full
+        // lenient semantics against an independent oracle:
+        // empty ok, len%4==1 refused, '=' only as trailing
+        // padding within a 4-char chunk, unpadded tails of
+        // 2/3 chars emit 1/2 bytes, all-pad chunks emit one
+        // zero byte. Plus encode/decode round-trips.
+        fn oracle(s: &str) -> Option<Vec<u8>> {
+            fn sextet(c: u8) -> Option<u32> {
+                match c {
+                    b'A'..=b'Z' => Some((c - b'A') as u32),
+                    b'a'..=b'z' => Some((c - b'a' + 26) as u32),
+                    b'0'..=b'9' => Some((c - b'0' + 52) as u32),
+                    b'+' => Some(62),
+                    b'/' => Some(63),
+                    _ => None,
+                }
+            }
+            let b = s.as_bytes();
+            if b.len() % 4 == 1 {
+                return None;
+            }
+            let mut out = Vec::new();
+            let mut i = 0;
+            while i < b.len() {
+                let take = (b.len() - i).min(4);
+                let chunk = &b[i..i + take];
+                let first_pad = chunk.iter().position(|&c| c == b'=').unwrap_or(take);
+                if chunk[first_pad..].iter().any(|&c| c != b'=') {
+                    return None;
+                }
+                let mut vals = [0u32; 4];
+                for (j, &c) in chunk.iter().enumerate().take(first_pad) {
+                    vals[j] = sextet(c)?;
+                }
+                let pad = take - first_pad;
+                let n = (vals[0] << 18) | (vals[1] << 12) | (vals[2] << 6) | vals[3];
+                out.push((n >> 16) as u8);
+                if take > 2 && pad < 2 {
+                    out.push((n >> 8) as u8);
+                }
+                if take > 3 && pad < 1 {
+                    out.push(n as u8);
+                }
+                i += take;
+            }
+            Some(out)
+        }
+        let hand = [
+            "", "QQ", "QUE", "QQ==", "QUE=", "QUJD", "QQ==QQ==", "====", "========",
+            "Q===", "Q=", "QQ=", "==", "=", "QQQQQ", "=QQ=", "QQ=Q", "Q==Q", "QUE=QUE=",
+            "QUJDRA", "QUJDRA==", "QUJDRA=", "////", "++++", "AAEC", "!!!", "QQ\n", " QQ",
+            "QQ==", "QUI=", "QUI", "QQQQQQ", "QQQQQQQ", "éééé",
+        ];
+        for s in hand {
+            assert_eq!(b64_decode(s), oracle(s), "hand={s:?}");
+        }
+        // Seeded mutation fuzz over the alphabet plus noise.
+        let mut state: u64 = 0xB64D_0C0D_E5EE_D123;
+        let mut next = move || {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            state
+        };
+        const ALPHA: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/= \n\t\xff";
+        for _ in 0..6000 {
+            let len = (next() % 25) as usize;
+            let mut s = String::new();
+            for _ in 0..len {
+                s.push(ALPHA[(next() as usize) % ALPHA.len()] as char);
+            }
+            assert_eq!(b64_decode(&s), oracle(&s), "mut={s:?}");
+        }
+        // Round-trips through the canonical encoder.
+        for len in 0..65usize {
+            let data: Vec<u8> = (0..len).map(|_| (next() % 256) as u8).collect();
+            let enc = b64_encode(&data);
+            assert_eq!(b64_decode(&enc), Some(data.clone()), "roundtrip len={len}");
+            assert_eq!(oracle(&enc), Some(data), "oracle roundtrip len={len}");
+        }
+    }
+
+    #[test]
     fn undo_journal_compacts_past_cap() {
         // Bounded-everything: the append-only journal must not
         // grow without bound in a long-lived workspace. Past the
