@@ -385,6 +385,43 @@ class ArgparseWiringPinTests(unittest.TestCase):
         self.assertIn("must be a positive integer, got '0'", err)
 
 
+class RunnerSubprocessPinTests(unittest.TestCase):
+    """Subprocess pins (cycle 954): argparse wiring is
+    pinned in-process (cycle 774), but the real interpreter
+    invocation cells - --help exit 0 with usage on stdout,
+    validator refusal exit 2 with the type message on
+    stderr - were unpinned for both runners.
+    """
+
+    def run_script(self, script, *args):
+        import subprocess
+
+        path = Path(__file__).resolve().with_name(script)
+        return subprocess.run(
+            [sys.executable, str(path), *args],
+            capture_output=True, text=True, timeout=60,
+        )
+
+    def test_run_bench_help_and_refusals(self):
+        proc = self.run_script("run_bench.py", "--help")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("usage: run_bench.py", proc.stdout)
+
+        proc = self.run_script("run_bench.py", "--timeout", "0")
+        self.assertEqual(proc.returncode, 2, (proc.stdout, proc.stderr))
+        self.assertIn("must be a positive integer, got '0'", proc.stderr)
+        self.assertEqual(proc.stdout, "")
+
+        proc = self.run_script("run_bench.py", "--jobs", "99")
+        self.assertEqual(proc.returncode, 2, (proc.stdout, proc.stderr))
+        self.assertIn("must be an integer in 1..32", proc.stderr)
+
+    def test_run_official_help(self):
+        proc = self.run_script("run_official.py", "--help")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("usage: run_official.py", proc.stdout)
+
+
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
     (cycle 769): run_bench.parse_perf and

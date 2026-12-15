@@ -23834,6 +23834,32 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/954 projects.
+- Runner subprocess pins added (test-only,
+  no production change): argparse wiring
+  is pinned in-process (cycle 774), but the
+  real interpreter invocation cells -
+  --help exit 0 with usage on stdout,
+  validator refusal exit 2 with the type
+  message on stderr - were unpinned for
+  both runners. New subprocess test class
+  pins run_bench --help, --timeout 0, and
+  --jobs 99 refusals plus run_official
+  --help through the real interpreter,
+  probed manually first. Result: clean —
+  pins agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-953
+  precedent). Suites: bench 387 tests
+  green across six modules (incl. 2 new
+  run_bench subprocess tests); mock
+  oracles OK then 0/2. Dogfood cycle 954
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/955 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
