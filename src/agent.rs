@@ -7275,6 +7275,46 @@ mod tests {
     use super::*;
     use crate::config::Config;
 
+    #[test]
+    fn call_brief_and_first_token_pins() {
+        // Direct pins (cycle 837): the transcript brief and
+        // first-token helpers had no direct tests. call_brief
+        // prefers path over pattern over command and
+        // truncates at 80 chars; first_token trims, takes
+        // the first whitespace token, and strips surrounding
+        // quote/backtick chars.
+        let call = |args: &str| ToolCall {
+            id: "1".to_string(),
+            name: "tool".to_string(),
+            arguments: args.to_string(),
+        };
+        assert_eq!(call_brief(&call(r#"{"path":"a.txt"}"#)), "path=a.txt");
+        assert_eq!(call_brief(&call(r#"{"path":"p","pattern":"x"}"#)), "path=p");
+        assert_eq!(
+            call_brief(&call(r#"{"command":"ls","pattern":"foo"}"#)),
+            "pattern=foo"
+        );
+        assert_eq!(call_brief(&call(r#"{"command":"ls -la"}"#)), "command=ls -la");
+        assert_eq!(call_brief(&call("{}")), "");
+        assert_eq!(call_brief(&call(r#"{"other":1}"#)), "");
+        let long = format!(r#"{{"path":"{}"}}"#, "x".repeat(100));
+        assert_eq!(
+            call_brief(&call(&long)),
+            format!("path={}\n…[truncated: +20 chars]", "x".repeat(80))
+        );
+
+        assert_eq!(first_token("hello world"), "hello");
+        assert_eq!(first_token("  spaced  out"), "spaced");
+        assert_eq!(first_token("\"quoted\" rest"), "quoted");
+        assert_eq!(first_token("'single' x"), "single");
+        assert_eq!(first_token("`code` x"), "code");
+        assert_eq!(first_token("\"'both'\""), "both");
+        assert_eq!(first_token(""), "");
+        assert_eq!(first_token("   "), "");
+        assert_eq!(first_token("no-space"), "no-space");
+        assert_eq!(first_token("a\"b c"), "a\"b");
+    }
+
     /// Stub provider carrying a sticky reasoning-drop flag
     /// (cycle 589 wiring test for Agent::clear).
     struct DropStub(std::sync::atomic::AtomicBool);
