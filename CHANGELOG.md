@@ -24303,6 +24303,39 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/969 projects.
+- Instance type/encoding refusals gain
+  process-level pin tests (test-only, no
+  production change): load_instances type
+  checks (string identity fields,
+  FAIL_TO_PASS list-of-strings, bool-not-int
+  eval_timeout_sec), content checks (blank
+  problem statement, duplicate or blank test
+  ids), and intake decoding (invalid UTF-8
+  refuses by name; a UTF-8 BOM is tolerated
+  via utf-8-sig and the run proceeds to the
+  API-key guard) assembled through the real
+  interpreter were unpinned (cycles 965-968
+  pinned missing-file, choice, dataset-
+  shape, presence, and deep content
+  refusals). New subprocess test pins all
+  type/encoding shapes with hermetic --data
+  paths, probed manually first (each
+  refusal exit 1 named; BOM file passes
+  intake and stops at the key guard exit
+  2). Result: clean — pins agreed on first
+  run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-968 precedent). Suites: bench 404
+  tests green across six modules (incl. 1
+  new type/encoding subprocess test); mock
+  oracles OK then 0/2. Dogfood cycle 969
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/970 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

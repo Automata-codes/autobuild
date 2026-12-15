@@ -8,6 +8,7 @@ an all-skipped pytest run exits 0 without resolving anything.
 
 import importlib.util
 import json
+import os
 import sys
 import tempfile
 import unittest
@@ -2946,6 +2947,65 @@ class RunOfficialSubprocessPinTests(unittest.TestCase):
                     proc.returncode, 1, (record, proc.stdout, proc.stderr))
                 self.assertIn(want, proc.stderr)
                 self.assertFalse(out.exists())
+
+    def test_instance_type_and_encoding_refusals_subprocess(self):
+        # Type/content/encoding refusals (cycle 969): field
+        # type checks, blank problem statement, duplicate or
+        # blank test ids, bool eval_timeout_sec, and invalid
+        # UTF-8 each refuse by name at exit 1; a UTF-8 BOM is
+        # tolerated (utf-8-sig) and the run proceeds to the
+        # API-key guard. Verified manually first.
+        import copy
+        import subprocess
+        import tempfile
+
+        rec = {"instance_id": "x-1", "repo": "owner/name",
+               "base_commit": "abcdef1", "patch": "p", "test_patch": "t",
+               "problem_statement": "prob", "FAIL_TO_PASS": ["t1"],
+               "PASS_TO_PASS": [], "version": "1"}
+        def mutated(**kw):
+            r = copy.deepcopy(rec)
+            r.update(kw)
+            return r
+        cases = [
+            (mutated(instance_id=42), "'instance_id' must be a string"),
+            (mutated(FAIL_TO_PASS="t1"), "'FAIL_TO_PASS' must be a list of strings"),
+            (mutated(problem_statement="   "), "'problem_statement' must be a non-empty string"),
+            (mutated(FAIL_TO_PASS=["t1", "t1"]), "must not contain duplicate test ids"),
+            (mutated(FAIL_TO_PASS=[" "]), "must contain only non-empty strings"),
+            (mutated(eval_timeout_sec=True), "'eval_timeout_sec' must be an integer in 1..86400"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, (record, want) in enumerate(cases):
+                data = Path(tmp) / f"type{i}.json"
+                data.write_text(json.dumps([record]), encoding="utf-8")
+                out = Path(tmp) / f"out{i}.json"
+                proc = self.run_script(
+                    "--data", str(data), "--out", str(out))
+                self.assertEqual(
+                    proc.returncode, 1, (record, proc.stdout, proc.stderr))
+                self.assertIn(want, proc.stderr)
+                self.assertEqual(proc.stdout, "")
+                self.assertFalse(out.exists())
+
+            badutf8 = Path(tmp) / "badutf8.json"
+            badutf8.write_bytes(b'[{"instance_id": "\xff"}]')
+            proc = self.run_script(
+                "--data", str(badutf8), "--out", str(Path(tmp) / "o8.json"))
+            self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+            self.assertIn("invalid UTF-8", proc.stderr)
+
+            bom = Path(tmp) / "bom.json"
+            bom.write_bytes(b"\xef\xbb\xbf" + json.dumps([rec]).encode())
+            env = {k: v for k, v in os.environ.items()
+                   if k != "AUTOBUILD_API_KEY"}
+            proc = subprocess.run(
+                [sys.executable,
+                 str(Path(__file__).resolve().with_name("run_official.py")),
+                 "--data", str(bom), "--out", str(Path(tmp) / "obom.json")],
+                capture_output=True, text=True, timeout=60, env=env)
+            self.assertEqual(proc.returncode, 2, (proc.stdout, proc.stderr))
+            self.assertIn("BLOCKED: AUTOBUILD_API_KEY not set", proc.stdout)
 
     def test_invalid_agent_choice_exit2(self):
         proc = self.run_script("--agent", "bogus")
