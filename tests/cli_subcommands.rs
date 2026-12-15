@@ -634,6 +634,27 @@ fn interactive_eof_process_surface() {
 }
 
 #[test]
+fn interactive_oversized_line_process_surface() {
+    // Oversized interactive line at the process level
+    // (cycle 818): a >16MiB stdin line is discarded whole
+    // by the bounded reader (never materialized as a
+    // turn), the following /exit ends the session cleanly
+    // at exit 0, and no perf line is rendered. In-process
+    // discard pins live at cycles 691/745; the stdin-lock
+    // wiring through the real binary was unpinned.
+    let dir = temp_workspace("toolong");
+    let mut input = vec![b'x'; 16 * 1024 * 1024 + 10];
+    input.extend_from_slice(b"\n/exit\n");
+    let (code, stdout, stderr) =
+        run_bin_stdin(&["--provider", "mock"], &dir, &input);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("AUTOBUILD"), "{stdout}");
+    assert!(!stdout.contains("perf "), "{stdout}");
+    assert!(!stdout.contains("Draft plan"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;

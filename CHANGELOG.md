@@ -19950,6 +19950,35 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/818 projects.
+- Interactive oversized-line discard gains
+  a process-level pin test (test-only, no
+  production change): the bounded line
+  reader discards over-16MiB pastes whole
+  without materializing them, pinned in-
+  process at cycles 691/745 through
+  run_session_io, but the stdin-lock wiring
+  through the real binary (an over-cap line
+  followed by /exit still ends the session
+  cleanly with no turn rendered) was
+  unpinned. Pinned by spawning the binary
+  with a 16MiB+10 byte stdin line followed
+  by /exit: exit 0, splash present, no perf
+  line, no draft turn rendered. Result:
+  clean — all pins agreed on first run in
+  both feature sets. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-817 precedent).
+  Suites: 782 default / 819 http green
+  (incl. 1 new process test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 818
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/819 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
