@@ -1786,6 +1786,39 @@ class OfficialMainGuardTests(unittest.TestCase):
              "--binary", str(self.binary), "--out", str(self.out),
              "--work-root", str(blocker / "work")])
 
+    def test_keyboard_interrupt_keeps_completed_records(self):
+        # Incremental persistence pin (cycle 794): record()
+        # write_atomically persists the summary after EVERY
+        # instance, so a KeyboardInterrupt mid-cohort (a
+        # BaseException the per-instance isolation does not
+        # catch) loses only the in-flight instance, never
+        # the completed records. Pinned: interrupt on the
+        # second instance propagates, and the output file
+        # already holds exactly the first record.
+        def fake(inst, args):
+            if inst["instance_id"] == "demo-b":
+                raise KeyboardInterrupt
+            return {
+                "instance_id": inst["instance_id"],
+                "agent": args.agent, "trial": args.trial,
+                "status": "resolved", "resolved": True,
+                "agent_seconds": 0.0, "tool_calls": 1,
+                "prompt_tokens": 1, "completion_tokens": 1,
+                "cost_usd": 0.0,
+            }
+
+        import contextlib
+        import io
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(KeyboardInterrupt):
+                self.run_main(self.argv(), fake=fake)
+        doc = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(len(doc["records"]), 1)
+        self.assertEqual(doc["records"][0]["instance_id"], "demo-a")
+        self.assertEqual(doc["instances"], 1)
+        self.assertEqual(doc["resolved"], 1)
+
     def test_run_one_exception_isolates_and_redacts(self):
         # Per-instance isolation pins (cycle 793): an
         # unexpected run_instance exception must record an

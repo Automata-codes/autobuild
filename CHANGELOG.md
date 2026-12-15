@@ -19230,6 +19230,29 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/794 projects.
+- Incremental persistence under interrupt
+  gains pin tests (benchmarks test-only,
+  no production change): the official
+  runner persists the summary after every
+  instance, so a KeyboardInterrupt mid-
+  cohort loses only the in-flight instance
+  - but this ordering guarantee was
+  unpinned, and the per-instance isolation
+  deliberately does not catch
+  BaseException. Pinned: a
+  KeyboardInterrupt raised by the second
+  instance propagates out of main(), and
+  the output file already holds exactly
+  the first completed record with matching
+  summary counts. Bench suites: 354 tests
+  OK across six modules (was 353); mock
+  oracles OK then 0/2. Dogfood cycle 794
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/795 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
