@@ -513,6 +513,50 @@ class MockRunSubprocessPinTests(unittest.TestCase):
         self.assertEqual(
             results, {"fix-average": False, "add-slugify": False})
 
+    def test_broken_oracle_refuses_before_agent_runs(self):
+        # Broken-oracle refusal (cycle 957): with
+        # --verify-oracles, a task whose oracle fails its
+        # checker refuses the whole run at exit 1 with the
+        # named task on stderr and no results file - agent
+        # runs never start. Verified manually first.
+        import shutil
+        import subprocess
+        import tempfile
+
+        binary = (
+            Path(__file__).resolve().parent.parent
+            / "target" / "release" / "autobuild"
+        )
+        if not binary.exists():
+            self.skipTest("release binary not built")
+        tmp = Path(tempfile.mkdtemp(prefix="runbench-bad-oracle-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bench = tmp / "benchmarks"
+        (bench / "tasks").mkdir(parents=True)
+        src_root = Path(__file__).resolve().parent
+        shutil.copyfile(src_root / "run_bench.py", bench / "run_bench.py")
+        shutil.copytree(
+            src_root / "tasks" / "fix-average", bench / "tasks" / "fix-average")
+        (bench / "tasks" / "fix-average" / "oracle.py").write_text(
+            'raise SystemExit("oracle broken intentionally")\n',
+            encoding="utf-8")
+        out = tmp / "out.json"
+        proc = subprocess.run(
+            [
+                sys.executable, str(bench / "run_bench.py"),
+                "--provider", "mock",
+                "--binary", str(binary),
+                "--tasks", "fix-average",
+                "--verify-oracles",
+                "--out", str(out),
+            ],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+        self.assertIn("oracle failed", proc.stderr)
+        self.assertIn("fix-average", proc.stderr)
+        self.assertFalse(out.exists())
+
 
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
