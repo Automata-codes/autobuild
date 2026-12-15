@@ -1145,6 +1145,47 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(len(set(threads)), 1)
 
+    def test_jobs_parallel_keyboard_interrupt_persists_completed(self):
+        # Parallel interrupt pin (cycle 796): with --jobs 2,
+        # a KeyboardInterrupt surfacing from a worker takes
+        # the shutdown(wait=False, cancel_futures=True) path
+        # and re-raises; the already-recorded fast task
+        # stays persisted (incremental write_atomic in
+        # record()) and the queued third task never starts.
+        import time
+        from unittest import mock
+
+        seen = []
+
+        def fake_run_task(tid, args):
+            seen.append(tid)
+            if tid == "fix-average":
+                time.sleep(0.05)
+            elif tid == "add-slugify":
+                time.sleep(0.3)
+                raise KeyboardInterrupt
+            else:  # csv-totals: still running when interrupted
+                time.sleep(1.0)
+            return {
+                "task": tid, "pass": True, "seconds": 0.0,
+                "tool_calls": 1, "prompt_tokens": 1,
+                "completion_tokens": 1, "cost_usd": 0.0,
+                "tool_errors": 0, "checker": "",
+                "agent_tail": "", "workspace": "",
+            }
+
+        with mock.patch.object(run_bench, "run_task", fake_run_task):
+            with mock.patch.object(run_bench.sys, "argv",
+                                   self._argv("--jobs", "2")):
+                with self.assertRaises(KeyboardInterrupt):
+                    run_bench.main()
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual([r["task"] for r in data["results"]],
+                         ["fix-average"])
+        self.assertEqual(data["passed"], 1)
+        # csv-totals never completed, so it was never recorded.
+        self.assertEqual(len(data["results"]), 1)
+
     def test_summary_counts_reasoning_dropped_runs(self):
         # Degraded-run visibility in the local headline
         # (cycle 596): the summary counts dropped runs and

@@ -19280,6 +19280,39 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/796 projects.
+- Local bench parallel interrupt path
+  gains pin tests (benchmarks test-only,
+  no production change): the official
+  runner parallel interrupt was pinned at
+  cycle 795 and both runners persist
+  incrementally, but the local runner
+  jobs>1 branch (thread pool over tasks,
+  record() write per completion,
+  KeyboardInterrupt -> shutdown with
+  pending futures cancelled -> re-raise)
+  was unpinned. Pinned: with jobs=2 the
+  fast task completes and is recorded on
+  the main thread, the slow worker
+  surfaces KeyboardInterrupt through its
+  future, the handler cancels pending work
+  and re-raises, the output file already
+  holds exactly the completed record, and
+  the still-running third task never
+  appears in results. One fixture
+  adjustment during development (the third
+  task initially returned instantly on the
+  freed worker and completed before the
+  interrupt; it now blocks so the interrupt
+  lands first, matching the intended
+  still-running state). Bench suites: 356
+  tests OK across six modules (was 355);
+  mock oracles OK then 0/2. Dogfood cycle
+  796 recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/797 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
