@@ -11343,6 +11343,21 @@
       "cost_usd": 0,
       "commit": "abe7689",
       "features": "MCP trace gating and trace fields gain pin tests over extracted pure cores (test-only plus pure extraction, no behavioral change): the AUTOBUILD_MCP_TRACE env gate and the stderr trace label (method/id extraction with control-char stripping so a hostile line cannot inject terminal escapes into the operator console) were inline in serve plumbing with no pins - serve-loop wire responses were pinned at cycle 779, but trace only writes stderr, so its gating and label sanitization had no coverage at all. The env name is now a const, the bool mapping is a pure function over the same config_bool_enabled spellings pinned at cycle 750, and trace_fields is the extracted label computation. Pinned: env name literal; unset/empty/unrecognized values off, 1/true/yes/on (any case, padded) on; missing method renders empty and missing id renders null (the extract_id default); ESC/NUL/DEL bytes are stripped from both fields. One test-oracle fix (initial expectation for the empty line missed the null id default; corrected after the failure diff) and one unused-variable warning fix (id bound asserted instead of ignored). Suites green: 760 default / 797 http, zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 781,
+      "date": "2026-12-12",
+      "project": "Dual palindrome counting CLI dualpal.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (dual palindromes below 10001 listed independently: 1, 3, 5, 7, 9, 33, 99, 313, 585, 717, 7447, 9009)",
+      "result": "fail",
+      "perf_ms": 103,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "24b6796",
+      "features": "Process-level MCP serve pins added as integration tests (test-only, no production change): the stdio server path (binary spawn, stdin/stdout wiring in serve(), EOF shutdown, trace env plumbing from main dispatch) had only in-process serve_io coverage (cycles 690/779/780), so the production wiring that connects Action::McpServe to the locked streams was unpinned - a wiring slip (wrong stream, missing lock, lost trace flag) would only surface for real MCP clients. New tests/mcp_serve.rs spawns the built binary via CARGO_BIN_EXE with poll-with-timeout EOF handling: initialize/ping/tools-list are answered in order with the notification silent, exit is success on EOF with empty untraced stderr, and AUTOBUILD_MCP_TRACE=1 adds method/id trace lines on stderr while stdout bytes stay identical in count and content shape. Suites green: 762 default / 799 http (incl. the 2 new process tests in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

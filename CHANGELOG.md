@@ -18824,6 +18824,43 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/781 projects.
+- Process-level MCP serve pins added as
+  integration tests (test-only, no
+  production change): the stdio server
+  path (binary spawn, stdin/stdout wiring
+  in serve(), EOF shutdown, trace env
+  plumbing from main dispatch) had only
+  in-process serve_io coverage (cycles
+  690/779/780), so the production wiring
+  that connects the serve action to the
+  locked streams was unpinned - a wiring
+  slip (wrong stream, missing lock, lost
+  trace flag) would only surface for real
+  MCP clients. New tests/mcp_serve.rs
+  spawns the built binary via
+  CARGO_BIN_EXE with poll-with-timeout EOF
+  handling: initialize/ping/tools-list
+  are answered in order with the
+  notification silent, exit is success on
+  EOF with empty untraced stderr, and the
+  trace env adds method/id trace lines on
+  stderr while stdout stays identical in
+  shape. Result: clean — all pins agreed
+  on first run in both feature sets. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-780
+  precedent). Suites: 762 default / 799
+  http green (incl. the 2 new process
+  tests in both), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 781 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/782 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
