@@ -19253,6 +19253,33 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/795 projects.
+- Parallel interrupt path gains pin tests
+  (benchmarks test-only, no production
+  change): the sequential interrupt pin
+  covers record() persistence before the
+  interrupt, but the jobs>1 branch has its
+  own KeyboardInterrupt handler (executor
+  shutdown with pending futures cancelled
+  then re-raise) that was unpinned - a
+  slip there could hang the cohort on
+  shutdown or lose completed records.
+  Pinned: with jobs=2, the fast instance
+  completes and is recorded on the main
+  thread, the slow worker surfaces
+  KeyboardInterrupt through its future,
+  the handler cancels pending work and
+  re-raises, and the output file already
+  holds exactly the completed record with
+  matching summary counts. Bench suites:
+  355 tests OK across six modules (was
+  354); mock oracles OK then 0/2. Dogfood
+  cycle 795 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/796 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

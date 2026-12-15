@@ -1819,6 +1819,41 @@ class OfficialMainGuardTests(unittest.TestCase):
         self.assertEqual(doc["instances"], 1)
         self.assertEqual(doc["resolved"], 1)
 
+    def test_parallel_keyboard_interrupt_cancels_pending(self):
+        # Parallel interrupt pin (cycle 795 supplement):
+        # with --jobs 2, a KeyboardInterrupt surfacing from
+        # a worker through fut.result() takes the
+        # shutdown(wait=False, cancel_futures=True) path
+        # and re-raises; records already completed on the
+        # main thread stay persisted.
+        import contextlib
+        import io
+        import time
+
+        def fake(inst, args):
+            iid = inst["instance_id"]
+            if iid == "demo-a":
+                time.sleep(0.05)
+            elif iid == "demo-b":
+                time.sleep(0.3)
+                raise KeyboardInterrupt
+            return {
+                "instance_id": iid, "agent": args.agent,
+                "trial": args.trial, "status": "resolved",
+                "resolved": True, "agent_seconds": 0.0,
+                "tool_calls": 1, "prompt_tokens": 1,
+                "completion_tokens": 1, "cost_usd": 0.0,
+            }
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            with self.assertRaises(KeyboardInterrupt):
+                self.run_main(self.argv("--jobs", "2"), fake=fake)
+        doc = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual([r["instance_id"] for r in doc["records"]],
+                         ["demo-a"])
+        self.assertEqual(doc["instances"], 1)
+        self.assertEqual(doc["resolved"], 1)
+
     def test_run_one_exception_isolates_and_redacts(self):
         # Per-instance isolation pins (cycle 793): an
         # unexpected run_instance exception must record an
