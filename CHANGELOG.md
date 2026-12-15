@@ -18938,6 +18938,40 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/784 projects.
+- TUI interactive and env-layer provider
+  selection gain process-level pin tests
+  (test-only, no production change): the
+  framed interactive session was pinned
+  in-process at cycles 747/748 and the
+  config env mapping at cycle 750, but
+  the spawned-binary wiring (the tui flag
+  forcing framed mode on piped streams,
+  stdin lock into run_session) and the
+  env-layer provider selection at the real
+  CLI (env provider selecting mock without
+  any flag) had no end-to-end coverage.
+  Extended tests/cli_subcommands.rs with
+  env support in the runner: the tui flag
+  with piped stdin renders the framed
+  splash and the mock draft turn and exits
+  0 on /exit; the env provider with a bare
+  prompt exits 0 rendering prompt and perf
+  line. Result: clean — all pins agreed on
+  first run in both feature sets. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-783
+  precedent). Suites: 770 default / 807
+  http green (incl. 2 new process tests in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 784 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/785 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

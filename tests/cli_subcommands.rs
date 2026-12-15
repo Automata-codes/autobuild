@@ -11,7 +11,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 fn run_bin(args: &[&str], cwd: &std::path::Path) -> (i32, String, String) {
-    run_bin_inner(args, cwd, None)
+    run_bin_inner(args, cwd, None, &[])
 }
 
 fn run_bin_stdin(
@@ -19,13 +19,22 @@ fn run_bin_stdin(
     cwd: &std::path::Path,
     input: &[u8],
 ) -> (i32, String, String) {
-    run_bin_inner(args, cwd, Some(input))
+    run_bin_inner(args, cwd, Some(input), &[])
+}
+
+fn run_bin_env(
+    args: &[&str],
+    cwd: &std::path::Path,
+    envs: &[(&str, &str)],
+) -> (i32, String, String) {
+    run_bin_inner(args, cwd, None, envs)
 }
 
 fn run_bin_inner(
     args: &[&str],
     cwd: &std::path::Path,
     input: Option<&[u8]>,
+    envs: &[(&str, &str)],
 ) -> (i32, String, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_autobuild"))
         .args(args)
@@ -34,6 +43,7 @@ fn run_bin_inner(
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .env_remove("AUTOBUILD_API_KEY")
+        .envs(envs.iter().copied())
         .spawn()
         .expect("spawn autobuild");
     {
@@ -182,6 +192,40 @@ fn once_process_surface_fresh_and_seeded() {
     let body = std::fs::read_to_string(sessions.join("session.jsonl")).unwrap();
     assert_eq!(body.lines().count(), 4, "{body}");
     assert!(body.contains("follow up prompt"), "{body}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn interactive_tui_process_surface() {
+    // TUI interactive at the process level (cycle 784):
+    // --tui forces the framed session even on piped
+    // streams; one mock turn renders inside the frame and
+    // /exit ends cleanly.
+    let dir = temp_workspace("tui");
+    let (code, stdout, stderr) =
+        run_bin_stdin(&["--provider", "mock", "--tui"], &dir, b"hello there\n/exit\n");
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("AUTOBUILD"), "{stdout}");
+    assert!(stdout.contains("Draft plan"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn env_provider_process_surface() {
+    // Env-layer configuration at the process level (cycle
+    // 784): AUTOBUILD_PROVIDER=mock selects the mock
+    // provider without any flag (the env mapping pinned
+    // in-process at cycle 750), and the one-shot turn
+    // completes with exit 0 and a perf line.
+    let dir = temp_workspace("envprov");
+    let (code, stdout, stderr) = run_bin_env(
+        &["env driven prompt"],
+        &dir,
+        &[("AUTOBUILD_PROVIDER", "mock")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("env driven prompt"), "{stdout}");
+    assert!(stdout.contains("perf "), "{stdout}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
