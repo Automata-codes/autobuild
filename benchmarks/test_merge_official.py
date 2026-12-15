@@ -41,6 +41,37 @@ class ValidateCandidateFieldTests(unittest.TestCase):
         )
         self.assertIsNone(merge_official.validate_candidate(rec))
 
+    def test_nonfinite_nested_gate(self):
+        # Direct pins (cycle 898): the nested _nonfinite scan
+        # inside validate_candidate had mutation-net coverage
+        # only. It runs before any field checks, walks lists
+        # and dict values at any depth, and ignores bools,
+        # ints, and numeric-looking strings.
+        want = "record contains non-finite numbers"
+        for extra in [
+            {"cost_usd": float("nan")},
+            {"mystery": float("inf")},
+            {"mystery": {"a": [{"b": float("-inf")}]}},
+            {"mystery": [1, [2, float("nan")]]},
+            {"mystery": {"deep": {"deeper": [0.0, float("inf")]}}},
+        ]:
+            self.assertEqual(
+                merge_official.validate_candidate(base(**extra)), want, extra
+            )
+        # Finite nested values (incl. bools and "inf" strings)
+        # pass the gate; the gate also precedes field checks.
+        for extra in [
+            {"mystery": {"a": [1, 2.5, {"b": True}], "c": "inf"}},
+            {"mystery": [1e308, -0.0, 3]},
+            {"mystery": [True, False, None]},
+        ]:
+            self.assertIsNone(
+                merge_official.validate_candidate(base(**extra)), extra
+            )
+        rec = base(mystery=float("nan"))
+        del rec["agent"]
+        self.assertEqual(merge_official.validate_candidate(rec), want)
+
     def test_bad_new_fields_refused_by_name(self):
         for extra in [
             {"patch": 123},

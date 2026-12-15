@@ -22156,6 +22156,31 @@
   be re-run once a valid key is restored
   to /tmp/opencode/or_key.
   Scorecard: 591/898 projects.
+- Official-merge non-finite gate gains
+  direct pin tests (test-only, no
+  production change): the recursive scan
+  inside validate_candidate had only
+  mutation-net coverage. Pinned via the
+  public validator: NaN/Inf at top level
+  and at depth in nested lists/dicts
+  refuse with the exact reason, the gate
+  precedes field checks, and finite nested
+  values (bools, ints, numeric-looking
+  strings, 1e308) pass. Result: clean —
+  all pins agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-897
+  precedent). Suites: bench 378 tests
+  green across six modules (incl. 1 new
+  merge_official test); mock oracles OK
+  then 0/2. Dogfood cycle 898 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net
+  lands on suite evidence; dogfood must
+  be re-run once a valid key is restored
+  to /tmp/opencode/or_key.
+  Scorecard: 591/899 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
