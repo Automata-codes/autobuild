@@ -557,6 +557,83 @@ class MockRunSubprocessPinTests(unittest.TestCase):
         self.assertIn("fix-average", proc.stderr)
         self.assertFalse(out.exists())
 
+    def _layout(self, tmp):
+        import shutil
+
+        binary = (
+            Path(__file__).resolve().parent.parent
+            / "target" / "release" / "autobuild"
+        )
+        if not binary.exists():
+            self.skipTest("release binary not built")
+        bench = tmp / "benchmarks"
+        (bench / "tasks").mkdir(parents=True)
+        src_root = Path(__file__).resolve().parent
+        shutil.copyfile(src_root / "run_bench.py", bench / "run_bench.py")
+        for task in ("fix-average", "add-slugify"):
+            shutil.copytree(src_root / "tasks" / task, bench / "tasks" / task)
+        return bench, binary
+
+    def test_unknown_task_refuses_subprocess(self):
+        # Unknown task id (cycle 958): refused up front by
+        # name at exit 1 with no results file - a typo'd id
+        # must not crash mid-cohort or silently run zero
+        # tasks. Verified manually first.
+        import subprocess
+        import tempfile
+
+        tmp = Path(tempfile.mkdtemp(prefix="runbench-unknown-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bench, binary = self._layout(tmp)
+        out = tmp / "out.json"
+        proc = subprocess.run(
+            [
+                sys.executable, str(bench / "run_bench.py"),
+                "--provider", "mock",
+                "--binary", str(binary),
+                "--tasks", "nosuchtask",
+                "--out", str(out),
+            ],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+        self.assertIn("unknown task id(s)", proc.stderr)
+        self.assertIn("nosuchtask", proc.stderr)
+        self.assertFalse(out.exists())
+
+    def test_regrade_without_workspaces_skips(self):
+        # Regrade without retained workspaces (cycle 958):
+        # --regrade re-checks stored results without
+        # rerunning agents; workspaces that were not
+        # retained skip by name and the summary counts
+        # them skipped, still exit 0. Verified manually.
+        import subprocess
+        import tempfile
+
+        tmp = Path(tempfile.mkdtemp(prefix="runbench-regrade-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bench, binary = self._layout(tmp)
+        out = tmp / "out.json"
+        base = [
+            sys.executable, str(bench / "run_bench.py"),
+            "--provider", "mock",
+            "--binary", str(binary),
+        ]
+        proc = subprocess.run(
+            base + ["--tasks", "fix-average", "add-slugify",
+                    "--out", str(out)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        proc = subprocess.run(
+            base + ["--regrade", str(out)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        self.assertIn("skipped (no retained workspace)", proc.stdout)
+        self.assertIn("regraded 2 record(s): 0 pass, 0 fail, 2 skipped",
+                      proc.stdout)
+
 
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
