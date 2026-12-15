@@ -2646,6 +2646,55 @@ fn fifo_component_and_lessons_process_surface() {
 }
 
 #[test]
+fn autobuild_file_component_and_clear_process_surface() {
+    // .autobuild-as-file + /clear under FIFO sessions
+    // (cycle 944): the base component being a regular file
+    // blocks traces/doctor exactly like the sessions FIFO
+    // (cycle 943), and /clear under a FIFO sessions
+    // component honestly reports the removal failure
+    // instead of claiming the transcript is gone.
+    // Verified manually first.
+    let dir = temp_workspace("filecomp");
+    std::fs::write(dir.join(".autobuild"), "not a dir").unwrap();
+    let (code, stdout, stderr) = run_bin(&["traces"], &dir);
+    assert_eq!(code, 1, "stdout: {stdout} stderr: {stderr}");
+    assert!(stdout.is_empty(), "stdout: {stdout}");
+    assert!(
+        stderr.contains("traces: session store blocked"),
+        "stderr: {stderr}"
+    );
+    let (code, stdout, stderr) = run_bin(&["doctor"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("sessions=blocked (resume disabled)"),
+        "{stdout}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+
+    #[cfg(unix)]
+    {
+        let dir2 = temp_workspace("fifoclear");
+        let sessions = dir2.join(".autobuild").join("sessions");
+        std::fs::create_dir_all(sessions.parent().unwrap()).unwrap();
+        let st = std::process::Command::new("mkfifo")
+            .arg(&sessions)
+            .status()
+            .expect("spawn mkfifo");
+        assert!(st.success(), "mkfifo sessions failed");
+        let (code, stdout, stderr) =
+            run_bin_stdin(&["--provider", "mock"], &dir2, b"/clear\n/exit\n");
+        assert_eq!(code, 0, "stderr: {stderr}");
+        assert!(
+            stdout.contains(
+                "Conversation cleared from memory; session file could not be removed"
+            ),
+            "{stdout}"
+        );
+        let _ = std::fs::remove_dir_all(&dir2);
+    }
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
