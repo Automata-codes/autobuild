@@ -23670,6 +23670,42 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/949 projects.
+- PRODUCTION FIX: an unreadable sessions/
+  directory (mode 000) now reads as blocked
+  instead of an empty store. Pre-fix probe:
+  traces exited 0 silent-empty and doctor
+  reported sessions=0 entries, because
+  child stat fails EACCES so exists() read
+  false and the open-error clause never
+  fired. Fix: session_parent_unreadable()
+  joins blocked() - parent exists as a
+  directory but cannot be opened and the
+  child cannot be opened either; a missing
+  parent (append creates it) and an
+  openable child (ACLs) stay unblocked.
+  Post-fix: traces exits 1 with the named
+  blocked refusal and doctor reports
+  sessions=blocked (resume disabled), both
+  instant. New unit pins
+  (session_parent_unreadable_pins with root
+  skip) plus a unix-gated process pin
+  (unreadable_sessions_dir_process_surface).
+  Result: clean — pins agreed on first run.
+  Kept as a production fix with regression
+  pins (cycles 600/604/605/610/611/623/
+  626/627/633/634/636/638-761/762/765-768/
+  770-772/775-948 precedent). Suites: 888
+  default / 947 http green (incl. 1 new lib
+  test and 1 new cli_subcommands test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 949 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): fix lands on unit
+  plus process evidence; dogfood must be
+  re-run once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/950 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

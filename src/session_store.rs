@@ -55,6 +55,26 @@ fn session_component_non_regular(path: &std::path::Path) -> bool {
         || parent.map(component_bad).unwrap_or(false)
 }
 
+/// True when the session file's parent directory exists as a
+/// directory but cannot be opened (e.g. mode 000): stat of
+/// the child then fails EACCES, exists() reads false, and
+/// the open-error clause above never fires - the store
+/// would masquerade as empty. A parent that opens fine, or
+/// a missing parent (append creates it), is not blocked; a
+/// child that still opens (ACLs) is not blocked either.
+fn session_parent_unreadable(path: &std::path::Path) -> bool {
+    let Some(parent) = path.parent() else {
+        return false;
+    };
+    let Ok(md) = parent.symlink_metadata() else {
+        return false;
+    };
+    if !md.file_type().is_dir() {
+        return false;
+    }
+    std::fs::File::open(parent).is_err() && std::fs::File::open(path).is_err()
+}
+
 fn symlink_refused() -> std::io::Error {
     std::io::Error::new(
         std::io::ErrorKind::InvalidInput,
@@ -162,7 +182,10 @@ impl SessionStore {
     /// file is still counted (not truncated). Startup display
     /// uses this so a huge transcript cannot tax every launch.
     /// True when every store operation will refuse: a symlinked
-    /// path component, a non-regular session file, or an existing
+    /// True when every store operation will refuse: a symlinked
+    /// path component, a non-regular session file, a non-
+    /// directory path component, an unreadable parent
+    /// directory, or an existing
     /// file that cannot be opened (permission denied - the open
     /// is only attempted after the non-regular/symlink checks
     /// pass, so a FIFO can never block here). Display surfaces
@@ -173,6 +196,7 @@ impl SessionStore {
             || is_non_regular_path(&self.path)
             || session_component_non_regular(&self.path)
             || (self.path.exists() && std::fs::File::open(&self.path).is_err())
+            || session_parent_unreadable(&self.path)
     }
 
     pub fn count_capped(&self, max_bytes: u64) -> (usize, bool) {
@@ -507,6 +531,42 @@ mod tests {
             assert!(session_component_non_regular(&store.path));
             assert!(store.blocked());
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    #[cfg(unix)]
+    fn session_parent_unreadable_pins() {
+        // Direct pins (cycle 949): an unreadable sessions/
+        // directory (mode 000) makes child stat fail EACCES,
+        // so exists() reads false and the open-error clause
+        // never fires - the store masqueraded as empty.
+        // Skips when permission bits do not deny (root).
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = std::env::temp_dir().join(format!("ab-parunread-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = SessionStore::new(&dir);
+        // Missing components: not blocked.
+        assert!(!session_parent_unreadable(&store.path));
+        assert!(!store.blocked());
+        std::fs::create_dir_all(store.path.parent().unwrap()).unwrap();
+        assert!(!session_parent_unreadable(&store.path));
+        assert!(!store.blocked());
+
+        let sessions = store.path.parent().unwrap().to_path_buf();
+        std::fs::set_permissions(&sessions, std::fs::Permissions::from_mode(0o000)).unwrap();
+        if std::fs::File::open(&sessions).is_ok() {
+            std::fs::set_permissions(&sessions, std::fs::Permissions::from_mode(0o755))
+                .unwrap();
+            let _ = std::fs::remove_dir_all(&dir);
+            return;
+        }
+        assert!(session_parent_unreadable(&store.path));
+        assert!(store.blocked());
+        assert_eq!(store.export_lines(), Err("blocked"));
+        std::fs::set_permissions(&sessions, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(!store.blocked());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

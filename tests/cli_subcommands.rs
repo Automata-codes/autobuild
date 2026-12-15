@@ -2859,6 +2859,49 @@ fn unreadable_session_file_process_surface() {
 }
 
 #[test]
+#[cfg(unix)]
+fn unreadable_sessions_dir_process_surface() {
+    // Unreadable sessions/ directory (cycle 949): mode 000
+    // on the directory makes child stat fail EACCES, so
+    // exists() read false and the store masqueraded as
+    // empty (traces silent success, doctor 0 entries).
+    // The parent-open probe in blocked() now reports it
+    // honestly. Verified manually first; skips under root.
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = temp_workspace("unreaddir");
+    let sessions = dir.join(".autobuild").join("sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    std::fs::write(
+        sessions.join("session.jsonl"),
+        "{\"role\":\"user\",\"content\":\"x\"}\n",
+    )
+    .unwrap();
+    std::fs::set_permissions(&sessions, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::File::open(&sessions).is_ok() {
+        std::fs::set_permissions(&sessions, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
+
+    let (code, stdout, stderr) = run_bin(&["traces"], &dir);
+    assert_eq!(code, 1, "stdout: {stdout} stderr: {stderr}");
+    assert!(stdout.is_empty(), "stdout: {stdout}");
+    assert!(
+        stderr.contains("traces: session store blocked"),
+        "stderr: {stderr}"
+    );
+
+    let (code, stdout, stderr) = run_bin(&["doctor"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("sessions=blocked (resume disabled)"),
+        "{stdout}"
+    );
+    std::fs::set_permissions(&sessions, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
