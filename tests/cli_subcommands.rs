@@ -2816,6 +2816,49 @@ fn symlinked_autobuild_base_process_surface() {
 }
 
 #[test]
+#[cfg(unix)]
+fn unreadable_session_file_process_surface() {
+    // Unreadable session file (cycle 948): an existing
+    // regular file nobody can open is blocked via the
+    // open-error clause of blocked() - doctor must say
+    // blocked, not a misleading zero, and traces must
+    // refuse. Unit-pinned at cycle 701-era matrix; the
+    // assembled binary surface was unpinned. Verified
+    // manually first. Skips when running as root (chmod
+    // 000 does not deny root).
+    use std::os::unix::fs::PermissionsExt as _;
+    let dir = temp_workspace("unreadstore");
+    let sessions = dir.join(".autobuild").join("sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    let file = sessions.join("session.jsonl");
+    std::fs::write(&file, "{\"role\":\"user\",\"content\":\"x\"}\n").unwrap();
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o000)).unwrap();
+    if std::fs::File::open(&file).is_ok() {
+        // Running as root: permission bits do not deny.
+        std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+        let _ = std::fs::remove_dir_all(&dir);
+        return;
+    }
+
+    let (code, stdout, stderr) = run_bin(&["traces"], &dir);
+    assert_eq!(code, 1, "stdout: {stdout} stderr: {stderr}");
+    assert!(stdout.is_empty(), "stdout: {stdout}");
+    assert!(
+        stderr.contains("traces: session store blocked"),
+        "stderr: {stderr}"
+    );
+
+    let (code, stdout, stderr) = run_bin(&["doctor"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("sessions=blocked (resume disabled)"),
+        "{stdout}"
+    );
+    std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock

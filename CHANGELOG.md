@@ -23640,6 +23640,36 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/948 projects.
+- Unreadable session file gains a process-
+  level pin test (test-only, no production
+  change): an existing regular file nobody
+  can open is blocked via the open-error
+  clause of blocked() - doctor must say
+  blocked, not a misleading zero, and
+  traces must refuse. Unit matrix pins
+  exist (cycle 701-era); the assembled
+  binary surface was unpinned. New unix-
+  gated subprocess test chmods the session
+  file to mode 000 (skipping when the open
+  still succeeds, e.g. running as root)
+  and pins traces exit 1 with the named
+  refusal and doctor sessions=blocked,
+  verified manually first. Result: clean —
+  pin agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-947
+  precedent). Suites: 886 default / 945
+  http green (incl. 1 new unix-gated
+  cli_subcommands test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 948
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/949 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
