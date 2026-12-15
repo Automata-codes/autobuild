@@ -110,31 +110,17 @@ fn main() -> ExitCode {
         }
         Action::Version => {
             let mut out = std::io::stdout().lock();
-            out_line(&mut out, &format!("autobuild {} (Automata · autocodes)", theme::VERSION));
-            ExitCode::SUCCESS
+            version_to(&mut out)
         }
         Action::Doctor => {
             let mut out = std::io::stdout().lock();
-            out_line(&mut out, &theme::paint(theme::ACCENT_STRONG, &session::doctor(&cfg)));
-            ExitCode::SUCCESS
+            doctor_to(&cfg, &mut out)
         }
-        Action::Init => match init_project(&cfg) {
-            Ok(InitOutcome::Created(p)) => {
-                let mut out = std::io::stdout().lock();
-                out_line(&mut out, &format!("Created {} — edit it, then run `autobuild`.", p.display()));
-                ExitCode::SUCCESS
-            }
-            Ok(InitOutcome::AlreadyExists(p)) => {
-                let mut out = std::io::stdout().lock();
-                out_line(&mut out, &format!("Already exists {} — left untouched.", p.display()));
-                ExitCode::SUCCESS
-            }
-            Err(e) => {
-                let mut err = std::io::stderr().lock();
-                out_line(&mut err, &format!("init failed: {e}"));
-                ExitCode::FAILURE
-            }
-        },
+        Action::Init => {
+            let mut out = std::io::stdout().lock();
+            let mut err = std::io::stderr().lock();
+            init_action_to(&cfg, &mut out, &mut err)
+        }
         Action::McpServe => {
             mcp::serve(&cfg);
             ExitCode::SUCCESS
@@ -459,6 +445,112 @@ mod tests {
         cfg.workspace = dir.clone();
         assert_eq!(export_traces(&cfg), ExitCode::FAILURE);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn main_action_writers_pin_net() {
+        // Version/doctor/init arm pins (cycle 776): the
+        // main() dispatch arms wrote straight to locked
+        // stdout/stderr, so only init_project itself was
+        // pinned (cycles 703 and neighbours) while the
+        // printed lines, exit codes and write-failure
+        // tolerance of the arms were unpinned. The arms now
+        // delegate to writer-parameterized helpers with
+        // identical output; pinned: version line exact
+        // bytes + SUCCESS even on a failing writer, doctor
+        // arm emits paint(doctor) + newline with SUCCESS
+        // even on a failing writer, init Created/
+        // AlreadyExists lines exact with template effects
+        // on disk, and the symlinked-.autobuild refusal
+        // as FAILURE with the named error on err.
+        struct FailWriter;
+        impl std::io::Write for FailWriter {
+            fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "closed"))
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        // Version arm.
+        let mut out: Vec<u8> = Vec::new();
+        assert_eq!(version_to(&mut out), ExitCode::SUCCESS);
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            format!("autobuild {} (Automata · autocodes)\n", theme::VERSION)
+        );
+        let mut fw = FailWriter;
+        assert_eq!(version_to(&mut fw), ExitCode::SUCCESS);
+        // Doctor arm (paint passthrough under test capture,
+        // but the wiring composes paint + doctor + newline).
+        let cfg = Config::default();
+        let mut out: Vec<u8> = Vec::new();
+        assert_eq!(doctor_to(&cfg, &mut out), ExitCode::SUCCESS);
+        let expected = format!(
+            "{}\n",
+            theme::paint(theme::ACCENT_STRONG, &session::doctor(&cfg))
+        );
+        assert_eq!(String::from_utf8(out).unwrap(), expected);
+        let mut fw = FailWriter;
+        assert_eq!(doctor_to(&cfg, &mut fw), ExitCode::SUCCESS);
+        // Init arms.
+        let base = std::env::temp_dir().join(format!("ab-initactions-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = base.clone();
+        let config_path = base.join(".autobuild").join("config");
+        let mut out: Vec<u8> = Vec::new();
+        let mut err: Vec<u8> = Vec::new();
+        assert_eq!(init_action_to(&cfg, &mut out, &mut err), ExitCode::SUCCESS);
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            format!("Created {} — edit it, then run `autobuild`.\n", config_path.display())
+        );
+        assert!(err.is_empty());
+        assert!(config_path.is_file());
+        let mut out: Vec<u8> = Vec::new();
+        let mut err: Vec<u8> = Vec::new();
+        assert_eq!(init_action_to(&cfg, &mut out, &mut err), ExitCode::SUCCESS);
+        assert_eq!(
+            String::from_utf8(out).unwrap(),
+            format!("Already exists {} — left untouched.\n", config_path.display())
+        );
+        assert!(err.is_empty());
+        // Created arm tolerates a dead stdout (file still made).
+        let base2 = base.join("second");
+        std::fs::create_dir_all(&base2).unwrap();
+        let mut cfg2 = Config::default();
+        cfg2.workspace = base2.clone();
+        let mut fw = FailWriter;
+        let mut err: Vec<u8> = Vec::new();
+        assert_eq!(
+            init_action_to(&cfg2, &mut fw, &mut err),
+            ExitCode::SUCCESS
+        );
+        assert!(base2.join(".autobuild").join("config").is_file());
+        // Symlinked .autobuild: FAILURE + named refusal on err.
+        #[cfg(unix)]
+        {
+            let base3 = base.join("third");
+            std::fs::create_dir_all(&base3).unwrap();
+            let elsewhere = base.join("elsewhere");
+            std::fs::create_dir_all(&elsewhere).unwrap();
+            std::os::unix::fs::symlink(&elsewhere, base3.join(".autobuild")).unwrap();
+            let mut cfg3 = Config::default();
+            cfg3.workspace = base3.clone();
+            let mut out: Vec<u8> = Vec::new();
+            let mut err: Vec<u8> = Vec::new();
+            assert_eq!(
+                init_action_to(&cfg3, &mut out, &mut err),
+                ExitCode::FAILURE
+            );
+            assert!(out.is_empty());
+            let err_text = String::from_utf8_lossy(&err).into_owned();
+            assert!(err_text.contains("init failed: refusing symlinked .autobuild path"), "{err_text}");
+            assert!(!elsewhere.join("config").exists());
+        }
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -818,6 +910,37 @@ fn seed_notes_scaffold(workspace: &std::path::Path) {
 /// a store past the 64MiB counting cap is refused by name
 /// rather than partially exported. Missing store exports
 /// nothing and succeeds (empty trace).
+fn version_to<W: std::io::Write + ?Sized>(out: &mut W) -> ExitCode {
+    out_line(out, &format!("autobuild {} (Automata · autocodes)", theme::VERSION));
+    ExitCode::SUCCESS
+}
+
+fn doctor_to<W: std::io::Write + ?Sized>(cfg: &Config, out: &mut W) -> ExitCode {
+    out_line(out, &theme::paint(theme::ACCENT_STRONG, &session::doctor(cfg)));
+    ExitCode::SUCCESS
+}
+
+fn init_action_to(
+    cfg: &Config,
+    out: &mut dyn std::io::Write,
+    err: &mut dyn std::io::Write,
+) -> ExitCode {
+    match init_project(cfg) {
+        Ok(InitOutcome::Created(p)) => {
+            out_line(out, &format!("Created {} — edit it, then run `autobuild`.", p.display()));
+            ExitCode::SUCCESS
+        }
+        Ok(InitOutcome::AlreadyExists(p)) => {
+            out_line(out, &format!("Already exists {} — left untouched.", p.display()));
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            out_line(err, &format!("init failed: {e}"));
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn export_traces(cfg: &Config) -> ExitCode {
     let mut out = std::io::stdout().lock();
     let mut err = std::io::stderr().lock();

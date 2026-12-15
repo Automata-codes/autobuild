@@ -18620,6 +18620,46 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/776 projects.
+- Main dispatch action arms gain
+  writer-seam pin tests over a behavior-
+  identical extraction (test-only plus a
+  pure extraction, no behavioral change):
+  the Version, Doctor and Init arms in
+  main() wrote straight to locked
+  stdout/stderr, so only init_project
+  itself was pinned (cycles 703 and
+  neighbours) while the printed lines,
+  exit codes and write-failure tolerance
+  of the arms were unpinned - a slip
+  silently changes CLI output or exit
+  status for whole subcommands. The arms
+  now delegate to writer-parameterized
+  helpers with identical output. Pinned:
+  version line exact bytes with SUCCESS
+  even on a failing writer; doctor arm
+  emits paint(doctor(cfg)) plus newline
+  with SUCCESS even on a failing writer;
+  init Created and AlreadyExists lines
+  exact with template effects verified on
+  disk, Created tolerating a dead stdout
+  while still creating the file; symlinked
+  .autobuild dir refuses as FAILURE with
+  the named error on stderr, nothing on
+  stdout, and no config written through
+  the link. Result: clean — all pins
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775 precedent). Suites:
+  756 default / 793 http green; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 776 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/777 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
