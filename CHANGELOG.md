@@ -21639,6 +21639,31 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/879 projects.
+- API-key doctor segment gains direct
+  pin tests (test-only, no production
+  change): composed doctor coverage
+  existed (the presence-only suffix
+  process pin). Pinned the full truth
+  table: no key always reads none/local
+  regardless of the other flags; http
+  plus sendable reads present; http plus
+  unsendable reads malformed; non-http
+  reads unused even when sendable.
+  Result: clean — all pins agreed on first
+  run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-878 precedent). Suites: 835 default
+  / 879 http green (incl. 1 new lib test
+  in both), zero warnings; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 879 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/880 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

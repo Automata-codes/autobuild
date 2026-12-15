@@ -1252,6 +1252,41 @@ mod tests {
     }
 
     #[test]
+    fn doctor_key_line_pins() {
+        // Direct pins (cycle 879): the api-key doctor segment
+        // had composed coverage. Truth table: no key always
+        // reads none/local regardless of the other flags;
+        // http+sendable reads present; http+unsendable reads
+        // malformed; non-http reads unused even when sendable.
+        for (h, e, s) in [
+            (false, false, false),
+            (false, true, true),
+            (false, true, false),
+        ] {
+            assert_eq!(
+                doctor_key_line(h, e, s),
+                "api key: none — local provider active",
+                "{h} {e} {s}"
+            );
+        }
+        assert_eq!(
+            doctor_key_line(true, true, true),
+            "api key: present (env, never stored)"
+        );
+        assert_eq!(
+            doctor_key_line(true, true, false),
+            "api key: present (env, never stored; malformed: whitespace or control characters)"
+        );
+        for s in [true, false] {
+            assert_eq!(
+                doctor_key_line(true, false, s),
+                "api key: present (env, never stored; unused: not an http provider)",
+                "sendable={s}"
+            );
+        }
+    }
+
+    #[test]
     fn notes_suffix_pins() {
         // Direct pins (cycle 877): the doctor notes segment
         // had composed coverage. Semantics: absent is silent,
