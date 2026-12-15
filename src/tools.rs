@@ -1338,6 +1338,40 @@ pub fn read_line_tail_capped(
 }
 
     #[test]
+    fn ci_char_pos_unicode_pins() {
+        // Direct pins (cycle 835): the case-insensitive
+        // occurrence mapper (and its lowered-width byte-to-
+        // char mapping) had no direct tests - only composed
+        // grep coverage. Pins the Unicode edges: chars whose
+        // lowercase widens (dotted capital I), sigma forms,
+        // offsets landing inside a widened char, and the
+        // empty-needle fn-level result (grep refuses empty
+        // needles upstream, but the mapper itself finds 0).
+        assert_eq!(lowered_byte_to_char_pos("abc", 0), 0);
+        assert_eq!(lowered_byte_to_char_pos("abc", 1), 1);
+        assert_eq!(lowered_byte_to_char_pos("abc", 3), 3);
+        // "aİb": lowered widths a=1, İ=3 (i + combining dot), b=1.
+        assert_eq!(lowered_byte_to_char_pos("a\u{130}b", 1), 1);
+        assert_eq!(lowered_byte_to_char_pos("a\u{130}b", 2), 1);
+        assert_eq!(lowered_byte_to_char_pos("a\u{130}b", 4), 2);
+        assert_eq!(lowered_byte_to_char_pos("a\u{130}b", 5), 3);
+
+        assert_eq!(ci_match_char_pos("Hello", "lLo"), Some(2));
+        assert_eq!(ci_match_char_pos("h\u{e9}llo", "\u{c9}LL"), Some(1));
+        assert_eq!(ci_match_char_pos("\u{130}x", "i\u{307}"), Some(0));
+        // str::to_lowercase applies the final-sigma rule:
+        // "ΣΣ" lowers to "σς", so "σσ" does not match.
+        assert_eq!(ci_match_char_pos("\u{3a3}\u{3a3}", "\u{3c3}\u{3c3}"), None);
+        assert_eq!(ci_match_char_pos("\u{3a3}x", "\u{3c3}"), Some(0));
+        // Final sigma does not lowercase to sigma: no match.
+        assert_eq!(ci_match_char_pos("\u{3c2}", "\u{3c3}"), None);
+        assert_eq!(ci_match_char_pos("ABC", "abcd"), None);
+        assert_eq!(ci_match_char_pos("", "x"), None);
+        assert_eq!(ci_match_char_pos("abc", ""), Some(0));
+        assert_eq!(ci_match_char_pos("abc", "ABC"), Some(0));
+    }
+
+    #[test]
     fn looks_regex_shaped_pins() {
         // Direct pins (cycle 834): the regex-shape heuristic
         // gating the empty-grep hint had no direct tests.

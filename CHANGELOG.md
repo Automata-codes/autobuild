@@ -20458,6 +20458,38 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/835 projects.
+- Case-insensitive occurrence mapping
+  gains Unicode pin tests (test-only, no
+  production change): the mapper and its
+  lowered-width helper had no direct
+  tests (only composed grep coverage),
+  leaving widened-lowercase mappings
+  unpinned. Pinned: byte offsets inside a
+  widened char (dotted capital I
+  lowercases to two chars) map back to
+  that char; the final-sigma context rule
+  means a double-sigma needle misses a
+  double-sigma haystack while a lone
+  sigma before a letter matches; final
+  sigma never matches sigma; empty needle
+  finds offset zero at the mapper level
+  (grep refuses it upstream). One test-
+  oracle correction during development
+  (final-sigma rule). Result: green on
+  rerun. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-834 precedent). Suites: 796 default
+  / 836 http green (incl. 1 new lib test
+  in both), zero warnings; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 835 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/836 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
