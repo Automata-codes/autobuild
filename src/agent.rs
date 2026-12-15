@@ -109,6 +109,7 @@ How to work:
 - For long multi-step tasks, keep brief progress notes in a workspace file (e.g. NOTES.md): what is done, what remains, and key decisions or dead ends. Re-read it after context compaction or when resuming instead of re-deriving state from scratch; update it as you go. For multi-feature tasks, keep a feature checklist in the notes (one required behavior per item) and check an item off only after verifying that behavior end-to-end - an unchecked item is not done, however plausible the code looks.
 - For multi-step tasks, maintain a structured plan with update_plan (checklist lines '- [ ]' pending, '- [x]' done) and update it as items complete - finishing with pending items defers once and is disclosed.
 - Prefer edit_file for small changes (exact find string from a read), write_file for new files, append_file to add text at the end of an existing file (notes, logs) without rewriting it.
+- Use delete_file/move_file for removing or renaming files (approval-gated and undoable) instead of shell rm/mv.
 - Paths are workspace-relative. Stay inside the workspace.
 - After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested. Run the existing test file(s) most relevant to the files you changed (grep tests for the module/class names you touched) — ad-hoc snippets alone are not verification. When you write your own checks, derive expected values by an independent method (a closed-form formula, a hand-computed anchor, or a different algorithm) instead of mirroring the implementation — a checker that reuses the same logic shares its blind spots. If a relevant test fails, read its assertion, fix the code, and re-run that same test.
 - Numeric loops: when iteration ends on a computed value reaching zero or a target, snap values within a small epsilon to the target and clamp — looping on raw float residue creates phantom extra iterations (e.g. an extra zero cycle) that rounded output hides. Test the boundary case where the loop should stop immediately.
@@ -242,7 +243,7 @@ fn permission_decision(
         ));
     }
     match name {
-        "write_file" | "append_file" | "edit_file" => {
+        "write_file" | "append_file" | "edit_file" | "delete_file" | "move_file" => {
             if run_approved
                 || cfg.allow_tools.iter().any(|t| t == name)
                 || grants.tools.iter().any(|t| t == name)
@@ -4044,8 +4045,16 @@ impl<'a> Agent<'a> {
                 // Undo journal: snapshot before-state on first
                 // mutation-touch this turn (failed edits push no
                 // frame — see mutations check below).
-                if matches!(call.name.as_str(), "edit_file" | "write_file" | "append_file") {
+                if matches!(call.name.as_str(), "edit_file" | "write_file" | "append_file" | "delete_file") {
                     if let Some(p) = arg_string(&call.arguments, "path") {
+                        snapshot_for_undo(&ws, &p, &mut turn_snapshots);
+                    }
+                }
+                if call.name == "move_file" {
+                    if let Some(p) = arg_string(&call.arguments, "from") {
+                        snapshot_for_undo(&ws, &p, &mut turn_snapshots);
+                    }
+                    if let Some(p) = arg_string(&call.arguments, "to") {
                         snapshot_for_undo(&ws, &p, &mut turn_snapshots);
                     }
                 }
@@ -4151,7 +4160,7 @@ impl<'a> Agent<'a> {
                     }
                     r
                 };
-                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file")
+                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file" || call.name == "delete_file" || call.name == "move_file")
                     && !result.starts_with("ERROR")
                 {
                     mutations += 1;
@@ -4159,7 +4168,7 @@ impl<'a> Agent<'a> {
                     // counts are stale (a retry may now succeed).
                     failed_calls.clear();
                 }
-                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file")
+                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file" || call.name == "delete_file" || call.name == "move_file")
                     && !result.starts_with("ERROR")
                     && arg_string(&call.arguments, "path")
                         .map(|p| p.trim_start_matches("./") == "NOTES.md")
@@ -4171,7 +4180,7 @@ impl<'a> Agent<'a> {
                     shell_mutations += 1;
                     failed_calls.clear();
                 }
-                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file")
+                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file" || call.name == "delete_file" || call.name == "move_file")
                     && result.starts_with("ERROR")
                 {
                     // A failed edit (pattern/path not found) must not
@@ -4413,6 +4422,8 @@ impl<'a> Agent<'a> {
                 "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 "update_plan" => &["plan"],
+                "delete_file" => &["path"],
+                "move_file" => &["from", "to", "overwrite"],
                 _ => &[],
             };
             if !allowed.is_empty() {
@@ -5410,7 +5421,58 @@ impl<'a> Agent<'a> {
                         })
                         .map_err(|e| e.to_string())
                 }
-                "update_plan" => {
+                                "delete_file" => {
+                    let path = required_string_arg(
+                        args,
+                        "delete_file",
+                        "path",
+                        "path",
+                        "{\"path\":\"a.txt\"}",
+                    )?;
+                    // Undo honesty: loop snapshots cap at 1MiB;
+                    // flag irreversible deletes in the result.
+                    let snap_note = {
+                        let resolved = crate::sandbox::resolve_inside(ws, &path).ok();
+                        match resolved.and_then(|rp| std::fs::symlink_metadata(&rp).ok()) {
+                            Some(m) if m.is_file() && m.len() > 1024 * 1024 => {
+                                " (no undo snapshot: file exceeds 1MiB undo cap)"
+                            }
+                            _ => "",
+                        }
+                    };
+                    let p = tools::delete_file(ws, &path, approved)
+                        .map_err(|e| e.to_string())?;
+                    cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&path))));
+                    Ok(format!("deleted {}{snap_note}", p.display()))
+                }
+                "move_file" => {
+                    let from = required_string_arg(
+                        args,
+                        "move_file",
+                        "from",
+                        "from, to",
+                        "{\"from\":\"a.txt\",\"to\":\"b.txt\"}",
+                    )?;
+                    let to = required_string_arg(
+                        args,
+                        "move_file",
+                        "to",
+                        "from, to",
+                        "{\"from\":\"a.txt\",\"to\":\"b.txt\"}",
+                    )?;
+                    let overwrite = invalid_bool_arg(
+                        args,
+                        "move_file",
+                        "overwrite",
+                        "{\"from\":\"a.txt\",\"to\":\"b.txt\",\"overwrite\":true}",
+                    )?;
+                    let p = tools::move_file(ws, &from, &to, approved, overwrite)
+                        .map_err(|e| e.to_string())?;
+                    cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&from))));
+                    cache.retain(|k, _| !k.starts_with(&format!("{}@", normalize_cache_path(&to))));
+                    Ok(format!("moved {} -> {}", from, p.display()))
+                }
+"update_plan" => {
                     let plan = required_string_arg(
                         args,
                         "update_plan",
@@ -24304,6 +24366,78 @@ mod tests {
             "summary: {}",
             r.summary
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delete_and_move_tools_honor_approval() {
+        let dir = std::env::temp_dir().join(format!("ab-delmove-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("gone.txt"), "bye").unwrap();
+        std::fs::write(dir.join("src.txt"), "payload").unwrap();
+        std::fs::write(dir.join("dst.txt"), "existing").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::new(&cfg);
+        let mut cache = HashMap::new();
+        // Unapproved delete refused, file intact.
+        let call = perm_call("delete_file", r#"{"path":"gone.txt"}"#);
+        let out = agent.execute_tool(&call, false, &mut cache);
+        assert!(out.starts_with("ERROR"), "out: {out}");
+        assert!(dir.join("gone.txt").exists());
+        // Approved delete works.
+        let out = agent.execute_tool(&call, true, &mut cache);
+        assert!(!out.starts_with("ERROR"), "out: {out}");
+        assert!(!dir.join("gone.txt").exists());
+        // Move onto existing refused without overwrite.
+        let mv = perm_call("move_file", r#"{"from":"src.txt","to":"dst.txt"}"#);
+        let out = agent.execute_tool(&mv, true, &mut cache);
+        assert!(out.starts_with("ERROR"), "out: {out}");
+        assert_eq!(std::fs::read_to_string(dir.join("dst.txt")).unwrap(), "existing");
+        assert!(dir.join("src.txt").exists());
+        // overwrite=true moves.
+        let mv2 = perm_call("move_file", r#"{"from":"src.txt","to":"dst.txt","overwrite":true}"#);
+        let out = agent.execute_tool(&mv2, true, &mut cache);
+        assert!(!out.starts_with("ERROR"), "out: {out}");
+        assert_eq!(std::fs::read_to_string(dir.join("dst.txt")).unwrap(), "payload");
+        assert!(!dir.join("src.txt").exists());
+        // Deleting a directory is refused.
+        std::fs::create_dir(dir.join("adir")).unwrap();
+        let dc = perm_call("delete_file", r#"{"path":"adir"}"#);
+        let out = agent.execute_tool(&dc, true, &mut cache);
+        assert!(out.starts_with("ERROR"), "out: {out}");
+        assert!(dir.join("adir").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn delete_in_loop_is_undoable() {
+        let dir = std::env::temp_dir().join(format!("ab-delundo-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("keep.txt"), "precious").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut delr = crate::provider::AssistantReply::text("");
+        delr.tool_calls = vec![crate::provider::ToolCall {
+            id: "c1".into(),
+            name: "delete_file".into(),
+            arguments: r#"{"path":"keep.txt"}"#.into(),
+        }];
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                delr,
+                crate::provider::AssistantReply::text("done"),
+            ])),
+            seen,
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 6;
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let _r = agent.run("please delete the file", true);
+        assert!(!dir.join("keep.txt").exists());
+        let restored = agent.undo_last_turn_report();
+        assert!(restored.is_some(), "delete must leave an undo frame");
+        assert_eq!(std::fs::read_to_string(dir.join("keep.txt")).unwrap(), "precious");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

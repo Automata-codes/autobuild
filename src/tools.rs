@@ -3735,6 +3735,95 @@ pub fn restore_bytes(workspace: &Path, rel: &str, bytes: &[u8]) -> Result<PathBu
     Ok(path)
 }
 
+/// Delete a regular file (or symlink) inside the workspace.
+/// Approval-gated like writes; directories are refused (use
+/// run_shell for recursive removal, consciously). The agent
+/// loop snapshots the before-image for undo (files up to 1MiB).
+pub fn delete_file(workspace: &Path, rel: &str, approved: bool) -> Result<PathBuf, ToolError> {
+    if !approved {
+        return Err(ToolError::Denied(
+            "delete requires approval (--yes, --unattended, or auto_approve config)".into(),
+        ));
+    }
+    let path = resolve_inside(workspace, rel)?;
+    let meta = std::fs::symlink_metadata(&path).map_err(|e| {
+        ToolError::Denied(format!("delete refused: {} ({e})", path.display()))
+    })?;
+    if meta.is_dir() {
+        return Err(ToolError::Denied(format!(
+            "delete refused: {} is a directory (delete_file removes files only; use run_shell for directories)",
+            path.display()
+        )));
+    }
+    if !meta.is_file() && !meta.file_type().is_symlink() {
+        return Err(ToolError::Denied(format!(
+            "delete refused: {} is not a regular file",
+            path.display()
+        )));
+    }
+    std::fs::remove_file(&path).map_err(|e| {
+        ToolError::Denied(format!("delete failed: {} ({e})", path.display()))
+    })?;
+    Ok(path)
+}
+
+/// Move/rename a regular file (or symlink) inside the workspace,
+/// creating destination parents as needed. Refuses to clobber
+/// an existing destination unless `overwrite` is set (checked
+/// before anything moves). Approval-gated like writes; the
+/// loop snapshots both paths for undo.
+pub fn move_file(
+    workspace: &Path,
+    from_rel: &str,
+    to_rel: &str,
+    approved: bool,
+    overwrite: bool,
+) -> Result<PathBuf, ToolError> {
+    if !approved {
+        return Err(ToolError::Denied(
+            "move requires approval (--yes, --unattended, or auto_approve config)".into(),
+        ));
+    }
+    let from = resolve_inside(workspace, from_rel)?;
+    let to = resolve_inside(workspace, to_rel)?;
+    if from == to {
+        return Err(ToolError::Denied(
+            "move refused: source and destination are the same path".into(),
+        ));
+    }
+    let meta = std::fs::symlink_metadata(&from).map_err(|e| {
+        ToolError::Denied(format!("move refused: source {} ({e})", from.display()))
+    })?;
+    if meta.is_dir() {
+        return Err(ToolError::Denied(format!(
+            "move refused: source {} is a directory (move_file moves files only)",
+            from.display()
+        )));
+    }
+    if std::fs::symlink_metadata(&to).is_ok() && !overwrite {
+        return Err(ToolError::Denied(format!(
+            "move refused: destination {} already exists (set overwrite=true to replace it)",
+            to.display()
+        )));
+    }
+    if let Some(parent) = to.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| {
+            ToolError::Denied(format!(
+                "move failed: cannot create destination directory {} ({e})",
+                parent.display()
+            ))
+        })?;
+    }
+    std::fs::rename(&from, &to).map_err(|e| {
+        ToolError::Denied(format!(
+            "move failed: {} -> {} ({e})",
+            from.display(),
+            to.display()
+        ))
+    })?;
+    Ok(to)
+}
+
 /// Append to a workspace file (creating it if missing) without
 /// rewriting the whole file - the incremental counterpart of
 /// write_file for logs and growing files. Same approval gate

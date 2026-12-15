@@ -239,6 +239,16 @@ pub fn tool_definitions() -> Vec<ToolDef> {
             parameters: r#"{"type":"object","properties":{"command":{"type":"string","description":"e.g. cargo test or python3 -m pytest -q"},"cwd":{"type":"string","description":"Optional workspace-relative subdirectory to run in (default: workspace root); must exist inside the workspace"},"timeout":{"type":"integer","description":"Per-call timeout in seconds (default: configured shell timeout; clamped 1..=600)"}},"required":["command"],"additionalProperties":false}"#,
         },
         ToolDef {
+            name: "delete_file",
+            description: "Delete a regular file in the workspace (approval required; directories are refused - use run_shell for those). The deletion is undoable from the last turn's before-image (files up to 1MiB) via /undo. Prefer this over shell rm so the approval gate and undo journal apply.",
+            parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path of the file to delete"}},"required":["path"],"additionalProperties":false}"#,
+        },
+        ToolDef {
+            name: "move_file",
+            description: "Move or rename a regular file in the workspace (approval required; directories are refused). Creates destination parent directories. Refuses to overwrite an existing destination unless overwrite=true. Both paths are undo-snapshotted. Prefer this over shell mv for the approval gate and undo journal.",
+            parameters: r#"{"type":"object","properties":{"from":{"type":"string","description":"Workspace-relative source path"},"to":{"type":"string","description":"Workspace-relative destination path"},"overwrite":{"type":"boolean","description":"Replace the destination if it exists (default false: refuse)"}},"required":["from","to"],"additionalProperties":false}"#,
+        },
+        ToolDef {
             name: "update_plan",
             description: "Record or replace your structured task plan as a checklist (one item per line: '- [ ] pending', '- [x] completed', '- [~] in progress'). Use at the start of multi-step tasks and update it as items complete; the plan is re-shown to you every turn and survives context compaction. Finishing with pending items defers once and is disclosed in the summary. Pass an empty string to clear the plan. This tool only records state - it does not do the work itself.",
             parameters: r#"{"type":"object","properties":{"plan":{"type":"string","description":"Full checklist text, one item per line (e.g. '- [ ] inspect repo\\n- [x] fix bug'); empty string clears the plan"}},"required":["plan"],"additionalProperties":false}"#,
@@ -4486,7 +4496,7 @@ mod tests {
         // brace or quote in a hand-written schema fails here
         // instead of at MCP clients or the chat payload.
         let defs = tool_definitions();
-        assert_eq!(defs.len(), 9);
+        assert_eq!(defs.len(), 11);
         for def in &defs {
             let v: serde_json::Value =
                 serde_json::from_str(&def.parameters).unwrap_or_else(|e| {
