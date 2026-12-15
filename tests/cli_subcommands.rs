@@ -814,6 +814,46 @@ fn interactive_info_commands_process_surface() {
 }
 
 #[test]
+fn interactive_tools_usage_traces_process_surface() {
+    // Remaining info arms at the process level (cycle
+    // 823): /tools prints the generated syntax line, /usage
+    // on a fresh session reports zero turns, and /traces
+    // in a resumed session exports the stored turn line
+    // without running a new turn. In-process pins live at
+    // cycles 743-748/386; the stdin-lock wiring through
+    // the real binary was unpinned for these arms.
+    let dir = temp_workspace("toolusage");
+    let (code, stdout, stderr) = run_bin_stdin(
+        &["--provider", "mock"],
+        &dir,
+        b"/tools\n/usage\n/traces\n/exit\n",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("list [path]"), "{stdout}");
+    assert!(stdout.contains("usage: 0 turn(s)"), "{stdout}");
+    assert!(!stdout.contains("Draft plan"), "{stdout}");
+
+    // One turn, exit; resume and export traces.
+    let (code, _stdout, stderr) = run_bin_stdin(
+        &["--provider", "mock"],
+        &dir,
+        b"hello there\n/exit\n",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    let (code, stdout, stderr) = run_bin_stdin(
+        &["--provider", "mock"],
+        &dir,
+        b"/traces\n/exit\n",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("hello there"), "{stdout}");
+    // The export is verbatim, so the stored draft text
+    // appears inside the exported assistant line.
+    assert!(stdout.contains("\"role\":\"assistant\""), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;
