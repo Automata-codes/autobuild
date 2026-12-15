@@ -1381,6 +1381,36 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn bounded_line_around_pins() {
+        // Direct pins (cycle 865): the match-anchored excerpt
+        // wrappers had only composed grep coverage. The
+        // window centers 150 chars before the first match
+        // (clamped to the tail), absent needles fall back to
+        // the head window, and the CI variant maps positions
+        // through lowered widths.
+        let line = format!("{}NEEDLE{}", "a".repeat(800), "b".repeat(194));
+        let got = bounded_line_around(&line, "NEEDLE");
+        let expect: String = line.chars().skip(500).take(500).collect();
+        assert_eq!(got, format!("…{expect}… (+500 chars)"));
+        assert!(got.contains("NEEDLE"));
+
+        // Absent needle and match-at-zero both take the head window.
+        let head = bounded_line_window(&line, None);
+        assert_eq!(bounded_line_around(&line, "ABSENT"), head);
+        assert_eq!(bounded_line_around(&line, "aaa"), head);
+        assert_eq!(bounded_line_around("short line", "needle"), "short line");
+        assert_eq!(bounded_line_around(&line, ""), head);
+
+        // CI variant with a multibyte prefix.
+        let uni = format!("{}needle{}", "\u{c9}".repeat(600), "z".repeat(334));
+        let got_ci = bounded_line_around_ci(&uni, "NEEDLE");
+        let expect_ci: String = uni.chars().skip(440).take(500).collect();
+        assert_eq!(got_ci, format!("…{expect_ci}… (+440 chars)"));
+        assert!(got_ci.contains("needle"));
+        assert_eq!(bounded_line_around_ci(&uni, ""), bounded_line_window(&uni, None));
+    }
+
+    #[test]
     fn bounded_line_window_and_markers_pins() {
         // Direct pins (cycle 864): the grep excerpt window
         // and its accounting helpers had only composed
