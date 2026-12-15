@@ -13608,6 +13608,21 @@
       "cost_usd": 0,
       "commit": "c40bd88",
       "features": "Reasoning-drop non-triggers gain process-level pin tests (test-only, no production change; http feature only): cycles 925-930 pinned both triggers (silent-stop with reasoning spent, length-exhausted) through the binary against a stub endpoint; the negative cells - a non-muse model never requesting reasoning, and a silent empty reply with zero reasoning tokens spent under the default model - must leave the sticky mark unset. New subprocess test pins both shapes, verified manually first (request patterns reasoning off/off and on/on with no suffix rendered). Suites green: 877 default / 927 http (incl. 1 new http-gated cli_subcommands test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 932,
+      "date": "2026-12-15",
+      "project": "Riesel-numbers sum CLI rieselsum.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt and cross-checked against the closed form 2^(N+1)-2-N (Riesel k=1 values begin 1, 3, 7, 15, 31, 63, 127; partial sums 1 at 1, 57 at 5, 2036 at 10, 2097130 at 20)",
+      "result": "fail",
+      "perf_ms": 35,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "38475e2",
+      "features": "Non-empty-content silent reply gains a process-level pin test (test-only, no production change; http feature only): both drop triggers require an empty reply, so a silent-stop reply carrying visible content with reasoning tokens spent must deliver its content and leave the sticky mark unset. Cycles 925-931 pinned both triggers and the two negative cells through the binary against a stub endpoint; the non-empty-content cell was a provider condition only. New subprocess test serves a content-bearing reasoning-spent response and asserts delivery with no suffix, verified manually first (single request, content delivered). Suites green: 877 default / 928 http (incl. 1 new http-gated cli_subcommands test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
