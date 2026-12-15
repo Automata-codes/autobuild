@@ -576,6 +576,49 @@ fn empty_prompt_edges_process_surface() {
 }
 
 #[test]
+fn prompt_interleave_and_tui_guard_process_surface() {
+    // Prompt/flag interleaving and the --tui guard (cycle
+    // 911): flags may appear anywhere in argv and prompt
+    // parts join with single spaces; a whitespace-only argv
+    // prompt is still a one-shot turn; --tui with a prompt
+    // or subcommand is a parse error (interactive only).
+    // Verified manually against the release binary first.
+    let dir = temp_workspace("interleave");
+    let (code, stdout, stderr) = run_bin(
+        &["hello", "--provider", "mock", "brave", "world"],
+        &dir,
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("[1/1] Understand: hello brave world"),
+        "{stdout}"
+    );
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+
+    let (code, stdout, stderr) = run_bin(&["--provider", "mock", "   "], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("[1/1] Understand:"), "{stdout}");
+    assert!(stdout.contains("perf "), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+
+    for args in [
+        &["--provider", "mock", "--tui", "ignoredprompt"][..],
+        &["--tui", "doctor"][..],
+    ] {
+        let (code, stdout, stderr) = run_bin(args, &dir);
+        assert_eq!(code, 2, "{args:?} stdout: {stdout} stderr: {stderr}");
+        assert!(stdout.is_empty(), "{args:?} stdout: {stdout}");
+        assert!(
+            stderr.contains(
+                "--tui is only for interactive sessions (drop it for one-shot and subcommand runs)"
+            ),
+            "{args:?} stderr: {stderr}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
