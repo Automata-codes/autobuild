@@ -24516,6 +24516,36 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/976 projects.
+- run_official help and numeric-validator
+  subprocess shapes gain pin tests (test-
+  only, no production change): --help exits
+  0 printing usage, and non-positive /
+  non-numeric _positive_int flag values plus
+  unknown flags exit 2 through argparse
+  before any dataset is read, with nothing
+  on stdout. Cycles 965-969 pinned dataset/
+  instance refusal subprocess shapes; the
+  argparse front-end surfaces (help text,
+  validator exits, unknown-flag exit)
+  assembled through the real interpreter
+  were unpinned. New subprocess test pins
+  all four shapes, probed manually first
+  (help exit 0 with usage; --max-turns 0,
+  --trial abc, --bogus each exit 2 named on
+  stderr). Result: clean — pins agreed on
+  first run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-975 precedent). Suites: bench 413
+  tests green across six modules (incl. 1
+  new help/validator subprocess test); mock
+  oracles OK then 0/2. Dogfood cycle 976
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/977 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

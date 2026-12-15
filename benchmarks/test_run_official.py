@@ -3007,6 +3007,27 @@ class RunOfficialSubprocessPinTests(unittest.TestCase):
             self.assertEqual(proc.returncode, 2, (proc.stdout, proc.stderr))
             self.assertIn("BLOCKED: AUTOBUILD_API_KEY not set", proc.stdout)
 
+    def test_help_and_numeric_validators_exit2(self):
+        # Help + numeric validators (cycle 976): --help exits
+        # 0 printing usage; non-positive/non-numeric values
+        # for _positive_int flags and unknown flags exit 2
+        # through argparse before any dataset is read.
+        # Verified manually first in a temp dir.
+        proc = self.run_script("--help")
+        self.assertEqual(proc.returncode, 0, (proc.stdout, proc.stderr))
+        self.assertIn("usage:", proc.stdout)
+        self.assertIn("--data", proc.stdout)
+
+        for argv, want in [
+            (("--max-turns", "0"), "must be a positive integer"),
+            (("--trial", "abc"), "argument --trial"),
+            (("--bogus",), "unrecognized arguments"),
+        ]:
+            proc = self.run_script(*argv)
+            self.assertEqual(proc.returncode, 2, (argv, proc.stdout, proc.stderr))
+            self.assertIn(want, proc.stderr)
+            self.assertEqual(proc.stdout, "")
+
     def test_invalid_agent_choice_exit2(self):
         proc = self.run_script("--agent", "bogus")
         self.assertEqual(proc.returncode, 2, (proc.stdout, proc.stderr))
