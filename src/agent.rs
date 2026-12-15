@@ -6356,16 +6356,17 @@ pub(crate) fn first_unchecked_checklist_item(text: &str) -> Option<String> {
 /// head+tail excerpt in the tail window instead of being elided
 /// with its first occurrence. Non-lesson lines (freeform notes,
 /// window fragments, markers) pass through untouched.
-fn dedup_lesson_lines(text: &str) -> String {
-    fn lesson_key(line: &str) -> Option<&str> {
-        let rest = line.strip_prefix("- [")?;
-        let end = rest.find(']')?;
-        let (digits, after) = rest.split_at(end);
-        if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
-            return None;
-        }
-        after.strip_prefix("] ")
+fn lesson_key(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix("- [")?;
+    let end = rest.find(']')?;
+    let (digits, after) = rest.split_at(end);
+    if digits.is_empty() || !digits.chars().all(|c| c.is_ascii_digit()) {
+        return None;
     }
+    after.strip_prefix("] ")
+}
+
+fn dedup_lesson_lines(text: &str) -> String {
     let mut out: Vec<Option<String>> = Vec::new();
     let mut seen: Vec<(String, usize, usize)> = Vec::new();
     for line in text.lines() {
@@ -12947,6 +12948,26 @@ mod tests {
             "late-token definition never retrieved:\n{ctx}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn lesson_key_pins() {
+        // Direct pins (cycle 882) over the extracted key
+        // parser: only "- [<ascii-digits>] <rest>" lines key,
+        // returning the rest verbatim for dedupe folding.
+        assert_eq!(lesson_key("- [123] provider_error: x"), Some("provider_error: x"));
+        assert_eq!(lesson_key("- [0] a"), Some("a"));
+        assert_eq!(lesson_key("- [] a"), None);
+        assert_eq!(lesson_key("- [12a] a"), None);
+        assert_eq!(lesson_key("- [12]a"), None);
+        assert_eq!(lesson_key("- [12]"), None);
+        assert_eq!(lesson_key("- [12] "), Some(""));
+        assert_eq!(lesson_key("- [12]  double space"), Some(" double space"));
+        assert_eq!(lesson_key("- [१२] a"), None);
+        assert_eq!(lesson_key("[12] a"), None);
+        assert_eq!(lesson_key("- [12"), None);
+        assert_eq!(lesson_key(""), None);
+        assert_eq!(lesson_key("- [999999999999999999999] big"), Some("big"));
     }
 
     #[test]
