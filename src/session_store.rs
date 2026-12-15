@@ -609,6 +609,65 @@ mod tests {
     }
 
     #[test]
+    fn session_blocked_predicates_pins() {
+        // Direct pins (cycle 855): the blocked predicates
+        // behind every store operation had only composed
+        // matrix coverage. Semantics: symlink_metadata-based
+        // (dangling links count), missing components are
+        // neither symlinks nor non-regular, and the blocked
+        // check walks file, parent, and grandparent.
+        let dir = std::env::temp_dir().join(format!("ab-sesspred-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let base = dir.join(".autobuild");
+        let sdir = base.join("sessions");
+        let file = sdir.join("session.jsonl");
+        std::fs::create_dir_all(&sdir).unwrap();
+        std::fs::write(&file, "x\n").unwrap();
+
+        assert!(!is_symlink_path(&file));
+        assert!(!is_symlink_path(&dir.join("missing")));
+        assert!(!is_non_regular_path(&file));
+        assert!(!is_non_regular_path(&dir.join("missing")));
+        assert!(is_non_regular_path(&sdir));
+        assert!(!session_symlink_blocked(&file));
+
+        #[cfg(unix)]
+        {
+            // Symlinked session file (regular target and dangling).
+            let link = sdir.join("link.jsonl");
+            std::os::unix::fs::symlink(&file, &link).unwrap();
+            assert!(is_symlink_path(&link));
+            assert!(is_non_regular_path(&link));
+            assert!(session_symlink_blocked(&link));
+            let dangling = sdir.join("dangling.jsonl");
+            std::os::unix::fs::symlink(dir.join("no-such-target"), &dangling).unwrap();
+            assert!(is_symlink_path(&dangling));
+            assert!(session_symlink_blocked(&dangling));
+
+            // Symlinked sessions/ parent blocks the real file too.
+            let real_sessions = dir.join("real-sessions");
+            std::fs::rename(&sdir, &real_sessions).unwrap();
+            std::os::unix::fs::symlink(&real_sessions, &sdir).unwrap();
+            assert!(session_symlink_blocked(&file));
+
+            // Symlinked .autobuild base blocks everything under it.
+            let real_base = dir.join("real-autobuild");
+            std::fs::rename(&base, &real_base).unwrap();
+            std::os::unix::fs::symlink(&real_base, &base).unwrap();
+            assert!(session_symlink_blocked(&file));
+        }
+
+        // Refusal errors carry their exact kinds/messages.
+        let e = symlink_refused();
+        assert_eq!(e.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(e.to_string(), "refusing to follow symlinked session path");
+        let e = non_regular_refused();
+        assert_eq!(e.kind(), std::io::ErrorKind::InvalidInput);
+        assert_eq!(e.to_string(), "refusing non-regular session path");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn append_torn_tail_differential_fuzz() {
         // append/clear differential net (cycle 697):
         // append refuses symlinked or non-regular session
