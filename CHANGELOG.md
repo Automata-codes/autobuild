@@ -19768,6 +19768,34 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/812 projects.
+- Final summary write failures gain pin
+  tests for both runners (benchmarks
+  test-only, no production change): after
+  the cohort loop, both mains write the
+  summary once more through the same
+  unwrapped atomic write - a failure there
+  propagates raw, but every record was
+  already persisted incrementally by
+  earlier writes, so the cohort data
+  survives. The final-write arm was
+  unpinned in both runners (record-time
+  failures pinned at cycles 802/803).
+  Pinned with a counting write mock that
+  fails exactly on the last call: local
+  runner (3 tasks + final) and official
+  runner (2 instances + final) both
+  propagate the OSError, and the output
+  file still holds every completed record
+  from the incremental writes. Bench
+  suites: 369 tests OK across six modules
+  (was 367); mock oracles OK then 0/2.
+  Dogfood cycle 812 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/813 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

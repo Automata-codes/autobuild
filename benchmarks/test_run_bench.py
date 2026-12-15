@@ -1203,6 +1203,46 @@ class JobsTests(unittest.TestCase):
             os.chmod(readonly, 0o755)
         self.assertFalse(out_path.exists())
 
+    def test_final_summary_write_failure_propagates(self):
+        # Final-write failure pin (cycle 812): the closing
+        # write_atomic(summary) after the cohort loop is
+        # unwrapped in both runners - a failure there
+        # propagates raw, but every record was already
+        # persisted incrementally by record(). Pinned for
+        # the local runner: writes succeed per record and
+        # fail on the final summary write; the output file
+        # still holds all three completed records.
+        from unittest import mock
+
+        def fake_run_task(tid, args):
+            return {
+                "task": tid, "pass": True, "seconds": 0.0,
+                "tool_calls": 1, "prompt_tokens": 1,
+                "completion_tokens": 1, "cost_usd": 0.0,
+                "tool_errors": 0, "checker": "",
+                "agent_tail": "", "workspace": "",
+            }
+
+        real_write = run_bench.write_atomic
+        calls = []
+
+        def flaky_write(path, text):
+            calls.append(path.name)
+            if len(calls) == 4:  # 3 record writes + final summary
+                raise OSError("final write boom")
+            return real_write(path, text)
+
+        with mock.patch.object(run_bench, "run_task", fake_run_task):
+            with mock.patch.object(run_bench, "write_atomic", flaky_write):
+                with mock.patch.object(run_bench.sys, "argv", self._argv()):
+                    with self.assertRaises(OSError) as cm:
+                        run_bench.main()
+        self.assertIn("final write boom", str(cm.exception))
+        self.assertEqual(len(calls), 4)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual([r["task"] for r in data["results"]],
+                         ["fix-average", "add-slugify", "csv-totals"])
+
     def test_sequential_exception_isolation_and_interrupt(self):
         # Sequential isolation pins (cycle 797): run_one
         # catches Exception per task (runner-exception

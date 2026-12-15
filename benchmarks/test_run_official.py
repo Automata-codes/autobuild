@@ -1786,6 +1786,42 @@ class OfficialMainGuardTests(unittest.TestCase):
              "--binary", str(self.binary), "--out", str(self.out),
              "--work-root", str(blocker / "work")])
 
+    def test_official_final_write_failure_propagates(self):
+        # Final-write failure pin (cycle 812 supplement):
+        # the closing summary write_atomic is unwrapped in
+        # the official runner too - succeed per record,
+        # fail on the final write, and the completed
+        # records are still persisted incrementally.
+        from unittest import mock
+
+        def fake(inst, args):
+            return {
+                "instance_id": inst["instance_id"],
+                "agent": args.agent, "trial": args.trial,
+                "status": "resolved", "resolved": True,
+                "agent_seconds": 0.0, "tool_calls": 1,
+                "prompt_tokens": 1, "completion_tokens": 1,
+                "cost_usd": 0.0,
+            }
+
+        real_write = run_official.write_atomic
+        calls = []
+
+        def flaky_write(path, text):
+            calls.append(path.name)
+            if len(calls) == 3:  # 2 record writes + final summary
+                raise OSError("final write boom")
+            return real_write(path, text)
+
+        with mock.patch.object(run_official, "write_atomic", flaky_write):
+            with self.assertRaises(OSError) as cm:
+                self.run_main(self.argv(), fake=fake)
+        self.assertIn("final write boom", str(cm.exception))
+        self.assertEqual(len(calls), 3)
+        doc = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual([r["instance_id"] for r in doc["records"]],
+                         ["demo-a", "demo-b"])
+
     def test_official_cohort_write_failure_propagates(self):
         # Official write-failure pin (cycle 811): record()'s
         # incremental write_atomic is unwrapped in the
