@@ -316,6 +316,117 @@ class TaskLimitsTests(unittest.TestCase):
             self.assertIn("demo", str(cm.exception), text)
 
 
+class TaskLimitsEdgePinTests(unittest.TestCase):
+    """load_task_limits edge pins (cycle 753 supplement):
+    TaskLimitsTests pins missing/valid/partial basics and a
+    refusal list. Edges pinned here: exact lo/hi boundary
+    values accepted, boundary-adjacent values refused, the
+    64KiB size cap (over refused by name, exactly-at-cap
+    accepted), invalid UTF-8 and empty files refused,
+    limits.json as a directory refused via the read path,
+    duplicate JSON keys last-wins, null/nested values
+    refused, refusal messages naming the key and range,
+    and a fresh dict returned per call."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="bench-limits-edge-"))
+        self.task = self.tmp / "demo"
+        self.task.mkdir(parents=True)
+        self.path = self.task / "limits.json"
+
+    def tearDown(self):
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def write(self, text):
+        self.path.write_text(text, encoding="utf-8")
+
+    def load(self):
+        return run_bench.load_task_limits("demo", self.task)
+
+    def test_boundary_values_accepted(self):
+        self.write('{"timeout_sec": 1, "checker_timeout_sec": 1, "max_turns": 1}')
+        self.assertEqual(
+            self.load(),
+            {"timeout_sec": 1, "checker_timeout_sec": 1, "max_turns": 1},
+        )
+        self.write(
+            '{"timeout_sec": 86400, "checker_timeout_sec": 3600, "max_turns": 1000}'
+        )
+        self.assertEqual(
+            self.load(),
+            {
+                "timeout_sec": 86400,
+                "checker_timeout_sec": 3600,
+                "max_turns": 1000,
+            },
+        )
+
+    def test_boundary_adjacent_values_refused(self):
+        for text in [
+            '{"timeout_sec": 86401}',
+            '{"checker_timeout_sec": 3601}',
+            '{"max_turns": 1001}',
+        ]:
+            self.write(text)
+            with self.assertRaises(SystemExit):
+                self.load()
+
+    def test_oversize_refused_and_exact_cap_accepted(self):
+        body = '{"max_turns": 5}'
+        self.write(body + " " * (65537 - len(body)))
+        with self.assertRaises(SystemExit) as cm:
+            self.load()
+        self.assertIn("exceeds 64KiB", str(cm.exception))
+        self.write(body + " " * (65536 - len(body)))
+        self.assertEqual(self.load(), {"max_turns": 5})
+
+    def test_invalid_utf8_and_empty_refused(self):
+        self.path.write_bytes(b'{"max_turns": "\xff"}')
+        with self.assertRaises(SystemExit) as cm:
+            self.load()
+        self.assertIn("invalid limits.json", str(cm.exception))
+        self.write("")
+        with self.assertRaises(SystemExit):
+            self.load()
+        self.write("   \n")
+        with self.assertRaises(SystemExit):
+            self.load()
+
+    def test_directory_in_place_of_file_refused(self):
+        self.path.mkdir()
+        with self.assertRaises(SystemExit) as cm:
+            self.load()
+        self.assertIn("cannot read limits.json", str(cm.exception))
+
+    def test_duplicate_keys_last_wins(self):
+        self.write('{"max_turns": 5, "max_turns": 9}')
+        self.assertEqual(self.load(), {"max_turns": 9})
+
+    def test_null_and_nested_values_refused(self):
+        for text in ['{"max_turns": null}', '{"max_turns": {"x": 1}}',
+                     '{"max_turns": [5]}']:
+            self.write(text)
+            with self.assertRaises(SystemExit):
+                self.load()
+
+    def test_messages_name_key_and_range(self):
+        self.write('{"bogus": 1}')
+        with self.assertRaises(SystemExit) as cm:
+            self.load()
+        self.assertIn("unknown key: bogus", str(cm.exception))
+        self.write('{"timeout_sec": 86401}')
+        with self.assertRaises(SystemExit) as cm:
+            self.load()
+        self.assertIn(
+            "timeout_sec must be an integer in 1..86400", str(cm.exception))
+
+    def test_fresh_dict_each_call(self):
+        self.write('{"max_turns": 5}')
+        first = self.load()
+        first["max_turns"] = 999
+        self.assertEqual(self.load(), {"max_turns": 5})
+
+
 class RegradeTests(unittest.TestCase):
     """Regrading reruns the (possibly updated) checker against a
     retained workspace without rerunning the agent — the cheap

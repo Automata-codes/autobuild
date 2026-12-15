@@ -17822,6 +17822,37 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/753 projects.
+- load_task_limits boundary and refusal
+  edges gain pin tests (benchmarks
+  test-only, no production change):
+  TaskLimitsTests pinned missing/valid/
+  partial basics and a refusal list;
+  boundary-adjacent values, the 64KiB
+  cap, invalid UTF-8, directory-as-file,
+  duplicate keys and message naming were
+  unpinned, and a slip here silently
+  mis-budgets a cohort or fails it
+  mid-run instead of up front. Pinned:
+  exact lo/hi values accepted (timeout
+  1/86400, checker 1/3600, turns 1/1000);
+  adjacent 86401/3601/1001 refused;
+  oversize over 64KiB refused by name,
+  exactly 64KiB accepted; invalid UTF-8
+  and empty files refused; directory in
+  place of the file refused via the
+  cannot-read path; duplicate keys
+  last-wins; null/nested/list values
+  refused; messages name key and range;
+  fresh dict per call. Bench suites: 270
+  tests OK across six modules (was 261);
+  mock oracles OK then 0/2. Dogfood
+  cycle 753 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/754 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

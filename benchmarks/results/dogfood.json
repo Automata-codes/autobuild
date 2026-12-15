@@ -10923,6 +10923,21 @@
       "cost_usd": 0,
       "commit": "90b3ecb",
       "features": "merge_file bounded-read edges gain pin tests (test-only, no production change): the 256KiB cap/truncation semantics, invalid-UTF8 wholesale refusal and non-regular-file no-ops in src/config.rs merge_file were documented in code but unpinned (cycle 653 fuzzed parse_kv and small-file merges only); a regression here lets a planted oversize or FIFO workspace config slurp memory or block startup before trust filtering runs. Pinned: oversize file applies only complete lines within the cap (a line straddling the cap and everything after it drop whole); oversize with no newline inside the cap applies nothing; a file exactly at the cap applies fully; invalid UTF-8 in the kept prefix ignores the file wholesale including earlier valid lines; missing path and directory path are prompt no-ops; unreadable file (mode 000) is a no-op; a FIFO returns promptly instead of blocking on open; a symlink to a regular file applies while a symlink to a directory does not. Two test-fixture fixes in the new net (a mangled format string from the edit anchor, then an off-by-one in the exact-cap padding arithmetic). Suites green: 748 default / 785 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 753,
+      "date": "2026-12-12",
+      "project": "Smith number counting CLI smith.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (Smith numbers below 100 are 4, 22, 27, 58, 85, 94; S(1000)=49)",
+      "result": "fail",
+      "perf_ms": 153,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "c5ad1c9",
+      "features": "load_task_limits boundary and refusal edges gain pin tests (benchmarks test-only, no production change): TaskLimitsTests pinned missing/valid/partial basics and a refusal list; boundary-adjacent values, the 64KiB cap, invalid UTF-8, directory-as-file, duplicate keys and message naming were unpinned, and a slip here silently mis-budgets a cohort or fails it mid-run instead of up front. Pinned: exact lo/hi values (timeout_sec 1 and 86400, checker_timeout_sec 1 and 3600, max_turns 1 and 1000) accepted; boundary-adjacent 86401/3601/1001 refused; oversize over 64KiB refused by name while exactly 64KiB (whitespace-padded valid JSON) is accepted; invalid UTF-8 and empty/whitespace files refused; limits.json as a directory refused via the cannot-read path; duplicate JSON keys last-wins; null, nested-object and list values refused; refusal messages name the key and the allowed range; each call returns a fresh dict. Bench suites: 270 tests OK across six modules (was 261); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
