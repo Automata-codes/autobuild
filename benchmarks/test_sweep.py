@@ -291,6 +291,66 @@ class SweepEndToEndTests(unittest.TestCase):
         self.assertIn("edge.bin", out)
 
 
+class SweepSkipSemanticsPinTests(unittest.TestCase):
+    """Sweep skip-semantics pins (cycle 789 supplement):
+    skipped dirs are pruned before descent (a locked docs
+    dir is never opened, so no walk error), skip matching
+    for directories is by exact name at any depth, a
+    regular FILE named like a skipped dir is still
+    scanned, and a DIRECTORY named like a skipped file is
+    still descended (skip-files matches basenames of
+    files only)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sweep-skip-"))
+        self.root = self.tmp / "tree"
+        self.root.mkdir()
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_sweep(self):
+        proc = subprocess.run(
+            [sys.executable, str(SWEEP), str(self.root)],
+            capture_output=True, text=True, timeout=120,
+        )
+        return proc.returncode, proc.stdout + proc.stderr
+
+    def write(self, rel, data):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(data, encoding="utf-8")
+        return p
+
+    def test_locked_skipped_dir_never_opened(self):
+        import os
+
+        locked = self.write("docs/evil.rs", "codex inside\n").parent
+        os.chmod(locked, 0)
+        try:
+            rc, out = self.run_sweep()
+        finally:
+            os.chmod(locked, 0o700)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("SWEEP CLEAN", out)
+
+    def test_file_named_like_skipped_dir_is_scanned(self):
+        self.write("target", "codex inside\n")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP FAILED", out)
+        self.assertIn("target: contains", out)
+
+    def test_dir_named_like_skipped_file_is_descended(self):
+        self.write("NOTICE/inner.rs", "codex inside\n")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP FAILED", out)
+        self.assertIn("inner.rs", out)
+
+
 class SweepRootShapePinTests(unittest.TestCase):
     """Sweep root-shape pins (cycle 788 supplement):
     earlier nets use a readable directory root. Pinned

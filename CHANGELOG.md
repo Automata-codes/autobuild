@@ -19087,6 +19087,30 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/789 projects.
+- Sweep skip semantics gain pin tests
+  (benchmarks test-only, no production
+  change): skipped directories are pruned
+  during traversal before descent, skip
+  matching for directories is by exact
+  name at any depth, a regular file named
+  like a skipped dir is still scanned,
+  and a directory named like a skipped
+  file is still descended (skip-files
+  matches basenames of files only).
+  Pinned: a chmod-0 docs tree is never
+  opened (clean verdict despite a banned
+  term inside and no walk error); a regular
+  file named target is scanned and hits; a
+  NOTICE directory is descended and its
+  inner file hits. Bench suites: 349 tests
+  OK across six modules (was 346); mock
+  oracles OK then 0/2. Dogfood cycle 789
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/790 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
