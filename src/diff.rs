@@ -262,6 +262,77 @@ mod tests {
     }
 
     #[test]
+    fn line_diff_lcs_fallback_pin_net() {
+        // LCS-fallback threshold pins (cycle 771): the
+        // cycle-652 fuzz shapes were small, so the
+        // >4,000,000-cell bounded fallback (remove-all/
+        // add-all over the changed middle) never fired.
+        // Pinned: over-threshold wholly-changed middles
+        // take the fallback with replay-exact output and
+        // quantified render markers; exactly-at-threshold
+        // middles (4,000,000 cells, not over) still take
+        // the LCS path and keep their common lines; one
+        // line past the threshold loses even a long common
+        // subsequence to the fallback (the disclosed
+        // preview-grade tradeoff).
+        fn counts(diff: &[DiffLine]) -> (usize, usize, usize) {
+            let mut c = 0usize;
+            let mut r = 0usize;
+            let mut a = 0usize;
+            for l in diff {
+                match l {
+                    DiffLine::Context(_) => c += 1,
+                    DiffLine::Remove(_) => r += 1,
+                    DiffLine::Add(_) => a += 1,
+                }
+            }
+            (c, r, a)
+        }
+        // 1) Over threshold, wholly changed: fallback.
+        let old: Vec<String> = (0..2100).map(|i| format!("a{i}")).collect();
+        let new: Vec<String> = (0..2100).map(|i| format!("b{i}")).collect();
+        let old_t = old.join("\n");
+        let new_t = new.join("\n");
+        let diff = line_diff(&old_t, &new_t);
+        assert_eq!(counts(&diff), (0, 2100, 2100));
+        // Replay: Context+Remove == old, Context+Add == new.
+        let replay_old: Vec<&str> = diff.iter().filter_map(|l| match l {
+            DiffLine::Context(s) | DiffLine::Remove(s) => Some(s.as_str()),
+            DiffLine::Add(_) => None,
+        }).collect();
+        let replay_new: Vec<&str> = diff.iter().filter_map(|l| match l {
+            DiffLine::Context(s) | DiffLine::Add(s) => Some(s.as_str()),
+            DiffLine::Remove(_) => None,
+        }).collect();
+        assert_eq!(replay_old, old.iter().map(|s| s.as_str()).collect::<Vec<_>>());
+        assert_eq!(replay_new, new.iter().map(|s| s.as_str()).collect::<Vec<_>>());
+        let rendered = render_diff(&old_t, &new_t);
+        assert!(rendered.contains("… (2094 removed lines)"), "{rendered}");
+        assert!(rendered.contains("… (2094 added lines)"), "{rendered}");
+        // 2) Exactly at threshold (2000x2000 cells): LCS path.
+        let commons: Vec<String> = (0..1998).map(|i| format!("c{i}")).collect();
+        let mut a_lines = vec!["A0".to_string()];
+        a_lines.extend(commons.iter().cloned());
+        a_lines.push("A1".to_string());
+        let mut b_lines = vec!["B0".to_string()];
+        b_lines.extend(commons.iter().cloned());
+        b_lines.push("B1".to_string());
+        let diff = line_diff(&a_lines.join("\n"), &b_lines.join("\n"));
+        assert_eq!(counts(&diff), (1998, 2, 2));
+        // 3) One past the threshold (2001x2001): fallback
+        // drops even the 1999-line common subsequence.
+        let commons: Vec<String> = (0..1999).map(|i| format!("c{i}")).collect();
+        let mut a_lines = vec!["A0".to_string()];
+        a_lines.extend(commons.iter().cloned());
+        a_lines.push("A1".to_string());
+        let mut b_lines = vec!["B0".to_string()];
+        b_lines.extend(commons.iter().cloned());
+        b_lines.push("B1".to_string());
+        let diff = line_diff(&a_lines.join("\n"), &b_lines.join("\n"));
+        assert_eq!(counts(&diff), (0, 2001, 2001));
+    }
+
+    #[test]
     fn line_diff_roundtrip_and_render_accounting_fuzz() {
         // Diff differential net (cycle 652): hand tests
         // cover specific cases, but the roundtrip property

@@ -18457,6 +18457,39 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/771 projects.
+- Diff LCS fallback threshold gains pin
+  tests (test-only, no production
+  change): the cycle-652 fuzz shapes were
+  small, so the bounded fallback for
+  middles over 4,000,000 LCS cells
+  (coarse remove-all/add-all, preview-
+  grade) never fired in tests. Pinned at
+  the exact boundary: a 2100x2100 wholly-
+  changed middle takes the fallback with
+  replay-exact output (Context+Remove
+  rebuilds old, Context+Add rebuilds new)
+  and quantified render markers (2094
+  removed/added lines); exactly
+  4,000,000 cells (2000x2000 with a
+  1998-line common subsequence) still
+  takes the LCS path and keeps every
+  common line; 2001x2001 cells falls back
+  and drops even a 1999-line common
+  subsequence, pinning the disclosed
+  preview-grade tradeoff at the threshold.
+  Result: clean — all pins agreed on
+  first run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770
+  precedent). Suites: 754 default / 791
+  http green; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 771
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/772 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

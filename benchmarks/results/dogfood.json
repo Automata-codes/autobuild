@@ -11193,6 +11193,21 @@
       "cost_usd": 0,
       "commit": "fd1f4dc",
       "features": "validate() refusal precedence and calendar edges gain pin tests (benchmarks test-only, no production change): cycle 708 pins each validate() rule alone, but the order in which simultaneous violations refuse (missing before unknown, tool_errors before result before date before text fields in declared order, int keys in declared order before cost) and the exact emitted key lists were unpinned, and two calendar forms that pass the digit-shape regex (unicode decimal digits, year 0000) were untested. Pinned: missing-keys refusal names keys in REQUIRED order and precedes unknown-keys (which lists sorted); the full precedence chain tool_errors, result, date, project-Cc, project-empty; int-key order with the type-vs-negative message split (must be int vs must be >= 0) and cost checked last; unicode-digit and year-0000 dates refused through strptime; non-dict records pinned to current behavior (empty list refuses naming every required key, None raises TypeError). Bench suites: 323 tests OK across six modules (was 318); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 771,
+      "date": "2026-12-12",
+      "project": "Rough number counting CLI rough.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (190 at 1000, 5760 at 30030 via gcd filter)",
+      "result": "fail",
+      "perf_ms": 80,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "0235079",
+      "features": "Diff LCS fallback threshold gains pin tests (test-only, no production change): the cycle-652 fuzz shapes were small, so the bounded fallback for middles over 4,000,000 LCS cells (coarse remove-all/add-all, preview-grade) never fired in tests. Pinned at the exact boundary: a 2100x2100 wholly-changed middle takes the fallback with replay-exact output (Context+Remove rebuilds old, Context+Add rebuilds new) and quantified render markers (2094 removed/added lines); exactly 4,000,000 cells (2000x2000 with a 1998-line common subsequence) still takes the LCS path and keeps every common line; 2001x2001 cells falls back and drops even a 1999-line common subsequence, pinning the disclosed preview-grade tradeoff at the threshold. Suites green: 754 default / 791 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
