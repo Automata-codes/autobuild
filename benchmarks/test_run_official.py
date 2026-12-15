@@ -2825,5 +2825,39 @@ class AgentInvocationPinTests(unittest.TestCase):
         self.assertNotIn("CODEX_HOME", env)
 
 
+class RunOfficialSubprocessPinTests(unittest.TestCase):
+    """Subprocess pins (cycle 965): run_official main() flow
+    is exercised in-process elsewhere; the real interpreter
+    refusal cells - missing instances dataset at exit 1
+    with the named path, and an invalid --agent choice at
+    argparse exit 2 - were unpinned.
+    """
+
+    def run_script(self, *args):
+        import subprocess
+
+        path = Path(__file__).resolve().with_name("run_official.py")
+        return subprocess.run(
+            [sys.executable, str(path), *args],
+            capture_output=True, text=True, timeout=60,
+        )
+
+    def test_missing_dataset_refuses_exit1(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            missing = str(Path(tmp) / "missing-instances.json")
+            proc = self.run_script("--data", missing)
+            self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+            self.assertIn("cannot read instances file", proc.stderr)
+            self.assertIn(missing, proc.stderr)
+            self.assertEqual(proc.stdout, "")
+
+    def test_invalid_agent_choice_exit2(self):
+        proc = self.run_script("--agent", "bogus")
+        self.assertEqual(proc.returncode, 2, (proc.stdout, proc.stderr))
+        self.assertIn("invalid choice", proc.stderr)
+
+
 if __name__ == "__main__":
     unittest.main()

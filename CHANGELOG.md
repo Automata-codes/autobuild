@@ -24178,6 +24178,34 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/965 projects.
+- run_official subprocess refusal pins
+  added (test-only, no production change):
+  the real interpreter invocation cells -
+  missing instances dataset at exit 1 with
+  the named path, and an invalid --agent
+  choice at argparse exit 2 - were
+  unpinned (flow is exercised in-process
+  elsewhere). New subprocess test class
+  pins both shapes, probed manually first
+  in a temp copy (missing dataset: exit 1
+  cannot read instances file; the default
+  data path is env-overridable so the test
+  points --data at a temp missing path for
+  hermeticity). Result: clean — pins agreed
+  on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-964 precedent).
+  Suites: bench 400 tests green across six
+  modules (incl. 2 new run_official
+  subprocess tests); mock oracles OK then
+  0/2. Dogfood cycle 965 recorded as FAIL
+  on infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/966 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
