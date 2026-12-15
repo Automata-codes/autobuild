@@ -1759,6 +1759,65 @@ class RunBenchMainRefusalTests(unittest.TestCase):
                 run_bench.main()
         self.assertIn(needle, str(cm.exception))
 
+    def test_verify_oracles_loop_order_and_preflight(self):
+        # --verify-oracles cohort wiring pins (cycle 800):
+        # main() runs verify_oracle per selected task in
+        # order, prints "oracle {tid} OK" per pass, and a
+        # refusal aborts before any agent run (run_task
+        # untouched). verify_oracle itself is pinned at
+        # cycle 740; this pins the main() loop wiring.
+        import contextlib
+        import io
+        from unittest import mock
+
+        self.make_task("badcheck")
+        calls = []
+        run_calls = []
+
+        def fake_verify(tid, task_dir):
+            calls.append(tid)
+            if tid == "badcheck":
+                raise SystemExit(f"oracle {tid} refused: negative control")
+
+        def fake_run_task(tid, args):
+            run_calls.append(tid)
+            return {
+                "task": tid, "pass": True, "seconds": 0.0,
+                "tool_calls": 1, "prompt_tokens": 1,
+                "completion_tokens": 1, "cost_usd": 0.0,
+                "tool_errors": 0, "checker": "",
+                "agent_tail": "", "workspace": "",
+            }
+
+        argv = ["run_bench.py", "--tasks", "good", "badcheck",
+                "--verify-oracles", "--binary", str(self.stub),
+                "--provider", "mock", "--out", str(self.tmp / "o.json")]
+        with mock.patch.object(run_bench, "verify_oracle", fake_verify):
+            with mock.patch.object(run_bench, "run_task", fake_run_task):
+                with mock.patch.object(sys, "argv", argv):
+                    with self.assertRaises(SystemExit) as cm:
+                        run_bench.main()
+        self.assertIn("negative control", str(cm.exception))
+        self.assertEqual(calls, ["good", "badcheck"])
+        self.assertEqual(run_calls, [])
+
+        def fake_verify_ok(tid, task_dir):
+            calls.append(tid)
+
+        calls.clear()
+        buf = io.StringIO()
+        with mock.patch.object(run_bench, "verify_oracle", fake_verify_ok):
+            with mock.patch.object(run_bench, "run_task", fake_run_task):
+                with mock.patch.object(sys, "argv", argv):
+                    with contextlib.redirect_stdout(buf):
+                        rc = run_bench.main()
+        self.assertEqual(rc, 0)
+        self.assertEqual(calls, ["good", "badcheck"])
+        out_text = buf.getvalue()
+        self.assertLess(out_text.index("oracle good OK"),
+                        out_text.index("oracle badcheck OK"))
+        self.assertEqual(run_calls, ["good", "badcheck"])
+
     def test_argparse_positive_int_refusals(self):
         for flag in ("--timeout", "--max-turns"):
             for bad in ("0", "-3", "abc", "5.0", ""):
