@@ -13503,6 +13503,21 @@
       "cost_usd": 0,
       "commit": "39fbbb3",
       "features": "TERM empty/uppercase pty cells gain process-level pin tests (test-only, no production change): the dumb check is an exact lowercase comparison, so TERM empty and TERM=DUMB both still paint on a tty while lowercase dumb suppresses (cycle 922). New subprocess test drives the binary under a pty with TERM empty and TERM=DUMB, asserting truecolor SGR is emitted in both cases, verified manually first. Suites green: 877 default / 920 http (incl. 1 new cli_subcommands test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 925,
+      "date": "2026-12-15",
+      "project": "Cullen-numbers sum CLI cullensum.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (Cullen numbers begin 3, 9, 25, 65, 161, 385, 897; partial sums 3 at 1, 263 at 5, 18444 at 10, 39845910 at 20)",
+      "result": "fail",
+      "perf_ms": 66,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "2a437f4",
+      "features": "Sticky reasoning-drop suffix gains a process-level pin test (test-only, no production change; http feature only): provider-level stub pins and the /model renderer are unit-pinned, but the assembled chain - binary to http provider against a stub endpoint returning a silent-stop empty reply with reasoning tokens spent, to the sticky mark, to the /model suffix in the REPL - was unpinned. New subprocess test serves canned responses from a loopback stub in-process, drives one interactive turn plus /model, and asserts the sticky suffix renders. Behavior was verified manually against the release binary with an equivalent Python stub first (second request already omitted reasoning; suffix rendered). Suites green: 877 default / 921 http (incl. 1 new http-gated cli_subcommands test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

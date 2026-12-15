@@ -22904,6 +22904,40 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/925 projects.
+- Sticky reasoning-drop suffix gains a
+  process-level pin test (test-only, no
+  production change; http feature only):
+  provider-level stub pins and the /model
+  renderer are unit-pinned, but the
+  assembled chain - binary to http
+  provider against a stub endpoint
+  returning a silent-stop empty reply
+  with reasoning tokens spent, to the
+  sticky mark, to the /model suffix in
+  the REPL - was unpinned. New subprocess
+  test serves canned responses from a
+  loopback stub in-process, drives one
+  interactive turn plus /model, and
+  asserts the sticky suffix renders.
+  Behavior was verified manually against
+  the release binary with an equivalent
+  Python stub first (second request
+  already omitted reasoning; suffix
+  rendered). Result: clean — pin agreed on
+  first run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-924 precedent). Suites: 877 default
+  / 921 http green (incl. 1 new http-gated
+  cli_subcommands test), zero warnings;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 925 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net
+  lands on suite evidence; dogfood must
+  be re-run once a valid key is restored
+  to /tmp/opencode/or_key.
+  Scorecard: 591/926 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

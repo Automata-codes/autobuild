@@ -1137,6 +1137,88 @@ fn pty_term_empty_and_uppercase_process_surface() {
 }
 
 #[test]
+#[cfg(feature = "http")]
+fn reasoning_dropped_suffix_process_surface() {
+    // Sticky reasoning-drop suffix at the process level
+    // (cycle 925): provider-level stub pins (cycle 588/589)
+    // and the /model renderer are unit-pinned, but the
+    // assembled chain - binary -> http provider against a
+    // stub endpoint returning a silent-stop empty reply
+    // with reasoning tokens spent -> sticky mark ->
+    // /model suffix in the REPL - was unpinned. Verified
+    // manually against the release binary first.
+    use std::io::{Read as _, Write as _};
+    let silent_stop = r#"{"choices":[{"message":{"content":"","tool_calls":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":5000,"reasoning_tokens":4990,"total_tokens":5100}}"#;
+    let recovered = r#"{"choices":[{"message":{"content":"recovered ok","tool_calls":[]},"finish_reason":"stop"}],"usage":{"prompt_tokens":100,"completion_tokens":5,"total_tokens":105}}"#;
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind stub");
+    let port = listener.local_addr().expect("stub addr").port();
+    std::thread::spawn(move || {
+        let mut served = 0usize;
+        loop {
+            let Ok((mut sock, _)) = listener.accept() else {
+                return;
+            };
+            let mut data: Vec<u8> = Vec::new();
+            let mut buf = [0u8; 8192];
+            while !data.windows(4).any(|w| w == b"\r\n\r\n") {
+                match sock.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => data.extend_from_slice(&buf[..n]),
+                    Err(_) => break,
+                }
+                if data.len() > 1_048_576 {
+                    break;
+                }
+            }
+            let head_end = data
+                .windows(4)
+                .position(|w| w == b"\r\n\r\n")
+                .map(|p| p + 4)
+                .unwrap_or(data.len());
+            let head = String::from_utf8_lossy(&data[..head_end]).to_ascii_lowercase();
+            let mut clen = 0usize;
+            for line in head.lines() {
+                if let Some(v) = line.strip_prefix("content-length:") {
+                    clen = v.trim().parse().unwrap_or(0);
+                }
+            }
+            while data.len() < head_end + clen {
+                match sock.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => data.extend_from_slice(&buf[..n]),
+                    Err(_) => break,
+                }
+            }
+            let body = if served == 0 { silent_stop } else { recovered };
+            served += 1;
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes());
+            let _ = sock.flush();
+        }
+    });
+
+    let dir = temp_workspace("reaspfx");
+    let endpoint = format!("http://127.0.0.1:{port}/chat");
+    let (code, stdout, stderr) = run_bin_inner(
+        &["--provider", "http", "--endpoint", &endpoint],
+        &dir,
+        Some(b"hi\n/model\n/exit\n"),
+        &[("AUTOBUILD_API_KEY", "test-key")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("recovered ok"), "{stdout}");
+    assert!(
+        stdout.contains("reasoning=dropped (sticky after empty replies)"),
+        "{stdout}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
