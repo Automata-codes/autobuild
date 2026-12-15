@@ -22598,6 +22598,36 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/914 projects.
+- Env endpoint display and empty HOME
+  gain process-level pin tests (test-only,
+  no production change): endpoint
+  display/redaction helpers are unit-
+  pinned, but the env to config to doctor
+  render chain was unpinned - a
+  credentialed endpoint must never reach
+  stdout verbatim. New subprocess test pins
+  env endpoint shown on doctor, password
+  redacted to user:***@host form (raw
+  credential absent), and HOME empty
+  treated as absent with doctor still
+  exiting 0. Verified manually against
+  the release binary first; the new test
+  passes under both feature sets. Result:
+  clean — pin agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-913
+  precedent). Suites: 867 default / 910
+  http green (incl. 1 new cli_subcommands
+  test in both), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 914 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/915 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

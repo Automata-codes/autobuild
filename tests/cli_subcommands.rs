@@ -676,6 +676,48 @@ fn subcommand_position_process_surface() {
 }
 
 #[test]
+fn env_endpoint_and_empty_home_process_surface() {
+    // Env endpoint display and empty HOME (cycle 914): the
+    // endpoint display/redaction helpers are unit-pinned
+    // (cycles 874/875), but the env -> config -> doctor
+    // render chain was unpinned - a credentialed endpoint
+    // must never reach stdout verbatim. Empty HOME is
+    // treated as absent (home_from_var) and doctor still
+    // runs. Verified manually first.
+    let dir = temp_workspace("envendpoint");
+    let (code, stdout, stderr) = run_bin_env(
+        &["doctor"],
+        &dir,
+        &[("AUTOBUILD_ENDPOINT", "https://example.invalid/v1")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("endpoint=https://example.invalid/v1"),
+        "{stdout}"
+    );
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+
+    let (code, stdout, stderr) = run_bin_env(
+        &["doctor"],
+        &dir,
+        &[("AUTOBUILD_ENDPOINT", "https://user:pass@host.invalid/v1")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("https://user:***@host.invalid/v1"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("user:pass@"), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+
+    let (code, stdout, stderr) = run_bin_env(&["doctor"], &dir, &[("HOME", "")]);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("provider="), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
