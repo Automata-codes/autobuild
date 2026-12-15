@@ -22878,6 +22878,32 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/924 projects.
+- TERM empty/uppercase pty cells gain
+  process-level pin tests (test-only, no
+  production change): the dumb check is an
+  exact lowercase comparison, so TERM
+  empty and TERM=DUMB both still paint on
+  a tty while lowercase dumb suppresses
+  (cycle 922). New subprocess test drives
+  the binary under a pty with TERM empty
+  and TERM=DUMB, asserting truecolor SGR
+  is emitted in both cases, verified
+  manually first. Result: clean — pin
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-923 precedent).
+  Suites: 877 default / 920 http green
+  (incl. 1 new cli_subcommands test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 924 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/925 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

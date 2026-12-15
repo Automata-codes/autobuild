@@ -1078,6 +1078,65 @@ fn pty_no_color_empty_vs_zero_process_surface() {
 }
 
 #[test]
+fn pty_term_empty_and_uppercase_process_surface() {
+    // TERM empty/uppercase under a pty (cycle 924): the
+    // dumb check is an exact lowercase comparison, so
+    // TERM="" and TERM="DUMB" both still paint on a tty
+    // (cycle 922 pinned lowercase dumb suppressing and
+    // unset TERM painting). Verified manually first.
+    let dir = temp_workspace("ptyterm2");
+    let run_pty = |term: &str| {
+        let bin = env!("CARGO_BIN_EXE_autobuild");
+        let mut child = std::process::Command::new("script")
+            .args(["-qec", &format!("{bin} --provider mock"), "/dev/null"])
+            .current_dir(&dir)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .env_remove("AUTOBUILD_API_KEY")
+            .env_remove("NO_COLOR")
+            .env("TERM", term)
+            .spawn()
+            .expect("spawn script pty");
+        {
+            use std::io::Write as _;
+            let mut stdin = child.stdin.take().expect("stdin");
+            stdin.write_all(b"hi\n/exit\n").expect("write stdin");
+        }
+        let mut status = None;
+        for _ in 0..500 {
+            match child.try_wait().expect("try_wait") {
+                Some(s) => {
+                    status = Some(s);
+                    break;
+                }
+                None => std::thread::sleep(std::time::Duration::from_millis(20)),
+            }
+        }
+        let status = status.unwrap_or_else(|| {
+            let _ = child.kill();
+            panic!("pty autobuild did not exit within 10s");
+        });
+        let output = child.wait_with_output().expect("wait_with_output");
+        (
+            status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    };
+
+    for term in ["", "DUMB"] {
+        let (code, stdout, stderr) = run_pty(term);
+        assert_eq!(code, 0, "TERM={term:?} stderr: {stderr}");
+        assert!(
+            stdout.contains("\u{1b}[38;2;"),
+            "TERM={term:?} must paint: {stdout}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
