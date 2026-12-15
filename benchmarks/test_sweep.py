@@ -558,6 +558,27 @@ class SweepMessageExactnessPinTests(unittest.TestCase):
         self.assertIn("NOTICE.txt", out)
 
 
+    def test_unreadable_subdir_fails_closed_with_relative_name(self):
+        # on_walk_error pin (cycle 888): a locked non-skipped
+        # subdirectory surfaces by its root-relative name in
+        # the INCOMPLETE verdict, and content inside it is
+        # never scanned/reported as a hit.
+        import os
+
+        sub = self.root / "lockeddir"
+        sub.mkdir()
+        (sub / "inner.txt").write_text("codex inside locked dir\n", encoding="utf-8")
+        os.chmod(sub, 0o000)
+        try:
+            rc, out = self.run_sweep()
+        finally:
+            os.chmod(sub, 0o755)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP INCOMPLETE", out)
+        self.assertIn("lockeddir", out)
+        self.assertNotIn("inner.txt", out)
+        self.assertNotIn("contains 'codex'", out)
+
     def test_hostile_filename_controls_stripped_in_verdict(self):
         # _disp pin (cycle 887): filenames are attacker-
         # controlled — ESC/newline/BEL/C1 bytes in a name must
