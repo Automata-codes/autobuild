@@ -21453,6 +21453,33 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/872 projects.
+- Only-matching occurrence core gains
+  direct pin tests (test-only, no
+  production change): the -o core behind
+  grep had only composed coverage.
+  Pinned: non-overlapping advance past
+  accepted matches, word-mode rejection
+  advancing one char (embedded matches
+  never count, later boundary hits do),
+  original-case substrings with char
+  positions, lowered-width mapping for
+  widened chars in CI mode, empty needle
+  and oversized needle empty results.
+  Result: clean — all pins agreed on first
+  run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-871 precedent). Suites: 830 default
+  / 872 http green (incl. 1 new lib test
+  in both), zero warnings; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 872 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/873 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

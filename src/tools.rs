@@ -1381,6 +1381,38 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn match_occurrences_pins() {
+        // Direct pins (cycle 872): the only-matching core
+        // had only composed grep coverage. Pins non-overlap
+        // advance, word-boundary rejection with char advance,
+        // original-case substrings, and lowered-width mapping
+        // for widened chars in CI mode.
+        assert_eq!(
+            match_occurrences("aaaa", "aa", false, false),
+            vec![("aa".to_string(), 0), ("aa".to_string(), 2)]
+        );
+        assert_eq!(match_occurrences("aaa", "aa", false, true), Vec::new());
+        assert_eq!(
+            match_occurrences("x_aa aa", "aa", false, true),
+            vec![("aa".to_string(), 5)]
+        );
+        assert_eq!(
+            match_occurrences("\u{130}\u{130}aA", "aa", true, false),
+            vec![("aA".to_string(), 2)]
+        );
+        assert_eq!(
+            match_occurrences("\u{e9}AA aa", "aa", true, true),
+            vec![("aa".to_string(), 4)]
+        );
+        assert_eq!(match_occurrences("abc", "", false, false), Vec::new());
+        assert_eq!(match_occurrences("ab", "abc", false, false), Vec::new());
+        assert_eq!(
+            match_occurrences("AaAa", "aa", true, false),
+            vec![("Aa".to_string(), 0), ("Aa".to_string(), 2)]
+        );
+    }
+
+    #[test]
     fn bounded_line_content_pins() {
         // Direct pins (cycle 866): the head-clip excerpt had
         // only composed coverage. Char-counted (not bytes),
