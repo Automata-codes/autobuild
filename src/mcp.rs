@@ -1537,13 +1537,18 @@ pub fn read_bounded_line(
 /// boolean vocabulary): stdio servers are otherwise silent,
 /// leaving client misbehavior invisible to the operator.
 /// Default off — stdout is never touched either way.
-fn mcp_trace_enabled() -> bool {
-    std::env::var("AUTOBUILD_MCP_TRACE")
-        .map(|v| crate::config::config_bool_enabled(&v))
+pub(crate) const MCP_TRACE_ENV: &str = "AUTOBUILD_MCP_TRACE";
+
+fn trace_enabled_from(v: Option<String>) -> bool {
+    v.map(|s| crate::config::config_bool_enabled(&s))
         .unwrap_or(false)
 }
 
-fn trace_line(line: &str) {
+fn mcp_trace_enabled() -> bool {
+    trace_enabled_from(std::env::var(MCP_TRACE_ENV).ok())
+}
+
+fn trace_fields(line: &str) -> (String, String) {
     let method: String = extract_method(line)
         .unwrap_or_default()
         .chars()
@@ -1553,6 +1558,11 @@ fn trace_line(line: &str) {
         .chars()
         .filter(|c| !c.is_control())
         .collect();
+    (method, id)
+}
+
+fn trace_line(line: &str) {
+    let (method, id) = trace_fields(line);
     eprintln!("mcp: method={method} id={id}");
 }
 
@@ -2807,6 +2817,48 @@ mod tests {
             3,
             "expected write+edit+append gating disclosures:\n{r}"
         );
+    }
+
+    #[test]
+    fn trace_gating_and_fields_pin_net() {
+        // Trace gating/field pins (cycle 780): the
+        // AUTOBUILD_MCP_TRACE env gate and the stderr trace
+        // label were inline in serve() plumbing with no
+        // pins (serve-loop responses were pinned at cycle
+        // 779; trace only adds stderr lines). The env name,
+        // the pure bool mapping (config_bool_enabled
+        // spellings, unset = off, warn-on-true), and the
+        // control-char stripping of trace fields (CWE-150:
+        // a hostile method/id must not inject escapes into
+        // the operator's terminal via the trace line) are
+        // pinned here over the extracted pure cores.
+        assert_eq!(MCP_TRACE_ENV, "AUTOBUILD_MCP_TRACE");
+        assert!(!trace_enabled_from(None));
+        for on in ["1", "true", "TRUE", "True", " yes ", "on", "ON"] {
+            assert!(trace_enabled_from(Some(on.to_string())), "{on:?}");
+        }
+        for off in ["0", "false", "off", "", "2", "enabled", "no"] {
+            assert!(!trace_enabled_from(Some(off.to_string())), "{off:?}");
+        }
+        assert_eq!(
+            trace_fields("{\"jsonrpc\":\"2.0\",\"id\":7,\"method\":\"tools/list\"}"),
+            ("tools/list".to_string(), "7".to_string())
+        );
+        // Missing method -> ""; missing id -> "null" (the
+        // extract_id default for id-less lines).
+        assert_eq!(trace_fields(""), ("".to_string(), "null".to_string()));
+        assert_eq!(
+            trace_fields("{\"id\":\"abc\",\"method\":\"ping\"}"),
+            ("ping".to_string(), "\"abc\"".to_string())
+        );
+        // Control chars are stripped from both fields.
+        let (method, id) = trace_fields("{\"id\":1,\"method\":\"pi\u{1b}ng\"}");
+        assert_eq!(method, "ping");
+        assert_eq!(id, "1");
+        assert!(!method.chars().any(|c| c.is_control()));
+        let (method, id) = trace_fields("{\"id\":\"a\u{7f}b\",\"method\":\"m\u{0}\"}");
+        assert!(!method.chars().any(|c| c.is_control()), "{method:?}");
+        assert!(!id.chars().any(|c| c.is_control()), "{id:?}");
     }
 
     #[test]
