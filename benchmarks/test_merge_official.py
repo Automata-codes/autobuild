@@ -634,6 +634,25 @@ class MergeSubprocessPinTests(unittest.TestCase):
         self.assertIn("candidate not found", proc.stderr)
         self.assertFalse(self.out.exists())
 
+    def test_bom_candidate_merges_subprocess(self):
+        # BOM candidate (cycle 970): merge load_doc decodes
+        # utf-8-sig, so a BOM-prefixed candidate merges
+        # cleanly (contrast compare.py strict utf-8 refusal,
+        # pinned in test_compare). Verified manually first.
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            cand = Path(tmp) / "cand-bom.json"
+            cand.write_bytes(
+                b"\xef\xbb\xbf"
+                + json.dumps({"records": [base()]}).encode())
+            out = Path(tmp) / "official.json"
+            proc = self.run_script(str(cand), "--out", str(out))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("merged 1 record(s)", proc.stdout)
+            stored = json.loads(out.read_text(encoding="utf-8"))
+            self.assertEqual(stored["records"], [base()])
+
     def test_valid_merge_subprocess(self):
         cand = self.tmp / "cand.json"
         cand.write_text(json.dumps({"records": [base()]}), encoding="utf-8")

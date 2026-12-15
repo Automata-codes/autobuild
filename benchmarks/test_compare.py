@@ -1131,6 +1131,23 @@ class CompareSubprocessPinTests(unittest.TestCase):
         self.assertEqual(proc.stdout, "")
         self.assertFalse((self.results / "comparison.md").exists())
 
+    def test_bom_latest_refuses_subprocess(self):
+        # BOM latest.json (cycle 970): compare.load decodes
+        # strict utf-8 (unlike merge_official/run_official
+        # utf-8-sig), so a BOM-prefixed results file refuses
+        # as invalid JSON at exit 1 with no outputs written.
+        # Verified manually first in a temp layout.
+        data = {"provider": "mock", "model": "m1", "results": [
+            {"task": "fix-average", "pass": True, "seconds": 1.5,
+             "tool_calls": 3, "tool_errors": 0}]}
+        (self.results / "latest.json").write_bytes(
+            b"\xef\xbb\xbf" + json.dumps(data).encode())
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+        self.assertIn("invalid JSON", proc.stderr)
+        self.assertIn("BOM", proc.stderr)
+        self.assertFalse((self.results / "comparison.md").exists())
+
     def test_seeded_latest_renders_recomputed_row(self):
         (self.results / "latest.json").write_text(json.dumps({
             "provider": "mock", "model": "m1",

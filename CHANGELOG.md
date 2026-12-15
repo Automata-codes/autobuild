@@ -24336,6 +24336,34 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/970 projects.
+- BOM intake split gains process-level pin
+  tests (test-only, no production change):
+  compare.load decodes strict utf-8 so a
+  BOM-prefixed latest.json refuses as
+  invalid JSON at exit 1 with no outputs
+  written, while merge load_doc decodes
+  utf-8-sig so a BOM candidate merges
+  cleanly - the same split run_official
+  already has (cycle 969). New subprocess
+  tests pin both shapes through the real
+  interpreters in temp layouts, probed
+  manually first (compare: exit 1 Unexpected
+  UTF-8 BOM, no comparison file; merge:
+  exit 0 merged 1). Result: clean — pins
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-969 precedent).
+  Suites: bench 406 tests green across six
+  modules (incl. 2 new BOM subprocess
+  tests); mock oracles OK then 0/2.
+  Dogfood cycle 970 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/971 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
