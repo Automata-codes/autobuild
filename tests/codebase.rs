@@ -127,6 +127,7 @@ fn test_temp_dir_names_are_unique_guard() {
         }
     }
     assert!(!files.is_empty());
+    let mut seen_tags: std::collections::HashMap<String, String> = Default::default();
     for path in &files {
         let text = std::fs::read_to_string(path).unwrap();
         for line in text.lines() {
@@ -138,6 +139,25 @@ fn test_temp_dir_names_are_unique_guard() {
                     .collect();
                 if let Some(prev) = seen.insert(lit.clone(), format!("{}", path.display())) {
                     panic!("duplicate temp-dir literal {lit:?} in {prev} and {}", path.display());
+                }
+            }
+            // Tag-helper call sites (tmpdir/tmpws/temp_workspace
+            // with a string literal) share the helper's pid
+            // suffix, so a repeated tag in one file collides
+            // exactly like a repeated literal does.
+            for helper in ["tmpdir(\"", "tmpws(\"", "temp_workspace(\""] {
+                if let Some(start) = line.find(helper) {
+                    let tag: String = line[start + helper.len()..]
+                        .chars()
+                        .take_while(|c| *c != '"')
+                        .collect();
+                    let key = format!(
+                        "{}:{helper}{tag}",
+                        path.file_name().map(|f| f.to_string_lossy().into_owned()).unwrap_or_default()
+                    );
+                    if let Some(prev) = seen_tags.insert(key.clone(), format!("{}", path.display())) {
+                        panic!("duplicate temp-dir tag {key:?} in {prev} and {}", path.display());
+                    }
                 }
             }
         }

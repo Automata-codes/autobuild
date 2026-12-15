@@ -20905,6 +20905,34 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/851 projects.
+- Temp-dir uniqueness guard extended to
+  tag-helper call sites (test-only, no
+  production change): the guard scanned
+  only format literals, missing the tag-
+  parameterized helpers (in the codebase,
+  agent-loop and CLI integration suites)
+  whose pid-suffixed dirs collide
+  identically when a tag repeats within a
+  file. The guard now also collects those
+  literal call-site tags per file (file-
+  scoped keys, so same-named helpers in
+  different binaries stay legal). Audit
+  confirmed all current tags distinct.
+  Result: clean — extended guard passes on
+  the current tree. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-850 precedent).
+  Suites: 811 default / 851 http green
+  (guard extended, counts unchanged), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 851
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  guard extension lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/852 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
