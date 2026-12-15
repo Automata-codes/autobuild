@@ -151,24 +151,46 @@ impl Message {
 /// interrupted mid-read (plain `chat`) still honor it
 /// before/after the call.
 #[derive(Debug, Clone)]
+enum CancelFlag {
+    Shared(std::sync::Arc<std::sync::atomic::AtomicBool>),
+    Static(&'static std::sync::atomic::AtomicBool),
+}
+
+#[derive(Debug, Clone)]
 pub struct CancelToken {
-    flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
+    flag: CancelFlag,
 }
 
 impl CancelToken {
     pub fn new() -> Self {
-        Self { flag: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)) }
+        Self {
+            flag: CancelFlag::Shared(std::sync::Arc::new(
+                std::sync::atomic::AtomicBool::new(false),
+            )),
+        }
     }
     /// Wrap an externally-owned flag (e.g. a signal handler's
     /// static) so the same atomic drives cancellation.
     pub fn from_flag(flag: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Self {
-        Self { flag }
+        Self { flag: CancelFlag::Shared(flag) }
+    }
+    /// Wrap a process-static flag: the signal handler stores
+    /// true into it from async-signal context without touching
+    /// a refcounted allocation.
+    pub fn from_static(flag: &'static std::sync::atomic::AtomicBool) -> Self {
+        Self { flag: CancelFlag::Static(flag) }
+    }
+    fn raw(&self) -> &std::sync::atomic::AtomicBool {
+        match &self.flag {
+            CancelFlag::Shared(a) => a,
+            CancelFlag::Static(r) => r,
+        }
     }
     pub fn cancel(&self) {
-        self.flag.store(true, std::sync::atomic::Ordering::Relaxed);
+        self.raw().store(true, std::sync::atomic::Ordering::Relaxed);
     }
     pub fn is_cancelled(&self) -> bool {
-        self.flag.load(std::sync::atomic::Ordering::Relaxed)
+        self.raw().load(std::sync::atomic::Ordering::Relaxed)
     }
 }
 
@@ -5974,6 +5996,31 @@ mod tests {
         assert!(is_cancelled_error(&err), "err: {err}");
         assert_eq!(seen, "first", "only the first delta delivered");
         assert!(started.elapsed() < std::time::Duration::from_secs(5), "cancel must not wait for stream end: {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn cancel_token_from_static_shares_signal_flag() {
+        static FLAG: std::sync::atomic::AtomicBool =
+            std::sync::atomic::AtomicBool::new(false);
+        FLAG.store(false, std::sync::atomic::Ordering::Relaxed);
+        let tok = CancelToken::from_static(&FLAG);
+        let cloned = tok.clone();
+        assert!(!tok.is_cancelled());
+        // What an async-signal handler does: a plain relaxed store.
+        FLAG.store(true, std::sync::atomic::Ordering::Relaxed);
+        assert!(tok.is_cancelled());
+        assert!(cloned.is_cancelled());
+        // A pre-cancelled static token aborts provider calls
+        // before the transport is touched.
+        let mock = MockProvider { model: "m".to_string() };
+        let mut called = false;
+        let err = mock
+            .stream_chat(&[Message::user("hi")], &[], &tok, &mut |_| called = true)
+            .unwrap_err();
+        assert!(is_cancelled_error(&err), "err: {err}");
+        assert!(!called, "cancelled token must not start a provider call");
+        FLAG.store(false, std::sync::atomic::Ordering::Relaxed);
+        assert!(!tok.is_cancelled());
     }
 
 }

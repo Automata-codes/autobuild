@@ -4146,6 +4146,15 @@ impl<'a> Agent<'a> {
             let mut turn_snapshots: Vec<(String, Option<Vec<u8>>)> = Vec::new();
             let mut skipped_this_turn = 0usize;
             for (call_idx, call) in reply.tool_calls.iter().enumerate() {
+                // Ctrl-C/cancellation can arrive while a tool (or
+                // its approval prompt) is running: finish only the
+                // in-flight call, never start the rest of the batch.
+                // The next loop-turn iteration returns the cancelled
+                // summary and commits any undo frame from mutations
+                // already made.
+                if token.is_cancelled() {
+                    break;
+                }
                 if call_idx >= MAX_TOOL_CALLS_PER_TURN {
                     skipped_this_turn += 1;
                     let skipped = format!(
@@ -24087,6 +24096,60 @@ mod tests {
         assert!(r.summary.contains("Cancelled"), "summary: {}", r.summary);
         let calls = unsafe { &*calls_ptr }.load(std::sync::atomic::Ordering::Relaxed);
         assert_eq!(calls, 0, "provider chat must not run when precancelled");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    struct TwoWritesStub;
+    impl crate::provider::Provider for TwoWritesStub {
+        fn name(&self) -> &str { "stub" }
+        fn chat(&self, _m: &[crate::provider::Message], _t: &[crate::provider::ToolDef])
+            -> Result<crate::provider::AssistantReply, String>
+        {
+            let mut r = crate::provider::AssistantReply::text("");
+            r.tool_calls = vec![
+                crate::provider::ToolCall {
+                    id: "c1".into(),
+                    name: "write_file".into(),
+                    arguments: r#"{"path":"one.txt","content":"one\n"}"#.into(),
+                },
+                crate::provider::ToolCall {
+                    id: "c2".into(),
+                    name: "write_file".into(),
+                    arguments: r#"{"path":"two.txt","content":"two\n"}"#.into(),
+                },
+            ];
+            Ok(r)
+        }
+    }
+
+    #[test]
+    fn cancel_mid_tool_batch_stops_remaining_calls() {
+        let dir = std::env::temp_dir().join(format!("ab-cancelbatch-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 5;
+        let mut agent = Agent::with_provider(Box::new(TwoWritesStub), &cfg);
+        let tok = crate::provider::CancelToken::new();
+        // Cancellation arrives while the first approval prompt is
+        // in flight (the user pressed Ctrl-C then allowed one edit):
+        // the second queued write must not execute.
+        let mut approver = |_brief: &str| -> crate::agent::ApprovalAnswer {
+            tok.cancel();
+            crate::agent::ApprovalAnswer::Once
+        };
+        let r = agent.run_cancellable(
+            "write two files please",
+            false,
+            &tok,
+            &mut |_| {},
+            Some(&mut approver),
+        );
+        assert!(r.summary.contains("Cancelled"), "summary: {}", r.summary);
+        assert_eq!(r.tool_calls, 1, "only the in-flight call may complete");
+        assert!(dir.join("one.txt").exists(), "first approved write should complete");
+        assert!(!dir.join("two.txt").exists(), "queued tool ran after cancellation");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

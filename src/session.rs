@@ -57,12 +57,9 @@ fn strip_terminal_controls(s: &str) -> String {
         .collect()
 }
 
-/// Render one turn to any writer (checked writes: a broken pipe
-/// returns Err instead of panicking via println!).
-pub fn render_turn_to<W: std::io::Write + ?Sized>(
+fn render_prompt_line_to<W: std::io::Write + ?Sized>(
     writer: &mut W,
     prompt: &str,
-    result: &crate::agent::TurnResult,
 ) -> std::io::Result<()> {
     writeln!(
         writer,
@@ -71,7 +68,39 @@ pub fn render_turn_to<W: std::io::Write + ?Sized>(
             theme::TEXT_DIM,
             &format!("› {}", clip_display_line(&strip_terminal_controls(prompt), 200)),
         )
-    )?;
+    )
+}
+
+/// Model-loop summary text left once the answer body was already
+/// streamed live via `on_text`: appended disclosure lines
+/// (verification, pending plan, provider stop) still need to be
+/// shown, since only the answer itself was streamed. Returns None
+/// for direct-grammar outcomes, cancellations and errors (render
+/// the full summary) and for the empty-final-answer sentinel,
+/// which was never streamed and must stay visible.
+fn streamed_summary_tail(summary: &str) -> Option<&str> {
+    if !(summary.starts_with("Provider (") || summary.starts_with("Local provider (")) {
+        return None;
+    }
+    if summary.contains("Provider returned an empty final answer.") {
+        return None;
+    }
+    let mut cut = summary.len();
+    for marker in ["\nVerified:", "\nPlan incomplete:", "\n[provider stopped:"] {
+        if let Some(i) = summary.find(marker) {
+            if i < cut {
+                cut = i;
+            }
+        }
+    }
+    Some(&summary[cut..])
+}
+
+fn render_turn_body_to<W: std::io::Write + ?Sized>(
+    writer: &mut W,
+    result: &crate::agent::TurnResult,
+    streamed_answer: bool,
+) -> std::io::Result<()> {
     for (i, step) in result.plan.iter().enumerate() {
         writeln!(
             writer,
@@ -100,11 +129,29 @@ pub fn render_turn_to<W: std::io::Write + ?Sized>(
             writeln!(writer, "    {}", strip_terminal_controls(&line))?;
         }
     }
-    writeln!(
-        writer,
-        "  {}",
-        theme::paint(theme::ACCENT_STRONG, &strip_terminal_controls(&result.summary))
-    )?;
+    match streamed_answer
+        .then(|| streamed_summary_tail(&result.summary))
+        .flatten()
+    {
+        Some(tail) => {
+            for line in tail.lines() {
+                if !line.trim().is_empty() {
+                    writeln!(
+                        writer,
+                        "  {}",
+                        theme::paint(theme::ACCENT_STRONG, &strip_terminal_controls(line))
+                    )?;
+                }
+            }
+        }
+        None => {
+            writeln!(
+                writer,
+                "  {}",
+                theme::paint(theme::ACCENT_STRONG, &strip_terminal_controls(&result.summary))
+            )?;
+        }
+    }
     // Reasoning tokens are a billed subset of completion tokens;
     // name them only when the provider reported any, so the
     // zero case keeps the long-standing perf-line shape.
@@ -132,6 +179,17 @@ pub fn render_turn_to<W: std::io::Write + ?Sized>(
         perf
     };
     writeln!(writer, "  {}", theme::paint(theme::TEXT_FAINT, &perf))
+}
+
+/// Render one turn to any writer (checked writes: a broken pipe
+/// returns Err instead of panicking via println!).
+pub fn render_turn_to<W: std::io::Write + ?Sized>(
+    writer: &mut W,
+    prompt: &str,
+    result: &crate::agent::TurnResult,
+) -> std::io::Result<()> {
+    render_prompt_line_to(writer, prompt)?;
+    render_turn_body_to(writer, result, false)
 }
 
 pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
@@ -199,6 +257,58 @@ pub fn read_repl_line(
     reader: &mut impl std::io::BufRead,
 ) -> std::io::Result<crate::mcp::LineRead> {
     crate::mcp::read_bounded_line(reader, crate::mcp::MAX_LINE_BYTES)
+}
+
+/// Interactive Ctrl-C support: a SIGINT handler stores into a
+/// process-static flag and the REPL hands every turn a
+/// `CancelToken::from_static` view of it (cooperative
+/// cancellation: active HTTP streams and shell waits stop at
+/// their next checkpoint, then the REPL continues normally).
+#[cfg(unix)]
+mod sigint {
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    static SIGINT_FLAG: AtomicBool = AtomicBool::new(false);
+    static INSTALLED: AtomicBool = AtomicBool::new(false);
+
+    extern "C" fn handler(_sig: libc::c_int) {
+        // Async-signal-safe: a single relaxed atomic store.
+        SIGINT_FLAG.store(true, Ordering::Relaxed);
+    }
+
+    pub fn install_once() {
+        if !INSTALLED.swap(true, Ordering::SeqCst) {
+            let h: extern "C" fn(libc::c_int) = handler;
+            unsafe {
+                libc::signal(
+                    libc::SIGINT,
+                    h as *const () as libc::sighandler_t,
+                );
+            }
+        }
+    }
+
+    pub fn token() -> crate::provider::CancelToken {
+        crate::provider::CancelToken::from_static(&SIGINT_FLAG)
+    }
+
+    pub fn reset() {
+        SIGINT_FLAG.store(false, Ordering::Relaxed);
+    }
+
+    #[cfg(test)]
+    pub fn simulate() {
+        handler(libc::SIGINT);
+    }
+}
+
+#[cfg(not(unix))]
+mod sigint {
+    pub fn install_once() {}
+    pub fn token() -> crate::provider::CancelToken {
+        crate::provider::CancelToken::new()
+    }
+    pub fn reset() {}
 }
 
 pub fn interactive(cfg: &Config) {
@@ -376,6 +486,17 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
         },
         None => SessionStore::new(&cfg.workspace),
     };
+    // Ctrl-C ownership belongs to a real interactive terminal
+    // only: piped sessions and in-process tests keep the default
+    // signal disposition.
+    if live_approval {
+        sigint::install_once();
+    }
+    let sigint_token = if live_approval {
+        sigint::token()
+    } else {
+        crate::provider::CancelToken::new()
+    };
     if cfg.workspace.join(".autobuild").exists() {
         // Blocked stores (symlinked/non-regular/unreadable
         // session path) count as 0 - say blocked, not empty
@@ -494,6 +615,17 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                 )
                 .is_err()
                 {
+                    return;
+                }
+                continue;
+            }
+            Err(ref e) if e.kind() == std::io::ErrorKind::Interrupted => {
+                // Ctrl-C at an idle prompt: clear the pending
+                // cancel flag and reprompt instead of exiting.
+                if live_approval {
+                    sigint::reset();
+                }
+                if writeln!(out).is_err() {
                     return;
                 }
                 continue;
@@ -824,36 +956,76 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
             _ => {
                 let (clean, yes_token) = strip_yes_token(input);
                 let approved = yes_token || cfg.auto_approve;
-                let tok = crate::provider::CancelToken::new();
-                let mut approver_closure =
-                    |brief: &str| -> crate::agent::ApprovalAnswer {
-                        let _ = writeln!(out, "  Approval needed: {brief}");
-                        let _ = write!(out, "  [y]es once / [a]lways this session / [n]o: ");
-                        let _ = out.flush();
-                        match crate::mcp::read_bounded_line(
-                            &mut *input_reader,
-                            crate::mcp::MAX_LINE_BYTES,
-                        ) {
-                            Ok(crate::mcp::LineRead::Line(ans)) => {
-                                parse_approval_answer(&ans)
+                // Fresh cancellation state per turn: a Ctrl-C that
+                // arrived while idle must not poison this turn.
+                if live_approval {
+                    sigint::reset();
+                }
+                let tok = sigint_token.clone();
+                // Prompt line renders up front so streamed answer
+                // deltas appear beneath it as they arrive.
+                if render_prompt_line_to(out, &clean).is_err() {
+                    return;
+                }
+                let mut streamed_any = false;
+                let mut at_line_start = true;
+                let result = {
+                    let out_cell = std::cell::RefCell::new(&mut *out);
+                    let mut approver_closure =
+                        |brief: &str| -> crate::agent::ApprovalAnswer {
+                            {
+                                let mut o = out_cell.borrow_mut();
+                                let _ = writeln!(o, "  Approval needed: {brief}");
+                                let _ = write!(
+                                    o,
+                                    "  [y]es once / [a]lways this session / [n]o: "
+                                );
+                                let _ = o.flush();
                             }
-                            _ => crate::agent::ApprovalAnswer::Never,
-                        }
+                            match crate::mcp::read_bounded_line(
+                                &mut *input_reader,
+                                crate::mcp::MAX_LINE_BYTES,
+                            ) {
+                                Ok(crate::mcp::LineRead::Line(ans)) => {
+                                    parse_approval_answer(&ans)
+                                }
+                                _ => crate::agent::ApprovalAnswer::Never,
+                            }
+                        };
+                    let approver: Option<
+                        &mut dyn FnMut(&str) -> crate::agent::ApprovalAnswer,
+                    > = if live_approval {
+                        Some(&mut approver_closure)
+                    } else {
+                        None
                     };
-                let approver: Option<
-                    &mut dyn FnMut(&str) -> crate::agent::ApprovalAnswer,
-                > = if live_approval {
-                    Some(&mut approver_closure)
-                } else {
-                    None
+                    // Stream sanitized reply deltas live (TUI keeps
+                    // the framed final view instead). Control chars
+                    // are stripped per chunk; ESC/C1 bytes never
+                    // survive even when an escape sequence is split
+                    // across chunks, so model text cannot inject
+                    // terminal sequences (CWE-150).
+                    let mut sink = |delta: &str| {
+                        if tui_mode || delta.is_empty() {
+                            return;
+                        }
+                        let clean_delta = strip_terminal_controls(delta);
+                        if clean_delta.is_empty() {
+                            return;
+                        }
+                        let mut o = out_cell.borrow_mut();
+                        if write!(o, "{}", clean_delta).is_err() {
+                            return;
+                        }
+                        let _ = o.flush();
+                        streamed_any = true;
+                        at_line_start = clean_delta.ends_with('\n');
+                    };
+                    agent.run_cancellable(&clean, approved, &tok, &mut sink, approver)
                 };
-                let result = agent.run_cancellable(
-                    &clean,
-                    approved,
-                    &tok,
-                    &mut |_| {},
-                    approver,
-                );
+                if streamed_any && !at_line_start && writeln!(out).is_err() {
+                    return;
+                }
                 let persist_err = store
                     .append("user", &clean)
                     .and_then(|()| store.append("assistant", &result.summary))
@@ -866,7 +1038,7 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                         }
                     }
                 }
-                if render_turn_to(out, &clean, &result).is_err() {
+                if render_turn_body_to(out, &result, streamed_any).is_err() {
                     return;
                 }
                 if tui_mode {
@@ -5034,6 +5206,97 @@ mod tests {
         assert!(line.contains("\"tool_output\":null"), "{line}");
         assert!(line.contains("\"preview\":null"), "{line}");
         assert!(line.contains("\"cost_usd\":1e308"), "{line}");
+    }
+
+    #[test]
+    fn streamed_summary_tail_keeps_disclosures_only() {
+        assert_eq!(
+            streamed_summary_tail("Provider (http / m): hi"),
+            Some("")
+        );
+        assert_eq!(
+            streamed_summary_tail(
+                "Provider (http / m): hi\nVerified: `cargo test` passed.\nPlan incomplete: 1 pending item(s) not checked off."
+            ),
+            Some("\nVerified: `cargo test` passed.\nPlan incomplete: 1 pending item(s) not checked off.")
+        );
+        assert_eq!(
+            streamed_summary_tail("Local provider (mock / m): answer\n[provider stopped: length — answer may be truncated]"),
+            Some("\n[provider stopped: length — answer may be truncated]")
+        );
+        assert_eq!(streamed_summary_tail("Cancelled by user after 1 tool call(s); work may be incomplete."), None);
+        assert_eq!(streamed_summary_tail("Provider error (http / m): boom"), None);
+        assert_eq!(streamed_summary_tail("Edited a.txt (1 replacement(s))."), None);
+        assert_eq!(
+            streamed_summary_tail("Local provider (mock / m): Provider returned an empty final answer."),
+            None
+        );
+    }
+
+    #[test]
+    fn render_streamed_body_hides_only_streamed_answer() {
+        let result = crate::agent::TurnResult {
+            plan: vec!["step one".to_string()],
+            summary: "Provider (http / m): ANSWER_BODY\nVerified: `cargo test` passed.".to_string(),
+            tool_output: None,
+            preview: None,
+            elapsed_ms: 5,
+            tool_calls: 1,
+            provider_name: "http".to_string(),
+            prompt_tokens: 1,
+            completion_tokens: 1,
+            cached_tokens: 0,
+            reasoning_tokens: 0,
+            reasoning_dropped: false,
+            cost_usd: 0.0,
+        };
+        let mut streamed: Vec<u8> = Vec::new();
+        render_turn_body_to(&mut streamed, &result, true).unwrap();
+        let streamed = String::from_utf8(streamed).unwrap();
+        assert!(!streamed.contains("ANSWER_BODY"), "duplicate answer: {streamed}");
+        assert!(streamed.contains("Verified: `cargo test` passed."), "{streamed}");
+        assert!(streamed.contains("step one"), "{streamed}");
+        assert!(streamed.contains("perf 5ms"), "{streamed}");
+        let mut full: Vec<u8> = Vec::new();
+        render_turn_body_to(&mut full, &result, false).unwrap();
+        let full = String::from_utf8(full).unwrap();
+        assert!(full.contains("ANSWER_BODY"), "{full}");
+        assert!(full.contains("Verified: `cargo test` passed."), "{full}");
+    }
+
+    #[test]
+    fn repl_streams_mock_answer_once_without_terminal_escapes() {
+        let dir = std::env::temp_dir().join(format!("ab-replstream-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.provider = "mock".to_string();
+        cfg.model = "test-model".to_string();
+        let mut cursor = std::io::Cursor::new(b"hello \x1b[2J stream\n/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut cursor, &mut out, &cfg, false);
+        assert!(!out.contains(&0x1b), "raw ESC reached terminal: {:?}", String::from_utf8_lossy(&out));
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert_eq!(text.matches("Draft plan").count(), 1, "answer duplicated or lost: {text}");
+        assert!(!text.contains("Local provider (mock"), "streamed summary head leaked: {text}");
+        let prompt_at = text.find("› hello").expect("prompt line missing");
+        let answer_at = text.find("Draft plan").expect("answer missing");
+        assert!(prompt_at < answer_at, "prompt must render before streamed deltas: {text}");
+        assert!(text.contains("perf "), "{text}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn sigint_handler_sets_cancel_token() {
+        sigint::reset();
+        let tok = sigint::token();
+        assert!(!tok.is_cancelled());
+        sigint::simulate();
+        assert!(tok.is_cancelled());
+        sigint::reset();
+        assert!(!tok.is_cancelled());
     }
 
 }
