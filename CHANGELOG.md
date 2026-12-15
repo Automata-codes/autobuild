@@ -22795,6 +22795,34 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/921 projects.
+- Painted tty output gains process-level
+  pin tests (test-only, no production
+  change): cycle 920 pinned pipes never
+  painting; the positive branch - a real
+  tty does paint truecolor SGR sequences
+  unless NO_COLOR is set - was unpinned at
+  process level. New subprocess test
+  drives the binary under a pty via
+  script(1): painted output contains the
+  truecolor SGR prefix, NO_COLOR=1 output
+  contains none, both exit 0. Verified
+  manually against the release binary
+  first (21 escape-bearing lines
+  observed). Result: clean — pin agreed on
+  first run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-920 precedent). Suites: 874 default
+  / 917 http green (incl. 1 new
+  cli_subcommands test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 921
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/922 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

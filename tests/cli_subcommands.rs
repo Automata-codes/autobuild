@@ -889,6 +889,69 @@ fn piped_output_never_paints_process_surface() {
 }
 
 #[test]
+fn pty_paints_unless_no_color_process_surface() {
+    // Painted tty output (cycle 921): cycle 920 pinned
+    // pipes never painting; the positive branch - a real
+    // tty DOES paint (truecolor SGR sequences reach the
+    // terminal) unless NO_COLOR is set - was unpinned at
+    // process level. Drives the binary under a pty via
+    // script(1); verified manually first.
+    let dir = temp_workspace("ptyrun");
+    let run_pty = |no_color: bool| {
+        let bin = env!("CARGO_BIN_EXE_autobuild");
+        let mut cmd = std::process::Command::new("script");
+        cmd.args(["-qec", &format!("{bin} --provider mock"), "/dev/null"])
+            .current_dir(&dir)
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::piped())
+            .stderr(std::process::Stdio::piped())
+            .env_remove("AUTOBUILD_API_KEY")
+            .env_remove("NO_COLOR")
+            .env("TERM", "xterm-256color");
+        if no_color {
+            cmd.env("NO_COLOR", "1");
+        }
+        let mut child = cmd.spawn().expect("spawn script pty");
+        {
+            use std::io::Write as _;
+            let mut stdin = child.stdin.take().expect("stdin");
+            stdin.write_all(b"hi\n/exit\n").expect("write stdin");
+        }
+        let mut status = None;
+        for _ in 0..500 {
+            match child.try_wait().expect("try_wait") {
+                Some(s) => {
+                    status = Some(s);
+                    break;
+                }
+                None => std::thread::sleep(std::time::Duration::from_millis(20)),
+            }
+        }
+        let status = status.unwrap_or_else(|| {
+            let _ = child.kill();
+            panic!("pty autobuild did not exit within 10s");
+        });
+        let output = child.wait_with_output().expect("wait_with_output");
+        (
+            status.code().unwrap_or(-1),
+            String::from_utf8_lossy(&output.stdout).into_owned(),
+            String::from_utf8_lossy(&output.stderr).into_owned(),
+        )
+    };
+
+    let (code, stdout, stderr) = run_pty(false);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("AUTOBUILD"), "{stdout}");
+    assert!(stdout.contains("\u{1b}[38;2;"), "tty must paint: {stdout}");
+
+    let (code, stdout, stderr) = run_pty(true);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("AUTOBUILD"), "{stdout}");
+    assert!(!stdout.contains("\u{1b}[38;2;"), "NO_COLOR must suppress: {stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
