@@ -634,6 +634,36 @@ class MergeSubprocessPinTests(unittest.TestCase):
         self.assertIn("candidate not found", proc.stderr)
         self.assertFalse(self.out.exists())
 
+    def test_empty_candidate_and_nested_out_subprocess(self):
+        # Empty candidate + nested out (cycle 974): an
+        # empty records candidate merges at exit 0 writing
+        # a well-formed empty store, and --out parents are
+        # created on demand (mkdir parents) instead of
+        # failing the merge after the counts print.
+        # Verified manually first in a temp dir.
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            empty = root / "empty.json"
+            empty.write_text('{"records": []}', encoding="utf-8")
+            proc = self.run_script(str(empty), "--out", str(self.out))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("merged 0 record(s), skipped 0", proc.stdout)
+            self.assertIn("0 total", proc.stdout)
+            stored = json.loads(self.out.read_text(encoding="utf-8"))
+            self.assertEqual(stored, {"records": [], "summary_by_agent": {}})
+
+            cand = root / "cand.json"
+            cand.write_text(json.dumps({"records": [base()]}),
+                            encoding="utf-8")
+            nested = root / "deep" / "deeper" / "official.json"
+            proc = self.run_script(str(cand), "--out", str(nested))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("merged 1 record(s)", proc.stdout)
+            stored = json.loads(nested.read_text(encoding="utf-8"))
+            self.assertEqual(stored["records"], [base()])
+
     def test_bare_list_and_duplicate_skip_subprocess(self):
         # Bare-list wrap + exact-duplicate skip (cycle
         # 973): a bare JSON list candidate wraps into the

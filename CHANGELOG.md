@@ -24456,6 +24456,37 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/974 projects.
+- merge empty-candidate and nested-out
+  shapes gain process-level pin tests
+  (test-only, no production change): an
+  empty records candidate merges at exit 0
+  writing a well-formed empty store
+  (records [] and summary_by_agent {}), and
+  --out parents are created on demand
+  instead of failing the merge. Cycles
+  953/970/973 pinned help/missing/valid/
+  BOM/bare-list/duplicate merge subprocess
+  shapes; the empty-store write and
+  parent-creation assembled through the
+  real interpreter were unpinned. New
+  subprocess test pins both shapes in a
+  temp dir, probed manually first (empty:
+  merged 0, 0 total, empty store on disk;
+  nested --out: parents created, record
+  stored). Result: clean — pins agreed on
+  first run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-973 precedent). Suites: bench 411
+  tests green across six modules (incl. 1
+  new empty/nested subprocess test); mock
+  oracles OK then 0/2. Dogfood cycle 974
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/975 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
