@@ -11,6 +11,7 @@ official records through the merge path.
 
 import importlib.util
 import json
+import sys
 import unittest
 from pathlib import Path
 
@@ -587,6 +588,60 @@ class LoadDocPinTests(unittest.TestCase):
         raw = b"\xef\xbb\xbf" + json.dumps(
             {"records": [base()]}).encode("utf-8")
         self.assertEqual(len(self.load_raw(raw)["records"]), 1)
+
+
+class MergeSubprocessPinTests(unittest.TestCase):
+    """Subprocess pins (cycle 953): main() flow is exercised
+    in-process with patched paths elsewhere; the real
+    interpreter invocation - argparse surfaces (--help exit
+    0, unknown-flag exit 2), missing-candidate refusal at
+    exit 1 before any output is written, and a valid merge
+    writing the destination - was unpinned.
+    """
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="merge-sub-"))
+        self.script = Path(__file__).resolve().with_name("merge_official.py")
+        self.out = self.tmp / "official.json"
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_script(self, *args):
+        import subprocess
+
+        return subprocess.run(
+            [sys.executable, str(self.script), *args],
+            capture_output=True, text=True, timeout=60,
+        )
+
+    def test_help_unknown_and_missing_candidate(self):
+        proc = self.run_script("--help")
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("usage:", proc.stdout)
+
+        proc = self.run_script("--bogus-flag")
+        self.assertEqual(proc.returncode, 2, (proc.stdout, proc.stderr))
+        self.assertIn("usage:", proc.stderr)
+
+        proc = self.run_script(
+            str(self.tmp / "missing-candidate.json"), "--out", str(self.out))
+        self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+        self.assertIn("candidate not found", proc.stderr)
+        self.assertFalse(self.out.exists())
+
+    def test_valid_merge_subprocess(self):
+        cand = self.tmp / "cand.json"
+        cand.write_text(json.dumps({"records": [base()]}), encoding="utf-8")
+        proc = self.run_script(str(cand), "--out", str(self.out))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("merged 1 record(s)", proc.stdout)
+        stored = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(stored["records"], [base()])
 
 
 if __name__ == "__main__":
