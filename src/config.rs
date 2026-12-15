@@ -558,6 +558,115 @@ mod tests {
     }
 
     #[test]
+    fn merge_file_bounded_read_pin_net() {
+        // merge_file bounded-read pins (cycle 752): the
+        // 256KiB cap keeps only complete lines (a line
+        // straddling the cap is dropped whole, a file with
+        // no newline inside the cap applies nothing, a file
+        // exactly at the cap applies fully), invalid UTF-8
+        // in the kept prefix ignores the file wholesale,
+        // and missing/directory/unreadable/non-regular
+        // paths are prompt no-ops.
+        const CAP: usize = 256 * 1024;
+        let base = std::env::temp_dir().join(format!("ab-cfgfile-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let default_model = Config::default().model;
+        let default_provider = Config::default().provider;
+        // 1) Oversize: complete lines inside the cap apply;
+        // the straddling line and everything after it drop.
+        let mut content = String::from("model=first\n");
+        while content.len() < CAP - 4096 {
+            content.push_str("# filler filler filler\n");
+        }
+        content.push_str("model=second\nmax_turns=66\n");
+        assert!(content.len() < CAP);
+        content.push_str("provider=");
+        content.push_str(&"p".repeat(CAP));
+        content.push('\n');
+        content.push_str("model=after\n");
+        let p = base.join("big.cfg");
+        std::fs::write(&p, &content).unwrap();
+        let mut c = Config::default();
+        c.merge_file(&p, true);
+        assert_eq!(c.model, "second");
+        assert_eq!(c.max_turns, 66);
+        assert_eq!(c.provider, default_provider, "straddled line dropped whole");
+        // 2) Oversize with no newline inside the cap:
+        // nothing applies.
+        let p2 = base.join("nonewline.cfg");
+        std::fs::write(&p2, "x".repeat(CAP + 16)).unwrap();
+        let mut c = Config::default();
+        c.merge_file(&p2, true);
+        assert_eq!(c.model, default_model);
+        assert!(c.values.is_empty());
+        // 3) Exactly at the cap: applies fully (cap is not
+        // over the cap, so no truncation path runs).
+        let mut exact = String::from("model=exact\n");
+        while exact.len() < CAP - 1 {
+            exact.push('#');
+        }
+        exact.push('\n');
+        assert_eq!(exact.len(), CAP);
+        let p3 = base.join("exact.cfg");
+        std::fs::write(&p3, &exact).unwrap();
+        let mut c = Config::default();
+        c.merge_file(&p3, true);
+        assert_eq!(c.model, "exact");
+        // 4) Invalid UTF-8 anywhere in the kept prefix
+        // ignores the file wholesale, earlier valid lines
+        // included.
+        let p4 = base.join("badutf8.cfg");
+        std::fs::write(&p4, b"model=utf8test\nbad=\xff\n").unwrap();
+        let mut c = Config::default();
+        c.merge_file(&p4, true);
+        assert_eq!(c.model, default_model);
+        // 5) Missing path and directory path: prompt no-ops.
+        let mut c = Config::default();
+        c.merge_file(&base.join("missing.cfg"), true);
+        c.merge_file(&base, true);
+        assert_eq!(c.model, default_model);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // 6) Unreadable regular file: open fails, no-op.
+            let p6 = base.join("noperm.cfg");
+            std::fs::write(&p6, "model=noperm\n").unwrap();
+            std::fs::set_permissions(&p6, std::fs::Permissions::from_mode(0o000)).unwrap();
+            let mut c = Config::default();
+            c.merge_file(&p6, true);
+            assert_eq!(c.model, default_model);
+            std::fs::set_permissions(&p6, std::fs::Permissions::from_mode(0o644)).unwrap();
+            // 7) FIFO: not a regular file, merge returns
+            // promptly instead of blocking on open (this
+            // test completing is the proof).
+            let fifo = base.join("fifo.cfg");
+            let st = std::process::Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .unwrap();
+            assert!(st.success());
+            let mut c = Config::default();
+            c.merge_file(&fifo, true);
+            assert_eq!(c.model, default_model);
+            // 8) Symlink to a regular file applies
+            // (metadata follows); symlink to a directory
+            // does not.
+            let realp = base.join("real.cfg");
+            std::fs::write(&realp, "model=linked\n").unwrap();
+            std::os::unix::fs::symlink(&realp, base.join("link.cfg")).unwrap();
+            let mut c = Config::default();
+            c.merge_file(&base.join("link.cfg"), true);
+            assert_eq!(c.model, "linked");
+            std::os::unix::fs::symlink(&base, base.join("dirlink.cfg")).unwrap();
+            let mut c = Config::default();
+            c.merge_file(&base.join("dirlink.cfg"), true);
+            assert_eq!(c.model, default_model);
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn load_from_trust_order_pin_net() {
         // load_from composition pins (cycle 751): home
         // (trusted) -> workspace (untrusted) -> env (trusted)

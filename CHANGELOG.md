@@ -17780,6 +17780,48 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/752 projects.
+- merge_file bounded-read edges gain
+  pin tests (test-only, no production
+  change): the 256KiB cap/truncation
+  semantics, invalid-UTF8 wholesale
+  refusal and non-regular-file no-ops in
+  merge_file were documented in code but
+  unpinned (cycle 653 fuzzed parse_kv and
+  small-file merges only); a regression
+  here lets a planted oversize or FIFO
+  workspace config slurp memory or block
+  startup before trust filtering runs.
+  Pinned: oversize file applies only
+  complete lines within the cap (a line
+  straddling the cap and everything after
+  it drop whole); oversize with no
+  newline inside the cap applies nothing;
+  a file exactly at the cap applies
+  fully; invalid UTF-8 in the kept prefix
+  ignores the file wholesale including
+  earlier valid lines; missing path and
+  directory path are prompt no-ops;
+  unreadable file is a no-op; a FIFO
+  returns promptly instead of blocking on
+  open; a symlink to a regular file
+  applies while a symlink to a directory
+  does not. Two test-fixture fixes in the
+  new net (a mangled format string from
+  the edit anchor, then an off-by-one in
+  the exact-cap padding arithmetic).
+  Result: clean — all pins agreed. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-751 precedent). Suites: 748
+  default / 785 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 752 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/753 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
