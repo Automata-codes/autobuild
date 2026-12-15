@@ -13473,6 +13473,21 @@
       "cost_usd": 0,
       "commit": "c1607c5",
       "features": "TERM=dumb pty suppression gains process-level pin tests (test-only, no production change): the color matrix branch (dumb disables, missing TERM still colors on a tty) was unit-pinned, but through the assembled binary under a pty allocation it was unpinned. New subprocess test drives the binary under script(1) pty with TERM=dumb (no truecolor SGR emitted) and with TERM unset (truecolor emitted), verified manually first. Suites green: 875 default / 918 http (incl. 1 new cli_subcommands test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 923,
+      "date": "2026-12-15",
+      "project": "Mersenne-prime sum CLI merssum.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors verified before the attempt with deterministic Miller-Rabin (Mersenne primes begin 3, 7, 31, 127, 8191, 131071; sums 3 at 3, 10 at 7, 41 at 31 and 100, 168 at 1000). The first anchor script used naive trial division on huge Mersenne candidates, was infeasible, was killed, and was recomputed with deterministic Miller-Rabin before the attempt (disclosed).",
+      "result": "fail",
+      "perf_ms": 66,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "88f2efd",
+      "features": "NO_COLOR empty-vs-nonempty cells gain process-level pin tests (test-only, no production change): the no-color standard is present-and-non-empty disables, and cycles 921/922 pinned unset/1/dumb/unset-TERM through the binary, leaving empty-string (still paints) and 0 (suppresses) unpinned at process level. New subprocess test drives the binary under a pty with TERM set: NO_COLOR empty paints truecolor, NO_COLOR=0 suppresses it, verified manually first. Suites green: 876 default / 919 http (incl. 1 new cli_subcommands test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
