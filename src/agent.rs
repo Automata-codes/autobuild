@@ -3101,6 +3101,12 @@ impl<'a> Agent<'a> {
         // is fed back instead of re-executing an identical command
         // (zero new information, minutes when verify is a suite).
         let mut verify_failure_sig: Option<(usize, usize, Option<i32>, String)> = None;
+        // (mutations, shell_mutations) count at which the model
+        // was last told verification could not run. A second
+        // finish at the same counts accepts unverified instead
+        // of looping NOT RUN until max_turns; new mutations
+        // re-notice once.
+        let mut verify_not_run_noticed_at: Option<(usize, usize)> = None;
         // Identical-call failure counts (cycle 497): exact
         // name+arguments repeats that keep ERRORing get a
         // counted steer appended. Feedback only, never a
@@ -3554,6 +3560,7 @@ impl<'a> Agent<'a> {
                     continue;
                 }
                 let mut verified = false;
+                let mut finish_unverified_not_run = false;
                 if !self.cfg.verify_command.is_empty()
                     && (mutations > 0 || shell_mutations > 0)
                 {
@@ -3662,7 +3669,24 @@ impl<'a> Agent<'a> {
                                 truncate(&verify_outcome_line(&vout), 160),
                             ));
                         }
-                        if not_run {
+                        if not_run
+                            && verify_not_run_noticed_at == Some((mutations, shell_mutations))
+                        {
+                            // Second finish at unchanged counts:
+                            // the model was told, editing cannot
+                            // fix consent, so accept the finish
+                            // unverified (disclosed below) instead
+                            // of re-noticing until max_turns.
+                            finish_unverified_not_run = true;
+                            transcript.push(format!(
+                                "verify -> NOT RUN (accepted finish, unverified): {}",
+                                first_line(&vout)
+                            ));
+                            plan.push(
+                                "Verification not run: finish accepted unverified".to_string(),
+                            );
+                        } else if not_run {
+                            verify_not_run_noticed_at = Some((mutations, shell_mutations));
                             transcript.push(format!(
                                 "verify -> NOT RUN (no shell consent): {}",
                                 first_line(&vout)
@@ -3673,6 +3697,7 @@ impl<'a> Agent<'a> {
                             plan.push(
                                 "Verification not run: no shell consent".to_string(),
                             );
+                            continue;
                         } else {
                             transcript.push(format!(
                                 "verify -> FAILED (exit {:?}): {}",
@@ -3684,7 +3709,9 @@ impl<'a> Agent<'a> {
                             ));
                             plan.push("Verification failed: gate blocked finish".to_string());
                         }
-                        continue;
+                        if !finish_unverified_not_run {
+                            continue;
+                        }
                     }
                 }
                 let text = if reply.content.trim().is_empty() {
@@ -3699,6 +3726,10 @@ impl<'a> Agent<'a> {
                 };
                 if verified {
                     summary.push_str(&format!("\nVerified: `{}` passed.", self.cfg.verify_command));
+                } else if finish_unverified_not_run {
+                    summary.push_str(
+                        "\nVerified: NOT RUN - shell execution not consented for the verify command (supply --verify directly or enable shell).",
+                    );
                 }
                 let filtered = reply.finish_reason.as_deref() == Some("content_filter");
                 if filtered {
@@ -3717,6 +3748,8 @@ impl<'a> Agent<'a> {
                     self.cfg.lessons_trusted,
                     if filtered {
                         "incomplete(content_filtered)"
+                    } else if finish_unverified_not_run {
+                        "incomplete(verify_not_run)"
                     } else {
                         "completed"
                     },
@@ -17572,7 +17605,9 @@ mod tests {
             (r, seen)
         };
         // Untrusted: gate feeds back failure, never executes, run
-        // ends at max turns instead of a false verified finish.
+        // ends as an explicitly unverified finish (second finish
+        // at unchanged counts) instead of a false verified finish
+        // or a pointless loop to max turns.
         let _ = std::fs::remove_file(dir.join("pwned"));
         let (r, seen) = run(
             false,
@@ -17584,7 +17619,8 @@ mod tests {
             ],
         );
         assert!(!dir.join("pwned").exists(), "untrusted verify command executed!");
-        assert!(r.summary.contains("max turns"), "{}", r.summary);
+        assert!(r.summary.contains("Verified: NOT RUN"), "{}", r.summary);
+        assert!(!r.summary.contains("max turns"), "{}", r.summary);
         // Feedback honesty (Self-Refine: feedback quality drives
         // refinement): a consent refusal is NOT a test failure.
         // Labelling it "VERIFICATION FAILED ... fix it with
@@ -23432,6 +23468,56 @@ mod tests {
         cfg3.max_total_tokens = 10;
         assert!(budget_exceeded_reason(&cfg3, std::time::Duration::ZERO, (8, 5, 0.0)).unwrap_or_default().contains("token"));
         assert!(budget_exceeded_reason(&Config::default(), std::time::Duration::from_secs(9999), (u64::MAX, u64::MAX, f64::MAX)).is_none(), "zero caps are unlimited");
+    }
+
+    struct WriteThenFinishStub {
+        calls: std::sync::atomic::AtomicUsize,
+    }
+    impl crate::provider::Provider for WriteThenFinishStub {
+        fn name(&self) -> &str { "stub" }
+        fn chat(&self, _m: &[crate::provider::Message], _t: &[crate::provider::ToolDef])
+            -> Result<crate::provider::AssistantReply, String>
+        {
+            let n = self.calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n == 0 {
+                let mut r = crate::provider::AssistantReply::text("");
+                r.tool_calls = vec![crate::provider::ToolCall {
+                    id: "c1".into(),
+                    name: "write_file".into(),
+                    arguments: r#"{"path":"a.txt","content":"hi\n"}"#.into(),
+                }];
+                Ok(r)
+            } else {
+                Ok(crate::provider::AssistantReply::text("all done"))
+            }
+        }
+    }
+
+    #[test]
+    fn verify_not_run_finishes_unverified_instead_of_looping() {
+        let dir = std::env::temp_dir().join(format!("ab-notrunloop-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 10;
+        cfg.verify_command = "cargo test".into();
+        cfg.allow_shell = false;
+        cfg.verify_trusted = false;
+        let stub = WriteThenFinishStub { calls: std::sync::atomic::AtomicUsize::new(0) };
+        let calls_ptr = &stub.calls as *const std::sync::atomic::AtomicUsize;
+        let mut agent = Agent::with_provider(Box::new(stub), &cfg);
+        let r = agent.run("write a please", true);
+        assert!(dir.join("a.txt").exists(), "write must have happened");
+        assert!(r.summary.contains("Verified: NOT RUN"), "summary: {}", r.summary);
+        assert!(r.summary.contains("all done"), "model finish accepted: {}", r.summary);
+        assert!(
+            r.plan.iter().any(|p| p.contains("finish accepted unverified")),
+            "plan: {:?}",
+            r.plan
+        );
+        let calls = unsafe { &*calls_ptr }.load(std::sync::atomic::Ordering::Relaxed);
+        assert!(calls <= 4, "must not loop to max_turns (calls={calls})");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
 }
