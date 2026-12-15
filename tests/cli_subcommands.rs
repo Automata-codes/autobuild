@@ -139,6 +139,45 @@ fn parse_value_error_process_surface() {
 }
 
 #[test]
+fn flag_applicability_process_surface() {
+    // Flag-applicability guards at the process level
+    // (cycle 901): the parser fuzz models the guard texts,
+    // but exit 2 + stderr shape + empty stdout through the
+    // real binary was unpinned per guard family. Positive
+    // control: --provider with doctor is legitimate.
+    let dir = temp_workspace("flagguard");
+    for (args, want) in [
+        (
+            &["--yes", "doctor"][..],
+            "--yes only approves writes/edits for interactive and one-shot runs (drop it for subcommands)",
+        ),
+        (
+            &["--verify", "x", "init"][..],
+            "--verify only applies to interactive, one-shot, and doctor runs (drop it here)",
+        ),
+        (
+            &["--provider", "mock", "traces"][..],
+            "--provider only applies to interactive, one-shot, and doctor runs (drop it here)",
+        ),
+        (
+            &["--allow-shell", "traces"][..],
+            "--allow-shell only applies to interactive, one-shot, doctor, and mcp-serve runs (drop it here)",
+        ),
+        (&["doctor", "extra"][..], "unexpected arguments: extra"),
+    ] {
+        let (code, stdout, stderr) = run_bin(args, &dir);
+        assert_eq!(code, 2, "{args:?} stdout: {stdout} stderr: {stderr}");
+        assert!(stdout.is_empty(), "{args:?} stdout: {stdout}");
+        assert!(stderr.starts_with("autobuild:"), "{args:?} stderr: {stderr}");
+        assert!(stderr.contains(want), "{args:?} stderr: {stderr}");
+    }
+    let (code, stdout, stderr) = run_bin(&["--provider", "mock", "doctor"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("provider=mock"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn doctor_and_init_process_surface() {
     let dir = temp_workspace("docinit");
     let (code, stdout, stderr) = run_bin(&["doctor"], &dir);

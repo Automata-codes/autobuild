@@ -22236,6 +22236,37 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/901 projects.
+- Flag-applicability guards gain process-
+  level pin tests (test-only, no production
+  change): the parser fuzz models the guard
+  texts, but exit 2 plus stderr shape plus
+  empty stdout through the real binary was
+  unpinned per guard family. New subprocess
+  test pins --yes+doctor, --verify+init,
+  --provider+traces, --allow-shell+traces,
+  and doctor-with-extra-arg refusals with
+  exact substrings, plus a --provider+doctor
+  positive control (behavior verified
+  manually against the release binary first;
+  an earlier --yes+doctor positive-control
+  idea was itself guarded and corrected).
+  Result: clean — pin agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-900
+  precedent). Suites: 854 default / 897
+  http green on final rerun (one transient
+  billing_429 flake failed the first http
+  run, passed targeted and full reruns;
+  disclosed), zero warnings; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 901 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/902 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
