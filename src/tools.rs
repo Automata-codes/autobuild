@@ -1381,6 +1381,37 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn entry_owner_accessor_pins() {
+        // Direct pins (cycle 860): uid/gid/dev accessors fed
+        // the user/group filters; composed coverage existed
+        // but the u64::MAX missing-path sentinel (which must
+        // never match a real filter bound) was unpinned.
+        let dir = std::env::temp_dir().join(format!("ab-ownacc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("f.txt");
+        std::fs::write(&file, "x").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            let md = std::fs::symlink_metadata(&file).unwrap();
+            assert_eq!(entry_uid(&file), md.uid() as u64);
+            assert_eq!(entry_gid(&file), md.gid() as u64);
+            assert_eq!(entry_dev(&file), md.dev());
+            // Symlink's own ownership, not the target's.
+            let link = dir.join("link.txt");
+            std::os::unix::fs::symlink(&file, &link).unwrap();
+            let lmd = std::fs::symlink_metadata(&link).unwrap();
+            assert_eq!(entry_inum(&link), lmd.ino());
+            assert_ne!(entry_inum(&link), entry_inum(&file));
+        }
+        assert_eq!(entry_uid(&dir.join("missing")), u64::MAX);
+        assert_eq!(entry_gid(&dir.join("missing")), u64::MAX);
+        assert_eq!(entry_dev(&dir.join("missing")), u64::MAX);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn entry_metadata_accessor_pins() {
         // Direct pins (cycle 859): the unix metadata
         // accessors behind stat/list filters had only
