@@ -13548,6 +13548,21 @@
       "cost_usd": 0,
       "commit": "344beb3",
       "features": "Reasoning re-trap after /clear gains a process-level pin test (test-only, no production change; http feature only): cycles 925/926 pinned the sticky suffix appearing and clearing against a stub endpoint; a fresh silent-stop after the clear must re-request reasoning (proving the reset) and then drop it again (proving the re-trap), which was unit-pinned only. New subprocess test alternates silent-stop and recovered stub responses across two turns separated by /clear and asserts the suffix renders again. Behavior verified manually with a Python stub first (request pattern reasoning on/off/on/off). Suites green: 877 default / 923 http (incl. 1 new http-gated cli_subcommands test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 928,
+      "date": "2026-12-15",
+      "project": "Niven-numbers sum CLI nivensum.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (Niven numbers begin 1..10, 12, 18, 20, 21, 24, 27, 30, 36, 40, 42, 45, 48; sums 1 at 1, 55 at 10, 105 at 20, 1222 at 100, 90755 at 1000)",
+      "result": "fail",
+      "perf_ms": 87,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "2ffd17a",
+      "features": "Perf-line reasoning markers gain a process-level pin test (test-only, no production change; http feature only): cycles 925-927 pinned the /model sticky suffix and its reset/re-trap, but the perf line itself - the reasoning token count plus the dropped marker that bench PERF_RE parsing relies on - through a real stub-backed turn was unpinned. New subprocess test serves a silent-stop then recovered stub response to a one-shot turn and asserts both markers render. Behavior verified manually with a Python stub first (perf line carried reasoning 4990 and reasoning=dropped). Suites green: 877 default / 924 http (incl. 1 new http-gated cli_subcommands test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
