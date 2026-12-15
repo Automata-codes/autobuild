@@ -20657,6 +20657,30 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/842 projects.
+- Undo journal line appender gains direct
+  pin tests (test-only, no production
+  change): torn-tail repair and blocked
+  refusal had only composed coverage.
+  Pinned: fresh append creates the
+  journal, clean tail gains no blank line,
+  torn tail gains exactly one repair
+  newline, empty file takes just the line,
+  and a symlinked journal target stays
+  byte-identical. Result: clean — all pins
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-841 precedent).
+  Suites: 804 default / 844 http green
+  (incl. 1 new lib test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 842
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/843 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

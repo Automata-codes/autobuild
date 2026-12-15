@@ -9055,6 +9055,46 @@ mod tests {
     }
 
     #[test]
+    fn append_undo_journal_line_repair_and_block_pins() {
+        // Direct pins (cycle 842): the journal line appender
+        // (torn-tail repair + blocked refusal) had only
+        // composed coverage. A partial last line gains
+        // exactly one separator newline; a clean tail gains
+        // none; a symlinked journal path refuses writes.
+        let dir = std::env::temp_dir().join(format!("ab-jrnline-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let journal = undo_journal_path(&dir);
+
+        append_undo_journal_line(&dir, "one");
+        assert_eq!(std::fs::read_to_string(&journal).unwrap(), "one\n");
+
+        // Clean tail: no blank line inserted.
+        append_undo_journal_line(&dir, "two");
+        assert_eq!(std::fs::read_to_string(&journal).unwrap(), "one\ntwo\n");
+
+        // Torn tail: exactly one repair newline.
+        std::fs::write(&journal, "partial").unwrap();
+        append_undo_journal_line(&dir, "three");
+        assert_eq!(std::fs::read_to_string(&journal).unwrap(), "partial\nthree\n");
+
+        // Empty existing file: just the line.
+        std::fs::write(&journal, "").unwrap();
+        append_undo_journal_line(&dir, "four");
+        assert_eq!(std::fs::read_to_string(&journal).unwrap(), "four\n");
+
+        // Blocked: symlinked journal target stays untouched.
+        let target = dir.join("elsewhere.jsonl");
+        std::fs::write(&target, "keep\n").unwrap();
+        std::fs::remove_file(&journal).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&target, &journal).unwrap();
+        append_undo_journal_line(&dir, "five");
+        assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep\n");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn undo_journal_compacts_past_cap() {
         // Bounded-everything: the append-only journal must not
         // grow without bound in a long-lived workspace. Past the
