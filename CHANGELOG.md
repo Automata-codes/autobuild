@@ -20681,6 +20681,32 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/843 projects.
+- Recent-reads survivor helpers gain
+  direct pin tests (test-only, no
+  production change): detection and
+  replacement had only composed compaction
+  coverage. Pinned: detection needs the
+  system role plus the marker prefix (a
+  user message quoting the marker does not
+  count), replacement removes every prior
+  survivor however stacked, preserves all
+  other messages in order, and appends the
+  fresh block last (never stacks). Result:
+  clean — all pins agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-842
+  precedent). Suites: 805 default / 845
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 843 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/844 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

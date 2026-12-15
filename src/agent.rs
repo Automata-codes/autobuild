@@ -8999,6 +8999,45 @@ mod tests {
     }
 
     #[test]
+    fn recent_reads_survivor_helpers_pins() {
+        // Direct pins (cycle 843): survivor detection and
+        // replacement had only composed compaction coverage.
+        // Detection requires role=system AND the marker
+        // prefix; replacement drops every prior survivor
+        // (never stacks) and appends the fresh block last.
+        let survivor = |body: &str| {
+            Message::system(format!("{RECENT_READS_SURVIVOR_PREFIX} {body}"))
+        };
+        let plain = Message::system("ordinary note");
+        let user_lookalike = Message {
+            role: "user".to_string(),
+            content: format!("{RECENT_READS_SURVIVOR_PREFIX} quoted"),
+            tool_call_id: None,
+            tool_name: None,
+            tool_calls: Vec::new(),
+        };
+
+        assert!(!has_recent_reads_survivor(&[]));
+        assert!(!has_recent_reads_survivor(&[plain.clone()]));
+        assert!(!has_recent_reads_survivor(&[user_lookalike.clone()]));
+        assert!(has_recent_reads_survivor(&[plain.clone(), survivor("x")]));
+
+        let mut msgs = vec![
+            survivor("old one"),
+            plain.clone(),
+            survivor("old two"),
+            user_lookalike.clone(),
+        ];
+        replace_recent_reads_survivor(&mut msgs, "fresh block".to_string());
+        assert_eq!(msgs.len(), 3);
+        assert_eq!(msgs[0].content, "ordinary note");
+        assert_eq!(msgs[1].role, "user");
+        assert_eq!(msgs[2].role, "system");
+        assert_eq!(msgs[2].content, "fresh block");
+        assert!(has_recent_reads_survivor(&msgs) == false, "fresh block lacks marker prefix (by design)");
+    }
+
+    #[test]
     fn snapshot_for_undo_and_frame_lines_pins() {
         // Direct pins (cycle 841): snapshot capture semantics
         // had only composed undo coverage. Rules: missing
