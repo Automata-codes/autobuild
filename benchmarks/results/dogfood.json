@@ -12693,6 +12693,21 @@
       "cost_usd": 0,
       "commit": "e2600b3",
       "features": "PRODUCTION FIX: the grep tool schema in src/provider.rs was malformed JSON - an extra closing brace after context_after closed the properties object early, and the pattern_file description was missing its closing quote - so the generated MCP tools/list payload failed strict JSON parsing (verified at the process level: parse error at the grep entry). Both defects fixed; the schema now parses with all 24 grep properties. Found by the new tools_list_json structure pin test (RED before the fix: serde parse error), which also pins names, schemas, gating-suffix descriptions, and annotation classes for all eight tools. Suites green: 828 default / 870 http (incl. 1 new http-gated test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): fix lands on suite + process evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 871,
+      "date": "2026-12-12",
+      "project": "Odd-sigma counting CLI oddsigma.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (odd-sigma counts by direct divisor sums: 5 at 10, 17 at 100, 53 at 1000, matching the squares-plus-twice-squares characterization)",
+      "result": "fail",
+      "perf_ms": 66,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "51046d7",
+      "features": "Tool schema validity guard added (test-only, no production change beyond cycle 870 fix): the malformed grep schema showed raw hand-written parameter strings can rot silently. New http-gated guard parses every tool definition parameters string as strict JSON at the source and pins the top-level shape (object type, properties object, closed additionalProperties) plus greps 24-property count and the word/suppress_filename keys the cycle-870 fix restored. Suites green: 829 default / 871 http (incl. 1 new http-gated test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): guard lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

@@ -3540,6 +3540,33 @@ mod tests {
 
     #[cfg(feature = "http")]
     #[test]
+    fn tool_parameters_schemas_parse_as_json() {
+        // Schema-validity guard (cycle 871, after the cycle-870
+        // malformed grep schema broke tools/list): every
+        // tool's raw parameters string must parse as strict
+        // JSON with the expected top-level shape, so a stray
+        // brace or quote in a hand-written schema fails here
+        // instead of at MCP clients or the chat payload.
+        let defs = tool_definitions();
+        assert_eq!(defs.len(), 8);
+        for def in &defs {
+            let v: serde_json::Value =
+                serde_json::from_str(&def.parameters).unwrap_or_else(|e| {
+                    panic!("{} parameters do not parse: {e}\n{}", def.name, def.parameters)
+                });
+            assert_eq!(v["type"], "object", "{}", def.name);
+            assert!(v["properties"].is_object(), "{}", def.name);
+            assert_eq!(v["additionalProperties"], false, "{}", def.name);
+        }
+        let grep = defs.iter().find(|d| d.name == "grep").unwrap();
+        let gv: serde_json::Value = serde_json::from_str(&grep.parameters).unwrap();
+        assert_eq!(gv["properties"].as_object().unwrap().len(), 24);
+        assert!(gv["properties"].get("word").is_some());
+        assert!(gv["properties"].get("suppress_filename").is_some());
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
     fn error_body_readback_is_bounded() {
         // Error bodies are displayed capped at 500 chars, but were
         // read with into_string() (up to ureq's 10MiB limit) first:
