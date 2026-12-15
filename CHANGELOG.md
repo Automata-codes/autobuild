@@ -20197,6 +20197,34 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/826 projects.
+- MCP cursor and call-argument arms gain
+  process-level pin tests (test-only, no
+  production change): the list cursor
+  refusal and call argument extraction
+  were pinned in-process at cycles
+  692/779, but the stdio wiring through
+  the real serve binary was unpinned.
+  Pinned by spawning the binary: the list
+  method with a cursor earns the invalid-
+  params code naming the non-paginating
+  refusal, and a call with explicit path
+  arguments returns a result against the
+  spawn workspace. Result: clean — all
+  pins agreed on first run in both feature
+  sets. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-825 precedent). Suites: 790 default
+  / 827 http green (incl. 1 new process
+  test in both), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 826 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/827 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

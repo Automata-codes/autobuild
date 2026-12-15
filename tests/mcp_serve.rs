@@ -153,6 +153,28 @@ fn mcp_serve_call_and_dispatch_errors_process_surface() {
 }
 
 #[test]
+fn mcp_serve_cursor_and_call_arguments_process_surface() {
+    // Cursor and call-argument arms at the process level
+    // (cycle 826): tools/list with a cursor param earns
+    // -32602 (this server does not paginate), and tools/call
+    // with explicit arguments executes against the spawn
+    // workspace. In-process pins live at cycles 692/779;
+    // the stdio wiring for these arms was unpinned.
+    let input = concat!(
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/list\",\"params\":{\"cursor\":\"abc\"}}\n",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"tools/call\",\"params\":{\"name\":\"autobuild_list\",\"arguments\":{\"path\":\".\"}}}\n",
+    );
+    let (stdout, _stderr, ok) = run_serve(input.as_bytes(), false);
+    assert!(ok, "exit status not success");
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 2, "stdout: {stdout}");
+    assert!(lines[0].contains("\"code\":-32602"), "{}", lines[0]);
+    assert!(lines[0].contains("invalid cursor"), "{}", lines[0]);
+    assert!(lines[1].contains("\"id\":2"), "{}", lines[1]);
+    assert!(lines[1].contains("\"result\""), "{}", lines[1]);
+}
+
+#[test]
 fn mcp_serve_trace_env_adds_stderr_only() {
     let (stdout, stderr, ok) = run_serve(SESSION.as_bytes(), true);
     assert!(ok, "exit status not success");

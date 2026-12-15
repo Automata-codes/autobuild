@@ -12018,6 +12018,21 @@
       "cost_usd": 0,
       "commit": "b6935a8",
       "features": "MCP dispatch arms gain process-level pin tests (test-only, no production change): tools/call execution, unknown-method, batch-payload and unknown-tool errors were pinned in-process at cycles 692/779, but the stdio wiring through the real mcp-serve binary was unpinned for these arms (happy-path session pinned at cycle 781, parse arms at 824). Pinned by spawning the binary: a tools/call for the list tool returns a result against the spawn workspace, an unknown method earns -32601, a batch payload earns -32600, and an unknown tool earns -32602 naming the tool. Suites green: 789 default / 826 http (incl. 1 new process test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 826,
+      "date": "2026-12-12",
+      "project": "Composite counting CLI composite.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (composite numbers below 40 listed independently: 4, 6, 8, 9, 10, 12, 14, 15, 16, 18; counts 5 at 10, 74 at 100, 831 at 1000)",
+      "result": "fail",
+      "perf_ms": 67,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "8b86445",
+      "features": "MCP cursor and call-argument arms gain process-level pin tests (test-only, no production change): the tools/list cursor refusal and tools/call argument extraction were pinned in-process at cycles 692/779, but the stdio wiring through the real mcp-serve binary was unpinned. Pinned by spawning the binary: tools/list with a cursor earns -32602 naming the non-paginating refusal, and tools/call with explicit path arguments returns a result against the spawn workspace. Suites green: 790 default / 827 http (incl. 1 new process test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
