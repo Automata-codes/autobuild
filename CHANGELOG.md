@@ -20431,6 +20431,33 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/834 projects.
+- Regex-shape heuristic gains direct pin
+  tests (test-only, no production change):
+  the heuristic gating the empty-grep hint
+  had no direct tests. Pinned as a plain
+  nine-token substring scan: alternation,
+  dot-star, digit/word/space classes, word
+  boundary, escaped dot, inline-flag
+  opener and anchors count anywhere
+  including mid-string; a lone dot, star,
+  backslash, paren, question mark,
+  brackets or quantifier braces do not;
+  the empty needle is false. Result:
+  clean — all pins agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-833
+  precedent). Suites: 795 default / 835
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 834 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/835 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

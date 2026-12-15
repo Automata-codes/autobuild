@@ -1338,6 +1338,27 @@ pub fn read_line_tail_capped(
 }
 
     #[test]
+    fn looks_regex_shaped_pins() {
+        // Direct pins (cycle 834): the regex-shape heuristic
+        // gating the empty-grep hint had no direct tests.
+        // It is a plain substring scan over nine tokens:
+        // anchors count anywhere, a lone dot/star/backslash
+        // do not, and the empty needle is false.
+        for s in [
+            "a|b", "foo.*bar", "\\d+", "\\w", "\\s", "word\\b!", "a\\.b", "(?i)foo",
+            "^start", "end$", "price$", "a^b", ".*", "|",
+        ] {
+            assert!(looks_regex_shaped(s), "expected true: {s:?}");
+        }
+        for s in [
+            "", "plain", "a.b", "a*b", "\\", "\\x", "(", "?", "a+b", "[abc]", "{2}",
+        ] {
+            assert!(!looks_regex_shaped(s), "expected false: {s:?}");
+        }
+        assert!(looks_regex_shaped("foo|"));
+    }
+
+    #[test]
     fn stat_lines_counted_beyond_16mib() {
         // Uncapped line counting (cycle 579): a text file
         // larger than 16MiB still reports its exact line
