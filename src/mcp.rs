@@ -1639,6 +1639,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn top_level_raw_and_range_pins() {
+        // Direct pins (cycle 867): the raw-value extractor
+        // behind id/method/cursor extraction had no direct
+        // tests (only composed handler coverage). The range
+        // is the value's slice; raw trims trailing space
+        // only and preserves quotes/structure verbatim.
+        assert_eq!(top_level_value_range(r#"{"id":42}"#, "id"), Some((6, 8)));
+        assert_eq!(top_level_raw(r#"{"id":42}"#, "id").as_deref(), Some("42"));
+        assert_eq!(top_level_raw(r#"{"id":"abc"}"#, "id").as_deref(), Some("\"abc\""));
+        assert_eq!(top_level_raw(r#"{"id": 42 }"#, "id").as_deref(), Some("42"));
+        assert_eq!(top_level_raw(r#"{"id":null}"#, "id").as_deref(), Some("null"));
+        assert_eq!(
+            top_level_raw(r#"{"id":{"x":1}}"#, "id").as_deref(),
+            Some("{\"x\":1}")
+        );
+        assert_eq!(top_level_raw(r#"{"id":[1,2]}"#, "id").as_deref(), Some("[1,2]"));
+        assert_eq!(
+            top_level_raw(r#"{"id":"a,b{c}"}"#, "id").as_deref(),
+            Some("\"a,b{c}\"")
+        );
+        assert_eq!(
+            top_level_raw(r#"{"id":"a\"b"}"#, "id").as_deref(),
+            Some("\"a\\\"b\"")
+        );
+        assert_eq!(top_level_raw(r#"{"x":1}"#, "id"), None);
+        assert_eq!(top_level_raw(r#"{"a":{"id":42}}"#, "id"), None);
+        assert_eq!(top_level_raw("", "id"), None);
+        assert_eq!(top_level_value_range(r#"{"id":42}"#, "method"), None);
+    }
+
+    #[test]
     fn scan_value_end_pins() {
         // Direct pins (cycle 833): the value-end scanner had
         // no direct tests (only composed coverage through
