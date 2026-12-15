@@ -1109,6 +1109,83 @@ class InstanceEvalTimeoutTests(unittest.TestCase):
             self.assertIn("eval_timeout_sec", str(cm.exception), repr(v))
 
 
+class LoadInstancesEdgePinTests(unittest.TestCase):
+    """load_instances acceptance-edge pins (cycle 765
+    supplement): the refusal net (cycle 712) pins what is
+    refused; these pin what loads and how it is preserved:
+    PASS_TO_PASS is optional (absent/None/empty all load,
+    it is not in REQUIRED_INSTANCE_KEYS), unknown extra
+    keys survive into the returned data, test ids are
+    never trimmed (whitespace-padded ids are distinct
+    set members and do not overlap their trimmed forms),
+    a backslash-only instance_id is one POSIX path
+    component, and a unicode-whitespace-only problem
+    statement is refused via str.strip() semantics."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="bench-instances-edge-"))
+        self.path = self.tmp / "instances.json"
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def inst(self, **extra):
+        base = {
+            "instance_id": "demo-1",
+            "repo": "owner/name",
+            "base_commit": "0123abc",
+            "problem_statement": "fix it",
+            "test_patch": "diff",
+            "FAIL_TO_PASS": ["t1"],
+            "PASS_TO_PASS": ["t0"],
+        }
+        base.update(extra)
+        return base
+
+    def load_obj(self, obj):
+        self.path.write_text(json.dumps(obj), encoding="utf-8")
+        return run_official.load_instances(self.path)
+
+    def test_pass_to_pass_optional_forms_load(self):
+        entry = self.inst()
+        entry.pop("PASS_TO_PASS")
+        loaded = self.load_obj([entry])
+        self.assertNotIn("PASS_TO_PASS", loaded[0])
+        loaded = self.load_obj([self.inst(PASS_TO_PASS=None)])
+        self.assertIsNone(loaded[0]["PASS_TO_PASS"])
+        loaded = self.load_obj([self.inst(PASS_TO_PASS=[])])
+        self.assertEqual(loaded[0]["PASS_TO_PASS"], [])
+
+    def test_extra_keys_preserved(self):
+        loaded = self.load_obj([self.inst(bogus_extra=123,
+                                          another={"nested": True})])
+        self.assertEqual(loaded[0]["bogus_extra"], 123)
+        self.assertEqual(loaded[0]["another"], {"nested": True})
+
+    def test_ids_never_trimmed(self):
+        loaded = self.load_obj([self.inst(FAIL_TO_PASS=["t1", "t1 "],
+                                          PASS_TO_PASS=[" t1"])])
+        # "t1" and "t1 " are distinct members; " t1" in
+        # PASS_TO_PASS does not overlap either of them.
+        self.assertEqual(loaded[0]["FAIL_TO_PASS"], ["t1", "t1 "])
+        self.assertEqual(loaded[0]["PASS_TO_PASS"], [" t1"])
+
+    def test_unicode_whitespace_problem_refused(self):
+        with self.assertRaises(SystemExit) as cm:
+            self.load_obj([self.inst(problem_statement="\u00a0\u00a0")])
+        self.assertIn("non-empty", str(cm.exception))
+
+    @unittest.skipUnless(Path("a\\b").name == "a\\b",
+                         "POSIX path semantics only")
+    def test_backslash_instance_id_single_component(self):
+        loaded = self.load_obj([self.inst(instance_id="a\\b")])
+        self.assertEqual(loaded[0]["instance_id"], "a\\b")
+
+
 class LoadInstancesRefusalTests(unittest.TestCase):
     """load_instances refusal net (cycle 712): the cohort
     data file is operator-supplied and every structural rule

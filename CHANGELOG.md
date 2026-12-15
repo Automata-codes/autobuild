@@ -18252,6 +18252,37 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/765 projects.
+- load_instances acceptance edges gain
+  pin tests (benchmarks test-only, no
+  production change): the cycle-712 net
+  pins refusals exhaustively, but what
+  loads was only partly pinned -
+  PASS_TO_PASS optionality, extra-key
+  preservation and no-trim id semantics
+  decide whether valid operator data runs
+  at all and whether returned records keep
+  their fields. Pinned: PASS_TO_PASS
+  absent, None and empty all load (it is
+  not a required key); unknown extra keys
+  including nested values survive into the
+  returned data; test ids are never
+  trimmed so whitespace-padded ids are
+  distinct set members and do not overlap
+  their trimmed forms in either list; a
+  unicode-whitespace-only problem
+  statement is refused through strip()
+  semantics; a backslash-only instance_id
+  is a single POSIX path component and
+  loads (skipped dynamically off POSIX).
+  Bench suites: 316 tests OK across six
+  modules (was 311); mock oracles OK then
+  0/2. Dogfood cycle 765 recorded as FAIL
+  on infrastructure again (expired key,
+  401 before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/766 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
