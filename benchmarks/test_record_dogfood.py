@@ -25,6 +25,53 @@ record_dogfood = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(record_dogfood)
 
 
+class RecordWilsonFourCopyPinTests(unittest.TestCase):
+    """record_dogfood.wilson four-copy agreement pins
+    (cycle 764 supplement): the existing pins cross-check
+    this copy against compare.wilson over a small grid
+    only. Extended here to exact agreement with all three
+    other copies (compare, run_official, run_bench) over
+    a wide grid incl. spot z values, the published dogfood
+    headline anchor, z=0 collapse, and out-of-range
+    TypeError semantics shared by every copy."""
+
+    def _load(self, name, fname):
+        spec = importlib.util.spec_from_file_location(
+            name, Path(__file__).with_name(fname))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_four_copy_agreement(self):
+        compare = self._load("compare_dog_ref", "compare.py")
+        official = self._load("official_dog_ref", "run_official.py")
+        bench = self._load("bench_dog_ref", "run_bench.py")
+        mine = record_dogfood.wilson
+        for n in (1, 2, 5, 10, 100, 176, 763, 1000):
+            for k in range(n + 1):
+                want = compare.wilson(k, n)
+                self.assertEqual(mine(k, n), want, f"vs-compare {k}/{n}")
+                self.assertEqual(mine(k, n), official.wilson(k, n),
+                                 f"vs-official {k}/{n}")
+                self.assertEqual(mine(k, n), bench.wilson(k, n),
+                                 f"vs-bench {k}/{n}")
+        for z in (1.0, 2.576):
+            for k, n in [(0, 10), (5, 10), (58, 176), (591, 763)]:
+                self.assertEqual(mine(k, n, z), compare.wilson(k, n, z),
+                                 f"{k}/{n} z={z}")
+
+    def test_anchor_and_degenerates(self):
+        lo, hi = record_dogfood.wilson(591, 763)
+        self.assertEqual((round(lo, 4), round(hi, 4)), (0.7436, 0.8028))
+        self.assertEqual(record_dogfood.wilson(0, 763)[0], 0.0)
+        lo, hi = record_dogfood.wilson(3, 10, 0.0)
+        self.assertEqual((lo, hi), (0.3, 0.3))
+        with self.assertRaises(TypeError):
+            record_dogfood.wilson(10, 5)
+        with self.assertRaises(TypeError):
+            record_dogfood.wilson(-1, 10)
+
+
 class EscPinTests(unittest.TestCase):
     """esc() pins (cycle 763): the one-line markdown-cell
     escaper (pipe -> backslash-pipe, newline -> space, no

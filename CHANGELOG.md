@@ -18221,6 +18221,37 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/764 projects.
+- Fourth interval copy extended to
+  four-copy agreement pins (benchmarks
+  test-only, no production change): the
+  recorder's score-interval copy was
+  cross-checked only against the
+  comparison module over a small grid
+  (k up to 11, n up to 13) plus endpoint
+  inequalities; the bench-runner and
+  official-runner copies were never
+  compared against the recorder copy, so
+  drift in any of the four headline
+  intervals could desync one surface
+  silently. Pinned: exact agreement of
+  the recorder copy with all three other
+  copies over k=0..n grids for n up to
+  1000 (including the current dogfood
+  denominator 763) at default z plus spot
+  checks at z=1.0 and 2.576; the published
+  anchor at 591/763 rounds to
+  0.7436-0.8028; k=0 lower bound exactly
+  0; z=0 collapse to the point rate; out-
+  of-range counts raising TypeError in
+  this copy too. Bench suites: 311 tests
+  OK across six modules (was 309); mock
+  oracles OK then 0/2. Dogfood cycle 764
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/765 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
