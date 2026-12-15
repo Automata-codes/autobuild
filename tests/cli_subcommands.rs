@@ -6,19 +6,42 @@
 //! printing. These tests spawn the built binary and pin
 //! exit codes plus stdout/stderr shapes end to end.
 
+use std::io::Write;
 use std::process::{Command, Stdio};
 use std::time::Duration;
 
 fn run_bin(args: &[&str], cwd: &std::path::Path) -> (i32, String, String) {
+    run_bin_inner(args, cwd, None)
+}
+
+fn run_bin_stdin(
+    args: &[&str],
+    cwd: &std::path::Path,
+    input: &[u8],
+) -> (i32, String, String) {
+    run_bin_inner(args, cwd, Some(input))
+}
+
+fn run_bin_inner(
+    args: &[&str],
+    cwd: &std::path::Path,
+    input: Option<&[u8]>,
+) -> (i32, String, String) {
     let mut child = Command::new(env!("CARGO_BIN_EXE_autobuild"))
         .args(args)
         .current_dir(cwd)
-        .stdin(Stdio::null())
+        .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
         .env_remove("AUTOBUILD_API_KEY")
         .spawn()
         .expect("spawn autobuild");
+    {
+        let mut stdin = child.stdin.take().expect("stdin");
+        if let Some(bytes) = input {
+            stdin.write_all(bytes).expect("write stdin");
+        }
+    }
     let mut status = None;
     for _ in 0..500 {
         match child.try_wait().expect("try_wait") {
@@ -123,5 +146,56 @@ fn traces_process_surface() {
     assert_eq!(stdout.lines().count(), 2, "{stdout}");
     assert!(stdout.contains("hello traces"), "{stdout}");
     assert!(stdout.contains("second line"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn once_process_surface_fresh_and_seeded() {
+    // One-shot prompt at the process level (cycle 783):
+    // fresh workspace stays pristine (no session store
+    // created), the rendered turn carries the prompt and
+    // perf line, exit is 0 with empty stderr; a pre-seeded
+    // store gains the user prompt and assistant summary.
+    let dir = temp_workspace("once");
+    let (code, stdout, stderr) =
+        run_bin(&["--provider", "mock", "say hello once"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("say hello once"), "{stdout}");
+    assert!(stdout.contains("perf "), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+    assert!(
+        !dir.join(".autobuild").join("sessions").join("session.jsonl").exists(),
+        "fresh one-shot must stay pristine"
+    );
+
+    let sessions = dir.join(".autobuild").join("sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    std::fs::write(
+        sessions.join("session.jsonl"),
+        "{\"role\":\"user\",\"content\":\"earlier turn\"}\n{\"role\":\"assistant\",\"content\":\"earlier reply\"}\n",
+    )
+    .unwrap();
+    let (code, stdout, stderr) =
+        run_bin(&["--provider", "mock", "follow up prompt"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("follow up prompt"), "{stdout}");
+    let body = std::fs::read_to_string(sessions.join("session.jsonl")).unwrap();
+    assert_eq!(body.lines().count(), 4, "{body}");
+    assert!(body.contains("follow up prompt"), "{body}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn interactive_process_surface_mock_turn() {
+    // Interactive session at the process level (cycle
+    // 783): piped stdin drives one mock turn and /exit;
+    // the rendered turn (draft summary) and clean EOF
+    // exit pin the stdin-lock wiring of run_session.
+    let dir = temp_workspace("interact");
+    let (code, stdout, stderr) =
+        run_bin_stdin(&["--provider", "mock"], &dir, b"hello there\n/exit\n");
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("hello there"), "{stdout}");
+    assert!(stdout.contains("Draft plan"), "{stdout}");
     let _ = std::fs::remove_dir_all(&dir);
 }

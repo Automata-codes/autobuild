@@ -18900,6 +18900,44 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/783 projects.
+- One-shot and interactive dispatch arms
+  gain process-level pin tests (test-only,
+  no production change): the Once arm was
+  seamed and pinned in-process at cycle
+  778 and the interactive loop was pinned
+  through run_session_io at cycles
+  745-748, but the spawned-binary path
+  (flag parsing to provider selection to
+  Agent construction wiring, stdin lock
+  into run_session, pristine-workspace
+  rule at the process level) had no
+  coverage - a wiring slip there breaks
+  the primary invocation surface silently.
+  Extended tests/cli_subcommands.rs with
+  a stdin-capable runner: --provider mock
+  with a prompt exits 0 rendering prompt
+  and perf line with empty stderr and
+  creates no session store in a fresh
+  workspace; with a pre-seeded pair store
+  the turn appends user and assistant
+  entries; piped interactive stdin drives
+  one mock turn (draft summary rendered)
+  and /exit ends cleanly. Result: clean —
+  all pins agreed on first run in both
+  feature sets. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-782 precedent).
+  Suites: 768 default / 805 http green
+  (incl. the 2 new process tests in both),
+  zero warnings; release http build ok;
+  mock oracles OK then 0/2. Dogfood cycle
+  783 recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/784 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
