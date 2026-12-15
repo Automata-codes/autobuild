@@ -182,7 +182,7 @@ fn tools_list_json() -> String {
     // (approval/undo are loop concepts; see Phase 4 notes).
     let defs: Vec<_> = crate::provider::tool_definitions()
         .into_iter()
-        .filter(|d| !matches!(d.name, "update_plan" | "delete_file" | "move_file" | "web_fetch"))
+        .filter(|d| !matches!(d.name, "update_plan" | "delete_file" | "move_file" | "web_fetch" | "apply_patch"))
         .collect();
     for (i, def) in defs.iter().enumerate() {
         let (mcp_name, title) = match def.name {

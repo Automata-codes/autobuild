@@ -113,6 +113,7 @@ How to work:
 - Inspect version-control state with the git tool (status/diff/log, read-only) instead of shell git for those three.
 - Verify with run_tests (auto-detected standard test command, disclosed in its result) before run_shell-invented test commands.
 - Look up external references named by the task with web_fetch instead of guessing URLs or APIs from memory.
+- Use apply_patch for multi-hunk or multi-file diffs (validated before writing); single replacements still prefer edit_file.
 - Paths are workspace-relative. Stay inside the workspace.
 - After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested. Run the existing test file(s) most relevant to the files you changed (grep tests for the module/class names you touched) — ad-hoc snippets alone are not verification. When you write your own checks, derive expected values by an independent method (a closed-form formula, a hand-computed anchor, or a different algorithm) instead of mirroring the implementation — a checker that reuses the same logic shares its blind spots. If a relevant test fails, read its assertion, fix the code, and re-run that same test.
 - Numeric loops: when iteration ends on a computed value reaching zero or a target, snap values within a small epsilon to the target and clamp — looping on raw float residue creates phantom extra iterations (e.g. an extra zero cycle) that rounded output hides. Test the boundary case where the loop should stop immediately.
@@ -246,7 +247,7 @@ fn permission_decision(
         ));
     }
     match name {
-        "write_file" | "append_file" | "edit_file" | "delete_file" | "move_file" => {
+        "write_file" | "append_file" | "edit_file" | "delete_file" | "move_file" | "apply_patch" => {
             if run_approved
                 || cfg.allow_tools.iter().any(|t| t == name)
                 || grants.tools.iter().any(|t| t == name)
@@ -4094,6 +4095,13 @@ impl<'a> Agent<'a> {
                         snapshot_for_undo(&ws, &p, &mut turn_snapshots);
                     }
                 }
+                if call.name == "apply_patch" {
+                    if let Some(patch_text) = arg_string(&call.arguments, "patch") {
+                        for rel in tools::patch_target_paths(&patch_text) {
+                            snapshot_for_undo(&ws, &rel, &mut turn_snapshots);
+                        }
+                    }
+                }
                 let sig = format!("{}\u{0}{}", call.name, call.arguments);
                 let repeated_refusal = failed_calls.get(&sig).copied().unwrap_or(0) >= 3;
                 let mut result = if repeated_refusal {
@@ -4206,7 +4214,7 @@ impl<'a> Agent<'a> {
                     }
                     r
                 };
-                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file" || call.name == "delete_file" || call.name == "move_file")
+                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file" || call.name == "delete_file" || call.name == "move_file" || call.name == "apply_patch")
                     && !result.starts_with("ERROR")
                 {
                     mutations += 1;
@@ -4214,7 +4222,7 @@ impl<'a> Agent<'a> {
                     // counts are stale (a retry may now succeed).
                     failed_calls.clear();
                 }
-                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file" || call.name == "delete_file" || call.name == "move_file")
+                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file" || call.name == "delete_file" || call.name == "move_file" || call.name == "apply_patch")
                     && !result.starts_with("ERROR")
                     && arg_string(&call.arguments, "path")
                         .map(|p| p.trim_start_matches("./") == "NOTES.md")
@@ -4226,7 +4234,7 @@ impl<'a> Agent<'a> {
                     shell_mutations += 1;
                     failed_calls.clear();
                 }
-                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file" || call.name == "delete_file" || call.name == "move_file")
+                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file" || call.name == "delete_file" || call.name == "move_file" || call.name == "apply_patch")
                     && result.starts_with("ERROR")
                 {
                     // A failed edit (pattern/path not found) must not
@@ -4471,6 +4479,7 @@ impl<'a> Agent<'a> {
                 "git" => &["action", "path", "staged", "max"],
                 "run_tests" => &[],
                 "web_fetch" => &["url"],
+                "apply_patch" => &["patch"],
                 "delete_file" => &["path"],
                 "move_file" => &["from", "to", "overwrite"],
                 _ => &[],
@@ -5486,7 +5495,17 @@ impl<'a> Agent<'a> {
                         })
                         .map_err(|e| e.to_string())
                 }
-                                                                "web_fetch" => {
+                                                                "apply_patch" => {
+                    let patch = required_string_arg(
+                        args, "apply_patch", "patch", "patch",
+                        "{\"patch\":\"--- a/a.txt\\n+++ b/a.txt\\n@@ -1,1 +1,1 @@\\n-old\\n+new\\n\"}",
+                    )?;
+                    let summaries = tools::apply_patch(ws, &patch, approved)
+                        .map_err(|e| e.to_string())?;
+                    cache.clear();
+                    Ok(summaries.join("\n"))
+                }
+                "web_fetch" => {
                     let url = required_string_arg(
                         args, "web_fetch", "url", "url",
                         "{\"url\":\"https://example.com\"}",
@@ -24725,6 +24744,57 @@ mod tests {
         let c = perm_call("web_fetch", "{}");
         let out = agent.execute_tool(&c, true, &mut cache);
         assert!(out.starts_with("ERROR") && out.contains("url"), "out: {out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn apply_patch_tool_applies_validates_and_creates() {
+        let dir = std::env::temp_dir().join(format!("ab-patchtool-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "alpha\nbeta\ngamma\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::new(&cfg);
+        let mut cache = HashMap::new();
+        let patch = "--- a/a.txt\n+++ b/a.txt\n@@ -1,3 +1,4 @@\n alpha\n-beta\n+BETA\n+delta\n gamma\n";
+        let call = perm_call("apply_patch", &format!(r#"{{"patch":{}}}"#, {
+            let mut esc = String::new();
+            for c in patch.chars() {
+                match c {
+                    '"' => esc.push_str("\\\""),
+                    '\\' => esc.push_str("\\\\"),
+                    '\n' => esc.push_str("\\n"),
+                    other => esc.push(other),
+                }
+            }
+            format!("\"{esc}\"")
+        }));
+        // Unapproved: refused, unchanged.
+        let out = agent.execute_tool(&call, false, &mut cache);
+        assert!(out.starts_with("ERROR"), "out: {out}");
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "alpha\nbeta\ngamma\n");
+        // Approved: applied exactly.
+        let out = agent.execute_tool(&call, true, &mut cache);
+        assert!(!out.starts_with("ERROR"), "out: {out}");
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "alpha\nBETA\ndelta\ngamma\n");
+        // Context mismatch: refused, unchanged.
+        let bad_patch = "--- a/a.txt\n+++ b/a.txt\n@@ -1,1 +1,1 @@\n-absent\n+new\n";
+        let bad = perm_call("apply_patch", &format!(r#"{{"patch":{}}}"#, {
+            let mut esc = String::new();
+            for c in bad_patch.chars() {
+                match c {
+                    '"' => esc.push_str("\\\""),
+                    '\\' => esc.push_str("\\\\"),
+                    '\n' => esc.push_str("\\n"),
+                    other => esc.push(other),
+                }
+            }
+            format!("\"{esc}\"")
+        }));
+        let out = agent.execute_tool(&bad, true, &mut cache);
+        assert!(out.starts_with("ERROR"), "out: {out}");
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "alpha\nBETA\ndelta\ngamma\n");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

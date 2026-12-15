@@ -4030,6 +4030,303 @@ pub fn fetch_url(url: &str, approved: bool) -> Result<String, ToolError> {
     ))
 }
 
+/// One file section of a parsed unified diff.
+struct PatchFile {
+    old_path: Option<String>,
+    new_path: Option<String>,
+    hunks: Vec<PatchHunk>,
+}
+
+struct PatchHunk {
+    old_start: usize,
+    old_count: usize,
+    new_start: usize,
+    new_count: usize,
+    lines: Vec<PatchLine>,
+}
+
+#[derive(Clone)]
+enum PatchLine {
+    Context(String),
+    Remove(String),
+    Add(String),
+}
+
+fn strip_ab_prefix(path: &str) -> String {
+    let p = path.trim();
+    // Header lines may carry a trailing tab+timestamp.
+    let p = p.split('\t').next().unwrap_or(p).trim();
+    if let Some(rest) = p.strip_prefix("a/") {
+        rest.to_string()
+    } else if let Some(rest) = p.strip_prefix("b/") {
+        rest.to_string()
+    } else {
+        p.to_string()
+    }
+}
+
+/// Parse a unified diff into file sections. `diff --git` lines
+/// are optional; ---/+++ headers and @@ hunks are required.
+/// Refuses by name on malformed input (no partial guessing):
+/// callers validate everything before writing anything.
+fn parse_unified_diff(patch: &str) -> Result<Vec<PatchFile>, ToolError> {
+    let refuse = |why: String| ToolError::Denied(format!("patch refused: {why}"));
+    let mut files: Vec<PatchFile> = Vec::new();
+    let mut cur: Option<PatchFile> = None;
+    let mut hunk: Option<PatchHunk> = None;
+    let flush_hunk = |hunk: &mut Option<PatchHunk>, cur: &mut Option<PatchFile>| {
+        if let Some(h) = hunk.take() {
+            if let Some(f) = cur.as_mut() {
+                f.hunks.push(h);
+            }
+        }
+    };
+    for raw in patch.lines() {
+        if let Some(rest) = raw.strip_prefix("diff --git ") {
+            flush_hunk(&mut hunk, &mut cur);
+            if let Some(f) = cur.take() {
+                files.push(f);
+            }
+            // rest: a/path b/path - the ---/+++ headers that
+            // follow are authoritative; just start a section.
+            let _ = rest;
+            cur = Some(PatchFile { old_path: None, new_path: None, hunks: Vec::new() });
+            continue;
+        }
+        if let Some(rest) = raw.strip_prefix("--- ") {
+            flush_hunk(&mut hunk, &mut cur);
+            if let Some(f) = &cur {
+                if f.old_path.is_some() {
+                    files.push(cur.take().unwrap());
+                }
+            }
+            if cur.is_none() {
+                cur = Some(PatchFile { old_path: None, new_path: None, hunks: Vec::new() });
+            }
+            cur.as_mut().unwrap().old_path =
+                Some(strip_ab_prefix(rest));
+            continue;
+        }
+        if let Some(rest) = raw.strip_prefix("+++ ") {
+            if let Some(f) = cur.as_mut() {
+                f.new_path = Some(strip_ab_prefix(rest));
+            }
+            continue;
+        }
+        if raw.starts_with("@@ ") || raw.starts_with("@@-") {
+            flush_hunk(&mut hunk, &mut cur);
+            // @@ -old[,count] +new[,count] @@ [section]
+            let nums: Vec<&str> = raw.split_whitespace().collect();
+            if nums.len() < 3 || nums[0] != "@@" {
+                return Err(refuse(format!("malformed hunk header {raw:?}")));
+            }
+            let parse_range = |tok: &str| -> Result<(usize, usize), ToolError> {
+                let body = tok[1..].to_string();
+                match body.split_once(',') {
+                    Some((a, b)) => Ok((
+                        a.parse().map_err(|_| refuse(format!("bad hunk range {tok:?}")))?,
+                        b.parse().map_err(|_| refuse(format!("bad hunk range {tok:?}")))?,
+                    )),
+                    None => Ok((
+                        body.parse().map_err(|_| refuse(format!("bad hunk range {tok:?}")))?,
+                        1,
+                    )),
+                }
+            };
+            let (old_start, old_count) = parse_range(nums[1])?;
+            let (new_start, new_count) = parse_range(nums[2])?;
+            hunk = Some(PatchHunk { old_start, old_count, new_start, new_count, lines: Vec::new() });
+            continue;
+        }
+        if raw.starts_with('\\') {
+            // "\ No newline at end of file" marker: our line
+            // model joins with \n and re-adds the final newline
+            // from the original/creation case; the marker only
+            // matters when it follows the last +- line of the
+            // last hunk, which we do not special-case in v1
+            // (results always end with a newline - disclosed
+            // in the tool description).
+            continue;
+        }
+        match hunk.as_mut() {
+            Some(h) => {
+                if let Some(rest) = raw.strip_prefix('-') {
+                    h.lines.push(PatchLine::Remove(rest.to_string()));
+                } else if let Some(rest) = raw.strip_prefix('+') {
+                    h.lines.push(PatchLine::Add(rest.to_string()));
+                } else if let Some(rest) = raw.strip_prefix(' ') {
+                    h.lines.push(PatchLine::Context(rest.to_string()));
+                } else if raw.is_empty() {
+                    h.lines.push(PatchLine::Context(String::new()));
+                } else {
+                    return Err(refuse(format!(
+                        "hunk line must start with ' ', '-', '+': {raw:?}"
+                    )));
+                }
+            }
+            None => {
+                if raw.trim().is_empty() {
+                    continue;
+                }
+                return Err(refuse(format!(
+                    "line outside any hunk: {raw:?} (expected a unified diff with ---/+++ headers and @@ hunks)"
+                )));
+            }
+        }
+    }
+    flush_hunk(&mut hunk, &mut cur);
+    if let Some(f) = cur.take() {
+        files.push(f);
+    }
+    if files.is_empty() {
+        return Err(refuse(
+            "no file sections found (expected ---/+++ headers and @@ hunks)".into(),
+        ));
+    }
+    for f in &files {
+        if f.old_path.is_none() || f.new_path.is_none() {
+            return Err(refuse("file section missing --- or +++ header".into()));
+        }
+        if f.hunks.is_empty() {
+            return Err(refuse(format!(
+                "file section {} has no hunks",
+                f.new_path.clone().unwrap_or_default()
+            )));
+        }
+        for h in &f.hunks {
+            let oc = h.lines.iter().filter(|l| matches!(l, PatchLine::Context(_) | PatchLine::Remove(_))).count();
+            let nc = h.lines.iter().filter(|l| matches!(l, PatchLine::Context(_) | PatchLine::Add(_))).count();
+            if oc != h.old_count || nc != h.new_count {
+                return Err(refuse(format!(
+                    "hunk header counts (-{},{} +{},{}) do not match hunk body ({oc} old / {nc} new lines) for {}",
+                    h.old_start, h.old_count, h.new_start, h.new_count,
+                    f.new_path.clone().unwrap_or_default()
+                )));
+            }
+        }
+    }
+    Ok(files)
+}
+
+/// Workspace-relative target paths a patch writes (new side,
+/// creations included), for undo snapshots. Best-effort parse:
+/// returns paths even if full validation would later refuse.
+pub fn patch_target_paths(patch: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    for line in patch.lines() {
+        if let Some(rest) = line.strip_prefix("+++ ") {
+            let p = strip_ab_prefix(rest);
+            if p != "/dev/null" && !p.is_empty() && !out.contains(&p) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+/// Apply a unified diff to workspace files: validate every
+/// hunk against the current content first (all-or-nothing per
+/// file), then write through the approval-gated write_file so
+/// the jail/no-op/atomic rules apply uniformly. Creations
+/// (--- /dev/null) are supported; deletions (+++ /dev/null)
+/// and renames (old != new) refuse by name - use delete_file /
+/// move_file for those. Result files always end with a
+/// newline (the "\ No newline" marker is not honored in v1).
+pub fn apply_patch(
+    workspace: &Path,
+    patch: &str,
+    approved: bool,
+) -> Result<Vec<String>, ToolError> {
+    let files = parse_unified_diff(patch)?;
+    // Phase 1: compute every file's new content (validates).
+    let mut planned: Vec<(String, String)> = Vec::new();
+    for f in &files {
+        let old_path = f.old_path.clone().unwrap();
+        let new_path = f.new_path.clone().unwrap();
+        if new_path == "/dev/null" {
+            return Err(ToolError::Denied(format!(
+                "patch refused: {old_path} is deleted by this patch (use delete_file for deletions)"
+            )));
+        }
+        let creation = old_path == "/dev/null";
+        if !creation && old_path != new_path {
+            return Err(ToolError::Denied(format!(
+                "patch refused: rename {old_path} -> {new_path} is not supported (use move_file)"
+            )));
+        }
+        let target_rel = if creation { &new_path } else { &old_path };
+        let resolved = resolve_inside(workspace, target_rel)?;
+        let (orig_text, orig_exists) = if creation {
+            if std::fs::symlink_metadata(&resolved).is_ok() {
+                return Err(ToolError::Denied(format!(
+                    "patch refused: creation target {target_rel} already exists"
+                )));
+            }
+            (String::new(), false)
+        } else {
+            let bytes = std::fs::read(&resolved).map_err(|e| {
+                ToolError::Denied(format!("patch refused: cannot read {target_rel} ({e})"))
+            })?;
+            (String::from_utf8_lossy(&bytes).into_owned(), true)
+        };
+        let _ = orig_exists;
+        let mut work: Vec<String> =
+            orig_text.lines().map(|l| l.to_string()).collect();
+        let mut delta: isize = 0;
+        for h in &f.hunks {
+            if h.old_count == 0 && !creation {
+                // Pure insertion after old_start (0 = file start).
+            }
+            let start = if creation {
+                0usize
+            } else {
+                let base = h.old_start.saturating_sub(1);
+                (base as isize + delta).max(0) as usize
+            };
+            if start > work.len() {
+                return Err(ToolError::Denied(format!(
+                    "patch refused: hunk for {target_rel} starts past end of file"
+                )));
+            }
+            let mut replacement: Vec<String> = Vec::new();
+            let mut idx = start;
+            for line in &h.lines {
+                match line {
+                    PatchLine::Context(text) | PatchLine::Remove(text) => {
+                        if idx >= work.len() || &work[idx] != text {
+                            return Err(ToolError::Denied(format!(
+                                "patch refused: context mismatch in {target_rel} at line {}: expected {text:?}, found {:?}",
+                                idx + 1,
+                                work.get(idx)
+                            )));
+                        }
+                        if matches!(line, PatchLine::Context(_)) {
+                            replacement.push(text.clone());
+                        }
+                        idx += 1;
+                    }
+                    PatchLine::Add(text) => replacement.push(text.clone()),
+                }
+            }
+            let removed = h.old_count;
+            work.splice(start..start + removed, replacement);
+            delta += h.new_count as isize - h.old_count as isize;
+        }
+        let mut new_text = work.join("\n");
+        if !new_text.is_empty() {
+            new_text.push('\n');
+        }
+        planned.push((target_rel.to_string(), new_text));
+    }
+    // Phase 2: write (approval gate lives in write_file).
+    let mut summaries = Vec::new();
+    for (rel, content) in &planned {
+        let p = write_file(workspace, rel, content, approved, false)?;
+        summaries.push(format!("patched {} ({} bytes)", p.display(), content.len()));
+    }
+    Ok(summaries)
+}
+
 /// Detected standard test command for a workspace, by project
 /// marker files in fixed priority order. Detection only reads
 /// file existence (plus a bounded peek at package.json for a

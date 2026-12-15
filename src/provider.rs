@@ -254,6 +254,11 @@ pub fn tool_definitions() -> Vec<ToolDef> {
             parameters: r#"{"type":"object","properties":{"url":{"type":"string","description":"Absolute http:// or https:// URL to fetch"}},"required":["url"],"additionalProperties":false}"#,
         },
         ToolDef {
+            name: "apply_patch",
+            description: "Apply a unified diff (--- a/path +++ b/path with @@ hunks) to workspace files. Approval required, like writes; every hunk is validated against current content before anything is written (all-or-nothing per file), context mismatch refuses listing the line. Creations (--- /dev/null) supported; deletions and renames refused (use delete_file/move_file). Result files always end with a newline. Prefer edit_file for single replacements; use apply_patch for multi-hunk/multi-file changes. Target paths are undo-snapshotted.",
+            parameters: r#"{"type":"object","properties":{"patch":{"type":"string","description":"The full unified diff text"}},"required":["patch"],"additionalProperties":false}"#,
+        },
+        ToolDef {
             name: "delete_file",
             description: "Delete a regular file in the workspace (approval required; directories are refused - use run_shell for those). The deletion is undoable from the last turn's before-image (files up to 1MiB) via /undo. Prefer this over shell rm so the approval gate and undo journal apply.",
             parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path of the file to delete"}},"required":["path"],"additionalProperties":false}"#,
@@ -4511,7 +4516,7 @@ mod tests {
         // brace or quote in a hand-written schema fails here
         // instead of at MCP clients or the chat payload.
         let defs = tool_definitions();
-        assert_eq!(defs.len(), 14);
+        assert_eq!(defs.len(), 15);
         for def in &defs {
             let v: serde_json::Value =
                 serde_json::from_str(&def.parameters).unwrap_or_else(|e| {
