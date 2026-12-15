@@ -2877,6 +2877,37 @@ class RunOfficialSubprocessPinTests(unittest.TestCase):
                 self.assertEqual(proc.stdout, "")
                 self.assertFalse(out.exists())
 
+    def test_instance_validation_refusals_subprocess(self):
+        # Instance-record validation refusals (cycle 967):
+        # missing required keys, non-object entries, and
+        # duplicate instance_ids refuse by name at exit 1
+        # before any instance work, writing no output.
+        # Verified manually first in a temp dir.
+        import tempfile
+
+        rec = {"instance_id": "x-1", "repo": "owner/name",
+               "base_commit": "abcdef1", "patch": "p", "test_patch": "t",
+               "problem_statement": "prob", "FAIL_TO_PASS": ["t1"],
+               "PASS_TO_PASS": [], "version": "1"}
+        missing_repo = {"instance_id": "x-1"}
+        cases = [
+            ([missing_repo], "instance 0 missing 'repo'"),
+            ([42], "instance 0 is not a JSON object"),
+            ([rec, dict(rec)], "duplicate instance_id 'x-1' at index 1"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, (records, want) in enumerate(cases):
+                data = Path(tmp) / f"data{i}.json"
+                data.write_text(json.dumps(records), encoding="utf-8")
+                out = Path(tmp) / f"out{i}.json"
+                proc = self.run_script(
+                    "--data", str(data), "--out", str(out))
+                self.assertEqual(
+                    proc.returncode, 1, (records, proc.stdout, proc.stderr))
+                self.assertIn(want, proc.stderr)
+                self.assertEqual(proc.stdout, "")
+                self.assertFalse(out.exists())
+
     def test_invalid_agent_choice_exit2(self):
         proc = self.run_script("--agent", "bogus")
         self.assertEqual(proc.returncode, 2, (proc.stdout, proc.stderr))
