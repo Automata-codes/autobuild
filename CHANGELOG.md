@@ -22823,6 +22823,33 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/922 projects.
+- TERM=dumb pty suppression gains
+  process-level pin tests (test-only, no
+  production change): the color matrix
+  branch (dumb disables, missing TERM
+  still colors on a tty) was unit-pinned,
+  but through the assembled binary under
+  a pty allocation it was unpinned. New
+  subprocess test drives the binary under
+  script(1) pty with TERM=dumb (no
+  truecolor SGR emitted) and with TERM
+  unset (truecolor emitted), verified
+  manually first. Result: clean — pin
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-921 precedent).
+  Suites: 875 default / 918 http green
+  (incl. 1 new cli_subcommands test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 922 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/923 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
