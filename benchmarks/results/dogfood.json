@@ -10893,6 +10893,21 @@
       "cost_usd": 0,
       "commit": "f6edc98",
       "features": "Config env mapping and set() clamps gain pin tests (test-only, no production change): parse_kv and merge trust were netted at cycle 653 and trust-flag presence at the env layer hand-tested; the full nine-variable env mapping, blank-value semantics, numeric clamps and bool spellings at the set() layer were unpinned. Pinned: all nine AUTOBUILD_* vars map to their fields (model/provider/endpoint/max_turns/auto_approve/allow_shell/verify_command/lessons_file/shell_timeout); blank identity values keep current fields while blank verify/lessons store empty (off) yet presence still flips their trust flags; max_turns clamps 1..=200 and shell_timeout 1..=600 with unparseable keeping current; boolean spellings accept only 1/true/yes/on trimmed case-insensitively (2/enabled/empty disable); keys canonicalize trim+lowercase so Model and MAX_TURNS work; unknown keys stored inertly; identity values trimmed. Suites green: 746 default / 783 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 751,
+      "date": "2026-12-12",
+      "project": "Harshad number counting CLI harshad.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (H(20)=13, H(100)=33, H(1000)=213)",
+      "result": "fail",
+      "perf_ms": 173,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "085bcf3",
+      "features": "Config load trust-order composition gains pin tests over a behavior-identical testable seam (test-only plus a pure extraction, no behavioral change): merge_file trust guards and env mapping were pinned at cycles 653/750, but the three-layer composition in Config::load (home trusted, workspace untrusted, env trusted last) had no end-to-end pin. load() now delegates to load_from(home, workspace, env-getter) with identical order and the dead apply_env wrapper removed. Pinned over real temp files: home grants apply (allow_shell, endpoint, max_turns 11); workspace explicit allow_shell=false withholds over the home grant while its auto_approve=true grant and endpoint redirect are refused, its model/max_turns/verify/lessons values apply untrusted (trust flags false); env wins last for model and verify and promotes verify_trusted while lessons stays untrusted when env leaves it alone; missing home skips cleanly to defaults plus workspace layer. Two compile fixes in the extraction (Path qualification, borrow at the load() call site). Suites green: 747 default / 784 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

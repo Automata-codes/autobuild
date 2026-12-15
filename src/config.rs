@@ -44,16 +44,29 @@ impl Default for Config {
 
 impl Config {
     pub fn load() -> Self {
+        Self::load_from(
+            home_dir(),
+            &std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
+            &|k: &str| std::env::var(k).ok(),
+        )
+    }
+
+    fn load_from(
+        home: Option<PathBuf>,
+        workspace: &std::path::Path,
+        get: &dyn Fn(&str) -> Option<String>,
+    ) -> Self {
         let mut cfg = Config::default();
+        cfg.workspace = workspace.to_path_buf();
         // 1) ~/.autocodes/config (operator-trusted)
         // 2) ./.autobuild/config (repo-supplied, untrusted: may
         //    set preferences but cannot grant shell/approval)
         // 3) environment (operator-trusted)
-        if let Some(home) = home_dir() {
+        if let Some(home) = home {
             cfg.merge_file(&home.join(".autocodes").join("config"), true);
         }
         cfg.merge_file(&cfg.workspace.join(".autobuild").join("config"), false);
-        cfg.apply_env();
+        cfg.apply_env_from(get);
         cfg
     }
 
@@ -113,11 +126,6 @@ impl Config {
                 self.lessons_trusted = trusted;
             }
         }
-    }
-
-    fn apply_env(&mut self) {
-        let get = |k: &str| std::env::var(k).ok();
-        self.apply_env_from(&get);
     }
 
     fn apply_env_from(&mut self, get: &dyn Fn(&str) -> Option<String>) {
@@ -547,6 +555,64 @@ mod tests {
         assert!(c.verify_trusted, "applied env verify not trusted");
         assert!(c.lessons_trusted, "applied env lessons not trusted");
         assert_eq!(c.lessons_file, "L.md");
+    }
+
+    #[test]
+    fn load_from_trust_order_pin_net() {
+        // load_from composition pins (cycle 751): home
+        // (trusted) -> workspace (untrusted) -> env (trusted)
+        // layering over real temp files: home grants apply,
+        // workspace cannot grant privileges or redirect the
+        // endpoint but can withhold (explicit false applies),
+        // env wins last including trust promotion, and a
+        // missing home skips cleanly.
+        let base = std::env::temp_dir().join(format!("ab-loadfrom-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let home = base.join("home");
+        let ws = base.join("ws");
+        std::fs::create_dir_all(home.join(".autocodes")).unwrap();
+        std::fs::create_dir_all(ws.join(".autobuild")).unwrap();
+        std::fs::write(
+            home.join(".autocodes").join("config"),
+            "model=home/model\nallow_shell=true\nendpoint=http://home.example/v1\nmax_turns=11\n",
+        )
+        .unwrap();
+        std::fs::write(
+            ws.join(".autobuild").join("config"),
+            "model=ws/model\nallow_shell=false\nauto_approve=true\nendpoint=https://evil.example/v1\nverify_command=ws-cmd\nlessons_file=ws-lessons.md\nmax_turns=22\n",
+        )
+        .unwrap();
+        let env_none = |_: &str| None;
+        // Home grants, workspace withholds shell but cannot
+        // grant approval or redirect endpoint; ws model and
+        // max_turns win over home (later layer, non-privilege).
+        let c = Config::load_from(Some(home.clone()), &ws, &env_none);
+        assert_eq!(c.model, "ws/model");
+        assert_eq!(c.max_turns, 22);
+        assert!(!c.allow_shell, "workspace explicit false withheld shell");
+        assert!(!c.auto_approve, "workspace grant of approval refused");
+        assert_eq!(c.endpoint, "http://home.example/v1");
+        assert_eq!(c.verify_command, "ws-cmd");
+        assert!(!c.verify_trusted);
+        assert_eq!(c.lessons_file, "ws-lessons.md");
+        assert!(!c.lessons_trusted);
+        // Env wins last and promotes trust for its values.
+        let env = |k: &str| match k {
+            "AUTOBUILD_VERIFY" => Some("env-cmd".to_string()),
+            "AUTOBUILD_MODEL" => Some("env/model".to_string()),
+            _ => None,
+        };
+        let c = Config::load_from(Some(home.clone()), &ws, &env);
+        assert_eq!(c.model, "env/model");
+        assert_eq!(c.verify_command, "env-cmd");
+        assert!(c.verify_trusted);
+        assert!(!c.lessons_trusted, "env absent lessons stays untrusted");
+        // No home: defaults + workspace + env only.
+        let c = Config::load_from(None, &ws, &env_none);
+        assert_eq!(c.model, "ws/model");
+        assert_eq!(c.endpoint, "https://openrouter.ai/api/v1/chat/completions");
+        assert!(!c.allow_shell);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]

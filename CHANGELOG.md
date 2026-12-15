@@ -17742,6 +17742,44 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/751 projects.
+- Config load trust-order composition
+  gains pin tests over a behavior-
+  identical testable seam (test-only
+  plus a pure extraction, no behavioral
+  change): merge_file trust guards and
+  env mapping were pinned at cycles 653/
+  750, but the three-layer composition
+  in Config::load (home trusted,
+  workspace untrusted, env trusted last)
+  had no end-to-end pin. load() now
+  delegates to load_from(home, workspace,
+  env-getter) with identical order and
+  the now-dead apply_env wrapper removed.
+  Pinned over real temp files: home
+  grants apply; workspace explicit
+  allow_shell=false withholds over the
+  home grant while its auto_approve grant
+  and endpoint redirect are refused, and
+  its model/max_turns/verify/lessons
+  values apply untrusted; env wins last
+  and promotes verify trust while lessons
+  stays untrusted when env leaves it
+  alone; missing home skips cleanly. Two
+  compile fixes in the extraction (Path
+  qualification, borrow at the call site).
+  Result: clean — all pins agreed. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-750 precedent). Suites: 747
+  default / 784 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 751 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/752 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
