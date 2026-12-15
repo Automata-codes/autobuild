@@ -688,6 +688,71 @@ class MockRunSubprocessPinTests(unittest.TestCase):
         self.assertIn("cannot read results file", proc.stderr)
 
 
+    def test_regrade_pass_flip_and_out_subprocess(self):
+        # Regrade pass-flip (cycle 960): fixing the retained
+        # workspace then regrading reports pass (was False);
+        # without --regrade-out the stored record is left
+        # untouched (report-only), with it only graded rows
+        # are written to the new file. Verified manually
+        # first (stdout pass (was False); file pass unchanged
+        # without --regrade-out).
+        import subprocess
+        import tempfile
+
+        tmp = Path(tempfile.mkdtemp(prefix="runbench-regrade3-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bench, binary = self._layout(tmp)
+        out = tmp / "out.json"
+        env = dict(os.environ)
+        env["AUTOBUILD_BENCH_KEEP_WORKSPACE"] = "1"
+        base = [
+            sys.executable, str(bench / "run_bench.py"),
+            "--provider", "mock",
+            "--binary", str(binary),
+        ]
+        proc = subprocess.run(
+            base + ["--tasks", "fix-average", "--out", str(out)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+            env=env,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        data = json.loads(out.read_text(encoding="utf-8"))
+        workspace = Path(data["results"][0]["workspace"])
+        self.addCleanup(shutil.rmtree, workspace, ignore_errors=True)
+        (workspace / "stats.py").write_text(
+            "def average(xs):\n"
+            "    if len(xs) == 0:\n"
+            "        raise ValueError('empty list')\n"
+            "    return sum(xs) / len(xs)\n",
+            encoding="utf-8")
+
+        proc = subprocess.run(
+            base + ["--regrade", str(out)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+            env=env,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        self.assertIn("fix-average: pass (was False)", proc.stdout)
+        self.assertIn("regraded 1 record(s): 1 pass, 0 fail, 0 skipped",
+                      proc.stdout)
+        stored = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual(stored["results"][0]["pass"], False)
+
+        regraded_out = tmp / "regraded.json"
+        proc = subprocess.run(
+            base + ["--regrade", str(out),
+                    "--regrade-out", str(regraded_out)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+            env=env,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        rows = json.loads(
+            regraded_out.read_text(encoding="utf-8"))["results"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(rows[0]["pass"], True)
+        self.assertEqual(rows[0]["regraded"], True)
+
+
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
     (cycle 769): run_bench.parse_perf and

@@ -24010,6 +24010,36 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/960 projects.
+- Regrade pass-flip gains a process-level
+  pin test (test-only, no production
+  change): cycle 959 pinned regrade re-
+  checking a retained workspace to the same
+  failure; fixing the retained starter
+  code then regrading flips the verdict
+  (pass (was False), summary counts it
+  passed) - and regrade is report-only by
+  default (the stored record is left
+  untouched), persisting graded rows only
+  with --regrade-out. New subprocess test
+  pins both shapes through the real
+  interpreter in a copied layout, probed
+  manually first (stdout reported the flip
+  while the stored pass stayed False
+  without --regrade-out). Result: clean —
+  pin agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-959
+  precedent). Suites: bench 394 tests
+  green across six modules (incl. 1 new
+  regrade-flip subprocess test); mock
+  oracles OK then 0/2. Dogfood cycle 960
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/961 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
