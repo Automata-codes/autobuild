@@ -19197,6 +19197,39 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/793 projects.
+- Per-instance exception isolation gains
+  pin tests (benchmarks test-only, no
+  production change): the official
+  runner's run_one wrapper catches
+  unexpected run_instance exceptions and
+  records an infra_fail with stage
+  exception and a key-redacted 1500-char-
+  truncated tail so the cohort continues -
+  the summary writes only at the end, so
+  an uncaught exception would lose every
+  record collected so far. This isolation
+  wrapper and its exact record shape were
+  unpinned while sibling main paths were
+  pinned at cycles 722/791/792. Pinned: a
+  raising instance records status
+  infra_fail with stage exception, trial
+  and agent carried through, infra_fail
+  summary count 1, the healthy instance
+  still resolves, the long exception tail
+  is exactly its last 1500 chars, a short
+  exception tail shows the env key replaced
+  by the redaction marker (proving
+  redaction, not truncation, sanitizes),
+  and strict mode exits 1 on the resulting
+  unresolved cohort. Bench suites: 353
+  tests OK across six modules (was 352);
+  mock oracles OK then 0/2. Dogfood cycle
+  793 recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/794 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

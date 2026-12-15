@@ -1786,6 +1786,76 @@ class OfficialMainGuardTests(unittest.TestCase):
              "--binary", str(self.binary), "--out", str(self.out),
              "--work-root", str(blocker / "work")])
 
+    def test_run_one_exception_isolates_and_redacts(self):
+        # Per-instance isolation pins (cycle 793): an
+        # unexpected run_instance exception must record an
+        # infra_fail (stage=exception) record with the
+        # key-redacted, 1500-char-truncated tail and let
+        # the cohort continue - the summary writes only at
+        # the end, so an uncaught exception would lose
+        # every record collected so far.
+        import contextlib
+        import io
+
+        def fake(inst, args):
+            if inst["instance_id"] == "demo-a":
+                raise RuntimeError("boom test-key " + "x" * 2000)
+            return {
+                "instance_id": inst["instance_id"],
+                "agent": args.agent, "trial": args.trial,
+                "status": "resolved", "resolved": True,
+                "agent_seconds": 0.0, "tool_calls": 1,
+                "prompt_tokens": 1, "completion_tokens": 1,
+                "cost_usd": 0.0,
+            }
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = self.run_main(self.argv(), fake=fake)
+        self.assertEqual(rc, 0)
+        doc = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(doc["instances"], 2)
+        self.assertEqual(doc["infra_fail"], 1)
+        self.assertEqual(doc["resolved"], 1)
+        recs = {r["instance_id"]: r for r in doc["records"]}
+        bad = recs["demo-a"]
+        self.assertEqual(bad["status"], "infra_fail")
+        self.assertEqual(bad["stage"], "exception")
+        self.assertEqual(bad["trial"], 1)
+        self.assertEqual(bad["agent"], "autobuild")
+        # Tail is the exception text, key-redacted and
+        # truncated to its last 1500 chars.
+        self.assertEqual(len(bad["tail"]), 1500)
+        self.assertEqual(bad["tail"], "x" * 1500)
+        self.assertNotIn("test-key", bad["tail"])
+        self.assertEqual(recs["demo-b"]["status"], "resolved")
+
+        # Short exception: redaction (not truncation) is
+        # what keeps the key out of the tail.
+        def fake_short(inst, args):
+            if inst["instance_id"] == "demo-a":
+                raise RuntimeError("short test-key leak")
+            return {
+                "instance_id": inst["instance_id"],
+                "agent": args.agent, "trial": args.trial,
+                "status": "resolved", "resolved": True,
+                "agent_seconds": 0.0, "tool_calls": 1,
+                "prompt_tokens": 1, "completion_tokens": 1,
+                "cost_usd": 0.0,
+            }
+
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = self.run_main(self.argv(), fake=fake_short)
+        self.assertEqual(rc, 0)
+        doc = json.loads(self.out.read_text(encoding="utf-8"))
+        bad = {r["instance_id"]: r for r in doc["records"]}["demo-a"]
+        self.assertEqual(bad["tail"], "RuntimeError: short *** leak")
+
+        # Strict mode: an infra_fail record is unresolved,
+        # so the cohort exits 1.
+        with contextlib.redirect_stdout(io.StringIO()):
+            rc = self.run_main(self.argv("--strict"), fake=fake)
+        self.assertEqual(rc, 1)
+
     def test_summary_totals_rounding_and_exclusions(self):
         # Summary totals pins (cycle 792 supplement): the
         # happy-path test asserts total_tokens on uniform
