@@ -5514,103 +5514,104 @@ pub fn salient_tokens(prompt: &str) -> Vec<String> {
 /// specificity of the tokens they contain (longer / snake_case /
 /// dotted identifiers weigh more), de-duplicated, and the best
 /// lines win the 3,000-char budget.
+fn token_occurrences(line: &str, tok: &str) -> usize {
+    if tok.is_empty() {
+        return 0;
+    }
+    // Case-independent matching (FTS5 default): prompt
+    // `oauth2` must find `OAuth2Login`. This is retrieval
+    // prefetch only - the grep tool stays case-sensitive.
+    let line_l = line.to_lowercase();
+    let tok_l = tok.to_lowercase();
+    let line = line_l.as_str();
+    let tok = tok_l.as_str();
+    let is_ident = |c: char| c.is_alphanumeric() || c == '_';
+    let mut count = 0usize;
+    let mut from = 0usize;
+    while let Some(rel) = line[from..].find(tok) {
+        let start = from + rel;
+        let end = start + tok.len();
+        let before_ok = start == 0
+            || !line[..start].chars().last().map(is_ident).unwrap_or(false);
+        let after_ok = end == line.len()
+            || !line[end..].chars().next().map(is_ident).unwrap_or(false);
+        if before_ok && after_ok {
+            count += 1;
+        }
+        from = start + line[start..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+    }
+    count
+}
+fn token_matches(line: &str, tok: &str) -> bool {
+    token_occurrences(line, tok) > 0
+}
+fn token_weight(tok: &str) -> usize {
+    tok.chars().count()
+        + if tok.contains('_') { 4 } else { 0 }
+        + if tok.contains('.') { 4 } else { 0 }
+}
+// Definition lines (`def tok`, `class tok`, `fn tok`, `tok =`,
+// `tok:`) outrank mere mentions: for code search the definition
+// is usually the line the agent actually needs.
+fn definition_bonus(line: &str, tok: &str) -> usize {
+    // Case-insensitive like token_occurrences (cycle 527):
+    // `def OAuth2Login` earns the bonus for prompt `oauth2`
+    // suffix patterns still require token boundaries below.
+    let line_owned = line.to_lowercase();
+    let line = line_owned.as_str();
+    let tok_owned = tok.to_lowercase();
+    let tok = tok_owned.as_str();
+    // Boundary-aware matching: bare substring patterns
+    // false-positive across identifiers ("def tokenizer"
+    // for tok `token`, "thread:" for tok `read`). Keyword
+    // patterns need a non-identifier char right after the
+    // token; assignment patterns need one right before it.
+    let is_ident = |c: char| c.is_alphanumeric() || c == '_';
+    let bounded_after = |pat: &str| -> bool {
+        let mut from = 0;
+        while let Some(rel) = line[from..].find(pat) {
+            let end = from + rel + pat.len();
+            if end == line.len()
+                || !line[end..].chars().next().map(is_ident).unwrap_or(false)
+            {
+                return true;
+            }
+            let mstart = from + rel;
+            from = mstart
+                + line[mstart..]
+                    .chars()
+                    .next()
+                    .map(|c| c.len_utf8())
+                    .unwrap_or(1);
+        }
+        false
+    };
+    let bounded_before = |pat: &str| -> bool {
+        let mut from = 0;
+        while let Some(rel) = line[from..].find(pat) {
+            let start = from + rel;
+            if start == 0
+                || !line[..start].chars().last().map(is_ident).unwrap_or(false)
+            {
+                return true;
+            }
+            from = start + line[start..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+        }
+        false
+    };
+    let hit = bounded_after(&format!("def {tok}"))
+        || bounded_after(&format!("class {tok}"))
+        || bounded_after(&format!("fn {tok}"))
+        || bounded_before(&format!("{tok} ="))
+        || bounded_before(&format!("{tok}:"));
+    if hit { 20 } else { 0 }
+}
+
 fn relevant_context(ws: &Path, prompt: &str) -> String {
     // Term-bounded occurrence: `parser` inside `reparser` or
     // `target_token` inside `target_token_extra` is a different
     // identifier and must not consume candidate budget. Dots are
     // boundaries here (mod.parser, parser.py still match).
-    fn token_occurrences(line: &str, tok: &str) -> usize {
-        if tok.is_empty() {
-            return 0;
-        }
-        // Case-independent matching (FTS5 default): prompt
-        // `oauth2` must find `OAuth2Login`. This is retrieval
-        // prefetch only - the grep tool stays case-sensitive.
-        let line_l = line.to_lowercase();
-        let tok_l = tok.to_lowercase();
-        let line = line_l.as_str();
-        let tok = tok_l.as_str();
-        let is_ident = |c: char| c.is_alphanumeric() || c == '_';
-        let mut count = 0usize;
-        let mut from = 0usize;
-        while let Some(rel) = line[from..].find(tok) {
-            let start = from + rel;
-            let end = start + tok.len();
-            let before_ok = start == 0
-                || !line[..start].chars().last().map(is_ident).unwrap_or(false);
-            let after_ok = end == line.len()
-                || !line[end..].chars().next().map(is_ident).unwrap_or(false);
-            if before_ok && after_ok {
-                count += 1;
-            }
-            from = start + line[start..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
-        }
-        count
-    }
-    fn token_matches(line: &str, tok: &str) -> bool {
-        token_occurrences(line, tok) > 0
-    }
-    fn weight(tok: &str) -> usize {
-        tok.chars().count()
-            + if tok.contains('_') { 4 } else { 0 }
-            + if tok.contains('.') { 4 } else { 0 }
-    }
-    // Definition lines (`def tok`, `class tok`, `fn tok`, `tok =`,
-    // `tok:`) outrank mere mentions: for code search the definition
-    // is usually the line the agent actually needs.
-    fn definition_bonus(line: &str, tok: &str) -> usize {
-        // Case-insensitive like token_occurrences (cycle 527):
-        // `def OAuth2Login` earns the bonus for prompt `oauth2`
-        // suffix patterns still require token boundaries below.
-        let line_owned = line.to_lowercase();
-        let line = line_owned.as_str();
-        let tok_owned = tok.to_lowercase();
-        let tok = tok_owned.as_str();
-        // Boundary-aware matching: bare substring patterns
-        // false-positive across identifiers ("def tokenizer"
-        // for tok `token`, "thread:" for tok `read`). Keyword
-        // patterns need a non-identifier char right after the
-        // token; assignment patterns need one right before it.
-        let is_ident = |c: char| c.is_alphanumeric() || c == '_';
-        let bounded_after = |pat: &str| -> bool {
-            let mut from = 0;
-            while let Some(rel) = line[from..].find(pat) {
-                let end = from + rel + pat.len();
-                if end == line.len()
-                    || !line[end..].chars().next().map(is_ident).unwrap_or(false)
-                {
-                    return true;
-                }
-                let mstart = from + rel;
-                from = mstart
-                    + line[mstart..]
-                        .chars()
-                        .next()
-                        .map(|c| c.len_utf8())
-                        .unwrap_or(1);
-            }
-            false
-        };
-        let bounded_before = |pat: &str| -> bool {
-            let mut from = 0;
-            while let Some(rel) = line[from..].find(pat) {
-                let start = from + rel;
-                if start == 0
-                    || !line[..start].chars().last().map(is_ident).unwrap_or(false)
-                {
-                    return true;
-                }
-                from = start + line[start..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
-            }
-            false
-        };
-        let hit = bounded_after(&format!("def {tok}"))
-            || bounded_after(&format!("class {tok}"))
-            || bounded_after(&format!("fn {tok}"))
-            || bounded_before(&format!("{tok} ="))
-            || bounded_before(&format!("{tok}:"));
-        if hit { 20 } else { 0 }
-    }
     let tokens = salient_tokens(prompt);
     if tokens.is_empty() {
         return String::new();
@@ -5699,7 +5700,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
             .iter()
             .map(|tok| {
                 if token_occurrences(&path_str, tok) > 0 {
-                    weight(tok) * 2
+                    token_weight(tok) * 2
                 } else {
                     0
                 }
@@ -5846,7 +5847,7 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
         .map(|(hit, tis, bonus, dl)| {
             let score: f64 = tis
                 .iter()
-                .map(|&(ti, tf)| weight(&tokens[ti]) as f64 * idf(ti) * tf_factor(tf, dl))
+                .map(|&(ti, tf)| token_weight(&tokens[ti]) as f64 * idf(ti) * tf_factor(tf, dl))
                 .sum::<f64>()
                 + bonus as f64;
             (hit, score)
@@ -12946,6 +12947,48 @@ mod tests {
             "late-token definition never retrieved:\n{ctx}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn retrieval_helper_pins() {
+        // Direct pins (cycle 881) over the extracted pure
+        // cores: term-bounded occurrence counting (dots are
+        // boundaries, underscores are identifier chars,
+        // case-insensitive, multibyte-led tokens safe), the
+        // weight bonuses, and definition-line detection with
+        // boundary discipline.
+        assert_eq!(token_occurrences("parser parser", "parser"), 2);
+        assert_eq!(token_occurrences("reparser parser", "parser"), 1);
+        assert_eq!(token_occurrences("mod.parser parser.py", "parser"), 2);
+        assert_eq!(token_occurrences("target_token token", "token"), 1);
+        // Case-insensitive find, but the boundary rule still
+        // rejects the OAuth2Login suffix occurrence.
+        assert_eq!(token_occurrences("OAuth2Login oauth2", "oauth2"), 1);
+        assert_eq!(token_occurrences("OAuth2Login", "oauth2"), 0);
+        assert_eq!(token_occurrences("nothing here", "parser"), 0);
+        assert_eq!(token_occurrences("anything", ""), 0);
+        assert_eq!(
+            token_occurrences("\u{e9}\u{e9}\u{e9}\u{e9} \u{e9}\u{e9}\u{e9}\u{e9}", "\u{e9}\u{e9}\u{e9}\u{e9}"),
+            2
+        );
+        assert!(token_matches("a token here", "token"));
+        assert!(!token_matches("tokenizer", "token"));
+
+        assert_eq!(token_weight("ab"), 2);
+        assert_eq!(token_weight("a_b"), 3 + 4);
+        assert_eq!(token_weight("a.b"), 3 + 4);
+        assert_eq!(token_weight("a_b.c"), 5 + 4 + 4);
+
+        assert_eq!(definition_bonus("def tokenize():", "tokenize"), 20);
+        assert_eq!(definition_bonus("class Widget:", "Widget"), 20);
+        assert_eq!(definition_bonus("fn helper() {", "helper"), 20);
+        assert_eq!(definition_bonus("token = 42", "token"), 20);
+        assert_eq!(definition_bonus("token: 1", "token"), 20);
+        assert_eq!(definition_bonus("def tokenizer():", "token"), 0);
+        assert_eq!(definition_bonus("thread: start", "read"), 0);
+        assert_eq!(definition_bonus("just a mention of token", "token"), 0);
+        assert_eq!(definition_bonus("def oauth2():", "oauth2"), 20);
+        assert_eq!(definition_bonus("def OAuth2Login():", "oauth2"), 0);
     }
 
     #[test]

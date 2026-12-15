@@ -12843,6 +12843,21 @@
       "cost_usd": 0,
       "commit": "cbe215d",
       "features": "Slash-suggestion edit distance extracted to a testable seam (behavior-identical extraction, no production change): edit_distance was nested inside suggest_command, reachable only composed through the slash differential net. Lifted verbatim to module level and pinned directly: classic Levenshtein over chars (transposition costs 2, no discount), empty-string edges, symmetry spot-checks, and multibyte counted per char. Neighboring slash dispatch tests re-verified green after the extraction. Suites green: 836 default / 880 http (incl. 1 new lib test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): extraction lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 881,
+      "date": "2026-12-15",
+      "project": "Kolakoski sum counting CLI kolakoski.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (Kolakoski begins 1, 2, 2, 1, 1, 2, 1, 2, 2, 1; term sums 15 at K=10, 151 at K=100, 1498 at K=1000. Prompt wording bug disclosed: it says ones-count but anchors are term sums; anchors are the verified contract)",
+      "result": "fail",
+      "perf_ms": 90,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "604d84c",
+      "features": "Retrieval scoring helpers extracted to testable seams (behavior-identical extraction, no production change): token_occurrences, token_matches, token_weight (renamed from nested weight), and definition_bonus were nested inside relevant_context, reachable only composed. Lifted verbatim to module level and pinned directly: term-bounded occurrence counting (dots bound, underscores are identifier chars, case-insensitive find with boundary rejection incl. the OAuth2Login suffix case), weight bonuses for underscore/dot, and definition-line detection with boundary discipline. One test-oracle correction during development (suffix occurrence boundary-rejected). Composed relevant_context suite re-verified green after the extraction. Suites green: 837 default / 881 http (incl. 1 new lib test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): extraction lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

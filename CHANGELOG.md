@@ -21692,6 +21692,40 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/881 projects.
+- Retrieval scoring helpers extracted to
+  testable seams (behavior-identical
+  extraction, no production change):
+  occurrence counting, matching, token
+  weight (renamed from the nested weight
+  helper), and definition bonus were
+  nested inside the relevance scorer,
+  reachable only composed. Lifted verbatim
+  to module level and pinned directly:
+  term-bounded occurrence counting (dots
+  bound, underscores are identifier
+  chars, case-insensitive find with
+  boundary rejection incl. the
+  OAuth2Login suffix case), weight bonuses
+  for underscore/dot, and definition-line
+  detection with boundary discipline. One
+  test-oracle correction during
+  development (suffix occurrence is
+  boundary-rejected). The composed
+  relevance suite re-verified green after
+  the extraction. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-880 precedent).
+  Suites: 837 default / 881 http green
+  (incl. 1 new lib test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 881
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  extraction lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/882 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
