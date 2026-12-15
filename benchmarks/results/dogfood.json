@@ -13578,6 +13578,21 @@
       "cost_usd": 0,
       "commit": "d76cb90",
       "features": "/usage reasoning aggregation gains a process-level pin test (test-only, no production change; http feature only): the usage line renders cumulative reasoning tokens summed across turns usage objects; cycles 925-928 pinned the sticky suffixes and perf markers against a stub endpoint, but the /usage aggregation through a real stub-backed turn was unpinned. New subprocess test serves a silent-stop then recovered stub response to one interactive turn and asserts the usage line carries the aggregated reasoning count. Behavior verified manually with a Python stub first (usage line carried reasoning 4990). Suites green: 877 default / 925 http (incl. 1 new http-gated cli_subcommands test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 930,
+      "date": "2026-12-15",
+      "project": "Proth-prime sum CLI prothsum.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (Proth primes begin 3, 5, 13, 17, 41, 97, 113, 193; sums 3 at 3, 8 at 5 and 10, 176 at 100, 5371 at 1000)",
+      "result": "fail",
+      "perf_ms": 77,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "4a252b2",
+      "features": "Length-exhausted reasoning drop gains a process-level pin test (test-only, no production change; http feature only): cycles 925-929 pinned the silent-stop trigger, its reset/re-trap, perf markers, and usage aggregation against a stub endpoint; the other trigger - a reasoning-requested reply exhausted at finish_reason length with reasoning tokens spent, dropping reasoning for the in-call retry and staying sticky - was provider-unit-pinned only. New subprocess test serves length-empty, empty-stop, then recovered responses and asserts recovery plus both suffix renderings. Behavior verified manually with a Python stub first (request pattern reasoning on/off/off; perf carried reasoning 15900 and dropped). Suites green: 877 default / 926 http (incl. 1 new http-gated cli_subcommands test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

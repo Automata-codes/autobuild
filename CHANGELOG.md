@@ -23060,6 +23060,40 @@
   be re-run once a valid key is restored
   to /tmp/opencode/or_key.
   Scorecard: 591/930 projects.
+- Length-exhausted reasoning drop gains a
+  process-level pin test (test-only, no
+  production change; http feature only):
+  cycles 925-929 pinned the silent-stop
+  trigger, its reset/re-trap, perf
+  markers, and usage aggregation against
+  a stub endpoint; the other trigger - a
+  reasoning-requested reply exhausted at
+  finish_reason length with reasoning
+  tokens spent, dropping reasoning for
+  the in-call retry and staying sticky -
+  was provider-unit-pinned only. New
+  subprocess test serves length-empty,
+  empty-stop, then recovered responses
+  and asserts recovery plus both suffix
+  renderings. Behavior verified manually
+  with a Python stub first (request
+  pattern reasoning on/off/off; perf
+  carried reasoning 15900 and dropped).
+  Result: clean — pin agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-929
+  precedent). Suites: 877 default / 926
+  http green (incl. 1 new http-gated
+  cli_subcommands test), zero warnings;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 930 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net
+  lands on suite evidence; dogfood must
+  be re-run once a valid key is restored
+  to /tmp/opencode/or_key.
+  Scorecard: 591/931 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
