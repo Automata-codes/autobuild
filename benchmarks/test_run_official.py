@@ -28,6 +28,82 @@ XML = """<testsuites><testsuite name="pytest">
 </testsuite></testsuites>"""
 
 
+class OfficialNormalizeCandidatesPinTests(unittest.TestCase):
+    """_normalize_junit_id + _test_file_candidates direct
+    pins (cycle 760): both had zero direct references
+    (behavior was only exercised indirectly through
+    junit_ids_all_passed/resolve_bare_ids). Pinned:
+    first-:: path split with .py strip and slash-to-dot,
+    empty-rest collapse, slash conversion only in the
+    path part (a slash in the :: rest survives), bare
+    filenames keeping .py, extra :: segments flattened,
+    backslashes untouched; candidate collection is
+    recursive, sorted by path string, includes test_*
+    and *_test.py files incl. symlinked files, excludes
+    exactly-named venv dirs (but not .venv), and walks
+    no symlinked directories."""
+
+    def test_normalize_junit_id_model(self):
+        cases = {
+            "a/b/test_x.py::TestA::test_one": "a.b.test_x.TestA.test_one",
+            "a/b.py::test_x": "a.b.test_x",
+            "a/b.py::": "a.b",
+            "a/b/c": "a.b.c",
+            "a/b.py": "a.b",
+            "test_x.py": "test_x.py",
+            "test_x.TestA.test_one": "test_x.TestA.test_one",
+            "a.py::C::m::x": "a.C.m.x",
+            "a::b/c": "a.b/c",
+            "a.pyc::t": "a.pyc.t",
+            "a\\b.py::t": "a\\b.t",
+            "": "",
+            "plain": "plain",
+        }
+        for tid, want in cases.items():
+            self.assertEqual(run_official._normalize_junit_id(tid), want, tid)
+
+    def test_test_file_candidates_collection(self):
+        import shutil
+
+        tmp = Path(tempfile.mkdtemp(prefix="official-cands-"))
+        try:
+            def touch(rel):
+                p = tmp / rel
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_text("", encoding="utf-8")
+                return p
+
+            touch("test_a.py")
+            touch("x_test.py")
+            touch("helper.py")
+            touch("conftest.py")
+            touch("sub/test_b.py")
+            touch("sub/nested/deep_test.py")
+            touch("venv/test_venv.py")
+            touch(".venv/test_hiddenvenv.py")
+            # Symlinked file is listed; symlinked dir is not
+            # descended (os.walk followlinks=False).
+            (tmp / "real_target.py").write_text("", encoding="utf-8")
+            (tmp / "test_link.py").symlink_to(tmp / "real_target.py")
+            (tmp / "linkdir").symlink_to(tmp / "sub",
+                                         target_is_directory=True)
+            got = [str(p.relative_to(tmp))
+                   for p in run_official._test_file_candidates(tmp)]
+            self.assertEqual(got, sorted(got))
+            self.assertEqual(set(got), {
+                "test_a.py",
+                "x_test.py",
+                "sub/test_b.py",
+                "sub/nested/deep_test.py",
+                ".venv/test_hiddenvenv.py",
+                "test_link.py",
+            })
+            # deep_test via linkdir must not double-appear.
+            self.assertEqual(len(got), len(set(got)))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class OfficialArgTypeWilsonPinTests(unittest.TestCase):
     """argparse type helpers + second wilson copy pins
     (cycle 758): _jobs_int had zero test references and

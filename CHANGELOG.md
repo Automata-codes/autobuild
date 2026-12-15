@@ -18080,6 +18080,42 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/760 projects.
+- JUnit id normalization and test-file
+  candidate collection gain direct pin
+  tests (benchmarks test-only, no
+  production change): both had zero direct
+  test references (behavior exercised only
+  indirectly through junit verdicts and
+  bare-id resolution), and normalization is
+  the join between requested ids and parsed
+  testcase keys - a slip silently flips
+  verdicts to missing/fail, while candidate
+  collection decides which files bare-id
+  resolution can even see. Pinned: first-
+  double-colon path split with .py suffix
+  strip and slash-to-dot conversion in the
+  path part only (a slash inside the rest
+  survives untouched), empty rest collapsing
+  to the dotted path, bare filenames keeping
+  their .py suffix, extra :: segments
+  flattened, backslashes untouched, empty
+  string identity; candidate collection
+  recurses, sorts by path string without
+  duplicates, includes test_-prefixed and
+  _test.py-suffixed files plus symlinked
+  files, excludes exactly-named venv
+  directories but not .venv, and does not
+  descend symlinked directories. One test-
+  fixture fix (missing local import in the
+  new net). Bench suites: 301 tests OK
+  across six modules (was 299); mock
+  oracles OK then 0/2. Dogfood cycle 760
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/761 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
