@@ -23,6 +23,7 @@ USAGE
 
 FLAGS
   --yes                          approve writes/edits for this run
+  --json                         one-shot: emit a single JSON result object on stdout
   --allow-shell                  allow shell tool for this run (default off)
   --unattended                   pre-approve writes/edits (benchmarks/scripts)
   --model <name>                 override model for this run
@@ -114,7 +115,7 @@ fn main() -> ExitCode {
         Action::Once(prompt) => {
             let mut out = std::io::stdout().lock();
             let mut err = std::io::stderr().lock();
-            once_to(&cfg, &prompt, parsed.approved, &mut out, &mut err)
+            once_core(&cfg, &prompt, parsed.approved, parsed.json, &mut out, &mut err)
         }
     }
 }
@@ -472,6 +473,55 @@ mod tests {
             ExitCode::SUCCESS
         );
         assert_eq!(store3.load_recent(10).len(), 4);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn once_json_mode_and_honest_exit_codes() {
+        // Headless contract: --json emits exactly one JSON object
+        // on stdout and exits non-zero on failed turns; the text
+        // path shares the same exit classification.
+        let base = std::env::temp_dir().join(format!("ab-oncejson-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = base.clone();
+        cfg.provider = "mock".to_string();
+
+        let mut out: Vec<u8> = Vec::new();
+        let mut err: Vec<u8> = Vec::new();
+        let code = once_core(&cfg, "say hello json", false, true, &mut out, &mut err);
+        assert_eq!(code, ExitCode::SUCCESS, "err: {}", String::from_utf8_lossy(&err));
+        let text = String::from_utf8(out).unwrap();
+        assert_eq!(text.lines().count(), 1, "JSON must be one line: {text:?}");
+        assert!(text.trim_start().starts_with('{') && text.trim_end().ends_with('}'), "{text}");
+        assert!(text.contains("\"status\":\"ok\""), "{text}");
+        assert!(text.contains("\"exit_code\":0"), "{text}");
+        assert!(text.contains("\"prompt\":\"say hello json\""), "{text}");
+        assert!(text.contains("\"summary\":"), "{text}");
+        assert!(!text.contains('›'), "text renderer leaked into JSON: {text}");
+        assert!(err.is_empty(), "err: {}", String::from_utf8_lossy(&err));
+
+        // Failed direct command: JSON status error + exit 1, no
+        // prompt glyph, stderr still quiet.
+        let mut out: Vec<u8> = Vec::new();
+        let mut err: Vec<u8> = Vec::new();
+        let code = once_core(&cfg, "read missing-once-json.txt", false, true, &mut out, &mut err);
+        assert_eq!(code, ExitCode::from(1));
+        let text = String::from_utf8(out).unwrap();
+        assert_eq!(text.lines().count(), 1, "JSON must be one line: {text:?}");
+        assert!(text.contains("\"status\":\"error\""), "{text}");
+        assert!(text.contains("\"exit_code\":1"), "{text}");
+        assert!(text.contains("Read failed:"), "{text}");
+        assert!(err.is_empty(), "err: {}", String::from_utf8_lossy(&err));
+
+        // Text one-shot shares the honest exit code.
+        let mut out: Vec<u8> = Vec::new();
+        let mut err: Vec<u8> = Vec::new();
+        let code = once_to(&cfg, "read missing-once-text.txt", false, &mut out, &mut err);
+        assert_eq!(code, ExitCode::from(1));
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("Read failed:"), "{text}");
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -896,8 +946,8 @@ mod tests {
         // tools' flags like cargo's). Short aliases (-h/-V/-y)
         // are deliberately abbreviated in help; the guard
         // covers the documented long forms.
-        const LONG_FLAGS: [&str; 16] = [
-            "--help", "--version", "--yes", "--allow-shell", "--unattended", "--tui",
+        const LONG_FLAGS: [&str; 17] = [
+            "--help", "--version", "--yes", "--allow-shell", "--unattended", "--tui", "--json",
             "--model", "--provider", "--max-turns", "--endpoint", "--verify", "--lessons",
             "--verify-commands", "--deny-tools", "--allow-tools", "--allow-shell-prefixes",
         ];
@@ -1032,10 +1082,22 @@ fn seed_notes_scaffold(workspace: &std::path::Path) {
 /// a store past the 64MiB counting cap is refused by name
 /// rather than partially exported. Missing store exports
 /// nothing and succeeds (empty trace).
+#[cfg(test)]
 fn once_to(
     cfg: &Config,
     prompt: &str,
     approved: bool,
+    out: &mut dyn std::io::Write,
+    err: &mut dyn std::io::Write,
+) -> ExitCode {
+    once_core(cfg, prompt, approved, false, out, err)
+}
+
+fn once_core(
+    cfg: &Config,
+    prompt: &str,
+    approved: bool,
+    json: bool,
     out: &mut dyn std::io::Write,
     err: &mut dyn std::io::Write,
 ) -> ExitCode {
@@ -1051,11 +1113,16 @@ fn once_to(
         let _ = store.append("user", prompt);
         let _ = store.append("assistant", &result.summary);
     }
-    let _ = session::render_turn_to(out, prompt, &result);
     // Discoverability: one-shot exits lose the in-memory
     // stack view, but the journal persists — tell the
     // operator the edits remain undoable interactively.
     let depth = agent.undo_depth();
+    if json {
+        let line = session::turn_result_json(prompt, &result, depth);
+        let _ = out_line(out, &line);
+    } else {
+        let _ = session::render_turn_to(out, prompt, &result);
+    }
     if depth > 0 {
         out_line(
             err,
@@ -1071,7 +1138,9 @@ fn once_to(
     if let Some(note) = reasoning_drop_note(&agent) {
         out_line(err, note);
     }
-    ExitCode::SUCCESS
+    // Honest exit codes: headless callers branch on failure,
+    // incomplete stops and cancellation instead of a blanket 0.
+    ExitCode::from(result.status().exit_code())
 }
 
 fn parse_error_to<W: std::io::Write + ?Sized>(err: &mut W, e: &str) -> ExitCode {

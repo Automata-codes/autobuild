@@ -22,6 +22,41 @@ use std::collections::HashMap;
 use std::path::Path;
 use std::time::Instant;
 
+/// Honest exit classification for a finished turn. Plain
+/// one-shot runs used to exit 0 no matter what the turn
+/// summary said; headless callers need a status they can
+/// branch on. Derived from the stable summary markers the
+/// loop and direct grammar already emit so every existing
+/// result shape classifies without churning struct literals.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TurnStatus {
+    Ok,
+    Incomplete,
+    Cancelled,
+    Error,
+}
+
+impl TurnStatus {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            TurnStatus::Ok => "ok",
+            TurnStatus::Incomplete => "incomplete",
+            TurnStatus::Cancelled => "cancelled",
+            TurnStatus::Error => "error",
+        }
+    }
+
+    /// Process exit code: 0 completed, 1 failure/incomplete,
+    /// 130 conventional SIGINT-style cancellation.
+    pub fn exit_code(self) -> u8 {
+        match self {
+            TurnStatus::Ok => 0,
+            TurnStatus::Incomplete | TurnStatus::Error => 1,
+            TurnStatus::Cancelled => 130,
+        }
+    }
+}
+
 pub struct TurnResult {
     pub plan: Vec<String>,
     pub summary: String,
@@ -38,6 +73,57 @@ pub struct TurnResult {
     /// (cycles 584/592): surfaced in the perf line when set.
     pub reasoning_dropped: bool,
     pub cost_usd: f64,
+}
+
+impl TurnResult {
+    /// Classify the turn outcome from its summary markers.
+    /// Order matters: cancellation first (it is not an error
+    /// the caller should retry as a failed task), then
+    /// provider error, incomplete stops, and direct-grammar
+    /// failures.
+    pub fn status(&self) -> TurnStatus {
+        let s = self.summary.as_str();
+        if s.starts_with("Cancelled by user") {
+            return TurnStatus::Cancelled;
+        }
+        if s.starts_with("Provider error (") {
+            return TurnStatus::Error;
+        }
+        if s.starts_with("Budget exceeded:")
+            || s.starts_with("Stopped: provider filtered")
+            || s.starts_with("Stopped: provider returned empty")
+            || s.starts_with("Stopped after reaching max turns")
+            || s.contains("\nPlan incomplete:")
+            || s.contains("\n[provider stopped:")
+        {
+            return TurnStatus::Incomplete;
+        }
+        const ERROR_PREFIXES: [&str; 17] = [
+            "Not edited:",
+            "Not written:",
+            "Not appended:",
+            "Edit syntax:",
+            "Write syntax:",
+            "Append syntax:",
+            "Read failed:",
+            "List failed:",
+            "Search failed:",
+            "Stat failed:",
+            "Shell blocked:",
+            "Command failed",
+            "Command timed out.",
+            "Verify failed",
+            "Not deleted:",
+            "Not moved:",
+            "Patch failed:",
+        ];
+        if ERROR_PREFIXES.iter().any(|p| s.starts_with(p))
+            || s.lines().any(|l| l.starts_with("Verify failed"))
+        {
+            return TurnStatus::Error;
+        }
+        TurnStatus::Ok
+    }
 }
 
 pub struct Agent<'a> {
@@ -24796,6 +24882,76 @@ mod tests {
         assert!(out.starts_with("ERROR"), "out: {out}");
         assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "alpha\nBETA\ndelta\ngamma\n");
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn turn_status_classifies_outcomes_honestly() {
+        let mk = |summary: &str| TurnResult {
+            plan: vec![],
+            summary: summary.to_string(),
+            tool_output: None,
+            preview: None,
+            elapsed_ms: 1,
+            tool_calls: 0,
+            provider_name: "mock".to_string(),
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            reasoning_tokens: 0,
+            reasoning_dropped: false,
+            cost_usd: 0.0,
+        };
+        let ok = mk("Provider (mock / m): done");
+        assert_eq!(ok.status(), TurnStatus::Ok);
+        assert_eq!(ok.status().as_str(), "ok");
+        assert_eq!(ok.status().exit_code(), 0);
+        assert_eq!(mk("Edited a.txt (1 replacement(s)).").status(), TurnStatus::Ok);
+        assert_eq!(mk("Command finished.").status(), TurnStatus::Ok);
+        assert_eq!(mk("Verified: NOT RUN - no verify command configured").status(), TurnStatus::Ok);
+
+        let cancelled = mk("Cancelled by user after 2 tool call(s); work may be incomplete.");
+        assert_eq!(cancelled.status(), TurnStatus::Cancelled);
+        assert_eq!(cancelled.status().as_str(), "cancelled");
+        assert_eq!(cancelled.status().exit_code(), 130);
+
+        for incomplete in [
+            "Budget exceeded: wall-clock budget exceeded (61s of 60s); run stopped after 1 tool call(s); work may be incomplete.",
+            "Stopped: provider filtered the reply (finish_reason=content_filter) after 1 tool calls; work may be incomplete.",
+            "Stopped: provider returned empty replies repeatedly (streak 3, 3 since last mutation) after 1 tool calls; work may be incomplete.",
+            "Stopped after reaching max turns (50); work may be incomplete — inspect the workspace and continue the task.",
+            "Done.\nPlan incomplete: 1 pending item(s) not checked off.",
+            "Answer.\n[provider stopped: length — answer may be truncated]",
+            "Answer.\n[provider stopped: content_filter — answer may be incomplete]",
+        ] {
+            let r = mk(incomplete);
+            assert_eq!(r.status(), TurnStatus::Incomplete, "{incomplete}");
+            assert_eq!(r.status().exit_code(), 1, "{incomplete}");
+        }
+
+        for failed in [
+            "Provider error (error / m): unknown provider: bogus",
+            "Read failed: missing",
+            "List failed: nope",
+            "Search failed: nope",
+            "Stat failed: nope",
+            "Not edited: no match",
+            "Not written: approval needed",
+            "Not appended: approval needed",
+            "Edit syntax: edit <path>: <find> => <repl>",
+            "Shell blocked: shell execution is disabled",
+            "Command failed (exit 1).",
+            "Command timed out.",
+            "Edited a.txt (1 replacement(s)).\nVerify failed (exit Some(1)) `cargo test`: boom",
+            "Not deleted: approval needed",
+            "Not moved: approval needed",
+            "Patch failed: context mismatch",
+            "Patch failed\nVerify failed: exit 1",
+        ] {
+            let r = mk(failed);
+            assert_eq!(r.status(), TurnStatus::Error, "{failed}");
+            assert_eq!(r.status().as_str(), "error", "{failed}");
+            assert_eq!(r.status().exit_code(), 1, "{failed}");
+        }
     }
 
 }

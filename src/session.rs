@@ -139,6 +139,59 @@ pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
     let _ = render_turn_to(&mut out, prompt, result);
 }
 
+/// Render a turn as one JSON object for `--json` headless mode.
+/// Hand-built (serde_json is optional behind the http feature)
+/// using the shared JSON string encoder, so quotes, newlines and
+/// control chars in prompts/summaries/tool output can never break
+/// the single-line-envelope contract.
+pub fn turn_result_json(
+    prompt: &str,
+    result: &crate::agent::TurnResult,
+    undo_depth: usize,
+) -> String {
+    let status = result.status();
+    let esc = crate::mcp::json_escape;
+    let opt = |v: &Option<String>| match v {
+        Some(s) => format!("\"{}\"", esc(s)),
+        None => "null".to_string(),
+    };
+    let plan = result
+        .plan
+        .iter()
+        .map(|s| format!("\"{}\"", esc(s)))
+        .collect::<Vec<_>>()
+        .join(",");
+    let cost = if result.cost_usd.is_finite() {
+        if result.cost_usd.abs() < 1e15 {
+            format!("{:.6}", result.cost_usd)
+        } else {
+            format!("{:e}", result.cost_usd)
+        }
+    } else {
+        "null".to_string()
+    };
+    format!(
+        "{{\"status\":\"{}\",\"exit_code\":{},\"prompt\":\"{}\",\"summary\":\"{}\",\"plan\":[{}],\"tool_calls\":{},\"elapsed_ms\":{},\"provider\":\"{}\",\"prompt_tokens\":{},\"completion_tokens\":{},\"cached_tokens\":{},\"reasoning_tokens\":{},\"reasoning_dropped\":{},\"cost_usd\":{},\"tool_output\":{},\"preview\":{},\"undo_depth\":{}}}",
+        status.as_str(),
+        status.exit_code(),
+        esc(prompt),
+        esc(&result.summary),
+        plan,
+        result.tool_calls,
+        result.elapsed_ms,
+        esc(&result.provider_name),
+        result.prompt_tokens,
+        result.completion_tokens,
+        result.cached_tokens,
+        result.reasoning_tokens,
+        result.reasoning_dropped,
+        cost,
+        opt(&result.tool_output),
+        opt(&result.preview),
+        undo_depth
+    )
+}
+
 /// Read one REPL input line through the shared bounded reader
 /// (cycle 63): over-cap pastes are discarded without being
 /// materialized, and reading resyncs at the next newline.
@@ -4761,6 +4814,52 @@ mod tests {
         let line = doctor(&cfg);
         assert!(line.contains("policy=deny:run_shell"), "{line}");
         assert!(line.contains("shellpfx:cargo test"), "{line}");
+    }
+
+    #[test]
+    fn turn_result_json_escapes_and_carries_status() {
+        let result = crate::agent::TurnResult {
+            plan: vec!["step \"one\"".to_string(), "line\ntwo".to_string()],
+            summary: "Read failed: \"missing\"\nsecond line".to_string(),
+            tool_output: Some("out\t\\tab".to_string()),
+            preview: Some("+ok".to_string()),
+            elapsed_ms: 42,
+            tool_calls: 3,
+            provider_name: "mock".to_string(),
+            prompt_tokens: 10,
+            completion_tokens: 5,
+            cached_tokens: 1,
+            reasoning_tokens: 2,
+            reasoning_dropped: true,
+            cost_usd: 0.123456,
+        };
+        let line = turn_result_json("say \"hi\"\nnow", &result, 2);
+        assert!(!line.contains('\n'), "JSON must stay one line: {line}");
+        assert!(line.starts_with('{') && line.ends_with('}'), "{line}");
+        assert!(line.contains("\"status\":\"error\""), "{line}");
+        assert!(line.contains("\"exit_code\":1"), "{line}");
+        assert!(line.contains("\"prompt\":\"say \\\"hi\\\"\\nnow\""), "{line}");
+        assert!(line.contains("\"summary\":\"Read failed: \\\"missing\\\"\\nsecond line\""), "{line}");
+        assert!(line.contains("\"plan\":[\"step \\\"one\\\"\",\"line\\ntwo\"]"), "{line}");
+        assert!(line.contains("\"tool_output\":\"out\\t\\\\tab\""), "{line}");
+        assert!(line.contains("\"preview\":\"+ok\""), "{line}");
+        assert!(line.contains("\"tool_calls\":3"), "{line}");
+        assert!(line.contains("\"elapsed_ms\":42"), "{line}");
+        assert!(line.contains("\"reasoning_dropped\":true"), "{line}");
+        assert!(line.contains("\"cost_usd\":0.123456"), "{line}");
+        assert!(line.contains("\"undo_depth\":2"), "{line}");
+        // Huge-but-finite cost stays a valid JSON number; None is null.
+        let mut big = result;
+        big.cost_usd = 1e308;
+        big.tool_output = None;
+        big.preview = None;
+        big.summary = "Provider (mock / m): done".to_string();
+        let line = turn_result_json("p", &big, 0);
+        assert!(line.contains("\"status\":\"ok\""), "{line}");
+        assert!(line.contains("\"exit_code\":0"), "{line}");
+        assert!(line.contains("\"tool_output\":null"), "{line}");
+        assert!(line.contains("\"preview\":null"), "{line}");
+        assert!(line.contains("\"cost_usd\":1e308"), "{line}");
     }
 
 }

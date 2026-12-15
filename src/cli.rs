@@ -20,6 +20,7 @@ pub struct ParsedArgs {
     pub allow_shell: bool,
     pub unattended: bool,
     pub tui: bool,
+    pub json: bool,
     pub model: Option<String>,
     pub provider: Option<String>,
     pub endpoint: Option<String>,
@@ -40,6 +41,7 @@ impl Default for ParsedArgs {
             allow_shell: false,
             unattended: false,
             tui: false,
+            json: false,
             model: None,
             provider: None,
             endpoint: None,
@@ -80,6 +82,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             "--allow-shell" => out.allow_shell = true,
             "--unattended" => out.unattended = true,
             "--tui" => out.tui = true,
+            "--json" => out.json = true,
             "--model" => {
                 i += 1;
                 let v = args.get(i).cloned().ok_or("--model needs a value")?;
@@ -274,6 +277,15 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
                 .into(),
         );
     }
+    // --json shapes one-shot output; interactive already has
+    // a live terminal renderer and subcommands have their own
+    // output contracts.
+    if out.json && !matches!(out.action, Action::Once(_)) {
+        return Err(
+            "--json only applies to one-shot runs (drop it for interactive sessions and subcommands)"
+                .into(),
+        );
+    }
     // --yes approves writes/edits for run actions only; on
     // subcommands it was silently dropped (mcp-serve gates on
     // config auto_approve, not this flag).
@@ -415,6 +427,8 @@ mod tests {
                     out.unattended = true;
                 } else if a == "--tui" {
                     out.tui = true;
+                } else if a == "--json" {
+                    out.json = true;
                 } else if a == "--model" || a == "--provider" || a == "--endpoint"
                     || a == "--verify" || a == "--verify-commands" || a == "--lessons" || a == "--deny-tools"
                     || a == "--allow-tools" || a == "--allow-shell-prefixes"
@@ -533,6 +547,9 @@ mod tests {
             if out.tui && out.action != Action::Interactive {
                 return Err("--tui is only for interactive sessions (drop it for one-shot and subcommand runs)".into());
             }
+            if out.json && !matches!(out.action, Action::Once(_)) {
+                return Err("--json only applies to one-shot runs (drop it for interactive sessions and subcommands)".into());
+            }
             if out.approved
                 && matches!(out.action, Action::Doctor | Action::Init | Action::McpServe | Action::Traces | Action::Help | Action::Version)
             {
@@ -597,7 +614,7 @@ mod tests {
         };
         let pool = [
             "--help", "-h", "--version", "-V", "--yes", "-y", "--allow-shell",
-            "--unattended", "--tui", "--model", "--provider", "--endpoint",
+            "--unattended", "--tui", "--json", "--model", "--provider", "--endpoint",
             "--verify", "--lessons", "--max-turns", "--model=m1", "--model=",
             "--model=--x", "--provider=mock", "--max-turns=5", "--max-turns=abc",
             "--max-turns=", "--endpoint=http://e", "--verify=make test", "--verify-commands=cargo test | make check", "--verify-commands",
@@ -744,6 +761,22 @@ mod tests {
             parse_args(&v(&["--", "--tui"])).unwrap().action,
             Action::Once("--tui".into())
         );
+    }
+
+    #[test]
+    fn json_flag_requires_one_shot() {
+        let a = parse_args(&v(&["--json", "fix", "bug"])).unwrap();
+        assert_eq!(a.action, Action::Once("fix bug".into()));
+        assert!(a.json);
+        // --json only shapes one-shot output.
+        assert!(parse_args(&v(&["--json"])).is_err());
+        assert!(parse_args(&v(&["--json", "doctor"])).is_err());
+        assert!(parse_args(&v(&["doctor", "--json"])).is_err());
+        assert!(parse_args(&v(&["--json", "traces"])).is_err());
+        // After -- it is literal prompt text, not the flag.
+        let a = parse_args(&v(&["--", "--json"])).unwrap();
+        assert!(!a.json);
+        assert_eq!(a.action, Action::Once("--json".into()));
     }
 
     #[test]

@@ -342,6 +342,60 @@ fn once_process_surface_fresh_and_seeded() {
 }
 
 #[test]
+fn once_json_process_surface() {
+    // Headless contract at the process level: --json emits one
+    // JSON object on stdout (never the text renderer), exits
+    // honestly (0 ok, 1 failed/incomplete), and is rejected on
+    // non-one-shot actions with exit 2.
+    let dir = temp_workspace("jsononce");
+    let (code, stdout, stderr) =
+        run_bin(&["--provider", "mock", "--json", "say hello json"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(stdout.lines().count(), 1, "{stdout:?}");
+    assert!(stdout.trim_start().starts_with('{'), "{stdout}");
+    assert!(stdout.contains("\"status\":\"ok\""), "{stdout}");
+    assert!(stdout.contains("\"exit_code\":0"), "{stdout}");
+    assert!(stdout.contains("\"prompt\":\"say hello json\""), "{stdout}");
+    assert!(!stdout.contains('\u{203a}'), "text glyph leaked: {stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+    assert!(
+        !dir.join(".autobuild").join("sessions").join("session.jsonl").exists(),
+        "fresh JSON one-shot must stay pristine"
+    );
+
+    let (code, stdout, stderr) =
+        run_bin(&["--provider", "mock", "--json", "read missing-proc.json"], &dir);
+    assert_eq!(code, 1, "stderr: {stderr}");
+    assert_eq!(stdout.lines().count(), 1, "{stdout:?}");
+    assert!(stdout.contains("\"status\":\"error\""), "{stdout}");
+    assert!(stdout.contains("\"exit_code\":1"), "{stdout}");
+    assert!(stdout.contains("Read failed:"), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+
+    let (code, stdout, stderr) =
+        run_bin(&["--provider", "bogus", "--json", "hi"], &dir);
+    assert_eq!(code, 1, "stderr: {stderr}");
+    assert_eq!(stdout.lines().count(), 1, "{stdout:?}");
+    assert!(stdout.contains("\"status\":\"error\""), "{stdout}");
+    assert!(stdout.contains("unknown provider: bogus"), "{stdout}");
+
+    for args in [
+        vec!["--json", "doctor"],
+        vec!["doctor", "--json"],
+        vec!["--json"],
+        vec!["--json", "traces"],
+    ] {
+        let (code, _stdout, stderr) = run_bin(&args, &dir);
+        assert_eq!(code, 2, "{args:?} stderr: {stderr}");
+        assert!(
+            stderr.contains("--json only applies to one-shot runs"),
+            "{args:?} stderr: {stderr}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn once_dashdash_separator_process_surface() {
     // "--" separator at the process level (cycle 899): after
     // a bare --, flag-shaped text is the one-shot prompt, not
@@ -385,15 +439,15 @@ fn env_bogus_provider_process_surface() {
     // (cycle 904): the flag form is pinned (cycle 815) and
     // the env mapping in-process (cycle 750), but the
     // env -> config merge -> factory -> loop chain with an
-    // invalid value was unpinned. The turn still exits 0
-    // (the error is the turn result) with empty stderr.
+    // invalid value was unpinned. Honest exit codes: a provider
+    // error turn exits 1, with empty stderr.
     let dir = temp_workspace("envbogus");
     let (code, stdout, stderr) = run_bin_env(
         &["hi there"],
         &dir,
         &[("AUTOBUILD_PROVIDER", "bogus")],
     );
-    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(code, 1, "stderr: {stderr}");
     assert!(stdout.contains("Provider error (error /"), "{stdout}");
     assert!(stdout.contains("unknown provider: bogus"), "{stdout}");
     assert!(stdout.contains("perf "), "{stdout}");
@@ -2000,7 +2054,7 @@ fn http_500_exhaustion_process_surface() {
     // HTTP 500 exhaustion (cycle 935): cycle 934 pinned
     // recovery after two 500s; persistent 500s must stop
     // after the attempt budget and surface as a rendered
-    // Provider error turn result (exit still 0 one-shot),
+    // Provider error turn result (honest exit code 1 one-shot),
     // never a hang or a process failure. Verified manually
     // first (3 requests, attempt-3 error rendered, ~5s).
     use std::io::{Read as _, Write as _};
@@ -2067,7 +2121,7 @@ fn http_500_exhaustion_process_surface() {
         &dir,
         &[("AUTOBUILD_API_KEY", "test-key")],
     );
-    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(code, 1, "stderr: {stderr}");
     assert!(stdout.contains("Provider error (http /"), "{stdout}");
     assert!(stdout.contains("status 500"), "{stdout}");
     assert!(stdout.contains("perf "), "{stdout}");
@@ -2152,7 +2206,7 @@ fn http_429_billing_fast_fail_process_surface() {
         &dir,
         &[("AUTOBUILD_API_KEY", "test-key")],
     );
-    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(code, 1, "stderr: {stderr}");
     assert!(stdout.contains("Provider error (http /"), "{stdout}");
     assert!(stdout.contains("status 429"), "{stdout}");
     assert_eq!(
@@ -2332,7 +2386,7 @@ fn embedded_billing_200_fast_fail_process_surface() {
         &dir,
         &[("AUTOBUILD_API_KEY", "test-key")],
     );
-    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(code, 1, "stderr: {stderr}");
     assert!(stdout.contains("Provider error (http /"), "{stdout}");
     assert!(stdout.contains("insufficient_quota"), "{stdout}");
     assert_eq!(
@@ -2421,7 +2475,7 @@ fn malformed_json_200_retry_exhaustion_process_surface() {
         &dir,
         &[("AUTOBUILD_API_KEY", "test-key")],
     );
-    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(code, 1, "stderr: {stderr}");
     assert!(stdout.contains("Provider error (http /"), "{stdout}");
     assert!(stdout.contains("provider response not JSON"), "{stdout}");
     assert_eq!(
@@ -2509,7 +2563,7 @@ fn embedded_rate_limit_retry_process_surface() {
         &dir,
         &[("AUTOBUILD_API_KEY", "test-key")],
     );
-    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(code, 1, "stderr: {stderr}");
     assert!(stdout.contains("Provider error (http /"), "{stdout}");
     assert_eq!(
         requests.load(Ordering::SeqCst),
@@ -3299,15 +3353,14 @@ fn once_unknown_provider_process_surface() {
     // (cycle 815): the factory's ErrorProvider surfaces
     // through the agent loop as a rendered
     // "Provider error (error / <model>): unknown provider:
-    // bogus ..." summary while the process still exits 0
-    // (once_to always succeeds - the error is the turn
-    // result, not a process failure). In-process factory
-    // pins live at cycles 97/768; this pins the assembled
-    // flag -> factory -> loop -> render chain.
+    // bogus ..." summary and exits 1 (honest exit codes: an
+    // error turn is a failed run, not a silent success).
+    // In-process factory pins live at cycles 97/768; this pins
+    // the assembled flag -> factory -> loop -> render chain.
     let dir = temp_workspace("bogusprov");
     let (code, stdout, stderr) =
         run_bin(&["--provider", "bogus", "say hello"], &dir);
-    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(code, 1, "stderr: {stderr}");
     assert!(stdout.contains("Provider error (error /"), "{stdout}");
     assert!(stdout.contains("unknown provider: bogus"), "{stdout}");
     assert!(stdout.contains("perf "), "{stdout}");
@@ -3345,7 +3398,7 @@ fn once_keyless_http_falls_back_to_mock_process() {
     let dir = temp_workspace("keylesshttp");
     let (code, stdout, stderr) =
         run_bin(&["--provider", "http", "say hello offline"], &dir);
-    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(code, 1, "stderr: {stderr}");
     // Hardening: keyless http fails closed with a provider
     // error naming the remedy, never a silent mock downgrade.
     assert!(stdout.contains("say hello offline"), "{stdout}");
