@@ -634,6 +634,36 @@ class MergeSubprocessPinTests(unittest.TestCase):
         self.assertIn("candidate not found", proc.stderr)
         self.assertFalse(self.out.exists())
 
+    def test_bare_list_and_duplicate_skip_subprocess(self):
+        # Bare-list wrap + exact-duplicate skip (cycle
+        # 973): a bare JSON list candidate wraps into the
+        # records form and merges; an exact duplicate record
+        # within one candidate merges once and reports the
+        # skip count, never double-counting the record.
+        # Verified manually first in a temp dir.
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as tmp:
+            bare = Path(tmp) / "bare.json"
+            bare.write_text(json.dumps([base()]), encoding="utf-8")
+            proc = self.run_script(str(bare), "--out", str(self.out))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("merged 1 record(s), skipped 0", proc.stdout)
+            stored = json.loads(self.out.read_text(encoding="utf-8"))
+            self.assertEqual(stored["records"], [base()])
+
+            dup = Path(tmp) / "dup.json"
+            dup.write_text(
+                json.dumps({"records": [base(), base()]}),
+                encoding="utf-8")
+            out2 = Path(tmp) / "second.json"
+            proc = self.run_script(str(dup), "--out", str(out2))
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertIn("merged 1 record(s), skipped 1 exact duplicate(s)",
+                          proc.stdout)
+            stored = json.loads(out2.read_text(encoding="utf-8"))
+            self.assertEqual(stored["records"], [base()])
+
     def test_bom_candidate_merges_subprocess(self):
         # BOM candidate (cycle 970): merge load_doc decodes
         # utf-8-sig, so a BOM-prefixed candidate merges
