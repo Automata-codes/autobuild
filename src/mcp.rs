@@ -194,6 +194,7 @@ fn tools_list_json() -> String {
             "grep" => ("autobuild_grep", "Search Workspace"),
             "stat_file" => ("autobuild_stat", "Stat File"),
             "run_shell" => ("autobuild_run", "Run Shell Command"),
+            "git" => ("autobuild_git", "Git Status, Diff and Log"),
             other => (other, other),
         };
         if i > 0 {
@@ -227,7 +228,7 @@ fn tools_list_json() -> String {
         // matches; append adds again); shell is destructive,
         // not idempotent, and open-world.
         let annotations = match mcp_name {
-            "autobuild_list" | "autobuild_read" | "autobuild_grep" | "autobuild_stat" => {
+            "autobuild_list" | "autobuild_read" | "autobuild_grep" | "autobuild_stat" | "autobuild_git" => {
                 "{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":false}"
             }
             "autobuild_write" => {
@@ -328,6 +329,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_edit" => &["path", "find", "replace", "replace_all", "occurrence"],
         "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename", "regex"],
         "autobuild_run" => &["command", "cwd", "timeout"],
+        "autobuild_git" => &["action", "path", "staged", "max"],
         _ => &[],
     };
     if !allowed.is_empty() {
@@ -1296,6 +1298,26 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                         format!("edited {} ({count} replacement(s))", p.display()),
                     )
                 })
+                .map_err(|e| e.to_string())
+        }
+        "autobuild_git" => {
+            let action = required_string_arg(
+                args, "autobuild_git", "action", "action",
+                "{\"action\":\"status\"}",
+            )?;
+            let path = typed_string_arg(
+                args, "autobuild_git", "path",
+                "{\"action\":\"status\",\"path\":\"src\"}",
+            )?;
+            let staged = invalid_bool_arg(
+                args, "autobuild_git", "staged",
+                "{\"action\":\"diff\",\"staged\":true}",
+            )?;
+            let max = invalid_u64_arg(
+                args, "autobuild_git", "max",
+                "{\"action\":\"log\",\"max\":10}",
+            )?.unwrap_or(20) as usize;
+            crate::tools::run_git_inspect(ws, &action, path.as_deref(), staged, max, cfg.shell_timeout)
                 .map_err(|e| e.to_string())
         }
         "autobuild_run" => {
@@ -2902,7 +2924,7 @@ mod tests {
     fn tools_list_includes_input_schema_from_definitions() {
         let r = handle_line(r#"{"id":9,"method":"tools/list"}"#).unwrap();
         assert!(r.contains("\"inputSchema\""), "tools/list lacks inputSchema:\n{r}");
-        assert_eq!(r.matches("\"name\":\"autobuild_").count(), 8, "{r}");
+        assert_eq!(r.matches("\"name\":\"autobuild_").count(), 9, "{r}");
         assert!(r.contains("\"name\":\"autobuild_edit\""), "{r}");
         assert!(r.contains("\"name\":\"autobuild_append\""), "{r}");
         assert!(r.contains("\"name\":\"autobuild_stat\""), "{r}");
@@ -2919,11 +2941,12 @@ mod tests {
         // without one they fall back to the raw autobuild_*
         // machine names. Every tool must carry one.
         let r = handle_line(r#"{"id":11,"method":"tools/list"}"#).unwrap();
-        assert_eq!(r.matches("\"title\":\"").count(), 8, "missing titles:\n{r}");
+        assert_eq!(r.matches("\"title\":\"").count(), 9, "missing titles:\n{r}");
         assert!(r.contains("\"title\":\"Append File\""), "{r}");
         assert!(r.contains("\"title\":\"Read File\""), "{r}");
         assert!(r.contains("\"title\":\"Stat File\""), "{r}");
         assert!(r.contains("\"title\":\"Run Shell Command\""), "{r}");
+        assert!(r.contains("\"title\":\"Git Status, Diff and Log\""), "{r}");
     }
 
     #[test]
@@ -2984,16 +3007,16 @@ mod tests {
         // write/edit destructive (write idempotent), shell
         // destructive + open-world.
         let r = handle_line(r#"{"id":12,"method":"tools/list"}"#).unwrap();
-        assert_eq!(r.matches("\"readOnlyHint\":true").count(), 4, "{r}");
+        assert_eq!(r.matches("\"readOnlyHint\":true").count(), 5, "{r}");
         assert_eq!(r.matches("\"destructiveHint\":true").count(), 4, "{r}");
-        assert_eq!(r.matches("\"idempotentHint\":true").count(), 5, "{r}");
-        assert_eq!(r.matches("\"openWorldHint\":false").count(), 7, "{r}");
+        assert_eq!(r.matches("\"idempotentHint\":true").count(), 6, "{r}");
+        assert_eq!(r.matches("\"openWorldHint\":false").count(), 8, "{r}");
         assert_eq!(r.matches("\"openWorldHint\":true").count(), 1, "{r}");
         // Reads must explicitly say non-destructive + idempotent:
         // omitted hints take spec defaults (destructive=true,
         // idempotent=false), which would make clients prompt for
         // confirmation on read-only calls.
-        assert_eq!(r.matches("\"destructiveHint\":false").count(), 4, "{r}");
+        assert_eq!(r.matches("\"destructiveHint\":false").count(), 5, "{r}");
     }
 
     #[test]

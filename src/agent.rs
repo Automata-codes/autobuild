@@ -110,6 +110,7 @@ How to work:
 - For multi-step tasks, maintain a structured plan with update_plan (checklist lines '- [ ]' pending, '- [x]' done) and update it as items complete - finishing with pending items defers once and is disclosed.
 - Prefer edit_file for small changes (exact find string from a read), write_file for new files, append_file to add text at the end of an existing file (notes, logs) without rewriting it.
 - Use delete_file/move_file for removing or renaming files (approval-gated and undoable) instead of shell rm/mv.
+- Inspect version-control state with the git tool (status/diff/log, read-only) instead of shell git for those three.
 - Paths are workspace-relative. Stay inside the workspace.
 - After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested. Run the existing test file(s) most relevant to the files you changed (grep tests for the module/class names you touched) — ad-hoc snippets alone are not verification. When you write your own checks, derive expected values by an independent method (a closed-form formula, a hand-computed anchor, or a different algorithm) instead of mirroring the implementation — a checker that reuses the same logic shares its blind spots. If a relevant test fails, read its assertion, fix the code, and re-run that same test.
 - Numeric loops: when iteration ends on a computed value reaching zero or a target, snap values within a small epsilon to the target and clamp — looping on raw float residue creates phantom extra iterations (e.g. an extra zero cycle) that rounded output hides. Test the boundary case where the loop should stop immediately.
@@ -4037,7 +4038,7 @@ impl<'a> Agent<'a> {
                 // with no edit, further read-only calls are refused with
                 // steering instead of execution (live-found failure mode
                 // on multi-file issues: turns burned reading, patch empty).
-                let readonly = matches!(call.name.as_str(), "read_file" | "grep" | "list_files")
+                let readonly = matches!(call.name.as_str(), "read_file" | "grep" | "list_files" | "git")
                     || (call.name == "run_shell"
                         && arg_string(&call.arguments, "command")
                             .map(|c| is_exploratory_shell(&c))
@@ -4422,6 +4423,7 @@ impl<'a> Agent<'a> {
                 "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename", "regex"],
                 "run_shell" => &["command", "cwd", "timeout"],
                 "update_plan" => &["plan"],
+                "git" => &["action", "path", "staged", "max"],
                 "delete_file" => &["path"],
                 "move_file" => &["from", "to", "overwrite"],
                 _ => &[],
@@ -5437,7 +5439,27 @@ impl<'a> Agent<'a> {
                         })
                         .map_err(|e| e.to_string())
                 }
-                                "delete_file" => {
+                                                "git" => {
+                    let action = required_string_arg(
+                        args, "git", "action", "action",
+                        "{\"action\":\"status\"}",
+                    )?;
+                    let path = typed_string_arg(
+                        args, "git", "path",
+                        "{\"action\":\"status\",\"path\":\"src\"}",
+                    )?;
+                    let staged = invalid_bool_arg(
+                        args, "git", "staged",
+                        "{\"action\":\"diff\",\"staged\":true}",
+                    )?;
+                    let max = invalid_u64_arg(
+                        args, "git", "max",
+                        "{\"action\":\"log\",\"max\":10}",
+                    )?.unwrap_or(20) as usize;
+                    tools::run_git_inspect(ws, &action, path.as_deref(), staged, max, self.cfg.shell_timeout)
+                        .map_err(|e| e.to_string())
+                }
+"delete_file" => {
                     let path = required_string_arg(
                         args,
                         "delete_file",
@@ -24486,6 +24508,60 @@ mod tests {
         let out4 = agent.execute_tool(&combo, false, &mut cache);
         assert!(out4.starts_with("ERROR"), "out: {out4}");
         assert!(out4.contains("word"), "out: {out4}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn git_ok(dir: &std::path::Path, args: &[&str]) {
+        let st = std::process::Command::new("git")
+            .args(args)
+            .current_dir(dir)
+            .env("GIT_AUTHOR_NAME", "t")
+            .env("GIT_AUTHOR_EMAIL", "t@t")
+            .env("GIT_COMMITTER_NAME", "t")
+            .env("GIT_COMMITTER_EMAIL", "t@t")
+            .stdin(std::process::Stdio::null())
+            .output()
+            .expect("git available in test env");
+        assert!(st.status.success(), "git {args:?} failed: {}", String::from_utf8_lossy(&st.stderr));
+    }
+
+    #[test]
+    fn git_tool_status_diff_log_readonly() {
+        let dir = std::env::temp_dir().join(format!("ab-gittool-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        git_ok(&dir, &["init", "-q"]);
+        std::fs::write(dir.join("a.txt"), "one\n").unwrap();
+        git_ok(&dir, &["add", "a.txt"]);
+        git_ok(&dir, &["commit", "-qm", "initial"]);
+        std::fs::write(dir.join("a.txt"), "one\ntwo\n").unwrap();
+        std::fs::write(dir.join("new.txt"), "untracked\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::new(&cfg);
+        let mut cache = HashMap::new();
+        // status shows modified + untracked, needs no approval.
+        let st = perm_call("git", r#"{"action":"status"}"#);
+        let out = agent.execute_tool(&st, false, &mut cache);
+        assert!(out.contains("a.txt"), "status out: {out}");
+        assert!(out.contains("new.txt"), "status out: {out}");
+        // diff shows the change.
+        let df = perm_call("git", r#"{"action":"diff"}"#);
+        let out = agent.execute_tool(&df, false, &mut cache);
+        assert!(out.contains("+two"), "diff out: {out}");
+        // log shows the commit.
+        let lg = perm_call("git", r#"{"action":"log"}"#);
+        let out = agent.execute_tool(&lg, false, &mut cache);
+        assert!(out.contains("initial"), "log out: {out}");
+        // Unknown action refused by name.
+        let bad = perm_call("git", r#"{"action":"push"}"#);
+        let out = agent.execute_tool(&bad, false, &mut cache);
+        assert!(out.starts_with("ERROR"), "out: {out}");
+        assert!(out.contains("push"), "out: {out}");
+        // Path escape refused.
+        let esc = perm_call("git", r#"{"action":"status","path":"../outside"}"#);
+        let out = agent.execute_tool(&esc, false, &mut cache);
+        assert!(out.starts_with("ERROR"), "out: {out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 

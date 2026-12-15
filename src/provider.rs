@@ -239,6 +239,11 @@ pub fn tool_definitions() -> Vec<ToolDef> {
             parameters: r#"{"type":"object","properties":{"command":{"type":"string","description":"e.g. cargo test or python3 -m pytest -q"},"cwd":{"type":"string","description":"Optional workspace-relative subdirectory to run in (default: workspace root); must exist inside the workspace"},"timeout":{"type":"integer","description":"Per-call timeout in seconds (default: configured shell timeout; clamped 1..=600)"}},"required":["command"],"additionalProperties":false}"#,
         },
         ToolDef {
+            name: "git",
+            description: "Read-only git inspection inside the workspace: action=status (porcelain with branch + untracked), diff (unstaged, or staged=true for the index), or log (oneline, max entries clamped 1..=100). Executes git directly with hooks/pager/textconv/fsmonitor neutralized - no shell and no repo-config code execution. Pass path to limit to one workspace-relative file/directory. Mutating git (commit/checkout/reset/...) is refused here by design; use run_shell for those.",
+            parameters: r#"{"type":"object","properties":{"action":{"type":"string","description":"status | diff | log"},"path":{"type":"string","description":"Optional workspace-relative path to limit the output to"},"staged":{"type":"boolean","description":"diff only: show staged (index) changes instead of unstaged (default false)"},"max":{"type":"integer","description":"log only: max entries (default 20; clamped 1..=100)"}},"required":["action"],"additionalProperties":false}"#,
+        },
+        ToolDef {
             name: "delete_file",
             description: "Delete a regular file in the workspace (approval required; directories are refused - use run_shell for those). The deletion is undoable from the last turn's before-image (files up to 1MiB) via /undo. Prefer this over shell rm so the approval gate and undo journal apply.",
             parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path of the file to delete"}},"required":["path"],"additionalProperties":false}"#,
@@ -4496,7 +4501,7 @@ mod tests {
         // brace or quote in a hand-written schema fails here
         // instead of at MCP clients or the chat payload.
         let defs = tool_definitions();
-        assert_eq!(defs.len(), 11);
+        assert_eq!(defs.len(), 12);
         for def in &defs {
             let v: serde_json::Value =
                 serde_json::from_str(&def.parameters).unwrap_or_else(|e| {

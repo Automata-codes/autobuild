@@ -3824,6 +3824,141 @@ pub fn move_file(
     Ok(to)
 }
 
+/// Read-only git inspection (status/diff/log) executed directly
+/// - never through a shell. Repo-supplied git config must not
+/// turn inspection into execution, so hooks, fsmonitor, pager,
+/// external diff and textconv are all neutralized (-c overrides
+/// win over repo config), GIT_* environment is scrubbed, and
+/// only the three fixed subcommands exist. Output is captured
+/// to a bounded temp file (same discipline as shell captures)
+/// under a timeout; the child is killed on expiry.
+pub fn run_git_inspect(
+    workspace: &Path,
+    action: &str,
+    path: Option<&str>,
+    staged: bool,
+    max_count: usize,
+    timeout_secs: u64,
+) -> Result<String, ToolError> {
+    let mut cmd_args: Vec<String> = vec![
+        "--no-optional-locks".into(),
+        "-c".into(),
+        "core.fsmonitor=false".into(),
+        "-c".into(),
+        "core.hooksPath=".into(),
+        "-c".into(),
+        "core.pager=cat".into(),
+    ];
+    let pathspec = match path {
+        Some(p) => Some(resolve_inside(workspace, p)?),
+        None => None,
+    };
+    match action {
+        "status" => {
+            cmd_args.push("status".into());
+            cmd_args.push("--porcelain=v1".into());
+            cmd_args.push("--branch".into());
+            cmd_args.push("--untracked-files=all".into());
+        }
+        "diff" => {
+            cmd_args.push("diff".into());
+            cmd_args.push("--no-textconv".into());
+            cmd_args.push("--no-ext-diff".into());
+            if staged {
+                cmd_args.push("--cached".into());
+            }
+        }
+        "log" => {
+            cmd_args.push("log".into());
+            cmd_args.push("--oneline".into());
+            cmd_args.push(format!("--max-count={}", max_count.clamp(1, 100)));
+        }
+        other => {
+            return Err(ToolError::Denied(format!(
+                "git refused: action {other:?} is not supported (supported actions: status, diff, log - read-only inspection only)"
+            )));
+        }
+    }
+    if let Some(ps) = &pathspec {
+        cmd_args.push("--".into());
+        cmd_args.push(ps.display().to_string());
+    }
+    let tmp_dir = std::env::temp_dir();
+    let uniq = format!("ab-git-{}-{}", std::process::id(), {
+        static SEQ: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        SEQ.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+    });
+    let (out_path, out_file) = create_exclusive_temp(&tmp_dir, &format!("{uniq}.out"))?;
+    let mut cmd = std::process::Command::new("git");
+    cmd.args(&cmd_args)
+        .current_dir(workspace)
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::from(out_file))
+        .stderr(std::process::Stdio::piped());
+    // Scrub GIT_* (GIT_DIR/GIT_CONFIG_PARAMETERS/etc. could
+    // redirect or inject config), keep the rest of the env.
+    for (k, _) in std::env::vars_os() {
+        if k.to_string_lossy().starts_with("GIT_") {
+            cmd.env_remove(&k);
+        }
+    }
+    cmd.env("GIT_PAGER", "cat");
+    cmd.env("GIT_TERMINAL_PROMPT", "0");
+    let mut child = cmd.spawn().map_err(|e| {
+        ToolError::Denied(format!(
+            "git could not start ({e}); install git or use run_shell for inspection"
+        ))
+    })?;
+    let deadline = std::time::Instant::now()
+        + std::time::Duration::from_secs(timeout_secs.max(1));
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(st)) => break Ok(st),
+            Ok(None) => {
+                if std::time::Instant::now() >= deadline {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break Err(ToolError::Denied(format!(
+                        "git {action} timed out after {}s; narrow with a path or max",
+                        timeout_secs.max(1)
+                    )));
+                }
+                std::thread::sleep(std::time::Duration::from_millis(10));
+            }
+            Err(e) => break Err(ToolError::Io(e)),
+        }
+    };
+    let stderr = child
+        .wait_with_output()
+        .map(|o| String::from_utf8_lossy(&o.stderr).into_owned())
+        .unwrap_or_default();
+    let status = status?;
+    let body = read_bounded_capture(&out_path);
+    let _ = std::fs::remove_file(&out_path);
+    let mut text = body;
+    if !status.success() {
+        let err_line = stderr.trim();
+        if !err_line.is_empty() {
+            text.push_str(&format!("\n[git exit {}: {}]", status.code().map(|c| c.to_string()).unwrap_or_else(|| "signal".into()), truncate_chars(err_line, 300)));
+        } else {
+            text.push_str(&format!("\n[git exit {}]", status.code().map(|c| c.to_string()).unwrap_or_else(|| "signal".into())));
+        }
+    }
+    if text.trim().is_empty() {
+        text = "(git produced no output)".to_string();
+    }
+    Ok(text)
+}
+
+fn truncate_chars(s: &str, max: usize) -> String {
+    if s.chars().count() <= max {
+        s.to_string()
+    } else {
+        let kept: String = s.chars().take(max).collect();
+        format!("{kept}...")
+    }
+}
+
 /// Append to a workspace file (creating it if missing) without
 /// rewriting the whole file - the incremental counterpart of
 /// write_file for logs and growing files. Same approval gate
