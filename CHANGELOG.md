@@ -20402,6 +20402,35 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/833 projects.
+- MCP value-end scanner gains direct pin
+  tests (test-only, no production change):
+  the scanner had no direct tests (only
+  composed coverage through the top-level
+  value range helper), leaving its
+  exclusive-end contract unpinned. Pinned
+  over fourteen hand cases: scalars end at
+  a depth-zero comma or closer, strings
+  end after their closing quote (escapes
+  and brace-containing strings handled),
+  compounds end at the following comma,
+  mismatched closers end immediately,
+  unterminated values run to end of line,
+  and a start at end-of-line returns the
+  length. Result: clean — all pins agreed
+  on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-832 precedent).
+  Suites: 794 default / 834 http green
+  (incl. 1 new lib test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 833
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/834 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

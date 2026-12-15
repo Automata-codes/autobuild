@@ -1639,6 +1639,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn scan_value_end_pins() {
+        // Direct pins (cycle 833): the value-end scanner had
+        // no direct tests (only composed coverage through
+        // top_level_value_range). It returns the exclusive
+        // end of the JSON value starting at v: after a
+        // depth-0 string's closing quote, at a depth-0
+        // comma, or at a depth-0 closer; end of line when
+        // unterminated.
+        let cases: &[(&str, usize, usize)] = &[
+            (r#"{"a":123,"b":2}"#, 5, 8),
+            (r#"{"a":123}"#, 5, 8),
+            (r#"{"a":"xy","b":2}"#, 5, 9),
+            (r#"{"a":{"b":1},"c":2}"#, 5, 12),
+            (r#"{"a":[1,2,3],"b":2}"#, 5, 12),
+            (r#"{"a":"x\"y","b":2}"#, 5, 11),
+            (r#"{"a":"}{","b":2}"#, 5, 9),
+            (r#"{"a":"xy"#, 5, 8),
+            (r#"{"a":1}"#, 7, 7),
+            ("123", 0, 3),
+            (r#"{"a":true,"b":1}"#, 5, 9),
+            (r#"{"a":[[1],[2]],"b":1}"#, 5, 14),
+            (r#"{"a":]}"#, 5, 5),
+            (r#"{"a":1,"b":"z"}"#, 11, 14),
+        ];
+        for (line, v, want) in cases {
+            assert_eq!(scan_value_end(line, *v), *want, "line={line:?} v={v}");
+        }
+    }
+
+    #[test]
     fn mcp_line_mutation_never_panics() {
         // MCP line-handler mutation net (cycle 611):
         // structure-aware generated JSON-RPC lines
