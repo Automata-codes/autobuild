@@ -244,6 +244,11 @@ pub fn tool_definitions() -> Vec<ToolDef> {
             parameters: r#"{"type":"object","properties":{"action":{"type":"string","description":"status | diff | log"},"path":{"type":"string","description":"Optional workspace-relative path to limit the output to"},"staged":{"type":"boolean","description":"diff only: show staged (index) changes instead of unstaged (default false)"},"max":{"type":"integer","description":"log only: max entries (default 20; clamped 1..=100)"}},"required":["action"],"additionalProperties":false}"#,
         },
         ToolDef {
+            name: "run_tests",
+            description: "Run the project's standard test command, auto-detected from workspace marker files (Cargo.toml -> cargo test, go.mod -> go test ./..., pytest.ini/pyproject.toml/setup.cfg -> python3 -m pytest -q, package.json with a test script -> npm test). The exact detected command is disclosed in the result with its exit code. Requires shell approval (allow_shell config, an operator shell-prefix grant matching the detected command, or a live approval) - run approval alone does not grant it. Use this instead of run_shell for verification so the command is never invented by the model.",
+            parameters: r#"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#,
+        },
+        ToolDef {
             name: "delete_file",
             description: "Delete a regular file in the workspace (approval required; directories are refused - use run_shell for those). The deletion is undoable from the last turn's before-image (files up to 1MiB) via /undo. Prefer this over shell rm so the approval gate and undo journal apply.",
             parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path of the file to delete"}},"required":["path"],"additionalProperties":false}"#,
@@ -4501,7 +4506,7 @@ mod tests {
         // brace or quote in a hand-written schema fails here
         // instead of at MCP clients or the chat payload.
         let defs = tool_definitions();
-        assert_eq!(defs.len(), 12);
+        assert_eq!(defs.len(), 13);
         for def in &defs {
             let v: serde_json::Value =
                 serde_json::from_str(&def.parameters).unwrap_or_else(|e| {

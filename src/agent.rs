@@ -111,6 +111,7 @@ How to work:
 - Prefer edit_file for small changes (exact find string from a read), write_file for new files, append_file to add text at the end of an existing file (notes, logs) without rewriting it.
 - Use delete_file/move_file for removing or renaming files (approval-gated and undoable) instead of shell rm/mv.
 - Inspect version-control state with the git tool (status/diff/log, read-only) instead of shell git for those three.
+- Verify with run_tests (auto-detected standard test command, disclosed in its result) before run_shell-invented test commands.
 - Paths are workspace-relative. Stay inside the workspace.
 - After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested. Run the existing test file(s) most relevant to the files you changed (grep tests for the module/class names you touched) — ad-hoc snippets alone are not verification. When you write your own checks, derive expected values by an independent method (a closed-form formula, a hand-computed anchor, or a different algorithm) instead of mirroring the implementation — a checker that reuses the same logic shares its blind spots. If a relevant test fails, read its assertion, fix the code, and re-run that same test.
 - Numeric loops: when iteration ends on a computed value reaching zero or a target, snap values within a small epsilon to the target and clamp — looping on raw float residue creates phantom extra iterations (e.g. an extra zero cycle) that rounded output hides. Test the boundary case where the loop should stop immediately.
@@ -252,6 +253,26 @@ fn permission_decision(
                 Permission::Allow
             } else {
                 Permission::Ask(format!("{name} modifies files and needs approval"))
+            }
+        }
+        "run_tests" => {
+            if cfg.allow_shell {
+                return Permission::Allow;
+            }
+            let detected = tools::detect_test_command(&cfg.workspace).unwrap_or_default();
+            let granted = !detected.is_empty()
+                && cfg
+                    .allow_shell_prefixes
+                    .iter()
+                    .chain(grants.shell_prefixes.iter())
+                    .any(|p| shell_prefix_matches(p, &detected));
+            if granted {
+                Permission::Allow
+            } else {
+                Permission::Ask(
+                    "run_tests executes the detected test command and needs shell approval"
+                        .to_string(),
+                )
             }
         }
         "run_shell" => {
@@ -4108,9 +4129,14 @@ impl<'a> Agent<'a> {
                                     }
                                     ApprovalAnswer::Once => {
                                         eff_approved = true;
-                                        if call.name == "run_shell" {
-                                            let cmd = arg_string(&call.arguments, "command")
-                                                .unwrap_or_default();
+                                        if call.name == "run_shell" || call.name == "run_tests" {
+                                            let cmd = if call.name == "run_tests" {
+                                                tools::detect_test_command(&self.cfg.workspace)
+                                                    .unwrap_or_default()
+                                            } else {
+                                                arg_string(&call.arguments, "command")
+                                                    .unwrap_or_default()
+                                            };
                                             let prefix = shell_grant_prefix(&cmd);
                                             let mut grants = self.session_grants.borrow_mut();
                                             if !grants.shell_prefixes.contains(&prefix) {
@@ -4122,9 +4148,14 @@ impl<'a> Agent<'a> {
                                     ApprovalAnswer::Always => {
                                         eff_approved = true;
                                         let mut grants = self.session_grants.borrow_mut();
-                                        if call.name == "run_shell" {
-                                            let cmd = arg_string(&call.arguments, "command")
-                                                .unwrap_or_default();
+                                        if call.name == "run_shell" || call.name == "run_tests" {
+                                            let cmd = if call.name == "run_tests" {
+                                                tools::detect_test_command(&self.cfg.workspace)
+                                                    .unwrap_or_default()
+                                            } else {
+                                                arg_string(&call.arguments, "command")
+                                                    .unwrap_or_default()
+                                            };
                                             let prefix = shell_grant_prefix(&cmd);
                                             if !prefix.is_empty()
                                                 && !grants.shell_prefixes.contains(&prefix)
@@ -4177,7 +4208,7 @@ impl<'a> Agent<'a> {
                 {
                     notes_touched = true;
                 }
-                if call.name == "run_shell" && !readonly && !result.starts_with("ERROR") {
+                if (call.name == "run_shell" || call.name == "run_tests") && !readonly && !result.starts_with("ERROR") {
                     shell_mutations += 1;
                     failed_calls.clear();
                 }
@@ -4424,6 +4455,7 @@ impl<'a> Agent<'a> {
                 "run_shell" => &["command", "cwd", "timeout"],
                 "update_plan" => &["plan"],
                 "git" => &["action", "path", "staged", "max"],
+                "run_tests" => &[],
                 "delete_file" => &["path"],
                 "move_file" => &["from", "to", "overwrite"],
                 _ => &[],
@@ -5439,7 +5471,35 @@ impl<'a> Agent<'a> {
                         })
                         .map_err(|e| e.to_string())
                 }
-                                                "git" => {
+                                                                "run_tests" => {
+                    let detected = tools::detect_test_command(ws).ok_or_else(|| {
+                        "no test command detected (looked for Cargo.toml, go.mod, pytest.ini/pyproject.toml/setup.cfg, package.json test script); use run_shell with the project's test command instead".to_string()
+                    })?;
+                    let shell_allowed = self.cfg.allow_shell || {
+                        let grants = self.session_grants.borrow();
+                        self.cfg
+                            .allow_shell_prefixes
+                            .iter()
+                            .chain(grants.shell_prefixes.iter())
+                            .any(|p| shell_prefix_matches(p, &detected))
+                    };
+                    let shell_token = self.cancel_token.clone();
+                    let (out, code) = tools::run_shell_status_cancellable(
+                        ws,
+                        &detected,
+                        shell_allowed,
+                        self.cfg.shell_timeout,
+                        shell_token.as_ref(),
+                    )
+                    .map_err(|e| e.to_string())?;
+                    cache.clear();
+                    Ok(format!(
+                        "run_tests: detected `{detected}` (exit {})\n{out}",
+                        code.map(|c| c.to_string())
+                            .unwrap_or_else(|| "signal".to_string())
+                    ))
+                }
+"git" => {
                     let action = required_string_arg(
                         args, "git", "action", "action",
                         "{\"action\":\"status\"}",
@@ -24562,6 +24622,52 @@ mod tests {
         let esc = perm_call("git", r#"{"action":"status","path":"../outside"}"#);
         let out = agent.execute_tool(&esc, false, &mut cache);
         assert!(out.starts_with("ERROR"), "out: {out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn run_tests_detects_and_gates_shell_consent() {
+        let dir = std::env::temp_dir().join(format!("ab-runtests-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Cargo.toml"), "").unwrap();
+        let mut cache = HashMap::new();
+        let call = perm_call("run_tests", "{}");
+        // No shell consent: refused before anything runs.
+        {
+            let cfg = Config::default();
+            let mut cfg = cfg;
+            cfg.workspace = dir.clone();
+            let agent = Agent::new(&cfg);
+            let out = agent.execute_tool(&call, true, &mut cache);
+            assert!(out.starts_with("ERROR"), "out: {out}");
+            assert!(out.contains("shell is disabled"), "out: {out}");
+        }
+        // Prefix grant for the detected command lets it run
+        // (cargo fails on the empty manifest, but runs under
+        // consent - the refusal above must be gone).
+        {
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            cfg.allow_shell_prefixes = vec!["cargo test".into()];
+            let agent = Agent::new(&cfg);
+            let out = agent.execute_tool(&call, false, &mut cache);
+            assert!(!out.contains("shell is disabled"), "out: {out}");
+            assert!(out.contains("cargo test"), "detected command must be disclosed: {out}");
+            assert!(out.contains("[exit"), "exit code must be disclosed: {out}");
+        }
+        // No detectable project: refused by name.
+        {
+            let empty = dir.join("sub");
+            std::fs::create_dir_all(&empty).unwrap();
+            let mut cfg = Config::default();
+            cfg.workspace = empty;
+            cfg.allow_shell = true;
+            let agent = Agent::new(&cfg);
+            let out = agent.execute_tool(&call, false, &mut cache);
+            assert!(out.starts_with("ERROR"), "out: {out}");
+            assert!(out.contains("no test command detected"), "out: {out}");
+        }
         let _ = std::fs::remove_dir_all(&dir);
     }
 

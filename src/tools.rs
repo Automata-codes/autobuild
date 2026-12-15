@@ -3824,6 +3824,35 @@ pub fn move_file(
     Ok(to)
 }
 
+/// Detected standard test command for a workspace, by project
+/// marker files in fixed priority order. Detection only reads
+/// file existence (plus a bounded peek at package.json for a
+/// test script); the returned command is a fixed string per
+/// ecosystem, never repo-supplied text.
+pub fn detect_test_command(workspace: &Path) -> Option<String> {
+    let is_file = |name: &str| workspace.join(name).is_file();
+    if is_file("Cargo.toml") {
+        Some("cargo test".to_string())
+    } else if is_file("go.mod") {
+        Some("go test ./...".to_string())
+    } else if is_file("pytest.ini") || is_file("pyproject.toml") || is_file("setup.cfg") {
+        Some("python3 -m pytest -q".to_string())
+    } else if is_file("package.json") {
+        use std::io::Read as _;
+        let mut buf = String::new();
+        if let Ok(f) = std::fs::File::open(workspace.join("package.json")) {
+            let _ = f.take(64 * 1024).read_to_string(&mut buf);
+        }
+        if buf.contains("\"test\"") {
+            Some("npm test".to_string())
+        } else {
+            None
+        }
+    } else {
+        None
+    }
+}
+
 /// Read-only git inspection (status/diff/log) executed directly
 /// - never through a shell. Repo-supplied git config must not
 /// turn inspection into execution, so hooks, fsmonitor, pager,

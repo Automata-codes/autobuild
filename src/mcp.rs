@@ -195,6 +195,7 @@ fn tools_list_json() -> String {
             "stat_file" => ("autobuild_stat", "Stat File"),
             "run_shell" => ("autobuild_run", "Run Shell Command"),
             "git" => ("autobuild_git", "Git Status, Diff and Log"),
+            "run_tests" => ("autobuild_test", "Run Detected Tests"),
             other => (other, other),
         };
         if i > 0 {
@@ -211,7 +212,7 @@ fn tools_list_json() -> String {
                 "{} Requires the server's auto_approve config; calls are denied otherwise.",
                 def.description
             ),
-            "autobuild_run" => format!(
+            "autobuild_run" | "autobuild_test" => format!(
                 "{} Requires the server's allow_shell config; calls are denied otherwise.",
                 def.description
             ),
@@ -236,7 +237,7 @@ fn tools_list_json() -> String {
             }
             "autobuild_edit" => "{\"destructiveHint\":true,\"openWorldHint\":false}",
             "autobuild_append" => "{\"destructiveHint\":true,\"openWorldHint\":false}",
-            "autobuild_run" => "{\"destructiveHint\":true,\"openWorldHint\":true}",
+            "autobuild_run" | "autobuild_test" => "{\"destructiveHint\":true,\"openWorldHint\":true}",
             _ => "",
         };
         let annotations_suffix = if annotations.is_empty() {
@@ -330,6 +331,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename", "regex"],
         "autobuild_run" => &["command", "cwd", "timeout"],
         "autobuild_git" => &["action", "path", "staged", "max"],
+        "autobuild_test" => &[],
         _ => &[],
     };
     if !allowed.is_empty() {
@@ -1299,6 +1301,23 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                     )
                 })
                 .map_err(|e| e.to_string())
+        }
+        "autobuild_test" => {
+            if !cfg.allow_shell {
+                return Err(
+                    "denied: run_tests requires approval (launch mcp-serve with allow_shell config)"
+                        .to_string(),
+                );
+            }
+            let detected = crate::tools::detect_test_command(ws).ok_or_else(|| {
+                "no test command detected (looked for Cargo.toml, go.mod, pytest.ini/pyproject.toml/setup.cfg, package.json test script)".to_string()
+            })?;
+            let (out, code) = crate::tools::run_shell_status(ws, &detected, true, cfg.shell_timeout)
+                .map_err(|e| e.to_string())?;
+            Ok(format!(
+                "run_tests: detected `{detected}` (exit {})\n{out}",
+                code.map(|c| c.to_string()).unwrap_or_else(|| "signal".to_string())
+            ))
         }
         "autobuild_git" => {
             let action = required_string_arg(
@@ -2924,7 +2943,7 @@ mod tests {
     fn tools_list_includes_input_schema_from_definitions() {
         let r = handle_line(r#"{"id":9,"method":"tools/list"}"#).unwrap();
         assert!(r.contains("\"inputSchema\""), "tools/list lacks inputSchema:\n{r}");
-        assert_eq!(r.matches("\"name\":\"autobuild_").count(), 9, "{r}");
+        assert_eq!(r.matches("\"name\":\"autobuild_").count(), 10, "{r}");
         assert!(r.contains("\"name\":\"autobuild_edit\""), "{r}");
         assert!(r.contains("\"name\":\"autobuild_append\""), "{r}");
         assert!(r.contains("\"name\":\"autobuild_stat\""), "{r}");
@@ -2941,7 +2960,7 @@ mod tests {
         // without one they fall back to the raw autobuild_*
         // machine names. Every tool must carry one.
         let r = handle_line(r#"{"id":11,"method":"tools/list"}"#).unwrap();
-        assert_eq!(r.matches("\"title\":\"").count(), 9, "missing titles:\n{r}");
+        assert_eq!(r.matches("\"title\":\"").count(), 10, "missing titles:\n{r}");
         assert!(r.contains("\"title\":\"Append File\""), "{r}");
         assert!(r.contains("\"title\":\"Read File\""), "{r}");
         assert!(r.contains("\"title\":\"Stat File\""), "{r}");
@@ -3008,10 +3027,10 @@ mod tests {
         // destructive + open-world.
         let r = handle_line(r#"{"id":12,"method":"tools/list"}"#).unwrap();
         assert_eq!(r.matches("\"readOnlyHint\":true").count(), 5, "{r}");
-        assert_eq!(r.matches("\"destructiveHint\":true").count(), 4, "{r}");
+        assert_eq!(r.matches("\"destructiveHint\":true").count(), 5, "{r}");
         assert_eq!(r.matches("\"idempotentHint\":true").count(), 6, "{r}");
         assert_eq!(r.matches("\"openWorldHint\":false").count(), 8, "{r}");
-        assert_eq!(r.matches("\"openWorldHint\":true").count(), 1, "{r}");
+        assert_eq!(r.matches("\"openWorldHint\":true").count(), 2, "{r}");
         // Reads must explicitly say non-destructive + idempotent:
         // omitted hints take spec defaults (destructive=true,
         // idempotent=false), which would make clients prompt for
