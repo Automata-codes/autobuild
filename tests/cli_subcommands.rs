@@ -2254,6 +2254,96 @@ fn http_429_rate_limit_retry_process_surface() {
 }
 
 #[test]
+#[cfg(feature = "http")]
+fn embedded_billing_200_fast_fail_process_surface() {
+    // Embedded billing error in a 200 (cycle 938): some
+    // gateways answer HTTP 200 carrying the billing error
+    // nested in choices[0].error; http_chat classifies it
+    // with the same billing fast-fail as a transport 429
+    // (cycles 829/854 unit pins) - exactly one request, no
+    // retry burn, rendered Provider error. The assembled
+    // chain through the binary was unpinned. Verified
+    // manually first (1 request, instant).
+    use std::io::{Read as _, Write as _};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let requests = std::sync::Arc::new(AtomicUsize::new(0));
+    let counter = requests.clone();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind stub");
+    let port = listener.local_addr().expect("stub addr").port();
+    std::thread::spawn(move || {
+        loop {
+            let Ok((mut sock, _)) = listener.accept() else {
+                return;
+            };
+            let mut data: Vec<u8> = Vec::new();
+            let mut buf = [0u8; 8192];
+            while !data.windows(4).any(|w| w == b"\r\n\r\n") {
+                match sock.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => data.extend_from_slice(&buf[..n]),
+                    Err(_) => break,
+                }
+                if data.len() > 1_048_576 {
+                    break;
+                }
+            }
+            let head_end = data
+                .windows(4)
+                .position(|w| w == b"\r\n\r\n")
+                .map(|p| p + 4)
+                .unwrap_or(data.len());
+            let head = String::from_utf8_lossy(&data[..head_end]).to_ascii_lowercase();
+            let mut clen = 0usize;
+            for line in head.lines() {
+                if let Some(v) = line.strip_prefix("content-length:") {
+                    clen = v.trim().parse().unwrap_or(0);
+                }
+            }
+            while data.len() < head_end + clen {
+                match sock.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => data.extend_from_slice(&buf[..n]),
+                    Err(_) => break,
+                }
+            }
+            counter.fetch_add(1, Ordering::SeqCst);
+            let body = "{\"choices\":[{\"error\":{\"code\":\"insufficient_quota\",\"message\":\"billing embedded\"}}]}";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes());
+            let _ = sock.flush();
+        }
+    });
+
+    let dir = temp_workspace("embedbill");
+    let endpoint = format!("http://127.0.0.1:{port}/chat");
+    let (code, stdout, stderr) = run_bin_env(
+        &[
+            "--provider",
+            "http",
+            "--endpoint",
+            &endpoint,
+            "--unattended",
+            "hi there",
+        ],
+        &dir,
+        &[("AUTOBUILD_API_KEY", "test-key")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("Provider error (http /"), "{stdout}");
+    assert!(stdout.contains("insufficient_quota"), "{stdout}");
+    assert_eq!(
+        requests.load(Ordering::SeqCst),
+        1,
+        "embedded billing must fail fast after one request"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock

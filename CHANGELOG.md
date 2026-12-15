@@ -23316,6 +23316,39 @@
   be re-run once a valid key is restored
   to /tmp/opencode/or_key.
   Scorecard: 591/938 projects.
+- Embedded billing error in a 200 gains a
+  process-level pin test (test-only, no
+  production change; http feature only):
+  some gateways answer HTTP 200 carrying
+  the billing error nested in
+  choices[0].error; http_chat classifies
+  it with the same billing fast-fail as a
+  transport 429 - exactly one request, no
+  retry burn, rendered Provider error.
+  Unit classifier and embedded-status pins
+  exist (cycles 829/854); the assembled
+  fast-fail through the binary was
+  unpinned. New subprocess test serves
+  always-embedded-billing 200s from an in-
+  process loopback stub, asserts the
+  rendered error naming the code, and
+  counts exactly one request. Behavior
+  verified manually first (1 request,
+  instant). Result: clean — pin agreed on
+  first run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-937 precedent). Suites: 877 default
+  / 934 http green (incl. 1 new http-gated
+  cli_subcommands test), zero warnings;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 938 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net
+  lands on suite evidence; dogfood must
+  be re-run once a valid key is restored
+  to /tmp/opencode/or_key.
+  Scorecard: 591/939 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
