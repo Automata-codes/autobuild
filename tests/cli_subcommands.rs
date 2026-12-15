@@ -479,6 +479,42 @@ fn tui_eof_process_surface() {
 }
 
 #[test]
+fn flag_equals_and_clamp_process_surface() {
+    // --flag=value form and flag-side clamps (cycle 908):
+    // the space-separated forms are pinned (cycles 900/905
+    // for errors/env); the equals form through the real
+    // binary (valid, empty-value, bad-number) and the
+    // flag-side max_turns clamp on the doctor line were
+    // unpinned. Verified manually first.
+    let dir = temp_workspace("flageq");
+    for (args, want) in [
+        (&["--max-turns=5", "doctor"][..], "max_turns=5"),
+        (&["--max-turns", "999", "doctor"][..], "max_turns=200"),
+        (&["--max-turns", "0", "doctor"][..], "max_turns=1"),
+        (&["--model=x", "doctor"][..], "model=x"),
+    ] {
+        let (code, stdout, stderr) = run_bin(args, &dir);
+        assert_eq!(code, 0, "{args:?} stderr: {stderr}");
+        assert!(stdout.contains(want), "{args:?} stdout: {stdout}");
+        assert!(stderr.is_empty(), "{args:?} stderr: {stderr}");
+    }
+    for (args, want) in [
+        (&["--model=", "doctor"][..], "--model needs a value"),
+        (
+            &["--max-turns=abc", "doctor"][..],
+            "--max-turns needs a number, got: abc",
+        ),
+        (&["--provider=", "doctor"][..], "--provider needs a value"),
+    ] {
+        let (code, stdout, stderr) = run_bin(args, &dir);
+        assert_eq!(code, 2, "{args:?} stdout: {stdout} stderr: {stderr}");
+        assert!(stdout.is_empty(), "{args:?} stdout: {stdout}");
+        assert!(stderr.contains(want), "{args:?} stderr: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock

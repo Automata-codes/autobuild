@@ -22440,6 +22440,35 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/908 projects.
+- Equals-form flags and flag-side clamps
+  gain process-level pin tests (test-only,
+  no production change): space-separated
+  forms and env-side clamps are pinned,
+  but --flag=value through the real binary
+  (valid, empty-value, bad-number) and
+  flag-side max_turns clamping on the
+  doctor line were unpinned. New
+  subprocess test pins --max-turns=5 and
+  --model=x acceptance, 999 clamped to 200
+  and 0 clamped to 1 via flags, and
+  --model=/--provider= empty plus
+  --max-turns=abc refusals at exit 2,
+  verified manually first. Result: clean
+  — pin agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-907
+  precedent). Suites: 861 default / 904
+  http green (incl. 1 new cli_subcommands
+  test in both), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 908 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/909 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
