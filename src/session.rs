@@ -325,6 +325,7 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
         return;
     }
     let mut agent = Agent::new(cfg);
+    let mut persist_warned = false;
     // Resume: turns persisted by earlier processes re-enter history
     // (bounded to the last 6) instead of starting with amnesia.
     let resumed = seed_from_store(&mut agent, &store);
@@ -616,8 +617,18 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
                 let (clean, yes_token) = strip_yes_token(input);
                 let approved = yes_token || cfg.auto_approve;
                 let result = agent.run(&clean, approved);
-                let _ = store.append("user", &clean);
-                let _ = store.append("assistant", &result.summary);
+                let persist_err = store
+                    .append("user", &clean)
+                    .and_then(|()| store.append("assistant", &result.summary))
+                    .err();
+                if let Some(e) = persist_err {
+                    if !persist_warned {
+                        persist_warned = true;
+                        if writeln!(out, "  (session not persisted: {e})").is_err() {
+                            return;
+                        }
+                    }
+                }
                 if render_turn_to(out, &clean, &result).is_err() {
                     return;
                 }
@@ -1066,6 +1077,12 @@ fn doctor_with_usage(
         config_file_note(&cfg.workspace.join(".autobuild").join("config"))
     {
         config_notes.push(format!("workspace config: {reason}"));
+    }
+    if !cfg.ignored_untrusted.is_empty() {
+        config_notes.push(format!(
+            "ignored untrusted repo config keys (operator-only): {}",
+            cfg.ignored_untrusted.join(", ")
+        ));
     }
     let config_suffix = if config_notes.is_empty() {
         String::new()

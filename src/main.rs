@@ -1174,6 +1174,26 @@ fn export_traces_to<W: std::io::Write>(
     ExitCode::SUCCESS
 }
 
+/// `init` in a Git repo also gitignores `.autobuild/` so session
+/// transcripts and undo backups are not committed by `git add .`.
+fn ensure_autobuild_gitignored(workspace: &std::path::Path) {
+    if !workspace.join(".git").exists() {
+        return;
+    }
+    let gi = workspace.join(".gitignore");
+    let existing = std::fs::read_to_string(&gi).unwrap_or_default();
+    if existing.lines().any(|l| l.trim() == ".autobuild/" || l.trim() == ".autobuild") {
+        return;
+    }
+    use std::io::Write as _;
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&gi) {
+        if !existing.is_empty() && !existing.ends_with('\n') {
+            let _ = f.write_all(b"\n");
+        }
+        let _ = f.write_all(b".autobuild/\n");
+    }
+}
+
 fn init_project(cfg: &Config) -> std::io::Result<InitOutcome> {
     let dir = cfg.workspace.join(".autobuild");
     // Never follow a planted .autobuild symlink: create_dir_all
@@ -1191,6 +1211,7 @@ fn init_project(cfg: &Config) -> std::io::Result<InitOutcome> {
         ));
     }
     std::fs::create_dir_all(&dir)?;
+    ensure_autobuild_gitignored(&cfg.workspace);
     seed_notes_scaffold(&cfg.workspace);
     let file = dir.join("config");
     if file.exists() {

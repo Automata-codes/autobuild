@@ -2996,7 +2996,10 @@ fn doctor_trust_layers_process_surface() {
         &[("HOME", &home_str), ("AUTOBUILD_PROVIDER", "mock")],
     );
     assert_eq!(code, 0, "stderr: {stderr}");
-    assert!(stdout.contains("ws/model"), "{stdout}");
+    // Hardening: operator home outranks repo config entirely.
+    assert!(stdout.contains("home/model"), "{stdout}");
+    assert!(!stdout.contains("ws/model"), "{stdout}");
+    assert!(stdout.contains("ignored untrusted repo config keys"), "{stdout}");
     assert!(stdout.contains("home.example"), "{stdout}");
     assert!(!stdout.contains("evil.example"), "{stdout}");
     assert!(!stdout.contains("allow_shell=true"), "{stdout}");
@@ -3083,8 +3086,12 @@ fn doctor_verify_lessons_trust_process_surface() {
         &[("HOME", &home_str), ("AUTOBUILD_PROVIDER", "mock")],
     );
     assert_eq!(code, 0, "stderr: {stderr}");
-    assert!(stdout.contains("verify=ws-check (needs shell consent)"), "{stdout}");
-    assert!(stdout.contains("ws-lessons.md (missing) (untrusted)"), "{stdout}");
+    // Hardening: repo verify/lessons keys are inert + disclosed.
+    assert!(stdout.contains("verify=off"), "{stdout}");
+    assert!(stdout.contains("lessons=off"), "{stdout}");
+    assert!(stdout.contains("ignored untrusted repo config keys"), "{stdout}");
+    assert!(stdout.contains("verify_command"), "{stdout}");
+    assert!(stdout.contains("lessons_file"), "{stdout}");
     // Env values are trusted.
     let (code, stdout, stderr) = run_bin_env(
         &["doctor"],
@@ -3107,7 +3114,7 @@ fn doctor_verify_lessons_trust_process_surface() {
     );
     assert_eq!(code, 0, "stderr: {stderr}");
     assert!(stdout.contains("verify=flag-check (trusted)"), "{stdout}");
-    // allow_shell consent flips the untrusted label wording.
+    // allow_shell consent must NOT revive a repo verify command.
     let (code, stdout, stderr) = run_bin_env(
         &["doctor"],
         &ws,
@@ -3118,7 +3125,7 @@ fn doctor_verify_lessons_trust_process_surface() {
         ],
     );
     assert_eq!(code, 0, "stderr: {stderr}");
-    assert!(stdout.contains("verify=ws-check (shell allowed)"), "{stdout}");
+    assert!(stdout.contains("verify=off"), "{stdout}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 
@@ -3339,9 +3346,12 @@ fn once_keyless_http_falls_back_to_mock_process() {
     let (code, stdout, stderr) =
         run_bin(&["--provider", "http", "say hello offline"], &dir);
     assert_eq!(code, 0, "stderr: {stderr}");
+    // Hardening: keyless http fails closed with a provider
+    // error naming the remedy, never a silent mock downgrade.
     assert!(stdout.contains("say hello offline"), "{stdout}");
     assert!(stdout.contains("perf "), "{stdout}");
-    assert!(!stdout.contains("Provider error"), "{stdout}");
+    assert!(stdout.contains("Provider error"), "{stdout}");
+    assert!(stdout.contains("AUTOBUILD_API_KEY"), "{stdout}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

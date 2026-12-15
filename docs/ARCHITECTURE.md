@@ -35,7 +35,7 @@ main.rs ──► cli::parse_args (pure) ──► Config::load (files → env)
 
 ## Invariants (tested)
 
-- No tool writes outside the workspace; `..`/absolute paths rejected.
+- No *structured* tool (read/write/edit/grep/list/stat) writes outside the workspace; `..`/absolute paths rejected. Shell, when explicitly enabled, is not a sandbox: it runs with the user's privileges (filtered environment) and can access the filesystem and network.
 - Writes/edits require recorded approval (`--yes` / `auto_approve`); shell off by default.
 - Edit with an absent pattern fails loudly (`PatternNotFound`).
 - Provider key comes from `AUTOBUILD_API_KEY` at call time, never stored.

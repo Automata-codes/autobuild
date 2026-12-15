@@ -1073,7 +1073,7 @@ pub fn walk_files_depth(
                 .unwrap_or_default()
                 .to_string_lossy()
                 .to_string();
-            if matches!(name.as_str(), "target" | ".git" | "__pycache__" | ".autobuild") {
+            if matches!(name.as_str(), "target" | ".git" | "__pycache__" | ".autobuild" | "node_modules" | ".venv" | "venv" | ".tox" | ".mypy_cache" | ".pytest_cache" | ".next" | ".cache" | ".eggs" | "htmlcov") {
                 pruned_dirs += 1;
                 continue;
             }
@@ -1097,7 +1097,10 @@ pub fn walk_files_depth(
                 let more_here = paths[idx + 1..].iter().any(|q| {
                     !matches!(
                         q.file_name().unwrap_or_default().to_string_lossy().as_ref(),
-                        "target" | ".git" | "__pycache__" | ".autobuild"
+                        "target" | ".git" | "__pycache__" | ".autobuild" | "node_modules"
+                            | ".venv" | "venv" | ".tox"
+                            | ".mypy_cache" | ".pytest_cache" | ".next" | ".cache" | ".eggs"
+                            | "htmlcov"
                     )
                 });
                 let truncated = more_here || !stack.is_empty();
@@ -5196,7 +5199,16 @@ fn create_exclusive_temp(dir: &Path, stem: &str) -> Result<(PathBuf, std::fs::Fi
     for i in 0..8 {
         let candidate = dir.join(format!("{stem}.{i}"));
         match std::fs::OpenOptions::new().write(true).create_new(true).open(&candidate) {
-            Ok(f) => return Ok((candidate, f)),
+            Ok(f) => {
+                // Captures/write-temps may hold secrets or code:
+                // owner-only on Unix regardless of umask.
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt as _;
+                    let _ = f.set_permissions(std::fs::Permissions::from_mode(0o600));
+                }
+                return Ok((candidate, f));
+            }
             Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
             Err(e) => return Err(ToolError::Io(e)),
         }
@@ -5272,12 +5284,47 @@ fn read_bounded_capture(path: &Path) -> String {
     }
 }
 
-/// Build the shell Command for `run_shell_status`. Children
-/// inherit the parent environment by default (std Command
-/// docs), so the provider credential is explicitly removed:
-/// model-controlled shell must never be able to read
-/// AUTOBUILD_API_KEY (env_clear would break PATH/toolchains;
-/// env_remove strips just the secret).
+fn shell_env_is_secret_named(name: &str) -> bool {
+    let up = name.to_ascii_uppercase();
+    up == "AUTOBUILD_API_KEY"
+        || up.ends_with("_KEY")
+        || up.ends_with("_TOKEN")
+        || up.ends_with("_SECRET")
+        || up.ends_with("_PASSWORD")
+        || up.ends_with("_PASSWD")
+        || up.contains("PRIVATE_KEY")
+        || up.contains("ACCESS_KEY")
+        || up.starts_with("AWS_SECRET")
+        || up.starts_with("GITHUB_TOKEN")
+}
+
+fn shell_env_allowlisted(name: &str) -> bool {
+    if shell_env_is_secret_named(name) {
+        return false;
+    }
+    const ALLOW: &[&str] = &[
+        "PATH", "HOME", "USER", "LOGNAME", "LANG", "TERM", "TMPDIR", "TZ", "SHELL", "PWD",
+        "CARGO_HOME", "RUSTUP_HOME", "CARGO", "RUSTC", "RUSTFLAGS", "LD_LIBRARY_PATH",
+        "DYLD_LIBRARY_PATH", "LIBRARY_PATH", "CPATH", "PKG_CONFIG_PATH", "HOSTNAME", "CI",
+    ];
+    if ALLOW.contains(&name) || name.starts_with("LC_") || name.starts_with("RUSTUP_") {
+        return true;
+    }
+    // Operator-named passthrough (never for secret-named vars).
+    match std::env::var("AUTOBUILD_SHELL_PASSTHROUGH") {
+        Ok(list) => list
+            .split(',')
+            .map(|s| s.trim())
+            .any(|s| s == name && !s.is_empty()),
+        Err(_) => false,
+    }
+}
+
+/// Build the shell Command for `run_shell_status`. Children get
+/// an allowlisted environment (env_clear + allowlist +
+/// AUTOBUILD_SHELL_PASSTHROUGH): model-controlled shell must
+/// never read AUTOBUILD_API_KEY or other *_KEY/*_TOKEN/*_SECRET
+/// values that merely happen to be in the operator's env.
 fn build_shell_command(
     command: &str,
     workspace: &Path,
@@ -5291,7 +5338,15 @@ fn build_shell_command(
         .stdin(std::process::Stdio::null())
         .stdout(stdout)
         .stderr(stderr)
-        .env_remove("AUTOBUILD_API_KEY");
+        .env_clear();
+    for (k, v) in std::env::vars_os() {
+        if let Some(name) = k.to_str() {
+            if shell_env_allowlisted(name) {
+                cmd.env(&k, &v);
+            }
+        }
+    }
+    cmd.env_remove("AUTOBUILD_API_KEY");
     #[cfg(unix)]
     {
         use std::os::unix::process::CommandExt as _;
@@ -5426,13 +5481,36 @@ pub fn run_shell_status_in(
     let deadline = Instant::now() + Duration::from_secs(timeout_secs);
     let mut code: Option<i32> = None;
     let mut timed_out = false;
+    let mut capped = false;
+    const CAPTURE_CAP: u64 = 32 * 1024 * 1024;
+    let kill_group = |child: &std::process::Child| {
+        #[cfg(unix)]
+        unsafe {
+            libc::kill(-(child.id() as i32), libc::SIGKILL);
+        }
+        let _ = child;
+    };
     loop {
         match child.try_wait().map_err(ToolError::Io)? {
             Some(status) => {
                 code = status.code();
+                // Kill any remaining group members (background
+                // jobs/grandchildren): no orphan processes left
+                // behind a finished turn.
+                kill_group(&child);
                 break;
             }
             None => {
+                let over_cap = [&out_path, &err_path].iter().any(|p| {
+                    std::fs::metadata(p).map(|m| m.len() > CAPTURE_CAP).unwrap_or(false)
+                });
+                if over_cap {
+                    capped = true;
+                    kill_group(&child);
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break;
+                }
                 if Instant::now() >= deadline {
                     timed_out = true;
                     #[cfg(unix)]
@@ -5467,7 +5545,9 @@ pub fn run_shell_status_in(
         s.push_str("[stderr]\n");
         s.push_str(&err);
     }
-    if timed_out {
+    if capped {
+        s.push_str("\n[capture exceeded 32MiB cap; process killed]\n");
+    } else if timed_out {
         s.push_str(&format!("\n[timed out after {timeout_secs}s; process killed]\n"));
     } else {
         if !s.is_empty() && !s.ends_with('\n') {
@@ -5696,6 +5776,8 @@ mod tests {
         std::fs::write(dir.join("sub").join("marker.txt"), "x").unwrap();
         let old_probe = std::env::var_os("AB_SHELL_PROBE");
         let old_key = std::env::var_os("AUTOBUILD_API_KEY");
+        let old_pass = std::env::var_os("AUTOBUILD_SHELL_PASSTHROUGH");
+        std::env::set_var("AUTOBUILD_SHELL_PASSTHROUGH", "AB_SHELL_PROBE");
         std::env::set_var("AB_SHELL_PROBE", "probe-value");
         std::env::set_var("AUTOBUILD_API_KEY", "probe-secret-value");
         let run = |cwd: &Path, command: &str| {
@@ -5751,6 +5833,50 @@ mod tests {
         match old_key {
             Some(v) => std::env::set_var("AUTOBUILD_API_KEY", v),
             None => std::env::remove_var("AUTOBUILD_API_KEY"),
+        }
+        match old_pass {
+            Some(v) => std::env::set_var("AUTOBUILD_SHELL_PASSTHROUGH", v),
+            None => std::env::remove_var("AUTOBUILD_SHELL_PASSTHROUGH"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn shell_env_allowlist_filters_secrets_but_allows_passthrough() {
+        // Hardening: shell children get an allowlisted env;
+        // *_TOKEN/*_SECRET/custom vars are stripped unless the
+        // operator names them in AUTOBUILD_SHELL_PASSTHROUGH.
+        let dir = std::env::temp_dir().join(format!("ab-shellenv-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let saved: Vec<(&str, Option<std::ffi::OsString>)> = [
+            "GITHUB_TOKEN", "MY_SECRET", "CUSTOM_OK", "AUTOBUILD_SHELL_PASSTHROUGH", "PATH",
+        ]
+        .iter()
+        .map(|k| (*k, std::env::var_os(k)))
+        .collect();
+        std::env::set_var("GITHUB_TOKEN", "gh-secret");
+        std::env::set_var("MY_SECRET", "my-secret");
+        std::env::set_var("CUSTOM_OK", "custom-val");
+        std::env::remove_var("AUTOBUILD_SHELL_PASSTHROUGH");
+        let out = run_shell(&dir, "env", true, 10).unwrap();
+        assert!(out.contains("PATH="), "PATH must survive: {out}");
+        assert!(!out.contains("gh-secret") && !out.contains("GITHUB_TOKEN"), "token leaked: {out}");
+        assert!(!out.contains("my-secret") && !out.contains("MY_SECRET"), "secret leaked: {out}");
+        assert!(!out.contains("custom-val"), "non-allowlisted custom var leaked: {out}");
+        // Operator passthrough re-enables a named non-secret var.
+        std::env::set_var("AUTOBUILD_SHELL_PASSTHROUGH", "CUSTOM_OK");
+        let out = run_shell(&dir, "env", true, 10).unwrap();
+        assert!(out.contains("CUSTOM_OK=custom-val"), "passthrough failed: {out}");
+        // Passthrough must never resurrect secret-named vars.
+        std::env::set_var("AUTOBUILD_SHELL_PASSTHROUGH", "GITHUB_TOKEN,CUSTOM_OK");
+        let out = run_shell(&dir, "env", true, 10).unwrap();
+        assert!(!out.contains("gh-secret"), "passthrough resurrected secret: {out}");
+        for (k, v) in saved {
+            match v {
+                Some(v) => std::env::set_var(k, v),
+                None => std::env::remove_var(k),
+            }
         }
         let _ = std::fs::remove_dir_all(&dir);
     }
@@ -6856,10 +6982,11 @@ mod tests {
             std::process::Stdio::null(),
             std::process::Stdio::null(),
         );
+        // env_clear + allowlist: the key is simply absent (never
+        // present with any value) in the child environment.
         assert!(
-            cmd.get_envs()
-                .any(|(k, v)| k == "AUTOBUILD_API_KEY" && v.is_none()),
-            "AUTOBUILD_API_KEY not removed from shell child env"
+            !cmd.get_envs().any(|(k, _)| k == "AUTOBUILD_API_KEY"),
+            "AUTOBUILD_API_KEY present in shell child env"
         );
     }
 

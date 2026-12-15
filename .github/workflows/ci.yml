@@ -1,0 +1,23 @@
+name: CI
+on:
+  push:
+  pull_request:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      # fmt/clippy debt is pre-existing; report but do not gate yet.
+      - run: cargo fmt --check
+        continue-on-error: true
+      - run: cargo clippy --all-targets
+        continue-on-error: true
+      - run: cargo test
+      - run: cargo test --features http
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python3 -m unittest benchmarks.test_run_bench benchmarks.test_record_dogfood benchmarks.test_compare benchmarks.test_merge_official

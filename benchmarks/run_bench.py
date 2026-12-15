@@ -725,6 +725,16 @@ def main() -> int:
     except OSError as e:
         raise SystemExit(f"cannot create output directory {out.parent}: {e}")
 
+    # Fail fast on a missing provider key: a keyless/mocked-down
+    # cohort otherwise records hundreds of identical infra
+    # failures (the dogfood 401 loop) indistinguishable from
+    # agent failures. Mock cohorts are exempt (offline by design).
+    if args.provider != "mock" and not os.environ.get("AUTOBUILD_API_KEY", "").strip():
+        raise SystemExit(
+            "AUTOBUILD_API_KEY is not set: refusing to run a non-mock cohort "
+            "(set a valid key, or pass --provider mock for offline runs)"
+        )
+
     def build_summary():
         passed = sum(r["pass"] for r in results)
         return {

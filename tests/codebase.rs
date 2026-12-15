@@ -53,9 +53,14 @@ fn mock_provider_and_factory_behave() {
     let p = MockProvider { model: "m-test".into() };
     let out = p.complete("design a queue", &[]).unwrap();
     assert!(out.contains("design a queue"));
-    let cfg = Config::default();
+    let mut cfg = Config::default();
+    cfg.provider = "mock".to_string();
     let prov = provider_from_config(&cfg);
     assert_eq!(prov.name(), "mock");
+    // Default http without a key fails closed (no silent mock).
+    if Config::default().api_key().is_none() {
+        assert_eq!(provider_from_config(&Config::default()).name(), "error");
+    }
 }
 
 #[test]

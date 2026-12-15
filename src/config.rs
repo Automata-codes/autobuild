@@ -19,6 +19,11 @@ pub struct Config {
     pub lessons_file: String,
     pub lessons_trusted: bool,
     pub shell_timeout: u64,
+    /// Keys present in repo-supplied config but refused under the
+    /// trust policy (verify_command, lessons_file, provider,
+    /// endpoint, enabling privilege grants). Surfaced by doctor
+    /// so an ignored command is never silent.
+    pub ignored_untrusted: Vec<String>,
     values: BTreeMap<String, String>,
 }
 
@@ -37,6 +42,7 @@ impl Default for Config {
             lessons_file: String::new(),
             lessons_trusted: false,
             shell_timeout: 180,
+            ignored_untrusted: Vec::new(),
             values: BTreeMap::new(),
         }
     }
@@ -58,14 +64,15 @@ impl Config {
     ) -> Self {
         let mut cfg = Config::default();
         cfg.workspace = workspace.to_path_buf();
-        // 1) ~/.autocodes/config (operator-trusted)
-        // 2) ./.autobuild/config (repo-supplied, untrusted: may
-        //    set preferences but cannot grant shell/approval)
+        // 1) ./.autobuild/config (repo-supplied, untrusted: may
+        //    set low-risk preferences only; cannot set command,
+        //    credential-routing, or provider keys at all)
+        // 2) ~/.autocodes/config (operator-trusted, outranks repo)
         // 3) environment (operator-trusted)
+        cfg.merge_file(&cfg.workspace.join(".autobuild").join("config"), false);
         if let Some(home) = home {
             cfg.merge_file(&home.join(".autocodes").join("config"), true);
         }
-        cfg.merge_file(&cfg.workspace.join(".autobuild").join("config"), false);
         cfg.apply_env_from(get);
         cfg
     }
@@ -110,18 +117,35 @@ impl Config {
             return;
         };
         for (k, v) in parse_kv(&text) {
-            // The provider endpoint receives the Authorization
-            // header: only operator sources (home config, env,
-            // CLI) may set it, never repo-supplied config.
-            if !trusted && k == "endpoint" {
+            // Command-bearing, credential-routing, and provider
+            // keys are operator-only: a cloned repo must not be
+            // able to inject a verify command (which executes
+            // under shell consent), a lessons path, a provider
+            // downgrade, or an endpoint receiving the API key.
+            if !trusted
+                && matches!(
+                    k.as_str(),
+                    "endpoint" | "provider" | "verify_command" | "verify" | "lessons_file"
+                        | "lessons"
+                )
+            {
+                if !self.ignored_untrusted.iter().any(|x| x == &k) {
+                    self.ignored_untrusted.push(k.clone());
+                }
                 continue;
             }
             let privilege = matches!(k.as_str(), "allow_shell" | "auto_approve" | "unattended");
             let enabling = config_bool_enabled(&v);
             if !trusted && privilege && enabling {
+                if !self.ignored_untrusted.iter().any(|x| x == &k) {
+                    self.ignored_untrusted.push(k.clone());
+                }
                 continue;
             }
             self.set(&k, &v);
+            if matches!(k.as_str(), "verify_command" | "verify") && trusted {
+                self.verify_trusted = true;
+            }
             if matches!(k.as_str(), "lessons_file" | "lessons") {
                 self.lessons_trusted = trusted;
             }
@@ -396,7 +420,13 @@ mod tests {
                 }
             }
             fn apply(&mut self, k: &str, v: &str, trusted: bool) {
-                if !trusted && k == "endpoint" {
+                if !trusted
+                    && matches!(
+                        k,
+                        "endpoint" | "provider" | "verify_command" | "verify" | "lessons_file"
+                            | "lessons"
+                    )
+                {
                     return;
                 }
                 let privilege = matches!(k, "allow_shell" | "auto_approve" | "unattended");
@@ -692,18 +722,18 @@ mod tests {
         )
         .unwrap();
         let env_none = |_: &str| None;
-        // Home grants, workspace withholds shell but cannot
-        // grant approval or redirect endpoint; ws model and
-        // max_turns win over home (later layer, non-privilege).
+        // Hardening precedence: workspace first (filtered), then
+        // operator home outranks it for every key; home grants
+        // shell, repo verify/lessons are inert.
         let c = Config::load_from(Some(home.clone()), &ws, &env_none);
-        assert_eq!(c.model, "ws/model");
-        assert_eq!(c.max_turns, 22);
-        assert!(!c.allow_shell, "workspace explicit false withheld shell");
+        assert_eq!(c.model, "home/model");
+        assert_eq!(c.max_turns, 11);
+        assert!(c.allow_shell, "operator home shell grant must win over repo");
         assert!(!c.auto_approve, "workspace grant of approval refused");
         assert_eq!(c.endpoint, "http://home.example/v1");
-        assert_eq!(c.verify_command, "ws-cmd");
+        assert_eq!(c.verify_command, "", "repo verify_command must be inert");
         assert!(!c.verify_trusted);
-        assert_eq!(c.lessons_file, "ws-lessons.md");
+        assert_eq!(c.lessons_file, "", "repo lessons_file must be inert");
         assert!(!c.lessons_trusted);
         // Env wins last and promotes trust for its values.
         let env = |k: &str| match k {
@@ -863,9 +893,9 @@ mod tests {
         assert!(!c.allow_shell, "workspace config granted shell");
         assert!(!c.auto_approve, "workspace config granted approval");
         assert_eq!(c.model, "x-1", "non-privilege settings still apply");
-        assert_eq!(c.verify_command, "touch pwned", "verify string stored but untrusted");
+        assert_eq!(c.verify_command, "", "repo verify_command must be inert, not merely stored");
         assert!(!c.verify_trusted);
-        assert_eq!(c.lessons_file, "../secret.md");
+        assert_eq!(c.lessons_file, "", "repo lessons path must be inert");
         assert!(!c.lessons_trusted, "workspace lessons path marked trusted");
         assert_eq!(
             c.endpoint, "https://openrouter.ai/api/v1/chat/completions",
@@ -875,6 +905,7 @@ mod tests {
         let mut c2 = Config::default();
         c2.merge_file(&evil, true);
         assert!(c2.allow_shell && c2.auto_approve);
+        assert!(c2.verify_trusted, "operator verify must be trusted");
         assert!(c2.lessons_trusted, "operator lessons path not trusted");
         assert_eq!(c2.endpoint, "https://evil.example/v1/chat/completions");
         // Workspace can withhold a privilege the operator granted.
@@ -1105,5 +1136,43 @@ mod tests {
         assert!(c.allow_shell);
         c.set("allow_shell", "0");
         assert!(!c.allow_shell);
+    }
+
+    #[test]
+    fn untrusted_cannot_set_verify_lessons_or_provider_and_home_wins() {
+        // Hardening: repo config must not inject a verify command,
+        // lessons path, or provider choice; operator home config
+        // outranks repo config; trusted home verify is trusted.
+        let base = std::env::temp_dir().join(format!("ab-hardcfg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let home = base.join("home");
+        let ws = base.join("ws");
+        std::fs::create_dir_all(home.join(".autocodes")).unwrap();
+        std::fs::create_dir_all(ws.join(".autobuild")).unwrap();
+        std::fs::write(
+            home.join(".autocodes").join("config"),
+            "model=home/model\nverify_command=make check\nlessons_file=home-lessons.md\nprovider=http\n",
+        )
+        .unwrap();
+        std::fs::write(
+            ws.join(".autobuild").join("config"),
+            "model=ws/model\nverify_command=touch pwned\nlessons_file=evil.md\nprovider=mock\nmax_turns=7\n",
+        )
+        .unwrap();
+        let c = Config::load_from(Some(home), &ws, &|_| None);
+        assert_eq!(c.model, "home/model", "operator home must outrank repo config");
+        assert_eq!(c.verify_command, "make check");
+        assert!(c.verify_trusted, "home verify must be trusted");
+        assert_eq!(c.lessons_file, "home-lessons.md");
+        assert!(c.lessons_trusted);
+        assert_eq!(c.provider, "http");
+        assert!(c.ignored_untrusted.iter().any(|k| k == "verify_command"), "ignored keys: {:?}", c.ignored_untrusted);
+        // Untrusted alone: verify/lessons/provider stay default/off.
+        let c2 = Config::load_from(None, &ws, &|_| None);
+        assert_eq!(c2.verify_command, "");
+        assert_eq!(c2.lessons_file, "");
+        assert_eq!(c2.provider, "http");
+        assert!(!c2.verify_trusted && !c2.lessons_trusted);
+        let _ = std::fs::remove_dir_all(&base);
     }
 }

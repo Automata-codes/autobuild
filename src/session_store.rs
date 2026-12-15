@@ -130,6 +130,21 @@ impl SessionStore {
         }
         if let Some(parent) = self.path.parent() {
             std::fs::create_dir_all(parent)?;
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt as _;
+                // Transcripts hold prompts/code: owner-only dirs.
+                let _ = std::fs::set_permissions(
+                    parent,
+                    std::fs::Permissions::from_mode(0o700),
+                );
+                if let Some(ab) = parent.parent() {
+                    let _ = std::fs::set_permissions(
+                        ab,
+                        std::fs::Permissions::from_mode(0o700),
+                    );
+                }
+            }
         }
         if is_non_regular_path(&self.path) {
             return Err(non_regular_refused());
@@ -138,6 +153,11 @@ impl SessionStore {
             .create(true)
             .append(true)
             .open(&self.path)?;
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let _ = f.set_permissions(std::fs::Permissions::from_mode(0o600));
+        }
         // Torn-tail repair: a crash mid-append can leave the
         // last line unterminated. Writing the next entry onto
         // that fragment would merge both into one corrupt line
@@ -177,22 +197,15 @@ impl SessionStore {
         self.count_inner(u64::MAX).0
     }
 
-    /// Count parseable entries scanning at most `max_bytes` of
-    /// the transcript. Returns (count, truncated): when the cap
-    /// stops the scan early the count is a lower bound and
-    /// truncated is true. A final over-cap line that ends the
-    /// file is still counted (not truncated). Startup display
-    /// uses this so a huge transcript cannot tax every launch.
-    /// True when every store operation will refuse: a symlinked
     /// True when every store operation will refuse: a symlinked
     /// path component, a non-regular session file, a non-
     /// directory path component, an unreadable parent
-    /// directory, or an existing
-    /// file that cannot be opened (permission denied - the open
-    /// is only attempted after the non-regular/symlink checks
-    /// pass, so a FIFO can never block here). Display surfaces
-    /// must say "blocked", not report a misleading zero-entry
-    /// count indistinguishable from an empty store.
+    /// directory, or an existing file that cannot be opened
+    /// (permission denied - the open is only attempted after the
+    /// non-regular/symlink checks pass, so a FIFO can never block
+    /// here). Display surfaces must say "blocked", not report a
+    /// misleading zero-entry count indistinguishable from an
+    /// empty store.
     pub fn blocked(&self) -> bool {
         session_symlink_blocked(&self.path)
             || is_non_regular_path(&self.path)
@@ -201,6 +214,12 @@ impl SessionStore {
             || session_parent_unreadable(&self.path)
     }
 
+    /// Count parseable entries scanning at most `max_bytes` of
+    /// the transcript. Returns (count, truncated): when the cap
+    /// stops the scan early the count is a lower bound and
+    /// truncated is true. A final over-cap line that ends the
+    /// file is still counted (not truncated). Startup display
+    /// uses this so a huge transcript cannot tax every launch.
     pub fn count_capped(&self, max_bytes: u64) -> (usize, bool) {
         self.count_inner(max_bytes)
     }

@@ -836,6 +836,27 @@ pub fn endpoint_sendable(endpoint: &str) -> bool {
         && !trimmed.chars().any(|c| c.is_whitespace() || c.is_control())
 }
 
+/// An endpoint may receive the Authorization bearer key only
+/// over HTTPS, except on loopback (local dev servers).
+pub fn endpoint_secure_for_key(endpoint: &str) -> bool {
+    let lc = endpoint.trim().to_ascii_lowercase();
+    if lc.starts_with("https://") {
+        return endpoint_sendable(endpoint);
+    }
+    if !lc.starts_with("http://") {
+        return false;
+    }
+    let rest = lc.split_once("://").map(|(_, r)| r).unwrap_or("");
+    let hostport = rest.split(|c| c == '/' || c == '?' || c == '#').next().unwrap_or("");
+    let hostport = hostport.rsplit('@').next().unwrap_or("");
+    let host = if let Some(r) = hostport.strip_prefix('[') {
+        r.split(']').next().unwrap_or("")
+    } else {
+        hostport.split(':').next().unwrap_or("")
+    };
+    matches!(host, "localhost" | "127.0.0.1" | "::1") && endpoint_sendable(endpoint)
+}
+
 /// True when a response body identifies a 429 that retrying
 /// cannot fix: billing/credit/spend/quota exhaustion. Error-code
 /// guidance is explicit that retrying those never restores
@@ -937,6 +958,12 @@ fn http_chat(
         return Err(
             "malformed endpoint: expected http:// or https:// followed by a host \
              (set AUTOBUILD_ENDPOINT or --endpoint)"
+                .to_string(),
+        );
+    }
+    if !endpoint_secure_for_key(&p.endpoint) {
+        return Err(
+            "insecure endpoint: the API key is sent as a bearer token, so non-loopback              endpoints must use https:// (or use a loopback http:// endpoint)"
                 .to_string(),
         );
     }
@@ -1385,8 +1412,14 @@ pub fn provider_from_config(cfg: &Config) -> Box<dyn Provider> {
     // the error message keeps the user's original spelling.
     let normalized = normalize_provider_name(&cfg.provider);
     match (normalized.as_str(), cfg.api_key()) {
-        ("mock", _) | ("http" | "", None) => Box::new(MockProvider {
+        ("mock", _) => Box::new(MockProvider {
             model: cfg.model.clone(),
+        }),
+        ("http" | "", None) => Box::new(ErrorProvider {
+            message: "provider=http but no AUTOBUILD_API_KEY is set: \
+                      set AUTOBUILD_API_KEY for hosted use (build with --features http), \
+                      or pass --provider mock / AUTOBUILD_PROVIDER=mock for the offline mock"
+                .to_string(),
         }),
         ("http" | "", Some(key)) => Box::new(HttpProvider {
             endpoint: cfg.endpoint.clone(),
@@ -1437,7 +1470,13 @@ mod tests {
         // key presence), never the error provider.
         let mut cfg = Config::default();
         cfg.provider = "   ".to_string();
-        assert_ne!(provider_from_config(&cfg).name(), "error");
+        // Empty arm == http: without a key it fails closed (error),
+        // with a key it resolves to http; never silently mock.
+        if cfg.api_key().is_none() {
+            assert_eq!(provider_from_config(&cfg).name(), "error");
+        } else {
+            assert_ne!(provider_from_config(&cfg).name(), "error");
+        }
         // Unknown message keeps the original spelling.
         cfg.provider = " HtPt ".to_string();
         let p = provider_from_config(&cfg);
@@ -1474,8 +1513,13 @@ mod tests {
             let mut cfg = Config::default();
             cfg.provider = name.to_string();
             let p = provider_from_config(&cfg);
+            let ok: &[&str] = if cfg.api_key().is_none() && normalize_provider_name(name) != "mock" {
+                &["error"]
+            } else {
+                &["http", "mock"]
+            };
             assert!(
-                matches!(p.name(), "http" | "mock"),
+                ok.contains(&p.name()),
                 "provider {name:?} misresolved to {}",
                 p.name()
             );
@@ -4710,8 +4754,29 @@ mod tests {
 
     #[test]
     fn factory_defaults_to_mock_without_key() {
+        // Hardening: http without a key must fail closed, not
+        // silently downgrade to mock. Explicit mock still works.
         let cfg = Config::default();
-        assert_eq!(provider_from_config(&cfg).name(), "mock");
+        if cfg.api_key().is_none() {
+            let p = provider_from_config(&cfg);
+            assert_eq!(p.name(), "error", "http without key must not silently use mock");
+            let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+            assert!(err.contains("AUTOBUILD_API_KEY") && err.contains("mock"), "{err}");
+        }
+        let mut m = Config::default();
+        m.provider = "mock".to_string();
+        assert_eq!(provider_from_config(&m).name(), "mock");
+    }
+
+    #[test]
+    fn endpoint_secure_for_key_requires_https_except_loopback() {
+        assert!(endpoint_secure_for_key("https://api.example.com/v1"));
+        assert!(endpoint_secure_for_key("http://127.0.0.1:8080/v1"));
+        assert!(endpoint_secure_for_key("http://localhost:8080/v1"));
+        assert!(endpoint_secure_for_key("http://[::1]:8080/v1"));
+        assert!(!endpoint_secure_for_key("http://api.example.com/v1"));
+        assert!(!endpoint_secure_for_key("http://127.0.0.1.evil.com/v1"));
+        assert!(!endpoint_secure_for_key("ftp://127.0.0.1/v1"));
     }
 
     #[cfg(not(feature = "http"))]

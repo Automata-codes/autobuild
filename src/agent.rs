@@ -4976,6 +4976,12 @@ fn append_undo_journal_line(ws: &Path, line: &str) {
     let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) else {
         return;
     };
+    // Journal holds base64 before-images of edited files: 0600.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let _ = f.set_permissions(std::fs::Permissions::from_mode(0o600));
+    }
     // Torn-tail repair, same bounded probe as lessons/session.
     let needs_newline = std::fs::File::open(&path)
         .and_then(|mut rf| {
@@ -5638,6 +5644,10 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
     let mut skipped_non_regular = 0usize;
     let mut skipped_unreadable = 0usize;
     let (entries, walk_truncated, unreadable_dirs, pruned_dirs) = tools::walk_files_capped(ws, 4096);
+    // Aggregate read budget: 4096 files x 1MiB is a multi-GiB
+    // worst case per prompt; cap total bytes actually read.
+    const CONTEXT_BYTE_BUDGET: u64 = 8 * 1024 * 1024;
+    let mut total_bytes_read: u64 = 0;
     let mut saturated = false;
     let mut files_since_saturation = 0usize;
     let mut unscanned_at_stop = 0usize;
@@ -5680,10 +5690,19 @@ fn relevant_context(ws: &Path, prompt: &str) -> String {
                 break 'outer;
             }
         }
+        if total_bytes_read + meta.len() > CONTEXT_BYTE_BUDGET {
+            // Budget exhausted: remaining files are unscanned.
+            // Report through the saturation marker so the stop
+            // is disclosed with an exact unscanned count.
+            saturated = true;
+            unscanned_at_stop = entries.len() - entry_idx;
+            break 'outer;
+        }
         let Ok(bytes) = std::fs::read(&path) else {
             skipped_unreadable += 1;
             continue;
         };
+        total_bytes_read += bytes.len() as u64;
         if crate::sandbox::looks_binary(&bytes) {
             skipped_binary += 1;
             continue;
@@ -7376,6 +7395,7 @@ mod tests {
     fn generic_prompt_plans_without_touching_disk() {
         let mut cfg = Config::default();
         cfg.workspace = std::env::temp_dir();
+        cfg.provider = "mock".to_string();
         let mut agent = Agent::new(&cfg);
         let r = agent.run("design a cache for me", false);
         assert!(!r.plan.is_empty());
@@ -7412,6 +7432,7 @@ mod tests {
         // be hijacked by the direct `list` command branch.
         let mut cfg = Config::default();
         cfg.workspace = std::env::temp_dir();
+        cfg.provider = "mock".to_string();
         let mut agent = Agent::new(&cfg);
         let r = agent.run("fix the empty list bug in stats.py", false);
         assert!(r.summary.contains("Local provider"), "{}", r.summary);
@@ -7424,6 +7445,7 @@ mod tests {
         // tasks for the model loop, not one-shot write/read commands.
         let mut cfg = Config::default();
         cfg.workspace = std::env::temp_dir();
+        cfg.provider = "mock".to_string();
         let mut agent = Agent::new(&cfg);
         for prompt in [
             "Write a script that sums a CSV column",
