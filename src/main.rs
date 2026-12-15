@@ -108,41 +108,9 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Action::Once(prompt) => {
-            let mut agent = Agent::new(&cfg);
-            // Resume continuity only where a session store already
-            // exists (prior interactive use); fresh one-shot and
-            // benchmark workspaces stay pristine, and only a resumed
-            // workspace gets this turn appended back to its store.
-            let store = autobuild_lib::session_store::SessionStore::new(&cfg.workspace);
-            let seeded = session::seed_from_store(&mut agent, &store);
-            let result = agent.run(&prompt, parsed.approved);
-            if seeded > 0 {
-                let _ = store.append("user", &prompt);
-                let _ = store.append("assistant", &result.summary);
-            }
-            session::render_turn(&prompt, &result);
-            // Discoverability: one-shot exits lose the in-memory
-            // stack view, but the journal persists — tell the
-            // operator the edits remain undoable interactively.
-            let depth = agent.undo_depth();
-            if depth > 0 {
-                let mut err = std::io::stderr().lock();
-                out_line(
-                    &mut err,
-                    &format!(
-                        "note: {depth} turn(s) of edits are undoable from an interactive session (/undo)\n"
-                    ),
-                );
-            }
-            // Degraded-mode discoverability (cycle 590):
-            // a run that ended with reasoning stickily
-            // dropped says so instead of leaving it silent
-            // in unattended logs.
-            if let Some(note) = reasoning_drop_note(&agent) {
-                let mut err = std::io::stderr().lock();
-                out_line(&mut err, note);
-            }
-            ExitCode::SUCCESS
+            let mut out = std::io::stdout().lock();
+            let mut err = std::io::stderr().lock();
+            once_to(&cfg, &prompt, parsed.approved, &mut out, &mut err)
         }
     }
 }
@@ -418,6 +386,87 @@ mod tests {
         cfg.workspace = dir.clone();
         assert_eq!(export_traces(&cfg), ExitCode::FAILURE);
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn main_once_arm_pin_net() {
+        // Once-arm pins (cycle 778): the one-shot dispatch
+        // arm (seed from store, run, append-if-seeded,
+        // render, undo/reasoning notes, SUCCESS) wrote to
+        // locked streams inline and was unpinned end to
+        // end. It now delegates to once_to with identical
+        // behavior. Pinned with a mock provider: a fresh
+        // workspace stays pristine (no store file created,
+        // seeded==0 path), a pre-seeded store appends the
+        // user prompt and assistant summary after the
+        // seeded entry, the rendered turn carries the
+        // prompt and perf line, no notes fire on a clean
+        // mock turn, and a dead stdout still yields
+        // SUCCESS with the appends landed.
+        struct FailWriter;
+        impl std::io::Write for FailWriter {
+            fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "closed"))
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        fn mock_cfg(dir: &std::path::Path) -> Config {
+            let mut cfg = Config::default();
+            cfg.workspace = dir.to_path_buf();
+            cfg.provider = "mock".to_string();
+            cfg
+        }
+        let base = std::env::temp_dir().join(format!("ab-oncearm-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        // Fresh workspace: pristine, no store created.
+        let cfg = mock_cfg(&base);
+        let mut out: Vec<u8> = Vec::new();
+        let mut err: Vec<u8> = Vec::new();
+        assert_eq!(
+            once_to(&cfg, "say hello once", false, &mut out, &mut err),
+            ExitCode::SUCCESS
+        );
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("say hello once"), "{text}");
+        assert!(text.contains("perf "), "{text}");
+        assert!(err.is_empty(), "err: {}", String::from_utf8_lossy(&err));
+        let store = autobuild_lib::session_store::SessionStore::new(&base);
+        assert!(!store.path.exists(), "fresh one-shot must stay pristine");
+        // Seeded workspace: appends land after the seed entry.
+        let seeded_dir = base.join("seeded");
+        std::fs::create_dir_all(&seeded_dir).unwrap();
+        let store2 = autobuild_lib::session_store::SessionStore::new(&seeded_dir);
+        store2.append("user", "earlier turn").unwrap();
+        store2.append("assistant", "earlier reply").unwrap();
+        let cfg2 = mock_cfg(&seeded_dir);
+        let mut out: Vec<u8> = Vec::new();
+        let mut err: Vec<u8> = Vec::new();
+        assert_eq!(
+            once_to(&cfg2, "follow up prompt", false, &mut out, &mut err),
+            ExitCode::SUCCESS
+        );
+        let entries = store2.load_recent(10);
+        assert_eq!(entries.len(), 4, "{entries:?}");
+        assert_eq!(entries[2], ("user".to_string(), "follow up prompt".to_string()));
+        assert_eq!(entries[3].0, "assistant");
+        // Dead stdout: still SUCCESS, appends still landed.
+        let seeded_dir2 = base.join("seeded2");
+        std::fs::create_dir_all(&seeded_dir2).unwrap();
+        let store3 = autobuild_lib::session_store::SessionStore::new(&seeded_dir2);
+        store3.append("user", "earlier turn").unwrap();
+        store3.append("assistant", "earlier reply").unwrap();
+        let cfg3 = mock_cfg(&seeded_dir2);
+        let mut fw = FailWriter;
+        let mut err: Vec<u8> = Vec::new();
+        assert_eq!(
+            once_to(&cfg3, "dead stdout prompt", false, &mut fw, &mut err),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(store3.load_recent(10).len(), 4);
+        let _ = std::fs::remove_dir_all(&base);
     }
 
     #[test]
@@ -976,6 +1025,48 @@ fn seed_notes_scaffold(workspace: &std::path::Path) {
 /// a store past the 64MiB counting cap is refused by name
 /// rather than partially exported. Missing store exports
 /// nothing and succeeds (empty trace).
+fn once_to(
+    cfg: &Config,
+    prompt: &str,
+    approved: bool,
+    out: &mut dyn std::io::Write,
+    err: &mut dyn std::io::Write,
+) -> ExitCode {
+    let mut agent = Agent::new(cfg);
+    // Resume continuity only where a session store already
+    // exists (prior interactive use); fresh one-shot and
+    // benchmark workspaces stay pristine, and only a resumed
+    // workspace gets this turn appended back to its store.
+    let store = autobuild_lib::session_store::SessionStore::new(&cfg.workspace);
+    let seeded = session::seed_from_store(&mut agent, &store);
+    let result = agent.run(prompt, approved);
+    if seeded > 0 {
+        let _ = store.append("user", prompt);
+        let _ = store.append("assistant", &result.summary);
+    }
+    let _ = session::render_turn_to(out, prompt, &result);
+    // Discoverability: one-shot exits lose the in-memory
+    // stack view, but the journal persists — tell the
+    // operator the edits remain undoable interactively.
+    let depth = agent.undo_depth();
+    if depth > 0 {
+        out_line(
+            err,
+            &format!(
+                "note: {depth} turn(s) of edits are undoable from an interactive session (/undo)\n"
+            ),
+        );
+    }
+    // Degraded-mode discoverability (cycle 590):
+    // a run that ended with reasoning stickily
+    // dropped says so instead of leaving it silent
+    // in unattended logs.
+    if let Some(note) = reasoning_drop_note(&agent) {
+        out_line(err, note);
+    }
+    ExitCode::SUCCESS
+}
+
 fn parse_error_to<W: std::io::Write + ?Sized>(err: &mut W, e: &str) -> ExitCode {
     out_line(err, &format!("autobuild: {e}\n\n{HELP}"));
     ExitCode::from(2)

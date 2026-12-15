@@ -11298,6 +11298,21 @@
       "cost_usd": 0,
       "commit": "8b73bec",
       "features": "Main override application and parse-error/help arms gain pin tests over a behavior-identical extraction (test-only plus pure extraction, no behavioral change): parse_args itself was fuzzed at cycle 654, but applying ParsedArgs to Config in main() was unpinned wiring (which fields each flag touches, trust promotion from presence alone, blank-identity keep-current through set(), max_turns clamping through set(), and allow_shell never being cleared by an absent flag), as were the parse-error envelope with exit code 2 and the help arm output. The override block and both arms now delegate to apply_parsed_overrides, parse_error_to and help_to with identical behavior. Pinned: defaults leave cfg untouched including a preset allow_shell; each override lands (model trimmed by set(), provider case preserved for the factory to normalize, endpoint and max_turns via set() with clamps 0 to 1 and 9999 to 200); verify/lessons trust follows flag presence even for blank values; parse errors render the exact autobuild-prefixed envelope plus HELP on stderr with exit 2; help writes HELP verbatim with SUCCESS even on a failing writer. Suites green: 757 default / 794 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 778,
+      "date": "2026-12-12",
+      "project": "Popcount-three counting CLI pop3.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (counts 33 at 100, 120 at 1000, 341 at 10000)",
+      "result": "fail",
+      "perf_ms": 210,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "7ec95ea",
+      "features": "One-shot dispatch arm gains writer-seam pin tests over a behavior-identical extraction (test-only plus pure extraction, no behavioral change): the Once arm in main() (seed from session store only where one exists, run the agent, append the turn back only when seeded, render the turn, emit undo-depth and reasoning-drop notes, always SUCCESS) was unpinned end to end, and its pristine-workspace rule (fresh one-shot and benchmark workspaces must not gain a session store) is load-bearing for benchmark reproducibility. The arm now delegates to once_to with identical behavior, and render_turn_to accepts unsized writers. Pinned with a mock provider: a fresh workspace stays pristine (no store file created, turn rendered with prompt and perf line, no notes, SUCCESS); a pre-seeded store appends user prompt and assistant summary after the seeded pair; a dead stdout still yields SUCCESS with appends landed. One compile fix (unsized writer bound on render_turn_to) and one test-fixture fix (seeding requires a complete turn pair, so a lone user entry seeds zero and appends nothing; fixture corrected to a full pair). Suites green: 758 default / 795 http; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

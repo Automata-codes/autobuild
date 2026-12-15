@@ -59,7 +59,7 @@ fn strip_terminal_controls(s: &str) -> String {
 
 /// Render one turn to any writer (checked writes: a broken pipe
 /// returns Err instead of panicking via println!).
-pub fn render_turn_to<W: std::io::Write>(
+pub fn render_turn_to<W: std::io::Write + ?Sized>(
     writer: &mut W,
     prompt: &str,
     result: &crate::agent::TurnResult,
