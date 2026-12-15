@@ -1252,6 +1252,103 @@ mod tests {
     }
 
     #[test]
+    fn doctor_display_helpers_pin_net() {
+        // Doctor display-helper pins (cycle 762): the
+        // workspace/provider/model/endpoint/notes display
+        // helpers were exercised only through composed
+        // doctor() output (cycles 663/689); their own edge
+        // semantics are pinned directly here: missing and
+        // non-directory workspace marks, blank provider/
+        // model fallbacks, endpoint (empty)/(unused)/
+        // (plaintext) marks with credential redaction in
+        // userinfo and query values, and the notes suffix
+        // branches (absent, non-regular, unchecked count
+        // with next item, all-checked, long-item clipping).
+        let base = std::env::temp_dir().join(format!("ab-docdisp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        assert_eq!(workspace_display_for(&base), base.display().to_string());
+        let file = base.join("f.txt");
+        std::fs::write(&file, "x").unwrap();
+        assert_eq!(
+            workspace_display_for(&file),
+            format!("{} (not a directory)", file.display())
+        );
+        let missing = base.join("nope");
+        assert_eq!(
+            workspace_display_for(&missing),
+            format!("{} (missing)", missing.display())
+        );
+        assert_eq!(provider_display_for(""), "(default)");
+        assert_eq!(provider_display_for("   "), "(default)");
+        assert_eq!(provider_display_for("mock"), "mock");
+        assert_eq!(model_display_for(""), "(empty)");
+        assert_eq!(model_display_for("  "), "(empty)");
+        assert_eq!(model_display_for("some/model"), "some/model");
+        assert_eq!(endpoint_display_for("", true), "(empty)");
+        assert_eq!(endpoint_display_for("", false), "(empty) (unused)");
+        assert_eq!(endpoint_display_for("https://h/v1", true), "https://h/v1");
+        assert_eq!(
+            endpoint_display_for("https://h/v1", false),
+            "https://h/v1 (unused)"
+        );
+        assert_eq!(
+            endpoint_display_for("http://h/v1", true),
+            "http://h/v1 (plaintext)"
+        );
+        assert_eq!(
+            endpoint_display_for("HTTP://h/v1", true),
+            "HTTP://h/v1 (plaintext)"
+        );
+        assert!(endpoint_display_for(" http://h/v1", true).ends_with("(plaintext)"));
+        assert_eq!(
+            endpoint_display_for("https://user:pass@h/v1", true),
+            "https://user:***@h/v1"
+        );
+        assert_eq!(
+            endpoint_display_for("https://h/v1?api_key=sekrit&x=1", true),
+            "https://h/v1?api_key=***&x=1"
+        );
+        assert_eq!(
+            endpoint_display_for("https://h/v1?TOKEN=sekrit", true),
+            "https://h/v1?TOKEN=***"
+        );
+        assert_eq!(
+            endpoint_display_for("https://h/v1?token", true),
+            "https://h/v1?token"
+        );
+        // Notes suffix branches.
+        assert_eq!(notes_suffix_for(&base), "");
+        std::fs::create_dir_all(base.join("NOTES.md")).unwrap();
+        assert_eq!(
+            notes_suffix_for(&base),
+            " notes: NOTES.md (not a regular file)"
+        );
+        std::fs::remove_dir_all(base.join("NOTES.md")).unwrap();
+        std::fs::write(base.join("NOTES.md"), "").unwrap();
+        let s = notes_suffix_for(&base);
+        assert!(
+            s == " notes: NOTES.md (0 chars loaded)"
+                || s == " notes: NOTES.md (present, nothing loaded)",
+            "empty-file suffix: {s}"
+        );
+        std::fs::write(base.join("NOTES.md"), "- [ ] first task\n- [x] done\n").unwrap();
+        let s = notes_suffix_for(&base);
+        assert!(s.contains("1 unchecked"), "{s}");
+        assert!(s.contains("next: first task"), "{s}");
+        assert!(s.contains("chars loaded"), "{s}");
+        std::fs::write(base.join("NOTES.md"), "- [x] done\n").unwrap();
+        let s = notes_suffix_for(&base);
+        assert!(s.contains("chars loaded"), "{s}");
+        assert!(!s.contains("unchecked"), "{s}");
+        let long = format!("- [ ] {}\n", "y".repeat(200));
+        std::fs::write(base.join("NOTES.md"), long).unwrap();
+        let s = notes_suffix_for(&base);
+        assert!(!s.contains(&"y".repeat(200)), "{s}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn repl_loop_turn_usage_tui_help_pins() {
         // Turn-render/usage/help pins (cycle 748): a plain
         // mock turn renders its plan/summary, persists, and

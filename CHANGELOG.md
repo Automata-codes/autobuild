@@ -18148,6 +18148,46 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/762 projects.
+- Doctor display helpers gain direct
+  pin tests (test-only, no production
+  change): workspace/provider/model/
+  endpoint/notes display helpers were
+  exercised only through composed doctor
+  output (cycles 663/689), so their
+  individual edge semantics could drift
+  silently between compositions. Pinned
+  directly: workspace_display_for marks
+  missing paths and existing non-
+  directories while leaving directories
+  bare; blank or whitespace provider
+  renders (default) and blank model
+  renders (empty); endpoint_display_for
+  marks empty endpoints (empty), undialed
+  endpoints (unused) and dialed cleartext
+  endpoints (plaintext) including case-
+  insensitive scheme and leading-space
+  forms, and redacts userinfo passwords
+  and sensitive query values while leaving
+  a bare query pair without '=' untouched;
+  notes_suffix_for is empty when absent,
+  names a non-regular NOTES.md instead of
+  reading it, reports the unchecked count
+  with the next unchecked item clipped,
+  omits unchecked at zero, and pins the
+  empty-file suffix to one of its two
+  current forms. Result: clean — all pins
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761
+  precedent). Suites: 750 default / 787
+  http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood cycle
+  762 recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/763 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
