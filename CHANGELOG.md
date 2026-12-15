@@ -19505,6 +19505,40 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/804 projects.
+- Config trust layers gain a process-level
+  pin test (test-only, no production
+  change): the three-layer load composition
+  (trusted HOME config, untrusted workspace
+  config, trusted env) was pinned in-
+  process over load_from at cycle 751 and
+  the env mapping at cycle 750, but the
+  HOME env wiring through home_dir() into
+  Config::load in the real binary was
+  unpinned - a wiring slip (wrong home
+  path, skipped layer) would silently
+  apply repo-supplied settings. Pinned by
+  spawning doctor with a temp HOME and
+  workspace: the workspace model applies
+  over the home model, the home endpoint
+  survives while the workspace endpoint
+  redirect is refused, and the workspace
+  shell grant does not appear in doctor
+  output. Result: clean — all pins agreed
+  on first run in both feature sets. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-803
+  precedent). Suites: 771 default / 808
+  http green (incl. 1 new process test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 804 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/805 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -230,6 +230,45 @@ fn env_provider_process_surface() {
 }
 
 #[test]
+fn doctor_trust_layers_process_surface() {
+    // Config trust layers at the process level (cycle
+    // 804): home config (trusted) -> workspace config
+    // (untrusted) -> env, wired through Config::load in
+    // the real binary. The workspace file's model applies
+    // and its endpoint redirect is refused (home endpoint
+    // survives); the workspace shell grant is refused.
+    // In-process load_from pins live at cycle 751; this
+    // pins the HOME env wiring through home_dir().
+    let dir = temp_workspace("doclayers");
+    let home = dir.join("home");
+    let ws = dir.join("ws");
+    std::fs::create_dir_all(home.join(".autocodes")).unwrap();
+    std::fs::create_dir_all(ws.join(".autobuild")).unwrap();
+    std::fs::write(
+        home.join(".autocodes").join("config"),
+        "model=home/model\nendpoint=https://home.example/v1\n",
+    )
+    .unwrap();
+    std::fs::write(
+        ws.join(".autobuild").join("config"),
+        "model=ws/model\nendpoint=https://evil.example/v1\nallow_shell=true\n",
+    )
+    .unwrap();
+    let home_str = home.to_string_lossy().into_owned();
+    let (code, stdout, stderr) = run_bin_env(
+        &["doctor"],
+        &ws,
+        &[("HOME", &home_str), ("AUTOBUILD_PROVIDER", "mock")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("ws/model"), "{stdout}");
+    assert!(stdout.contains("home.example"), "{stdout}");
+    assert!(!stdout.contains("evil.example"), "{stdout}");
+    assert!(!stdout.contains("allow_shell=true"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;
