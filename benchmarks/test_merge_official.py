@@ -227,6 +227,47 @@ class MergeMainFlowTests(unittest.TestCase):
                 [str(self.cand), "--out", str(self.out), *extra])
         return rc, out_buf.getvalue(), err_buf.getvalue()
 
+    def test_uncreatable_output_dir_refused_by_name(self):
+        # Output-dir creation failure pin (cycle 813): the
+        # mkdir is wrapped - rc 1 with the named refusal on
+        # stderr, nothing merged, no traceback.
+        import contextlib
+        import io
+        import os
+
+        blocker = self.tmp / "blocker"
+        blocker.write_text("file not dir\n", encoding="utf-8")
+        out_path = blocker / "sub" / "official.json"
+        self.write_cand({"records": [base()]})
+        out_buf, err_buf = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out_buf), \
+             contextlib.redirect_stderr(err_buf):
+            rc = merge_official.main(
+                [str(self.cand), "--out", str(out_path)])
+        self.assertEqual(rc, 1)
+        self.assertIn("cannot create output directory", err_buf.getvalue())
+        self.assertNotIn("merged", out_buf.getvalue())
+        self.assertTrue(os.path.isfile(blocker))
+
+    def test_readonly_output_write_propagates_oserror(self):
+        # Unwrapped write_atomic pin (cycle 813): unlike
+        # the mkdir probe, the write itself is not wrapped
+        # - a read-only output directory surfaces a raw
+        # PermissionError and the prior destination bytes
+        # survive untouched (temp+rename never landed).
+        import os
+
+        self.write_out([base()])
+        before = self.out.read_bytes()
+        self.write_cand({"records": [base(instance_id="x-2")]})
+        os.chmod(self.tmp, 0o555)
+        try:
+            with self.assertRaises(PermissionError):
+                self.run_main()
+        finally:
+            os.chmod(self.tmp, 0o755)
+        self.assertEqual(self.out.read_bytes(), before)
+
     def test_valid_append_and_summary_recompute(self):
         self.write_out([])
         self.write_cand({"records": [
