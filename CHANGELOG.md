@@ -19452,6 +19452,33 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/802 projects.
+- Cohort write-failure propagation gains
+  pin tests (benchmarks test-only, no
+  production change): unlike the regrade-
+  out arm (named SystemExit, cycle 801),
+  the cohort path incremental write in
+  record() is unwrapped, so an OSError
+  from a read-only output directory
+  propagates raw out of main() after the
+  first task completes; the final summary
+  write shares the same unwrapped shape.
+  Pinned as current semantics: with the
+  output directory chmodded read-only,
+  main() raises PermissionError (not
+  SystemExit) and no output file appears.
+  One test-fixture fix during development
+  (an addCleanup chmod raced tearDown
+  rmtree and raised FileNotFoundError;
+  cleanup now happens in a finally block
+  before assertions). Bench suites: 362
+  tests OK across six modules (was 361);
+  mock oracles OK then 0/2. Dogfood cycle
+  802 recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/803 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -1165,6 +1165,44 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(len(set(threads)), 1)
 
+    def test_cohort_write_failure_propagates_oserror(self):
+        # Cohort write-failure pin (cycle 802): unlike the
+        # regrade-out arm (named SystemExit, cycle 801), the
+        # cohort path's incremental write_atomic in record()
+        # is unwrapped - an OSError (read-only output dir)
+        # propagates raw out of main() rather than as a
+        # named refusal. Pinned as current semantics: the
+        # failure surfaces as PermissionError after the
+        # first task completes, and no output file appears.
+        import os
+        from unittest import mock
+
+        readonly = self.tmp / "readonly"
+        readonly.mkdir()
+        os.chmod(readonly, 0o555)
+        out_path = readonly / "out.json"
+
+        def fake_run_task(tid, args):
+            return {
+                "task": tid, "pass": True, "seconds": 0.0,
+                "tool_calls": 1, "prompt_tokens": 1,
+                "completion_tokens": 1, "cost_usd": 0.0,
+                "tool_errors": 0, "checker": "",
+                "agent_tail": "", "workspace": "",
+            }
+
+        argv = ["run_bench.py", "--binary", str(self.binary),
+                "--provider", "mock", "--out", str(out_path),
+                "--tasks", "fix-average"]
+        try:
+            with mock.patch.object(run_bench, "run_task", fake_run_task):
+                with mock.patch.object(run_bench.sys, "argv", argv):
+                    with self.assertRaises(PermissionError):
+                        run_bench.main()
+        finally:
+            os.chmod(readonly, 0o755)
+        self.assertFalse(out_path.exists())
+
     def test_sequential_exception_isolation_and_interrupt(self):
         # Sequential isolation pins (cycle 797): run_one
         # catches Exception per task (runner-exception
