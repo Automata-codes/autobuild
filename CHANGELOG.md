@@ -18116,6 +18116,38 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/761 projects.
+- _find_bare_def gains direct pin tests
+  (benchmarks test-only, no production
+  change): the bare-id locator had a
+  single indirect reference through
+  resolve_bare_ids tests, while its return
+  contract (empty string for module-level,
+  joined class path for methods, None
+  absent) drives the node-id reconstruction
+  that verdicts join against. Pinned:
+  module-level forms (sync, async, tab-
+  separated, decorated, def after a class
+  line) all return the empty string; class-
+  stack resolution joins enclosing classes
+  by indentation (nested classes, sibling
+  replacement, over-indented methods still
+  resolving to their class); word-boundary
+  refusals (test_a does not match test_ab
+  or test_a_b, comments never match);
+  regex-metachar test ids matched literally
+  via escaping; absent returns None
+  distinct from the empty hit; and the
+  current text-scan limitation that an
+  indented def inside a string literal
+  still counts as a hit. Bench suites: 306
+  tests OK across six modules (was 301);
+  mock oracles OK then 0/2. Dogfood cycle
+  761 recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/762 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

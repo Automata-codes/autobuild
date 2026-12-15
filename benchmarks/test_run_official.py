@@ -28,6 +28,62 @@ XML = """<testsuites><testsuite name="pytest">
 </testsuite></testsuites>"""
 
 
+class FindBareDefPinTests(unittest.TestCase):
+    """_find_bare_def direct pins (cycle 761): one indirect
+    reference existed via resolve_bare_ids tests. Direct
+    semantics pinned here: module-level (sync/async/tab/
+    decorated) -> "", class methods -> joined enclosing
+    classes by indent stack (nested, sibling replacement,
+    over-indented), word-boundary refusal (test_a does
+    not match test_ab/test_a_b), comments never match,
+    regex-metachar tids are escaped literally, absent ->
+    None (distinct from the "" module-level hit), and the
+    current text-scan limitation that an indented def
+    inside a string literal still resolves as a hit."""
+
+    def find(self, text, tid="test_a"):
+        return run_official._find_bare_def(text, tid)
+
+    def test_module_level_forms(self):
+        self.assertEqual(self.find("def test_a():\n"), "")
+        self.assertEqual(self.find("async def test_a():\n"), "")
+        self.assertEqual(self.find("def\ttest_a():\n"), "")
+        self.assertEqual(self.find("@dec\ndef test_a():\n"), "")
+        self.assertEqual(self.find("class C:\ndef test_a():\n"), "")
+
+    def test_class_stack(self):
+        self.assertEqual(
+            self.find("class C:\n    def test_a(self):\n"), "C")
+        self.assertEqual(
+            self.find("class C:\n    async def test_a(self):\n"), "C")
+        self.assertEqual(
+            self.find("class A:\n    class B:\n        def test_a(self):\n"),
+            "A::B")
+        self.assertEqual(
+            self.find("class A:\n    def x(self): pass\n"
+                      "class B:\n    def test_a(self): pass\n"), "B")
+        # Over-indented method still belongs to the class.
+        self.assertEqual(
+            self.find("class C:\n        def test_a(self):\n"), "C")
+
+    def test_boundaries_and_absent(self):
+        self.assertIsNone(self.find("def test_ab():\n"))
+        self.assertIsNone(self.find("def test_a_b():\n"))
+        self.assertIsNone(self.find("x = 1\n# def test_a():\n"))
+        self.assertIsNone(self.find("def test_b():\n"))
+        self.assertIsNone(self.find(""))
+
+    def test_metachar_tid_is_literal(self):
+        self.assertEqual(self.find("def test_a+b():\n", "test_a+b"), "")
+        self.assertIsNone(self.find("def test_aab():\n", "test_a+b"))
+
+    def test_string_literal_limitation(self):
+        # Text scan, not AST: an indented def inside a
+        # string literal still counts as a module-level hit.
+        text = "s = '''\n    def test_a():\n'''\n"
+        self.assertEqual(self.find(text), "")
+
+
 class OfficialNormalizeCandidatesPinTests(unittest.TestCase):
     """_normalize_junit_id + _test_file_candidates direct
     pins (cycle 760): both had zero direct references
