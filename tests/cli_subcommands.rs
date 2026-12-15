@@ -2520,6 +2520,43 @@ fn embedded_rate_limit_retry_process_surface() {
 }
 
 #[test]
+fn traces_blocked_store_process_surface() {
+    // Blocked session store export (cycle 941): traces
+    // over a missing store is a silent empty success and a
+    // seeded store exports its lines (cycle 781), but a
+    // blocked store (symlinked or non-regular session path)
+    // must fail closed: exit 1, named stderr refusal,
+    // nothing exported - never a silent empty success over
+    // an unscanned transcript. Verified manually first.
+    let dir = temp_workspace("traceblocked");
+    let sessions = dir.join(".autobuild").join("sessions");
+    std::fs::create_dir_all(sessions.join("session.jsonl")).unwrap();
+    let (code, stdout, stderr) = run_bin(&["traces"], &dir);
+    assert_eq!(code, 1, "stdout: {stdout} stderr: {stderr}");
+    assert!(stdout.is_empty(), "stdout: {stdout}");
+    assert!(
+        stderr.contains("traces: session store blocked"),
+        "stderr: {stderr}"
+    );
+    std::fs::remove_dir_all(sessions.join("session.jsonl")).unwrap();
+
+    #[cfg(unix)]
+    {
+        std::fs::write(dir.join("real.jsonl"), "{}\n").unwrap();
+        std::os::unix::fs::symlink(dir.join("real.jsonl"), sessions.join("session.jsonl"))
+            .unwrap();
+        let (code, stdout, stderr) = run_bin(&["traces"], &dir);
+        assert_eq!(code, 1, "stdout: {stdout} stderr: {stderr}");
+        assert!(stdout.is_empty(), "stdout: {stdout}");
+        assert!(
+            stderr.contains("traces: session store blocked"),
+            "stderr: {stderr}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock

@@ -23416,6 +23416,37 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/941 projects.
+- Blocked traces export gains a process-
+  level pin test (test-only, no production
+  change): traces over a missing store is
+  a silent empty success and a seeded
+  store exports its lines (cycle 781), but
+  a blocked store (symlinked or non-
+  regular session path) must fail closed
+  with exit 1, a named stderr refusal, and
+  nothing exported - never a silent empty
+  success over an unscanned transcript.
+  New subprocess test pins both the
+  directory-in-place and symlinked session
+  path shapes through the real binary,
+  verified manually first (both exit 1
+  with the named refusal on stderr and
+  empty stdout). Result: clean — pin agreed
+  on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-940 precedent).
+  Suites: 878 default / 937 http green
+  (incl. 1 new cli_subcommands test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 941 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/942 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

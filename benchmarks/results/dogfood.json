@@ -13743,6 +13743,21 @@
       "cost_usd": 0,
       "commit": "6c1b516",
       "features": "Embedded rate-limit 200 retry gains a process-level pin test (test-only, no production change; http feature only): a 200 carrying a non-billing embedded error takes the generic retry path - billing classifier declines, backoff retries to the attempt budget - then surfaces the rendered provider error. This mirrors cycle 938 embedded billing fast-fail (one counted request) with the opposite outcome (three counted requests). New subprocess test serves always-embedded-rate-limited 200s from an in-process loopback stub and asserts the rendered error plus exactly three counted requests. Behavior verified manually first (3 requests, attempt-3 error, about 5s). Suites green: 877 default / 936 http (incl. 1 new http-gated cli_subcommands test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 941,
+      "date": "2026-12-15",
+      "project": "Odd-sigma sum CLI oddsigmasum.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt by two independent methods agreeing (direct divisor sums and the squares-plus-twice-squares characterization: values begin 1, 2, 4, 8, 9, 16, 18, 25, 32, 36, 49, 50; sums 1 at 1, 24 at 10, 665 at 100, 18006 at 1000)",
+      "result": "fail",
+      "perf_ms": 69,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "9890284",
+      "features": "Blocked traces export gains a process-level pin test (test-only, no production change): traces over a missing store is a silent empty success and a seeded store exports its lines (cycle 781), but a blocked store (symlinked or non-regular session path) must fail closed with exit 1, a named stderr refusal, and nothing exported - never a silent empty success over an unscanned transcript. New subprocess test pins both the directory-in-place and symlinked session path shapes through the real binary, verified manually first (both exit 1 with the named refusal on stderr and empty stdout). Suites green: 878 default / 937 http (incl. 1 new cli_subcommands test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
