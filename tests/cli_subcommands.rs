@@ -113,6 +113,32 @@ fn parse_error_process_surface() {
 }
 
 #[test]
+fn parse_value_error_process_surface() {
+    // Flag value errors at the process level (cycle 900):
+    // the unknown-flag arm was pinned (cycle 781); missing
+    // values, flag-like values, and non-numeric --max-turns
+    // reach the same stderr+usage surface with exit 2 and
+    // empty stdout. Behavior verified manually first.
+    let dir = temp_workspace("valerr");
+    for (args, want) in [
+        (&["--model"][..], "--model needs a value"),
+        (&["--endpoint", "--provider", "mock", "hi"][..], "--endpoint needs a value"),
+        (
+            &["--max-turns", "abc", "hi"][..],
+            "--max-turns needs a number, got: abc",
+        ),
+    ] {
+        let (code, stdout, stderr) = run_bin(args, &dir);
+        assert_eq!(code, 2, "{args:?} stdout: {stdout} stderr: {stderr}");
+        assert!(stdout.is_empty(), "{args:?} stdout: {stdout}");
+        assert!(stderr.starts_with("autobuild:"), "{args:?} stderr: {stderr}");
+        assert!(stderr.contains(want), "{args:?} stderr: {stderr}");
+        assert!(stderr.contains("USAGE"), "{args:?} stderr: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn doctor_and_init_process_surface() {
     let dir = temp_workspace("docinit");
     let (code, stdout, stderr) = run_bin(&["doctor"], &dir);
