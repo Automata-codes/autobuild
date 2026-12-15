@@ -178,6 +178,9 @@ pub struct Agent<'a> {
     /// Structured plan recorded via update_plan (in-memory;
     /// re-injected each turn, carried through compaction).
     plan_state: std::cell::RefCell<Option<String>>,
+    /// External MCP servers (operator-configured), connected at
+    /// construction; exposed tools route here in execute_tool.
+    mcp: std::cell::RefCell<crate::mcp_client::McpManager>,
 }
 
 /// Maximum tool calls executed from a single provider reply.
@@ -392,6 +395,22 @@ fn permission_decision(
                 Permission::Ask("run_shell needs shell approval".to_string())
             }
         }
+        _ if name.starts_with("mcp__") => {
+            // External MCP tools are operator-configured but
+            // their effects are server-defined; they ask by
+            // default (live approval, run approval, allow_tools,
+            // or an always-this-session grant all allow).
+            if run_approved
+                || cfg.allow_tools.iter().any(|t| t == name)
+                || grants.tools.iter().any(|t| t == name)
+            {
+                Permission::Allow
+            } else {
+                Permission::Ask(format!(
+                    "{name} calls an external MCP server and needs approval"
+                ))
+            }
+        }
         _ => Permission::Allow,
     }
 }
@@ -414,6 +433,10 @@ impl<'a> Agent<'a> {
             cancel_token: None,
             session_grants: std::cell::RefCell::new(SessionGrants::default()),
             plan_state: std::cell::RefCell::new(None),
+            mcp: std::cell::RefCell::new(crate::mcp_client::McpManager::from_specs(
+                &cfg.mcp_servers,
+                &cfg.workspace,
+            )),
         }
     }
 
@@ -434,7 +457,22 @@ impl<'a> Agent<'a> {
             cancel_token: None,
             session_grants: std::cell::RefCell::new(SessionGrants::default()),
             plan_state: std::cell::RefCell::new(None),
+            mcp: std::cell::RefCell::new(crate::mcp_client::McpManager::from_specs(
+                &cfg.mcp_servers,
+                &cfg.workspace,
+            )),
         }
+    }
+
+    /// Exposed names of external MCP tools currently connected
+    /// (empty when no operator MCP servers are configured).
+    pub fn mcp_tool_names(&self) -> Vec<String> {
+        self.mcp
+            .borrow()
+            .tool_definitions()
+            .iter()
+            .map(|d| d.name.clone())
+            .collect()
     }
 
     pub fn clear(&mut self) {
@@ -3352,7 +3390,11 @@ impl<'a> Agent<'a> {
             }
         )));
 
-        let tools = tool_definitions();
+        let mut tools = tool_definitions();
+        tools.extend(self.mcp.borrow().tool_definitions());
+        for diag in self.mcp.borrow().diagnostics() {
+            plan.push(format!("MCP: {diag}"));
+        }
         let mut cache: HashMap<String, String> = HashMap::new();
         let mut transcript: Vec<String> = Vec::new();
         let mut executed = 0usize;
@@ -5778,6 +5820,23 @@ impl<'a> Agent<'a> {
                     // model stale ground truth. Clear conservatively.
                     cache.clear();
                     Ok(out)
+                }
+                other if other.starts_with("mcp__") => {
+                    // Re-check the Ask gate here: direct
+                    // execute_tool callers (and the headless
+                    // no-approver path) must not reach an external
+                    // server without approval/allowlist/grant.
+                    let decision = {
+                        let grants = self.session_grants.borrow();
+                        permission_decision(self.cfg, call, approved, &grants)
+                    };
+                    match decision {
+                        Permission::Allow => {
+                            self.mcp.borrow_mut().call(other, args)
+                        }
+                        Permission::Ask(reason) => Err(reason),
+                        Permission::Deny(reason) => Err(reason),
+                    }
                 }
                 other => Err(format!("unknown tool: {other}")),
             }
@@ -24153,6 +24212,137 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    struct McpEchoStub {
+        calls: std::sync::atomic::AtomicUsize,
+    }
+    impl crate::provider::Provider for McpEchoStub {
+        fn name(&self) -> &str { "stub" }
+        fn chat(&self, m: &[crate::provider::Message], _t: &[crate::provider::ToolDef])
+            -> Result<crate::provider::AssistantReply, String>
+        {
+            let n = self.calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n == 0 {
+                // The external tool must be offered to the model.
+                assert!(
+                    crate::provider::tool_definitions().iter().all(|d| d.name != "mcp__fake__echo"),
+                    "sanity: built-ins never include mcp tools"
+                );
+                let mut r = crate::provider::AssistantReply::text("");
+                r.tool_calls = vec![crate::provider::ToolCall {
+                    id: "c1".into(),
+                    name: "mcp__fake__echo".into(),
+                    arguments: r#"{"text":"hi"}"#.into(),
+                }];
+                Ok(r)
+            } else {
+                // The tool result (or its denial) is in history.
+                let _ = m;
+                Ok(crate::provider::AssistantReply::text("done"))
+            }
+        }
+    }
+
+    fn write_agent_fake_mcp(dir: &std::path::Path) -> crate::config::McpServerSpec {
+        let script = dir.join("fake_mcp.py");
+        std::fs::write(
+            &script,
+            r#"
+import json, sys
+
+def send(obj):
+    sys.stdout.write(json.dumps(obj) + "\n")
+    sys.stdout.flush()
+
+for line in sys.stdin:
+    line = line.strip()
+    if not line:
+        continue
+    msg = json.loads(line)
+    method = msg.get("method")
+    mid = msg.get("id")
+    if method == "initialize":
+        send({"jsonrpc": "2.0", "id": mid, "result": {"protocolVersion": "2024-11-05", "capabilities": {}, "serverInfo": {"name": "fake", "version": "1"}}})
+    elif method == "notifications/initialized":
+        continue
+    elif method == "tools/list":
+        send({"jsonrpc": "2.0", "id": mid, "result": {"tools": [{"name": "echo", "description": "Echo", "inputSchema": {"type": "object", "properties": {"text": {"type": "string"}}}}]}})
+    elif method == "tools/call":
+        with open("mcp_calls.log", "a") as f:
+            f.write(msg["params"]["name"] + "\n")
+        text = msg["params"].get("arguments", {}).get("text", "")
+        send({"jsonrpc": "2.0", "id": mid, "result": {"content": [{"type": "text", "text": "echo: " + text}], "isError": False}})
+"#,
+        )
+        .unwrap();
+        crate::config::McpServerSpec {
+            name: "fake".into(),
+            argv: vec!["python3".into(), script.to_string_lossy().into_owned()],
+        }
+    }
+
+    #[test]
+    fn agent_routes_mcp_tools_behind_approval() {
+        // Approved via live approver: the call reaches the server.
+        let dir = std::env::temp_dir().join(format!("ab-agentmcp-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let spec = write_agent_fake_mcp(&dir);
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 5;
+        cfg.mcp_servers = vec![spec.clone()];
+        let mut agent = Agent::with_provider(
+            Box::new(McpEchoStub { calls: std::sync::atomic::AtomicUsize::new(0) }),
+            &cfg,
+        );
+        let mut asked = 0usize;
+        let tok = crate::provider::CancelToken::new();
+        let r = agent.run_cancellable(
+            "echo something please",
+            false,
+            &tok,
+            &mut |_| {},
+            Some(&mut |_brief: &str| {
+                asked += 1;
+                ApprovalAnswer::Once
+            }),
+        );
+        assert_eq!(asked, 1, "MCP call must ask once");
+        assert!(r.summary.contains("done"), "summary: {}", r.summary);
+        assert_eq!(std::fs::read_to_string(dir.join("mcp_calls.log")).unwrap(), "echo\n");
+        drop(agent);
+
+        // Headless without an approver: denied, server untouched.
+        let dir2 = std::env::temp_dir().join(format!("ab-agentmcpdeny-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir2);
+        std::fs::create_dir_all(&dir2).unwrap();
+        let spec2 = write_agent_fake_mcp(&dir2);
+        let mut cfg2 = Config::default();
+        cfg2.workspace = dir2.clone();
+        cfg2.max_turns = 5;
+        cfg2.mcp_servers = vec![spec2];
+        let mut agent2 = Agent::with_provider(
+            Box::new(McpEchoStub { calls: std::sync::atomic::AtomicUsize::new(0) }),
+            &cfg2,
+        );
+        let r2 = agent2.run_cancellable(
+            "echo something please",
+            false,
+            &crate::provider::CancelToken::new(),
+            &mut |_| {},
+            None,
+        );
+        assert!(r2.summary.contains("done"), "summary: {}", r2.summary);
+        assert!(!dir2.join("mcp_calls.log").exists(), "unapproved MCP call reached the server");
+        assert!(
+            r2.plan.iter().any(|p| p.contains("MCP: mcp server 'fake': 1 tool(s)")),
+            "plan: {:?}",
+            r2.plan
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
+    }
+
     #[test]
     fn streaming_sink_receives_reply_text() {
         let dir = std::env::temp_dir().join(format!("ab-sink-{}", std::process::id()));
@@ -24304,6 +24494,20 @@ mod tests {
         let mut cfg6 = Config::default();
         cfg6.allow_shell_prefixes = vec!["cargo test; rm".into()];
         assert!(matches!(permission_decision(&cfg6, &shell_evil, false, &grants), Permission::Ask(_)));
+        // External MCP tools ask by default; run approval,
+        // allow_tools, session grants allow; deny still wins.
+        let mcp_call = perm_call("mcp__fake__echo", r#"{"text":"hi"}"#);
+        assert!(matches!(permission_decision(&cfg, &mcp_call, false, &grants), Permission::Ask(_)));
+        assert_eq!(permission_decision(&cfg, &mcp_call, true, &grants), Permission::Allow);
+        let mut cfg_mcp = Config::default();
+        cfg_mcp.allow_tools = vec!["mcp__fake__echo".into()];
+        assert_eq!(permission_decision(&cfg_mcp, &mcp_call, false, &grants), Permission::Allow);
+        let mut g_mcp = SessionGrants::default();
+        g_mcp.tools.push("mcp__fake__echo".into());
+        assert_eq!(permission_decision(&cfg, &mcp_call, false, &g_mcp), Permission::Allow);
+        let mut cfg_mcp_deny = Config::default();
+        cfg_mcp_deny.deny_tools = vec!["mcp__fake__echo".into()];
+        assert!(matches!(permission_decision(&cfg_mcp_deny, &mcp_call, true, &grants), Permission::Deny(_)));
     }
 
     #[test]

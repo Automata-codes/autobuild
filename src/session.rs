@@ -418,7 +418,7 @@ fn splash_tools_line() -> String {
     };
     let names: Vec<String> = crate::provider::tool_definitions()
         .iter()
-        .map(|d| short(d.name))
+        .map(|d| short(&d.name))
         .collect();
     format!("tools: {}", names.join(" · "))
 }
@@ -450,7 +450,7 @@ fn tools_syntax_line() -> String {
     };
     crate::provider::tool_definitions()
         .iter()
-        .map(|d| syntax(d.name))
+        .map(|d| syntax(&d.name))
         .collect::<Vec<_>>()
         .join(" · ")
 }
@@ -780,6 +780,17 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
             "/tools" => {
                 if writeln!(out, "  {}", tools_syntax_line()).is_err() {
                     return;
+                }
+                let mcp_names = agent.mcp_tool_names();
+                if !mcp_names.is_empty() {
+                    let joined = mcp_names
+                        .iter()
+                        .map(|n| strip_terminal_controls(n))
+                        .collect::<Vec<_>>()
+                        .join(", ");
+                    if writeln!(out, "  MCP external tools (approval-gated): {joined}").is_err() {
+                        return;
+                    }
                 }
             }
             "/doctor" => {
@@ -1385,6 +1396,21 @@ fn permission_policy_suffix(cfg: &Config) -> String {
     }
 }
 
+/// Doctor segment for external MCP servers (presence-only:
+/// shown only when the operator configured servers).
+fn mcp_servers_suffix(cfg: &Config) -> String {
+    if cfg.mcp_servers.is_empty() {
+        String::new()
+    } else {
+        let names: Vec<&str> = cfg.mcp_servers.iter().map(|s| s.name.as_str()).collect();
+        format!(
+            " mcp={} ({} server(s), operator-configured)",
+            names.join(","),
+            names.len()
+        )
+    }
+}
+
 pub fn doctor(cfg: &Config) -> String {
     doctor_with_usage(cfg, None, false)
 }
@@ -1578,6 +1604,7 @@ fn doctor_with_usage(
         prof.context_window_tokens, prof.max_output_tokens, cfg.temperature
     );
     let policy_suffix = permission_policy_suffix(cfg);
+    let mcp_suffix = mcp_servers_suffix(cfg);
     let budget_suffix = if cfg.max_wall_seconds > 0 || cfg.max_total_tokens > 0 || cfg.max_cost_usd > 0.0 {
         format!(
             " budgets=wall:{}s tok:{} cost:${:.2}",
@@ -1587,7 +1614,7 @@ fn doctor_with_usage(
         String::new()
     };
     format!(
-        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}{profile_suffix}{budget_suffix}{policy_suffix}",
+        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}{profile_suffix}{budget_suffix}{policy_suffix}{mcp_suffix}",
         workspace_display_for(&cfg.workspace),
         provider,
         model_display_for(&cfg.model),
@@ -3368,8 +3395,8 @@ mod tests {
             ("run_shell", "run"),
         ];
         let defs = crate::provider::tool_definitions();
-        assert_eq!(defs.len(), 15, "tool count drifted: {:?}", defs.iter().map(|d| d.name).collect::<Vec<_>>());
-        let def_names: Vec<&str> = defs.iter().map(|d| d.name).collect();
+        assert_eq!(defs.len(), 15, "tool count drifted: {:?}", defs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>());
+        let def_names: Vec<&str> = defs.iter().map(|d| d.name.as_str()).collect();
         let table_names: Vec<&str> = syntax_table.iter().map(|(n, _)| *n).collect();
         assert_eq!(def_names, table_names, "definition order drifted");
         let want_syntax = defs
@@ -3379,7 +3406,7 @@ mod tests {
                     .iter()
                     .find(|(n, _)| *n == d.name)
                     .map(|(_, f)| *f)
-                    .unwrap_or(d.name)
+                    .unwrap_or(&d.name)
             })
             .collect::<Vec<_>>()
             .join(" · ");
@@ -3392,7 +3419,7 @@ mod tests {
                         .iter()
                         .find(|(n, _)| *n == d.name)
                         .map(|(_, s)| *s)
-                        .unwrap_or(d.name)
+                        .unwrap_or(&d.name)
                 })
                 .collect::<Vec<_>>()
                 .join(" · ")
@@ -3737,6 +3764,7 @@ mod tests {
                 prof.context_window_tokens, prof.max_output_tokens, cfg.temperature
             );
             let policy_suffix = permission_policy_suffix(cfg);
+            let mcp_suffix = mcp_servers_suffix(cfg);
             let budget_suffix = if cfg.max_wall_seconds > 0 || cfg.max_total_tokens > 0 || cfg.max_cost_usd > 0.0 {
                 format!(
                     " budgets=wall:{}s tok:{} cost:${:.2}",
@@ -3746,7 +3774,7 @@ mod tests {
                 String::new()
             };
             format!(
-                "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}{profile_suffix}{budget_suffix}{policy_suffix}",
+                "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}{profile_suffix}{budget_suffix}{policy_suffix}{mcp_suffix}",
                 workspace_display_for(&cfg.workspace),
                 provider,
                 model_display_for(&cfg.model),
@@ -5109,6 +5137,13 @@ mod tests {
         let line = doctor(&cfg);
         assert!(line.contains("policy=deny:run_shell"), "{line}");
         assert!(line.contains("shellpfx:cargo test"), "{line}");
+        assert!(!line.contains(" mcp="), "no MCP segment without servers: {line}");
+        cfg.mcp_servers = vec![crate::config::McpServerSpec {
+            name: "docs".into(),
+            argv: vec!["python3".into(), "srv.py".into()],
+        }];
+        let line = doctor(&cfg);
+        assert!(line.contains("mcp=docs (1 server(s), operator-configured)"), "{line}");
     }
 
     #[test]

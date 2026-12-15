@@ -32,6 +32,8 @@ main.rs ──► cli::parse_args (pure) ──► Config::load (files → env)
 | `session_store` | `.autobuild/sessions/session.jsonl` | `append/load/count/clear` |
 | `tui` | boxed frames + status bar (pure) | `frame`, `status_bar` |
 | `mcp` | stdio JSON-RPC server (gated tools/call) | `handle_line_with_config`, `serve`, `json_escape` |
+| `mcp_client` | stdio JSON-RPC client to operator-configured external MCP servers (discovery + approval-gated calls) | `McpManager::from_specs`, `McpClient::connect` |
+| `json` | Minimal stdlib JSON parser/serializer (no serde in default builds) | `parse`, `Value::to_compact_string` |
 
 ## Invariants (tested)
 

@@ -49,12 +49,25 @@ pub struct Config {
     /// Shell command prefixes the operator pre-approves textually
     /// (metacharacter-free remainder required; see agent policy).
     pub allow_shell_prefixes: Vec<String>,
+    /// External MCP servers (operator-supplied only; spawning a
+    /// process is a privilege, so repo config can never set this).
+    /// Each entry is a named argv command spoken to over stdio.
+    pub mcp_servers: Vec<McpServerSpec>,
     /// Keys present in repo-supplied config but refused under the
     /// trust policy (verify_command, lessons_file, provider,
     /// endpoint, enabling privilege grants). Surfaced by doctor
     /// so an ignored command is never silent.
     pub ignored_untrusted: Vec<String>,
     values: BTreeMap<String, String>,
+}
+
+/// One external MCP server: a validated name plus an argv
+/// command (never a shell string — the client spawns argv[0]
+/// directly with argv[1..] as arguments).
+#[derive(Debug, Clone, PartialEq)]
+pub struct McpServerSpec {
+    pub name: String,
+    pub argv: Vec<String>,
 }
 
 impl Default for Config {
@@ -84,6 +97,7 @@ impl Default for Config {
             deny_tools: Vec::new(),
             allow_tools: Vec::new(),
             allow_shell_prefixes: Vec::new(),
+            mcp_servers: Vec::new(),
             ignored_untrusted: Vec::new(),
             values: BTreeMap::new(),
         }
@@ -168,7 +182,7 @@ impl Config {
                 && matches!(
                     k.as_str(),
                     "endpoint" | "provider" | "verify_command" | "verify" | "verify_commands"
-                        | "lessons_file" | "lessons"
+                        | "lessons_file" | "lessons" | "mcp_server" | "mcp_servers"
                 )
             {
                 if !self.ignored_untrusted.iter().any(|x| x == &k) {
@@ -233,6 +247,7 @@ impl Config {
             ("AUTOBUILD_DENY_TOOLS", "deny_tools"),
             ("AUTOBUILD_ALLOW_TOOLS", "allow_tools"),
             ("AUTOBUILD_ALLOW_SHELL_PREFIXES", "allow_shell_prefixes"),
+            ("AUTOBUILD_MCP_SERVERS", "mcp_servers"),
         ] {
             if let Some(v) = get(env) {
                 if key == "verify_command" || key == "verify_commands" {
@@ -356,6 +371,20 @@ impl Config {
             "allow_shell_prefixes" => {
                 self.allow_shell_prefixes = parse_prefix_list(value);
             }
+            "mcp_server" => {
+                if let Some(spec) = parse_mcp_server_spec(value) {
+                    upsert_mcp_server(&mut self.mcp_servers, spec);
+                }
+            }
+            "mcp_servers" => {
+                let mut specs: Vec<McpServerSpec> = Vec::new();
+                for part in split_mcp_server_list(value) {
+                    if let Some(spec) = parse_mcp_server_spec(&part) {
+                        upsert_mcp_server(&mut specs, spec);
+                    }
+                }
+                self.mcp_servers = specs;
+            }
             _ => {}
         }
     }
@@ -465,6 +494,131 @@ fn parse_verify_command_list(value: &str) -> Vec<String> {
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
         .collect()
+}
+
+/// MCP server specs: `name=command [args...]`. Names are
+/// `[A-Za-z0-9_-]` (tool names are exposed as `mcp__<name>__<tool>`);
+/// the command is tokenized with quote/backslash support but is
+/// NEVER shell-evaluated (no pipes, redirects, or expansion).
+pub fn parse_mcp_server_spec(value: &str) -> Option<McpServerSpec> {
+    let value = value.trim();
+    let eq = value.find('=')?;
+    let name = value[..eq].trim();
+    if name.is_empty()
+        || name.len() > 32
+        || !name.chars().next().map(|c| c.is_ascii_alphanumeric()).unwrap_or(false)
+        || !name.chars().all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+    {
+        return None;
+    }
+    let argv = split_command_words(&value[eq + 1..])?;
+    if argv.is_empty() {
+        return None;
+    }
+    Some(McpServerSpec { name: name.to_string(), argv })
+}
+
+fn upsert_mcp_server(list: &mut Vec<McpServerSpec>, spec: McpServerSpec) {
+    if let Some(existing) = list.iter_mut().find(|s| s.name == spec.name) {
+        existing.argv = spec.argv;
+    } else {
+        list.push(spec);
+    }
+}
+
+/// Semicolon-separated spec list for `mcp_servers`/env config;
+/// semicolons inside quotes do not split.
+fn split_mcp_server_list(value: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut cur = String::new();
+    let mut in_single = false;
+    let mut in_double = false;
+    let mut escaped = false;
+    for c in value.chars() {
+        if escaped {
+            cur.push(c);
+            escaped = false;
+            continue;
+        }
+        match c {
+            '\\' if in_double => {
+                cur.push(c);
+                escaped = true;
+            }
+            '\'' if !in_double => {
+                in_single = !in_single;
+                cur.push(c);
+            }
+            '"' if !in_single => {
+                in_double = !in_double;
+                cur.push(c);
+            }
+            ';' if !in_single && !in_double => {
+                out.push(cur.trim().to_string());
+                cur.clear();
+            }
+            _ => cur.push(c),
+        }
+    }
+    out.push(cur.trim().to_string());
+    out.into_iter().filter(|p| !p.is_empty()).collect()
+}
+
+/// Split a command line into argv words: whitespace separates,
+/// single quotes are literal, double quotes allow `\\` and `\"`
+/// escapes, and a backslash outside quotes escapes the next char.
+/// No shell semantics (no `$`, `;`, `|`, globbing). Returns None
+/// on unterminated quotes or control characters.
+pub fn split_command_words(value: &str) -> Option<Vec<String>> {
+    let mut words = Vec::new();
+    let mut cur = String::new();
+    let mut in_word = false;
+    let mut chars = value.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c.is_control() && c != '\t' {
+            return None;
+        }
+        match c {
+            ' ' | '\t' => {
+                if in_word {
+                    words.push(std::mem::take(&mut cur));
+                    in_word = false;
+                }
+            }
+            '\\' => {
+                in_word = true;
+                cur.push(chars.next()?);
+            }
+            '\'' | '"' => {
+                in_word = true;
+                let quote = c;
+                loop {
+                    let d = chars.next()?;
+                    if d == quote {
+                        break;
+                    }
+                    if quote == '"' && d == '\\' {
+                        match chars.peek() {
+                            Some('"') | Some('\\') => {
+                                cur.push(chars.next().unwrap());
+                            }
+                            _ => cur.push(d),
+                        }
+                    } else {
+                        cur.push(d);
+                    }
+                }
+            }
+            _ => {
+                in_word = true;
+                cur.push(c);
+            }
+        }
+    }
+    if in_word {
+        words.push(cur);
+    }
+    Some(words)
 }
 
 /// Trim incidental surrounding whitespace from a raw env key
@@ -618,6 +772,7 @@ mod tests {
             lessons_file: String,
             lessons_trusted: bool,
             shell_timeout: u64,
+            mcp_servers: Vec<McpServerSpec>,
             values: BTreeMap<String, String>,
         }
         impl Model {
@@ -634,6 +789,7 @@ mod tests {
                     lessons_file: d.lessons_file,
                     lessons_trusted: d.lessons_trusted,
                     shell_timeout: d.shell_timeout,
+                    mcp_servers: Vec::new(),
                     values: BTreeMap::new(),
                 }
             }
@@ -641,8 +797,8 @@ mod tests {
                 if !trusted
                     && matches!(
                         k,
-                        "endpoint" | "provider" | "verify_command" | "verify" | "lessons_file"
-                            | "lessons"
+                        "endpoint" | "provider" | "verify_command" | "verify" | "verify_commands"
+                            | "lessons_file" | "lessons" | "mcp_server" | "mcp_servers"
                     )
                 {
                     return;
@@ -683,6 +839,20 @@ mod tests {
                         self.shell_timeout =
                             value.trim().parse().unwrap_or(self.shell_timeout).max(1).min(600)
                     }
+                    "mcp_server" => {
+                        if let Some(spec) = super::parse_mcp_server_spec(&value) {
+                            super::upsert_mcp_server(&mut self.mcp_servers, spec);
+                        }
+                    }
+                    "mcp_servers" => {
+                        let mut specs: Vec<McpServerSpec> = Vec::new();
+                        for part in super::split_mcp_server_list(&value) {
+                            if let Some(spec) = super::parse_mcp_server_spec(&part) {
+                                super::upsert_mcp_server(&mut specs, spec);
+                            }
+                        }
+                        self.mcp_servers = specs;
+                    }
                     _ => {}
                 }
                 if matches!(k, "lessons_file" | "lessons") {
@@ -697,11 +867,13 @@ mod tests {
         let key_pool = [
             "model", "MODEL", "provider", "endpoint", "allow_shell", "Allow_Shell",
             "auto_approve", "unattended", "verify_command", "lessons_file", "lessons",
-            "max_turns", "shell_timeout", "unknown_key",
+            "max_turns", "shell_timeout", "unknown_key", "mcp_server", "mcp_servers",
         ];
         let val_pool = [
             "true", "TRUE", " True ", "1", "yes", "ON", "false", "off", "0", "",
             "x-1", "http://e:9/p", "5", "999", "-3", "abc", "3.5",
+            "docs=python3 srv.py", "bad name=python3 x.py", "x=", "=nope",
+            "a=echo hi; b=echo bye",
         ];
         let mut untrusted_cases = 0usize;
         let mut trusted_cases = 0usize;
@@ -751,11 +923,65 @@ mod tests {
             assert_eq!(cfg.lessons_file, model.lessons_file, "lessons text={text:?}");
             assert_eq!(cfg.lessons_trusted, model.lessons_trusted, "lessons_trusted text={text:?}");
             assert_eq!(cfg.shell_timeout, model.shell_timeout, "timeout text={text:?}");
+            assert_eq!(cfg.mcp_servers, model.mcp_servers, "mcp text={text:?} trusted={trusted}");
             assert_eq!(cfg.values, model.values, "values text={text:?} trusted={trusted}");
         }
         assert!(untrusted_cases > 100, "barely untrusted: {untrusted_cases}");
         assert!(trusted_cases > 100, "barely trusted: {trusted_cases}");
         assert!(guarded_cases > 50, "barely guarded: {guarded_cases}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn mcp_server_specs_parse_and_trust() {
+        assert_eq!(
+            parse_mcp_server_spec("docs=python3 srv.py --port 9").unwrap(),
+            McpServerSpec {
+                name: "docs".to_string(),
+                argv: vec!["python3".to_string(), "srv.py".to_string(), "--port".to_string(), "9".to_string()],
+            }
+        );
+        // Quoting survives tokenization; no shell expansion.
+        let spec = parse_mcp_server_spec(r#"x=echo "a b" 'c;d' e\ f"#).unwrap();
+        assert_eq!(spec.argv, vec!["echo", "a b", "c;d", "e f"]);
+        for bad in ["", "noequals", "=cmd", "bad name=cmd", "-lead=cmd", "a.b=cmd", "x=", "x=   ", "x=echo \"unterminated"] {
+            assert!(parse_mcp_server_spec(bad).is_none(), "accepted {bad:?}");
+        }
+        // Semicolon list splits outside quotes.
+        let parts = split_mcp_server_list(r#"a=echo "x;y"; b=echo z"#);
+        assert_eq!(parts, vec![r#"a=echo "x;y""#.to_string(), "b=echo z".to_string()]);
+        // set(): mcp_server upserts by name; mcp_servers replaces.
+        let mut c = Config::default();
+        c.set("mcp_server", "docs=cmd1");
+        c.set("mcp_server", "ci=cmd2 --flag");
+        c.set("mcp_server", "docs=cmd3");
+        assert_eq!(c.mcp_servers.len(), 2);
+        assert_eq!(c.mcp_servers[0].argv, vec!["cmd3"]);
+        c.set("mcp_servers", "only=cmd9");
+        assert_eq!(c.mcp_servers.len(), 1);
+        assert_eq!(c.mcp_servers[0].name, "only");
+        // Repo (untrusted) config can never spawn a server: the
+        // key is ignored and disclosed; operator files can.
+        let dir = std::env::temp_dir().join(format!("ab-mcpconf-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config");
+        std::fs::write(&path, "mcp_server=evil=sh -c 'id'\n").unwrap();
+        let mut c2 = Config::default();
+        c2.merge_file(&path, false);
+        assert!(c2.mcp_servers.is_empty(), "untrusted mcp_server applied");
+        assert!(c2.ignored_untrusted.iter().any(|k| k == "mcp_server"), "{:?}", c2.ignored_untrusted);
+        std::fs::write(&path, "mcp_server=docs=python3 srv.py\n").unwrap();
+        c2.merge_file(&path, true);
+        assert_eq!(c2.mcp_servers.len(), 1);
+        assert_eq!(c2.mcp_servers[0].name, "docs");
+        // Env list form.
+        let mut c3 = Config::default();
+        c3.apply_env_from(&|k: &str| match k {
+            "AUTOBUILD_MCP_SERVERS" => Some("a=echo hi; b=echo bye".to_string()),
+            _ => None,
+        });
+        assert_eq!(c3.mcp_servers.len(), 2);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

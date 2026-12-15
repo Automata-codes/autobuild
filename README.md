@@ -40,6 +40,13 @@ then environment (`AUTOBUILD_MODEL`, `AUTOBUILD_PROVIDER`,
 `AUTOBUILD_ALLOW_SHELL`, `AUTOBUILD_API_KEY`). Keys are read from the
 environment at call time and never written to disk by Autobuild.
 
+External MCP servers (operator config only — repo config can never spawn a
+process): add `mcp_server=<name>=<command> [args...]` lines to
+`~/.autocodes/config` (repeatable) or set `AUTOBUILD_MCP_SERVERS` to
+semicolon-separated specs. Their tools appear to the model as
+`mcp__<name>__<tool>` and always require approval (live prompt, `--yes`,
+`allow_tools`, or an always-this-session grant); `deny_tools` can block them.
+
 ## What it does today (v0.3 codebase)
 
 | Capability | Behaviour |
@@ -56,6 +63,7 @@ environment at call time and never written to disk by Autobuild.
 | Plan-first output | Numbered steps, diff, then a one-line summary — audit-friendly |
 | Providers | Offline deterministic mock by default; `HttpProvider` with `--features http` |
 | MCP server | `autobuild mcp-serve` — stdio `initialize` / `ping` / `tools/list` / gated `tools/call` |
+| MCP client | Connects operator-configured external MCP servers (`mcp_server=name=command args`); their tools are approval-gated and exposed as `mcp__<server>__<tool>` |
 | `doctor` / `init` | Health check (incl. progress-notes state); per-project config + `NOTES.md` scaffold |
 
 ## Architecture
@@ -63,10 +71,10 @@ environment at call time and never written to disk by Autobuild.
 ```
 main.rs (thin) ─► cli ─► config ─► session/--tui ─► agent ─► provider (mock|http)
                                                 └─► tools ─► sandbox · diff
-mcp-serve (stdio JSON-RPC) · session_store (local JSONL) · theme (brand)
+mcp-serve (stdio JSON-RPC) · mcp-client (external servers) · session_store (local JSONL) · theme (brand)
 ```
 
-Lib+bin crate: 12 modules in `autobuild_lib`, thin binary shell.
+Lib+bin crate: 14 modules in `autobuild_lib`, thin binary shell.
 Full map, invariants and build matrix: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
 
 ## Brand

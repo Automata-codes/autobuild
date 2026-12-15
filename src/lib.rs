@@ -19,6 +19,8 @@ pub mod agent;
 pub mod cli;
 pub mod config;
 pub mod diff;
+pub mod json;
+pub mod mcp_client;
 pub mod mcp;
 pub mod provider;
 pub mod sandbox;

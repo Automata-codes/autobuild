@@ -107,7 +107,8 @@ fn loop_stops_at_max_turns() {
 
 #[test]
 fn tool_definitions_cover_core_tools() {
-    let names: Vec<&str> = tool_definitions().iter().map(|t| t.name).collect();
+    let defs = tool_definitions();
+    let names: Vec<&str> = defs.iter().map(|t| t.name.as_str()).collect();
     for expected in ["list_files", "read_file", "write_file", "edit_file", "grep", "run_shell"] {
         assert!(names.contains(&expected), "missing {expected} in {names:?}");
     }
