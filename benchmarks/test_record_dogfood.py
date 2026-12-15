@@ -25,6 +25,32 @@ record_dogfood = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(record_dogfood)
 
 
+class WriteNamedPinTests(unittest.TestCase):
+    """write_named pins (cycle 759): the recorder's named
+    write surface converts OSError from write_atomic into
+    a SystemExit naming the path (unpinned; a silent or
+    misnamed failure here loses the scorecard update).
+    Success writes the exact text."""
+
+    def test_success_writes_content(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "out.md"
+            record_dogfood.write_named(p, "hello\n")
+            self.assertEqual(p.read_text(encoding="utf-8"), "hello\n")
+
+    def test_oserror_becomes_named_systemexit(self):
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "missing-dir" / "out.md"
+            with self.assertRaises(SystemExit) as cm:
+                record_dogfood.write_named(p, "hello\n")
+            self.assertIn(f"cannot write {p}", str(cm.exception))
+            self.assertFalse(p.exists())
+
+
 def valid_record():
     return {
         "cycle": 631,

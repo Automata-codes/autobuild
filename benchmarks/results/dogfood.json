@@ -11013,6 +11013,21 @@
       "cost_usd": 0,
       "commit": "399f599",
       "features": "Official-runner argparse types and second interval copy gain pin tests (benchmarks test-only, no production change): _jobs_int had zero test references and _positive_int refusal semantics were unpinned; a slip lets a typo spawn an unbounded worker storm, or a zero timeout silently instant-fail every run instead of refusing at parse time. run_official.wilson is a second copy of compare.wilson that must agree exactly or the console headline desyncs from comparison.md. Pinned: _jobs_int accepts 1..32 inclusive (boundaries, whitespace-padded and plus-signed forms via int()) and refuses 0, 33, negatives, non-numeric, float and hex strings with the exact range message naming the offending value; _positive_int accepts positive values (whitespace tolerant) and refuses zero/negatives with its exact message while non-numeric input leaks the bare ValueError from int() (argparse still surfaces it as invalid); the two wilson copies agree exactly over k=0..n grids for n up to 1000 at default z and spot z values, share the n=0 degenerate case and the 58/176 anchor, and both raise TypeError out of range; p2p_total_for maps missing/None/empty PASS_TO_PASS to 0; instance_eval_timeout falls back to the cohort default only when the key is absent (explicit None passes through for load-time validation). Bench suites: 293 tests OK across six modules (was 288); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 759,
+      "date": "2026-12-12",
+      "project": "Factorial number system CLI factbase.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (719 to 54321, 1000 to 121220 by repeated division)",
+      "result": "fail",
+      "perf_ms": 63,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "7222e72",
+      "features": "Third interval copy, second jobs-type copy, checker-isolation command and recorder write_named gain pin tests (benchmarks test-only, no production change): run_bench.wilson is the third copy of the headline interval with zero test references (drift desyncs the bench console from comparison.md), run_bench._jobs_int is a second copy of the bounded worker-count type (zero references), isolated_checker_cmd had zero references yet is the separate-verifier integrity seam that keeps a workspace csv.py from shadowing the stdlib inside the grader, and record_dogfood.write_named converts write OSErrors to a named SystemExit unpinned. Pinned: run_bench.wilson agrees exactly with compare.wilson and run_official.wilson over k=0..n grids (n up to 1000), spot z values, the n=0 degenerate case, the 58/176 anchor and out-of-range TypeError; run_bench._jobs_int and run_official._jobs_int agree on value or exception type and message for 13 probe strings including boundaries and malformed forms; isolated_checker_cmd has the exact argv structure [python, -I, -c, bootstrap, check, work, task] and, run for real against a workspace csv.py that raises on import, still loads the stdlib csv, resets sys.argv to just the checker path, runs as __main__, and appends checker dir then workspace at the end of sys.path after stdlib entries; write_named writes exact content on success and converts a missing-directory OSError into a SystemExit naming the path. Bench suites: 299 tests OK across six modules (was 293); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

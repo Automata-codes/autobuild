@@ -18043,6 +18043,43 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/759 projects.
+- Third interval copy, second jobs-type
+  copy, checker-isolation command and
+  recorder named-write gain pin tests
+  (benchmarks test-only, no production
+  change): the bench runner's score-
+  interval function is the third copy of
+  the headline interval with zero test
+  references (drift desyncs the console
+  from comparison.md), its jobs type is a
+  second copy of the bounded worker-count
+  type (zero references), the isolated
+  checker command had zero references yet
+  is the separate-verifier integrity seam
+  keeping a workspace module from
+  shadowing the stdlib inside the grader,
+  and the recorder's named-write converts
+  write errors to a named refusal
+  unpinned. Pinned: three-copy exact
+  interval agreement over grids plus spot
+  z values, degenerate and anchor cases,
+  and out-of-range refusal; two-copy jobs
+  agreement on value or exception type and
+  message over 13 probe strings; isolated
+  checker argv structure and a real run
+  against a hostile workspace module
+  (stdlib intact, argv reset, __main__
+  name, appended path order); named-write
+  success content and named refusal on
+  OSError. Bench suites: 299 tests OK
+  across six modules (was 293); mock
+  oracles OK then 0/2. Dogfood cycle 759
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/760 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

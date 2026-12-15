@@ -267,6 +267,107 @@ class VerifyOracleTests(unittest.TestCase):
         self.assertIn("oracle", str(cm.exception).lower())
 
 
+class RunBenchCopyAgreementPinTests(unittest.TestCase):
+    """run_bench copied-helper pins (cycle 759): wilson
+    here is the third copy of the headline interval and
+    _jobs_int a second copy of the official runner's type;
+    both had zero test references. Pinned by exact
+    agreement with the compare/run_official copies over
+    grids and probe strings (exception type and message
+    included), drift in any copy desyncs a headline."""
+
+    def _load_compare(self):
+        spec = importlib.util.spec_from_file_location(
+            "compare_rb_ref", Path(__file__).with_name("compare.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        return mod
+
+    def test_wilson_three_copy_agreement(self):
+        compare = self._load_compare()
+        for n in (1, 2, 5, 10, 100, 176, 1000):
+            for k in range(n + 1):
+                mine = run_bench.wilson(k, n)
+                self.assertEqual(mine, compare.wilson(k, n),
+                                 f"rb-vs-compare {k}/{n}")
+                self.assertEqual(mine, run_official.wilson(k, n),
+                                 f"rb-vs-official {k}/{n}")
+        for z in (1.0, 2.576):
+            for k, n in [(0, 10), (5, 10), (58, 176), (100, 100)]:
+                self.assertEqual(run_bench.wilson(k, n, z),
+                                 compare.wilson(k, n, z), f"{k}/{n} z={z}")
+        self.assertEqual(run_bench.wilson(0, 0), (0.0, 0.0))
+        self.assertEqual(round(run_bench.wilson(58, 176)[1], 4), 0.4020)
+        with self.assertRaises(TypeError):
+            run_bench.wilson(10, 5)
+
+    def test_jobs_int_two_copy_agreement(self):
+        def outcome(fn, s):
+            try:
+                return ("ok", fn(s))
+            except Exception as e:
+                return (type(e).__name__, str(e))
+
+        for s in ["1", "32", "16", " 12 ", "+5", "0", "33", "-1",
+                  "100", "abc", "3.5", "0x10", ""]:
+            self.assertEqual(outcome(run_bench._jobs_int, s),
+                             outcome(run_official._jobs_int, s), s)
+
+
+class IsolatedCheckerCmdPinTests(unittest.TestCase):
+    """isolated_checker_cmd pins (cycle 759): the checker
+    invocation must not be hijackable by workspace files
+    (a workspace csv.py shadowing the stdlib inside the
+    grader would corrupt every verdict). Pins the argv
+    structure, runs the command for real against a hostile
+    workspace module, and checks sys.argv reset, __main__
+    run name, stdlib csv intact, and appended-path order."""
+
+    def test_structure(self):
+        cmd = run_bench.isolated_checker_cmd(
+            Path("/task/check.py"), Path("/work"))
+        self.assertEqual(cmd[0], sys.executable)
+        self.assertEqual(cmd[1], "-I")
+        self.assertEqual(cmd[2], "-c")
+        self.assertIn("runpy.run_path(p, run_name='__main__')", cmd[3])
+        self.assertEqual(cmd[4:], ["/task/check.py", "/work", "/task"])
+
+    def test_stdlib_not_shadowed_run(self):
+        tmp = Path(tempfile.mkdtemp(prefix="bench-isolated-"))
+        try:
+            task = tmp / "task"
+            task.mkdir()
+            work = tmp / "work"
+            work.mkdir()
+            (work / "csv.py").write_text(
+                "raise RuntimeError('shadowed stdlib')\nSHADOW = True\n",
+                encoding="utf-8")
+            check = task / "check.py"
+            check.write_text(
+                "import csv, json, sys\n"
+                "print(json.dumps({'argv': sys.argv, 'name': __name__, "
+                "'has_reader': hasattr(csv, 'reader'), "
+                "'shadow': getattr(csv, 'SHADOW', False), "
+                "'path': sys.path}))\n",
+                encoding="utf-8")
+            cmd = run_bench.isolated_checker_cmd(check, work)
+            proc = subprocess.run(cmd, capture_output=True, text=True,
+                                  timeout=30, cwd=work)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertNotIn("shadowed", proc.stderr)
+            info = json.loads(proc.stdout.strip().splitlines()[-1])
+            self.assertEqual(info["argv"], [str(check)])
+            self.assertEqual(info["name"], "__main__")
+            self.assertTrue(info["has_reader"])
+            self.assertFalse(info["shadow"])
+            # Bootstrap APPENDS checker dir then workspace:
+            # they land after every stdlib entry, in that order.
+            self.assertEqual(info["path"][-2:], [str(task), str(work)])
+            self.assertNotEqual(info["path"][0], str(work))
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+
+
 class TaskLimitsTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="bench-limits-test-"))
