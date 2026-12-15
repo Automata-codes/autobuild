@@ -66,6 +66,65 @@ class CheckerEmptinessTests(unittest.TestCase):
         self.assertFalse(self._check("def broken(:\n"))
 
 
+class CheckerEmptyEdgePinTests(unittest.TestCase):
+    """checker_effectively_empty AST edge pins (cycle 749
+    supplement): only a leading str-constant docstring is
+    discounted. Bytes/numeric leading constants, a second
+    string statement, future imports, lone defs/classes and
+    assignments all count as code; missing files, invalid
+    UTF-8 and NUL bytes fail noisy (False), never vacuous."""
+
+    def setUp(self):
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="checker-edge-"))
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def check(self, text):
+        p = self.tmp / "check.py"
+        if isinstance(text, bytes):
+            p.write_bytes(text)
+        else:
+            p.write_text(text, encoding="utf-8")
+        return run_bench.checker_effectively_empty(p)
+
+    def test_leading_constant_kinds(self):
+        # Only a str docstring is discounted; other leading
+        # constants are executable statements.
+        self.assertFalse(self.check('b"bytes-not-docstring"\n'))
+        self.assertFalse(self.check("42\n"))
+        self.assertFalse(self.check("3.14\n"))
+        self.assertTrue(self.check('r"""raw docstring"""\n'))
+        self.assertTrue(self.check('"part one" "part two"\n'))
+        # A second string statement remains: not empty.
+        self.assertFalse(self.check('"""doc"""\n"another string"\n'))
+        self.assertFalse(self.check('"""doc"""; pass\n'))
+
+    def test_code_shapes_are_not_empty(self):
+        self.assertFalse(self.check("from __future__ import annotations\n"))
+        self.assertFalse(self.check("async def f():\n    pass\n"))
+        self.assertFalse(self.check("class C:\n    pass\n"))
+        self.assertFalse(self.check("__all__ = []\n"))
+        self.assertFalse(self.check("x = 1\n"))
+        self.assertFalse(self.check("def f():\n    pass\n"))
+
+    def test_unreadable_inputs_are_not_empty(self):
+        # Missing file: OSError path reads as not-empty.
+        self.assertFalse(run_bench.checker_effectively_empty(
+            self.tmp / "missing.py"))
+        # Invalid UTF-8 and NUL bytes: noisy failure preserved.
+        self.assertFalse(self.check(b"\xff\xfe\x00bad"))
+        self.assertFalse(self.check(b'"""doc"""\x00\n'))
+
+    def test_shebang_and_coding_cookie_are_empty(self):
+        self.assertTrue(self.check("#!/usr/bin/env python3\n"))
+        self.assertTrue(self.check("# -*- coding: utf-8 -*-\n# only\n"))
+
+
 class VerifyOracleTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="bench-oracle-test-"))

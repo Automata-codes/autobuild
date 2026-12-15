@@ -17680,6 +17680,33 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/749 projects.
+- checker_effectively_empty AST edges
+  gain pin tests (benchmarks test-only,
+  no production change): basics existed
+  (whitespace/comment/docstring-only
+  empty; real code and unparseable not
+  empty). Edges now pinned: only a
+  leading str-constant docstring is
+  discounted (bytes/numeric leading
+  constants count as code; a second
+  string statement remains code; raw and
+  implicitly-concatenated docstrings
+  still discount); future imports, lone
+  async/class/function defs and plain
+  assignments all count as code; missing
+  files, invalid UTF-8 and NUL bytes
+  read as not-empty (noisy failure
+  preserved, never vacuous); shebang-only
+  and coding-cookie files read as empty.
+  Bench suites: 261 tests OK across six
+  modules (was 257); mock oracles OK
+  then 0/2. Dogfood cycle 749 recorded
+  as FAIL on infrastructure again
+  (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid
+  key is restored to /tmp/opencode/or_key.
+  Scorecard: 591/750 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
