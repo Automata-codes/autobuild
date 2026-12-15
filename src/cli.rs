@@ -25,6 +25,7 @@ pub struct ParsedArgs {
     pub endpoint: Option<String>,
     pub max_turns: Option<usize>,
     pub verify_command: Option<String>,
+    pub verify_commands: Option<String>,
     pub lessons_file: Option<String>,
     pub deny_tools: Option<String>,
     pub allow_tools: Option<String>,
@@ -44,6 +45,7 @@ impl Default for ParsedArgs {
             endpoint: None,
             max_turns: None,
             verify_command: None,
+            verify_commands: None,
             lessons_file: None,
             deny_tools: None,
             allow_tools: None,
@@ -115,6 +117,14 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
                 }
                 out.verify_command = Some(v);
             }
+            "--verify-commands" => {
+                i += 1;
+                let v = args.get(i).cloned().ok_or("--verify-commands needs a value")?;
+                if v.trim().is_empty() || v.starts_with("--") {
+                    return Err("--verify-commands needs a value".into());
+                }
+                out.verify_commands = Some(v);
+            }
             "--lessons" => {
                 i += 1;
                 let v = args.get(i).cloned().ok_or("--lessons needs a value")?;
@@ -178,6 +188,13 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
                     return Err("--verify needs a value".into());
                 }
                 out.verify_command = Some(val.into())
+            }
+            x if x.starts_with("--verify-commands=") => {
+                let val = &x["--verify-commands=".len()..];
+                if val.trim().is_empty() || val.starts_with("--") {
+                    return Err("--verify-commands needs a value".into());
+                }
+                out.verify_commands = Some(val.into())
             }
             x if x.starts_with("--lessons=") => {
                 let val = &x["--lessons=".len()..];
@@ -275,6 +292,8 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
     // by doctor; mcp-serve/init/help/version never read them.
     let run_only_flag = if out.verify_command.is_some() {
         Some("--verify")
+    } else if out.verify_commands.is_some() {
+        Some("--verify-commands")
     } else if out.lessons_file.is_some() {
         Some("--lessons")
     } else {
@@ -397,7 +416,7 @@ mod tests {
                 } else if a == "--tui" {
                     out.tui = true;
                 } else if a == "--model" || a == "--provider" || a == "--endpoint"
-                    || a == "--verify" || a == "--lessons" || a == "--deny-tools"
+                    || a == "--verify" || a == "--verify-commands" || a == "--lessons" || a == "--deny-tools"
                     || a == "--allow-tools" || a == "--allow-shell-prefixes"
                 {
                     i += 1;
@@ -408,6 +427,7 @@ mod tests {
                         "--provider" => out.provider = Some(v),
                         "--endpoint" => out.endpoint = Some(v),
                         "--verify" => out.verify_command = Some(v),
+                        "--verify-commands" => out.verify_commands = Some(v),
                         "--deny-tools" => out.deny_tools = Some(v),
                         "--allow-tools" => out.allow_tools = Some(v),
                         "--allow-shell-prefixes" => out.allow_shell_prefixes = Some(v),
@@ -423,7 +443,7 @@ mod tests {
                 } else if let Some(val) =
                     a.strip_prefix("--model=").or_else(|| a.strip_prefix("--provider="))
                         .or_else(|| a.strip_prefix("--endpoint="))
-                        .or_else(|| a.strip_prefix("--verify="))
+                        .or_else(|| a.strip_prefix("--verify=")).or_else(|| a.strip_prefix("--verify-commands="))
                         .or_else(|| a.strip_prefix("--lessons="))
                         .or_else(|| a.strip_prefix("--deny-tools="))
                         .or_else(|| a.strip_prefix("--allow-tools="))
@@ -438,6 +458,8 @@ mod tests {
                             "--endpoint"
                         } else if a.starts_with("--verify=") {
                             "--verify"
+                        } else if a.starts_with("--verify-commands=") {
+                            "--verify-commands"
                         } else if a.starts_with("--deny-tools=") {
                             "--deny-tools"
                         } else if a.starts_with("--allow-tools=") {
@@ -457,6 +479,8 @@ mod tests {
                         out.endpoint = Some(v);
                     } else if a.starts_with("--verify=") {
                         out.verify_command = Some(v);
+                    } else if a.starts_with("--verify-commands=") {
+                        out.verify_commands = Some(v);
                     } else if a.starts_with("--deny-tools=") {
                         out.deny_tools = Some(v);
                     } else if a.starts_with("--allow-tools=") {
@@ -516,6 +540,8 @@ mod tests {
             }
             let run_only_flag = if out.verify_command.is_some() {
                 Some("--verify")
+            } else if out.verify_commands.is_some() {
+                Some("--verify-commands")
             } else if out.lessons_file.is_some() {
                 Some("--lessons")
             } else {
@@ -574,7 +600,7 @@ mod tests {
             "--unattended", "--tui", "--model", "--provider", "--endpoint",
             "--verify", "--lessons", "--max-turns", "--model=m1", "--model=",
             "--model=--x", "--provider=mock", "--max-turns=5", "--max-turns=abc",
-            "--max-turns=", "--endpoint=http://e", "--verify=make test",
+            "--max-turns=", "--endpoint=http://e", "--verify=make test", "--verify-commands=cargo test | make check", "--verify-commands",
             "--lessons=lessons.md", "--deny-tools=run_shell", "--deny-tools=read_file,write_file",
             "--allow-tools=edit_file", "--allow-shell-prefixes=cargo test", "--deny-tools", "--bogus", "-x", "-", "--", "doctor",
             "Doctor", "DOCTOR", "traces", "init", "serve", "mcp-serve",

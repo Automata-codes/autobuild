@@ -30,6 +30,10 @@ FLAGS
   --endpoint <url>               provider endpoint (chat-completions API)
   --max-turns <n>                max model-loop turns per task (default 50, max 200, env AUTOBUILD_MAX_TURNS)
   --verify <cmd>                 gate: run <cmd> after changes; finish only if it passes (env AUTOBUILD_VERIFY)
+  --verify-commands <cmds>       gate: run pipe-separated cmds fail-fast in order (env AUTOBUILD_VERIFY_COMMANDS)
+  --deny-tools <names>           permission policy: comma-separated tools always denied (env AUTOBUILD_DENY_TOOLS)
+  --allow-tools <names>          permission policy: comma-separated gated tools pre-approved (env AUTOBUILD_ALLOW_TOOLS)
+  --allow-shell-prefixes <cmds>  permission policy: comma-separated shell prefixes pre-approved (env AUTOBUILD_ALLOW_SHELL_PREFIXES)
   --lessons <path>               episodic memory: injected into context; run outcomes appended (env AUTOBUILD_LESSONS)
 
 EXAMPLES
@@ -892,9 +896,10 @@ mod tests {
         // tools' flags like cargo's). Short aliases (-h/-V/-y)
         // are deliberately abbreviated in help; the guard
         // covers the documented long forms.
-        const LONG_FLAGS: [&str; 12] = [
+        const LONG_FLAGS: [&str; 16] = [
             "--help", "--version", "--yes", "--allow-shell", "--unattended", "--tui",
             "--model", "--provider", "--max-turns", "--endpoint", "--verify", "--lessons",
+            "--verify-commands", "--deny-tools", "--allow-tools", "--allow-shell-prefixes",
         ];
         const SUBCOMMANDS: [&str; 6] = ["doctor", "init", "mcp-serve", "traces", "help", "version"];
         for flag in LONG_FLAGS {
@@ -1100,6 +1105,10 @@ fn apply_parsed_overrides(cfg: &mut Config, parsed: &ParsedArgs) {
     }
     if let Some(v) = &parsed.verify_command {
         cfg.set("verify_command", v);
+        cfg.verify_trusted = true;
+    }
+    if let Some(v) = &parsed.verify_commands {
+        cfg.set("verify_commands", v);
         cfg.verify_trusted = true;
     }
     if let Some(v) = &parsed.lessons_file {

@@ -89,6 +89,9 @@ pub struct Agent<'a> {
     cancel_token: Option<crate::provider::CancelToken>,
     /// Session-scoped "always" approval grants (in-memory only).
     session_grants: std::cell::RefCell<SessionGrants>,
+    /// Structured plan recorded via update_plan (in-memory;
+    /// re-injected each turn, carried through compaction).
+    plan_state: std::cell::RefCell<Option<String>>,
 }
 
 /// Maximum tool calls executed from a single provider reply.
@@ -104,6 +107,7 @@ How to work:
 - Inspect before you edit: use list_files, read_file and grep to learn the code.
 - Before each batch of tool calls, briefly state your current hypothesis and plan in one sentence, and update it when results differ from expectations — tracking the plan in text helps you recover from errors instead of repeating calls.
 - For long multi-step tasks, keep brief progress notes in a workspace file (e.g. NOTES.md): what is done, what remains, and key decisions or dead ends. Re-read it after context compaction or when resuming instead of re-deriving state from scratch; update it as you go. For multi-feature tasks, keep a feature checklist in the notes (one required behavior per item) and check an item off only after verifying that behavior end-to-end - an unchecked item is not done, however plausible the code looks.
+- For multi-step tasks, maintain a structured plan with update_plan (checklist lines '- [ ]' pending, '- [x]' done) and update it as items complete - finishing with pending items defers once and is disclosed.
 - Prefer edit_file for small changes (exact find string from a read), write_file for new files, append_file to add text at the end of an existing file (notes, logs) without rewriting it.
 - Paths are workspace-relative. Stay inside the workspace.
 - After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested. Run the existing test file(s) most relevant to the files you changed (grep tests for the module/class names you touched) — ad-hoc snippets alone are not verification. When you write your own checks, derive expected values by an independent method (a closed-form formula, a hand-computed anchor, or a different algorithm) instead of mirroring the implementation — a checker that reuses the same logic shares its blind spots. If a relevant test fails, read its assertion, fix the code, and re-run that same test.
@@ -285,6 +289,7 @@ impl<'a> Agent<'a> {
             usage_turns: 0,
             cancel_token: None,
             session_grants: std::cell::RefCell::new(SessionGrants::default()),
+            plan_state: std::cell::RefCell::new(None),
         }
     }
 
@@ -304,6 +309,7 @@ impl<'a> Agent<'a> {
             usage_turns: 0,
             cancel_token: None,
             session_grants: std::cell::RefCell::new(SessionGrants::default()),
+            plan_state: std::cell::RefCell::new(None),
         }
     }
 
@@ -318,6 +324,7 @@ impl<'a> Agent<'a> {
         self.undo_stack.clear();
         self.session_grants.borrow_mut().tools.clear();
         self.session_grants.borrow_mut().shell_prefixes.clear();
+        *self.plan_state.borrow_mut() = None;
         self.usage_totals = (0, 0, 0, 0, 0.0);
         self.usage_turns = 0;
         // Fresh conversation, fresh reasoning (cycle 589):
@@ -2889,38 +2896,53 @@ impl<'a> Agent<'a> {
         if direct_mutated && !direct_snapshots.is_empty() {
             self.push_undo_frame(std::mem::take(&mut direct_snapshots));
         }
-        if direct_mutated && !self.cfg.verify_command.is_empty() {
-            plan.push(format!("Verify: {}", self.cfg.verify_command));
+        let direct_verify_commands = self.cfg.effective_verify_commands();
+        if direct_mutated && !direct_verify_commands.is_empty() {
+            plan.push(format!(
+                "Verify: {}",
+                direct_verify_commands.join(" | ")
+            ));
             let consent = self.cfg.allow_shell || self.cfg.verify_trusted;
             if !consent {
                 summary.push_str(
                     "\nVerified: NOT RUN - shell execution not consented for the verify command (supply --verify directly or enable shell).",
                 );
             } else {
-                tool_calls += 1;
-                match tools::run_shell_status(
-                    ws,
-                    &self.cfg.verify_command,
-                    consent,
-                    self.cfg.shell_timeout,
-                ) {
-                    Ok((_out, Some(0))) => {
+                let mut all_passed = true;
+                for vc in &direct_verify_commands {
+                    tool_calls += 1;
+                    match tools::run_shell_status(ws, vc, consent, self.cfg.shell_timeout) {
+                        Ok((_out, Some(0))) => {}
+                        Ok((out, code)) => {
+                            direct_verify_failed = true;
+                            all_passed = false;
+                            summary.push_str(&format!(
+                                "\nVerify failed (exit {:?}) `{}`: {}",
+                                code,
+                                vc,
+                                truncate(&verify_outcome_line(&out), 160)
+                            ));
+                            break;
+                        }
+                        Err(e) => {
+                            direct_verify_failed = true;
+                            all_passed = false;
+                            summary.push_str(&format!("\nVerify failed `{vc}`: {e}"));
+                            break;
+                        }
+                    }
+                }
+                if all_passed {
+                    if direct_verify_commands.len() > 1 {
+                        summary.push_str(&format!(
+                            "\nVerified: all {} commands passed.",
+                            direct_verify_commands.len()
+                        ));
+                    } else {
                         summary.push_str(&format!(
                             "\nVerified: `{}` passed.",
-                            self.cfg.verify_command
+                            direct_verify_commands[0]
                         ));
-                    }
-                    Ok((out, code)) => {
-                        direct_verify_failed = true;
-                        summary.push_str(&format!(
-                            "\nVerify failed (exit {:?}): {}",
-                            code,
-                            truncate(&verify_outcome_line(&out), 160)
-                        ));
-                    }
-                    Err(e) => {
-                        direct_verify_failed = true;
-                        summary.push_str(&format!("\nVerify failed: {e}"));
                     }
                 }
             }
@@ -3038,6 +3060,7 @@ impl<'a> Agent<'a> {
         let mut notes_unchecked: usize = 0;
         let mut notes_unchecked_at_least = false;
         let mut notes_checklist_nudged = false;
+        let mut plan_finish_nudged = false;
         let mut messages: Vec<Message> = vec![Message::system(system)];
         // Provenance: history seeded from the on-disk session store
         // is workspace-file data (in a cloned repo it can be planted);
@@ -3411,6 +3434,18 @@ impl<'a> Agent<'a> {
                 }
                 push_edited_survivor(&mut messages, &self.cfg.workspace);
             }
+            // Re-inject the structured plan (replacing the
+            // previous copy) so pending items survive
+            // compaction and stay visible every turn.
+            messages.retain(|m| !(m.role == "system" && m.content.starts_with(PLAN_PREFIX)));
+            {
+                let plan_opt = self.plan_state.borrow().clone();
+                if let Some(plan_text) = plan_opt {
+                    if !plan_text.trim().is_empty() {
+                        messages.push(Message::system(format!("{PLAN_PREFIX}\n{plan_text}")));
+                    }
+                }
+            }
             // Token-budget compaction: when the estimated
             // prompt nears the model's context window
             // (minus its output reserve), compact before the
@@ -3684,12 +3719,38 @@ impl<'a> Agent<'a> {
                     );
                     continue;
                 }
+                // Structured-plan gate: pending items defer the
+                // first finish once (like the notes checklist
+                // guards); a second finish discloses instead.
+                let plan_pending = self
+                    .plan_state
+                    .borrow()
+                    .as_deref()
+                    .map(unchecked_checklist_items)
+                    .unwrap_or(0);
+                if plan_pending > 0 && !plan_finish_nudged {
+                    plan_finish_nudged = true;
+                    let first = self
+                        .plan_state
+                        .borrow()
+                        .as_deref()
+                        .and_then(first_unchecked_checklist_item)
+                        .unwrap_or_default();
+                    messages.push(Message::system(format!(
+                        "Before finishing: your plan still has {plan_pending} pending item(s) (next: {first}). Complete them, checking each off with update_plan, or update the plan to reflect reality, then finish again."
+                    )));
+                    plan.push(format!(
+                        "Plan incomplete at finish: deferred once ({plan_pending} pending)"
+                    ));
+                    continue;
+                }
                 let mut verified = false;
                 let mut finish_unverified_not_run = false;
-                if !self.cfg.verify_command.is_empty()
+                let verify_commands = self.cfg.effective_verify_commands();
+                if !verify_commands.is_empty()
                     && (mutations > 0 || shell_mutations > 0)
                 {
-                    plan.push(format!("Verify: {}", self.cfg.verify_command));
+                    plan.push(format!("Verify: {}", verify_commands.join(" | ")));
                     // Cached-failure fast path: if nothing changed
                     // since the last failed run, re-executing the
                     // identical command reproduces the identical
@@ -3729,28 +3790,51 @@ impl<'a> Agent<'a> {
                             None,
                         )
                     } else {
-                        executed += 1;
                         // Execution consent: allow_shell, or a verify
                         // command the operator supplied directly (CLI
                         // flag / env, verify_trusted). A command from
                         // repo-supplied config alone is untrusted and
                         // must not execute without shell consent.
-                        let r = match tools::run_shell_status_cancellable(
-                            &self.cfg.workspace,
-                            &self.cfg.verify_command,
-                            self.cfg.allow_shell || self.cfg.verify_trusted,
-                            self.cfg.shell_timeout,
-                            Some(token),
-                        ) {
-                            Ok(x) => x,
-                            Err(e) => (format!("ERROR: {e}"), None),
-                        };
-                        // The gate runs shell directly (not via
-                        // execute_tool): like any shell command it may
-                        // have mutated files (codegen, formatters), so
-                        // cached reads must not survive it.
-                        cache.clear();
-                        r
+                        // Multiple commands run fail-fast in order.
+                        let mut outs: Vec<String> = Vec::new();
+                        let mut result: (String, Option<i32>) = (String::new(), Some(0));
+                        for vc in &verify_commands {
+                            executed += 1;
+                            let r = match tools::run_shell_status_cancellable(
+                                &self.cfg.workspace,
+                                vc,
+                                self.cfg.allow_shell || self.cfg.verify_trusted,
+                                self.cfg.shell_timeout,
+                                Some(token),
+                            ) {
+                                Ok(x) => x,
+                                Err(e) => (format!("ERROR: {e}"), None),
+                            };
+                            // The gate runs shell directly (not via
+                            // execute_tool): like any shell command it may
+                            // have mutated files (codegen, formatters), so
+                            // cached reads must not survive it.
+                            cache.clear();
+                            let (out, code) = r;
+                            if code == Some(0) {
+                                if verify_commands.len() > 1 {
+                                    outs.push(format!("{vc} -> passed"));
+                                }
+                                result = (out, code);
+                            } else {
+                                result = (out, code);
+                                break;
+                            }
+                        }
+                        if result.1 == Some(0) && verify_commands.len() > 1 {
+                            outs.push(format!(
+                                "{} commands passed",
+                                verify_commands.len()
+                            ));
+                            (outs.join("\n"), Some(0))
+                        } else {
+                            result
+                        }
                     };
                     let passed = vcode == Some(0);
                     // Pair assistant tool_call + result so re-sent
@@ -3762,8 +3846,10 @@ impl<'a> Agent<'a> {
                         // serde_json is optional (http feature); escape by hand.
                         arguments: format!(
                             "{{\"command\":\"{}\"}}",
-                            self.cfg
-                                .verify_command
+                            verify_commands
+                                .first()
+                                .map(|c| c.as_str())
+                                .unwrap_or("")
                                 .replace('\\', "\\\\")
                                 .replace('"', "\\\"")
                                 .replace('\n', "\\n")
@@ -3850,10 +3936,30 @@ impl<'a> Agent<'a> {
                     format!("Provider ({} / {}): {text}", self.provider.name(), self.cfg.model)
                 };
                 if verified {
-                    summary.push_str(&format!("\nVerified: `{}` passed.", self.cfg.verify_command));
+                    if verify_commands.len() > 1 {
+                        summary.push_str(&format!(
+                            "\nVerified: all {} commands passed.",
+                            verify_commands.len()
+                        ));
+                    } else {
+                        summary.push_str(&format!(
+                            "\nVerified: `{}` passed.",
+                            self.cfg.verify_command
+                        ));
+                    }
                 } else if finish_unverified_not_run {
                     summary.push_str(
                         "\nVerified: NOT RUN - shell execution not consented for the verify command (supply --verify directly or enable shell).",
+                    );
+                }
+                if plan_pending > 0 {
+                    summary.push_str(&format!(
+                        "\nPlan incomplete: {plan_pending} pending item(s) not checked off."
+                    ));
+                }
+                if verify_commands.is_empty() && (mutations > 0 || shell_mutations > 0) {
+                    summary.push_str(
+                        "\nVerified: NOT RUN - no verify command configured (set verify_command/verify_commands or --verify).",
                     );
                 }
                 let filtered = reply.finish_reason.as_deref() == Some("content_filter");
@@ -4184,7 +4290,7 @@ impl<'a> Agent<'a> {
                 "incomplete(verify_failed)".to_string(),
                 format!(
                     "verify failed (exit {code_s}): {} | {outcome_part}",
-                    truncate(&self.cfg.verify_command, 80)
+                    truncate(&self.cfg.effective_verify_commands().join(" | "), 80)
                 ),
             )
         } else {
@@ -4306,6 +4412,7 @@ impl<'a> Agent<'a> {
                 "edit_file" => &["path", "find", "replace", "replace_all", "occurrence"],
                 "grep" => &["pattern", "needle", "query", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename"],
                 "run_shell" => &["command", "cwd", "timeout"],
+                "update_plan" => &["plan"],
                 _ => &[],
             };
             if !allowed.is_empty() {
@@ -5303,6 +5410,31 @@ impl<'a> Agent<'a> {
                         })
                         .map_err(|e| e.to_string())
                 }
+                "update_plan" => {
+                    let plan = required_string_arg(
+                        args,
+                        "update_plan",
+                        "plan",
+                        "plan",
+                        "{\"plan\":\"- [ ] task\"}",
+                    )?;
+                    let plan = plan.trim().to_string();
+                    if plan.is_empty() {
+                        *self.plan_state.borrow_mut() = None;
+                        Ok("Plan cleared.".to_string())
+                    } else {
+                        let stored = truncate(&plan, 8000);
+                        let pending = unchecked_checklist_items(&stored);
+                        let completed = stored
+                            .lines()
+                            .filter(|l| l.trim_start().starts_with("- [x]"))
+                            .count();
+                        *self.plan_state.borrow_mut() = Some(stored);
+                        Ok(format!(
+                            "Plan updated: {pending} pending, {completed} completed. Keep it current with update_plan as items finish."
+                        ))
+                    }
+                }
                 "run_shell" => {
                     let command = required_string_arg(
                         args,
@@ -5971,6 +6103,11 @@ fn compact_messages(messages: &mut Vec<Message>) -> bool {
 const HANDOFF_PREFIX: &str =
     "Context handoff after compaction (accurate state; earlier detail elided):";
 
+/// Prefix of the re-injected structured-plan system message
+/// (replaced each turn, never stacked).
+const PLAN_PREFIX: &str =
+    "Current plan (from update_plan; check items off as you complete them):";
+
 /// Structured mechanical handoff summarizing what compaction
 /// is about to elide: the task, files touched (read vs
 /// edited, from tool calls), and recent tool errors. This is
@@ -6015,6 +6152,19 @@ fn compaction_handoff(messages: &[Message]) -> String {
             truncate(tail.trim(), 300)
         })
         .unwrap_or_default();
+    let plan_pending_lines: Vec<String> = messages
+        .iter()
+        .rev()
+        .find(|m| m.content.starts_with(PLAN_PREFIX))
+        .map(|m| {
+            m.content
+                .lines()
+                .filter(|l| l.trim_start().starts_with("- [ ]"))
+                .take(5)
+                .map(|l| truncate(l.trim(), 120))
+                .collect()
+        })
+        .unwrap_or_default();
     let tool_count = messages.iter().filter(|m| m.role == "tool").count();
     let short = |v: &Vec<String>| -> String {
         if v.is_empty() { "(none)".to_string() } else { v.iter().take(12).cloned().collect::<Vec<_>>().join(", ") }
@@ -6024,6 +6174,12 @@ fn compaction_handoff(messages: &[Message]) -> String {
         short(&edited),
         short(&read)
     );
+    if !plan_pending_lines.is_empty() {
+        out.push_str(&format!(
+            "\nPending plan items: {}",
+            plan_pending_lines.join("; ")
+        ));
+    }
     if !errors.is_empty() {
         out.push_str(&format!("\nRecent tool errors: {}", errors.join(" | ")));
     }
@@ -23949,4 +24105,206 @@ mod tests {
         }
         let _ = std::fs::remove_dir_all(&base);
     }
+    fn plan_reply(plan: &str) -> crate::provider::AssistantReply {
+        let mut r = crate::provider::AssistantReply::text("");
+        r.tool_calls = vec![crate::provider::ToolCall {
+            id: "c1".into(),
+            name: "update_plan".into(),
+            arguments: format!(r#"{{"plan":"{}"}}"#, plan.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n")),
+        }];
+        r
+    }
+
+    #[test]
+    fn update_plan_tool_stores_and_counts() {
+        let mut cfg = Config::default();
+        let dir = std::env::temp_dir().join(format!("ab-planstore-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        cfg.workspace = dir.clone();
+        let agent = Agent::new(&cfg);
+        let mut cache = HashMap::new();
+        let call = perm_call(
+            "update_plan",
+            r#"{"plan":"- [x] inspect\n- [ ] edit code\n- [ ] run tests"}"#,
+        );
+        let out = agent.execute_tool(&call, false, &mut cache);
+        assert!(out.contains("2 pending"), "out: {out}");
+        assert!(out.contains("1 completed"), "out: {out}");
+        let stored = agent.plan_state.borrow().clone().unwrap_or_default();
+        assert_eq!(unchecked_checklist_items(&stored), 2);
+        let clear = perm_call("update_plan", r#"{"plan":""}"#);
+        let out = agent.execute_tool(&clear, false, &mut cache);
+        assert!(out.contains("cleared"), "out: {out}");
+        assert!(agent.plan_state.borrow().is_none());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn plan_pending_defers_finish_once_then_discloses() {
+        let dir = std::env::temp_dir().join(format!("ab-plandefer-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                plan_reply("- [x] inspect\n- [ ] edit code"),
+                crate::provider::AssistantReply::text("first finish"),
+                crate::provider::AssistantReply::text("second finish"),
+                crate::provider::AssistantReply::text("third finish"),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 8;
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("please do the multi step task", true);
+        assert!(r.summary.contains("Plan incomplete: 1 pending"), "summary: {}", r.summary);
+        assert!(
+            r.plan.iter().any(|p| p.contains("deferred once")),
+            "plan: {:?}",
+            r.plan
+        );
+        let all = seen.lock().unwrap();
+        assert!(
+            all.iter().any(|m| m.content.contains("Current plan (from update_plan;")),
+            "plan must be re-injected into context"
+        );
+        assert!(
+            all.iter().any(|m| m.content.contains("pending") && m.content.contains("edit code")),
+            "deferral reminder must name pending item"
+        );
+        drop(all);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn plan_all_done_finishes_without_deferral() {
+        let dir = std::env::temp_dir().join(format!("ab-plandone-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                plan_reply("- [x] inspect\n- [x] edit code"),
+                crate::provider::AssistantReply::text("done"),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 8;
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("please do the multi step task", true);
+        assert!(!r.summary.contains("Plan incomplete"), "summary: {}", r.summary);
+        assert!(
+            !r.plan.iter().any(|p| p.contains("deferred once")),
+            "plan: {:?}",
+            r.plan
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn compaction_handoff_includes_pending_plan_items() {
+        let msgs = vec![
+            Message::user("hi\n\nTask: build the thing"),
+            Message::system(
+                "Current plan (from update_plan; check items off as you complete them):\n- [x] inspect\n- [ ] edit code\n- [ ] run tests",
+            ),
+        ];
+        let h = compaction_handoff(&msgs);
+        assert!(h.contains("edit code"), "handoff: {h}");
+        assert!(h.contains("run tests"), "handoff: {h}");
+    }
+
+    #[test]
+    fn verify_gate_runs_all_commands_fail_fast() {
+        let dir = std::env::temp_dir().join(format!("ab-verifyfailfast-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                plan_reply_write(),
+                crate::provider::AssistantReply::text("done"),
+                crate::provider::AssistantReply::text("done"),
+                crate::provider::AssistantReply::text("done"),
+                crate::provider::AssistantReply::text("done"),
+            ])),
+            seen,
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 6;
+        cfg.allow_shell = true;
+        cfg.verify_command_list = vec![
+            "touch first-ok".into(),
+            "false".into(),
+            "touch never-ran".into(),
+        ];
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let _r = agent.run("please change the file", true);
+        assert!(dir.join("first-ok").exists(), "first command must run");
+        assert!(!dir.join("never-ran").exists(), "fail-fast: later command must not run");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn plan_reply_write() -> crate::provider::AssistantReply {
+        let mut r = crate::provider::AssistantReply::text("");
+        r.tool_calls = vec![crate::provider::ToolCall {
+            id: "c1".into(),
+            name: "write_file".into(),
+            arguments: r#"{"path":"a.txt","content":"hi\n"}"#.into(),
+        }];
+        r
+    }
+
+    #[test]
+    fn verify_gate_all_commands_pass_finishes() {
+        let dir = std::env::temp_dir().join(format!("ab-verifyallpass-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                plan_reply_write(),
+                crate::provider::AssistantReply::text("done"),
+            ])),
+            seen,
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 6;
+        cfg.allow_shell = true;
+        cfg.verify_command_list = vec!["true".into(), "touch ok-marker".into()];
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("please change the file", true);
+        assert!(dir.join("ok-marker").exists(), "second command must run");
+        assert!(r.summary.contains("all 2 commands passed"), "summary: {}", r.summary);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn finish_after_mutation_without_verify_config_discloses() {
+        let dir = std::env::temp_dir().join(format!("ab-noverifycfg-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                plan_reply_write(),
+                crate::provider::AssistantReply::text("done"),
+            ])),
+            seen,
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 6;
+        assert!(cfg.verify_command.is_empty());
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("please change the file", true);
+        assert!(
+            r.summary.contains("no verify command configured"),
+            "summary: {}",
+            r.summary
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
 }

@@ -176,7 +176,13 @@ fn extract_method(line: &str) -> Option<String> {
 /// drifted from the agent's real tool surface and had no schema.
 fn tools_list_json() -> String {
     let mut out = String::from("[");
-    for (i, def) in crate::provider::tool_definitions().iter().enumerate() {
+    // update_plan is agent-loop state (in-memory plan); a
+    // stateless MCP call cannot carry it, so it is not exposed.
+    let defs: Vec<_> = crate::provider::tool_definitions()
+        .into_iter()
+        .filter(|d| d.name != "update_plan")
+        .collect();
+    for (i, def) in defs.iter().enumerate() {
         let (mcp_name, title) = match def.name {
             "list_files" => ("autobuild_list", "List Files"),
             "read_file" => ("autobuild_read", "Read File"),

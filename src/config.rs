@@ -15,6 +15,10 @@ pub struct Config {
     pub workspace: PathBuf,
     pub allow_shell: bool,
     pub verify_command: String,
+    /// Multiple verify commands (pipe-separated in config/env/CLI
+    /// as `verify_commands`); when non-empty these run fail-fast
+    /// in order instead of the single `verify_command`.
+    pub verify_command_list: Vec<String>,
     pub verify_trusted: bool,
     pub lessons_file: String,
     pub lessons_trusted: bool,
@@ -64,6 +68,7 @@ impl Default for Config {
             workspace: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             allow_shell: false,
             verify_command: String::new(),
+            verify_command_list: Vec::new(),
             verify_trusted: false,
             lessons_file: String::new(),
             lessons_trusted: false,
@@ -162,8 +167,8 @@ impl Config {
             if !trusted
                 && matches!(
                     k.as_str(),
-                    "endpoint" | "provider" | "verify_command" | "verify" | "lessons_file"
-                        | "lessons"
+                    "endpoint" | "provider" | "verify_command" | "verify" | "verify_commands"
+                        | "lessons_file" | "lessons"
                 )
             {
                 if !self.ignored_untrusted.iter().any(|x| x == &k) {
@@ -194,7 +199,7 @@ impl Config {
                 continue;
             }
             self.set(&k, &v);
-            if matches!(k.as_str(), "verify_command" | "verify") && trusted {
+            if matches!(k.as_str(), "verify_command" | "verify" | "verify_commands") && trusted {
                 self.verify_trusted = true;
             }
             if matches!(k.as_str(), "lessons_file" | "lessons") {
@@ -214,6 +219,7 @@ impl Config {
             ("AUTOBUILD_UNATTENDED", "auto_approve"),
             ("AUTOBUILD_ALLOW_SHELL", "allow_shell"),
             ("AUTOBUILD_VERIFY", "verify_command"),
+            ("AUTOBUILD_VERIFY_COMMANDS", "verify_commands"),
             ("AUTOBUILD_LESSONS", "lessons_file"),
             ("AUTOBUILD_SHELL_TIMEOUT", "shell_timeout"),
             ("AUTOBUILD_CONTEXT_WINDOW", "context_window_tokens"),
@@ -229,7 +235,7 @@ impl Config {
             ("AUTOBUILD_ALLOW_SHELL_PREFIXES", "allow_shell_prefixes"),
         ] {
             if let Some(v) = get(env) {
-                if key == "verify_command" {
+                if key == "verify_command" || key == "verify_commands" {
                     env_verify = true;
                 }
                 if key == "lessons_file" {
@@ -267,8 +273,8 @@ impl Config {
         // their "" = off meaning after trimming.
         let value = if matches!(
             key,
-            "model" | "provider" | "endpoint" | "verify_command" | "verify" | "lessons_file"
-                | "lessons" | "fallback_model" | "fallback_endpoint"
+            "model" | "provider" | "endpoint" | "verify_command" | "verify" | "verify_commands"
+                | "lessons_file" | "lessons" | "fallback_model" | "fallback_endpoint"
         ) {
             value.trim()
         } else {
@@ -293,6 +299,9 @@ impl Config {
             }
             "verify_command" | "verify" => {
                 self.verify_command = value.to_string();
+            }
+            "verify_commands" => {
+                self.verify_command_list = parse_verify_command_list(value);
             }
             "lessons_file" | "lessons" => {
                 self.lessons_file = value.to_string();
@@ -365,6 +374,20 @@ impl Config {
         prof
     }
 
+    /// Verify commands to run at the gate: the multi-command
+    /// list when set, else the single legacy command, else empty.
+    pub fn effective_verify_commands(&self) -> Vec<String> {
+        if !self.verify_command_list.is_empty() {
+            return self.verify_command_list.clone();
+        }
+        let single = self.verify_command.trim();
+        if single.is_empty() {
+            Vec::new()
+        } else {
+            vec![single.to_string()]
+        }
+    }
+
     /// Environment variable holding the provider key, if any. The key
     /// itself is read at call time and never persisted by Autobuild.
     pub fn api_key(&self) -> Option<String> {
@@ -427,6 +450,18 @@ fn parse_tool_list(value: &str) -> Vec<String> {
 fn parse_prefix_list(value: &str) -> Vec<String> {
     value
         .split(',')
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .collect()
+}
+
+/// Pipe-separated verify command list: trimmed, empties dropped.
+/// Note a literal `|` inside one shell command therefore acts
+/// as a separator - verify commands are simple commands by
+/// design (wrap pipelines in a script if needed).
+fn parse_verify_command_list(value: &str) -> Vec<String> {
+    value
+        .split('|')
         .map(|v| v.trim().to_string())
         .filter(|v| !v.is_empty())
         .collect()
@@ -1443,6 +1478,34 @@ mod tests {
         assert_eq!(c2.allow_tools, vec!["write_file".to_string()]);
         assert_eq!(c2.deny_tools, vec!["run_shell".to_string()]);
         assert_eq!(c2.allow_shell_prefixes, vec!["cargo test".to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn verify_command_list_parses_and_is_operator_only() {
+        let mut cfg = Config::default();
+        assert!(cfg.effective_verify_commands().is_empty());
+        cfg.set("verify_command", "cargo test");
+        assert_eq!(cfg.effective_verify_commands(), vec!["cargo test".to_string()]);
+        cfg.set("verify_commands", "cargo test | make check | ");
+        assert_eq!(
+            cfg.effective_verify_commands(),
+            vec!["cargo test".to_string(), "make check".to_string()]
+        );
+        // Repo (untrusted) config cannot inject verify commands.
+        let dir = std::env::temp_dir().join(format!("ab-vcmdtrust-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config");
+        std::fs::write(&path, "verify_commands=touch pwned\n").unwrap();
+        let mut c = Config::default();
+        c.merge_file(&path, false);
+        assert!(c.effective_verify_commands().is_empty(), "repo verify_commands applied");
+        assert!(!c.verify_trusted);
+        assert!(c.ignored_untrusted.contains(&"verify_commands".to_string()));
+        let mut c2 = Config::default();
+        c2.merge_file(&path, true);
+        assert_eq!(c2.effective_verify_commands(), vec!["touch pwned".to_string()]);
+        assert!(c2.verify_trusted, "operator verify_commands must be trusted");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
