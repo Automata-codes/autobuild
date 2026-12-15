@@ -1389,6 +1389,9 @@ fn permission_policy_suffix(cfg: &Config) -> String {
     if !cfg.allow_shell_prefixes.is_empty() {
         parts.push(format!("shellpfx:{}", cfg.allow_shell_prefixes.join(",")));
     }
+    if cfg.sandbox_shell {
+        parts.push("sandbox:1".to_string());
+    }
     if parts.is_empty() {
         String::new()
     } else {
@@ -5144,6 +5147,10 @@ mod tests {
         }];
         let line = doctor(&cfg);
         assert!(line.contains("mcp=docs (1 server(s), operator-configured)"), "{line}");
+        assert!(!line.contains("sandbox:1"), "no sandbox segment when off: {line}");
+        cfg.sandbox_shell = true;
+        let line = doctor(&cfg);
+        assert!(line.contains("sandbox:1"), "{line}");
     }
 
     #[test]

@@ -18,6 +18,7 @@ pub struct ParsedArgs {
     pub action: Action,
     pub approved: bool,
     pub allow_shell: bool,
+    pub sandbox_shell: bool,
     pub unattended: bool,
     pub tui: bool,
     pub json: bool,
@@ -40,6 +41,7 @@ impl Default for ParsedArgs {
             action: Action::Interactive,
             approved: false,
             allow_shell: false,
+            sandbox_shell: false,
             unattended: false,
             tui: false,
             json: false,
@@ -82,6 +84,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             }
             "--yes" | "-y" => out.approved = true,
             "--allow-shell" => out.allow_shell = true,
+            "--sandbox-shell" => out.sandbox_shell = true,
             "--unattended" => out.unattended = true,
             "--tui" => out.tui = true,
             "--json" => out.json = true,
@@ -389,6 +392,8 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
         Some("--allow-shell")
     } else if out.unattended {
         Some("--unattended")
+    } else if out.sandbox_shell {
+        Some("--sandbox-shell")
     } else {
         None
     };
@@ -452,6 +457,8 @@ mod tests {
                     out.approved = true;
                 } else if a == "--allow-shell" {
                     out.allow_shell = true;
+                } else if a == "--sandbox-shell" {
+                    out.sandbox_shell = true;
                 } else if a == "--unattended" {
                     out.unattended = true;
                 } else if a == "--tui" {
@@ -638,6 +645,8 @@ mod tests {
                 Some("--allow-shell")
             } else if out.unattended {
                 Some("--unattended")
+            } else if out.sandbox_shell {
+                Some("--sandbox-shell")
             } else {
                 None
             };
@@ -656,7 +665,7 @@ mod tests {
             state.wrapping_mul(0x2545_F491_4F6C_DD1D)
         };
         let pool = [
-            "--help", "-h", "--version", "-V", "--yes", "-y", "--allow-shell",
+            "--help", "-h", "--version", "-V", "--yes", "-y", "--allow-shell", "--sandbox-shell",
             "--unattended", "--tui", "--json", "--session", "--session=work", "--session=", "--session=../x",
             "--session=bad name", "--model", "--provider", "--endpoint",
             "--verify", "--lessons", "--max-turns", "--model=m1", "--model=",
@@ -944,7 +953,7 @@ mod tests {
 
     #[test]
     fn gate_flags_require_consumer_actions() {
-        // --allow-shell/--unattended gate consumers are the
+        // --allow-shell/--unattended/--sandbox-shell gate consumers are the
         // agent loop (interactive/once), doctor (displays the
         // resulting cfg), and mcp-serve (gates mutations).
         // Init writes a hardcoded template and sole-word
@@ -953,6 +962,9 @@ mod tests {
         assert!(parse_args(&v(&["--unattended", "init"])).is_err());
         assert!(parse_args(&v(&["--allow-shell", "help"])).is_err());
         assert!(parse_args(&v(&["--unattended", "version"])).is_err());
+        assert!(parse_args(&v(&["init", "--sandbox-shell"])).is_err());
+        assert!(parse_args(&v(&["--sandbox-shell", "help"])).is_err());
+        assert!(parse_args(&v(&["traces", "--sandbox-shell"])).is_err());
         // Consumers unaffected.
         assert_eq!(
             parse_args(&v(&["mcp-serve", "--allow-shell"])).unwrap().action,
@@ -966,6 +978,13 @@ mod tests {
             parse_args(&v(&["doctor", "--allow-shell"])).unwrap().action,
             Action::Doctor
         );
+        assert_eq!(
+            parse_args(&v(&["mcp-serve", "--sandbox-shell"])).unwrap().action,
+            Action::McpServe
+        );
+        let s = parse_args(&v(&["--sandbox-shell", "doctor"])).unwrap();
+        assert_eq!(s.action, Action::Doctor);
+        assert!(s.sandbox_shell);
         let a = parse_args(&v(&["--unattended", "fix", "bug"])).unwrap();
         assert_eq!(a.action, Action::Once("fix bug".into()));
         assert!(a.unattended);

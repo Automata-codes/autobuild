@@ -6178,20 +6178,8 @@ fn shell_env_allowlisted(name: &str) -> bool {
 /// AUTOBUILD_SHELL_PASSTHROUGH): model-controlled shell must
 /// never read AUTOBUILD_API_KEY or other *_KEY/*_TOKEN/*_SECRET
 /// values that merely happen to be in the operator's env.
-fn build_shell_command(
-    command: &str,
-    workspace: &Path,
-    stdout: std::process::Stdio,
-    stderr: std::process::Stdio,
-) -> Command {
-    let mut cmd = Command::new("sh");
-    cmd.arg("-c")
-        .arg(command)
-        .current_dir(workspace)
-        .stdin(std::process::Stdio::null())
-        .stdout(stdout)
-        .stderr(stderr)
-        .env_clear();
+fn apply_shell_env(cmd: &mut Command) {
+    cmd.env_clear();
     for (k, v) in std::env::vars_os() {
         if let Some(name) = k.to_str() {
             if shell_env_allowlisted(name) {
@@ -6205,7 +6193,112 @@ fn build_shell_command(
         use std::os::unix::process::CommandExt as _;
         cmd.process_group(0);
     }
+}
+
+fn build_shell_command(
+    command: &str,
+    workspace: &Path,
+    stdout: std::process::Stdio,
+    stderr: std::process::Stdio,
+) -> Command {
+    let mut cmd = Command::new("sh");
+    cmd.arg("-c")
+        .arg(command)
+        .current_dir(workspace)
+        .stdin(std::process::Stdio::null())
+        .stdout(stdout)
+        .stderr(stderr);
+    apply_shell_env(&mut cmd);
     cmd
+}
+
+/// Whether bubblewrap is available on PATH (executable file).
+/// The sandbox is Linux/bwrap-only in v1; other platforms fail
+/// closed when sandbox_shell is requested.
+pub fn bwrap_available() -> bool {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        let Some(path) = std::env::var_os("PATH") else {
+            return false;
+        };
+        for dir in std::env::split_paths(&path) {
+            let candidate = dir.join("bwrap");
+            if let Ok(meta) = std::fs::metadata(&candidate) {
+                if meta.is_file() && meta.permissions().mode() & 0o111 != 0 {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+    #[cfg(not(unix))]
+    {
+        false
+    }
+}
+
+fn absolute_path(p: &Path) -> PathBuf {
+    if p.is_absolute() {
+        p.to_path_buf()
+    } else {
+        std::env::current_dir()
+            .unwrap_or_else(|_| PathBuf::from("."))
+            .join(p)
+    }
+}
+
+/// Like `build_shell_command`, but wrapped in bubblewrap: the
+/// host filesystem is read-only, the workspace root is the one
+/// writable bind (mounted after the /tmp tmpfs so workspaces
+/// under /tmp stay visible), /dev and /proc are fresh, and the
+/// shell dies with the agent process. Network is intentionally
+/// NOT unshared in v1 (cargo/tests may need it).
+#[cfg(unix)]
+fn build_shell_command_sandboxed(
+    command: &str,
+    workspace_root: &Path,
+    cwd_dir: &Path,
+    stdout: std::process::Stdio,
+    stderr: std::process::Stdio,
+) -> Command {
+    // Canonicalize so symlinked workspaces (e.g. /tmp -> private/tmp)
+    // bind and --chdir agree on one physical path inside the ns.
+    let root = std::fs::canonicalize(workspace_root)
+        .unwrap_or_else(|_| absolute_path(workspace_root));
+    let cwd_dir = std::fs::canonicalize(cwd_dir).unwrap_or_else(|_| absolute_path(cwd_dir));
+    let mut cmd = Command::new("bwrap");
+    cmd.arg("--die-with-parent")
+        .args(["--ro-bind", "/", "/"])
+        .args(["--dev", "/dev"])
+        .args(["--proc", "/proc"])
+        .args(["--tmpfs", "/tmp"])
+        .arg("--bind")
+        .arg(&root)
+        .arg(&root)
+        .arg("--chdir")
+        .arg(&cwd_dir)
+        .arg("--")
+        .arg("sh")
+        .arg("-c")
+        .arg(command)
+        .current_dir(&cwd_dir)
+        .stdin(std::process::Stdio::null())
+        .stdout(stdout)
+        .stderr(stderr);
+    apply_shell_env(&mut cmd);
+    cmd
+}
+
+#[cfg(not(unix))]
+fn build_shell_command_sandboxed(
+    command: &str,
+    _workspace_root: &Path,
+    cwd_dir: &Path,
+    stdout: std::process::Stdio,
+    stderr: std::process::Stdio,
+) -> Command {
+    build_shell_command(command, cwd_dir, stdout, stderr)
 }
 
 /// RAII cleanup for shell capture temp files: removed on every
@@ -6318,7 +6411,7 @@ pub fn run_shell_status_in(
     run_shell_status_in_cancellable(workspace, cwd_rel, command, allow_shell, timeout_secs, None)
 }
 
-#[allow(clippy::too_many_arguments)]
+/// `run_shell_status_in_cancellable` without the sandbox.
 pub fn run_shell_status_in_cancellable(
     workspace: &Path,
     cwd_rel: &str,
@@ -6326,6 +6419,23 @@ pub fn run_shell_status_in_cancellable(
     allow_shell: bool,
     timeout_secs: u64,
     token: Option<&crate::provider::CancelToken>,
+) -> Result<(String, Option<i32>), ToolError> {
+    run_shell_status_in_cancellable_opts(workspace, cwd_rel, command, allow_shell, timeout_secs, token, false)
+}
+
+/// Full shell runner. `sandbox` wraps the command in bubblewrap
+/// (see `build_shell_command_sandboxed`); when requested but
+/// unavailable the run is REFUSED (fail closed — never silently
+/// fall back to an unsandboxed shell).
+#[allow(clippy::too_many_arguments)]
+pub fn run_shell_status_in_cancellable_opts(
+    workspace: &Path,
+    cwd_rel: &str,
+    command: &str,
+    allow_shell: bool,
+    timeout_secs: u64,
+    token: Option<&crate::provider::CancelToken>,
+    sandbox: bool,
 ) -> Result<(String, Option<i32>), ToolError> {
     use std::time::{Duration, Instant};
     if !allow_shell {
@@ -6339,6 +6449,11 @@ pub fn run_shell_status_in_cancellable(
         ));
     }
     let cwd_dir = resolve_shell_cwd(workspace, cwd_rel)?;
+    if sandbox && !bwrap_available() {
+        return Err(ToolError::Denied(
+            "shell sandbox requested (sandbox_shell) but bubblewrap (bwrap) is not available on PATH; refusing to run unsandboxed".into(),
+        ));
+    }
     let timeout_secs = timeout_secs.max(1);
     // Output goes to temp files, not pipes: on timeout we kill sh
     // and snapshot whatever was written. Pipes would block reader
@@ -6362,12 +6477,22 @@ pub fn run_shell_status_in_cancellable(
     let mut cleanup = TempFiles(vec![out_path.clone()]);
     let (err_path, err_file) = create_exclusive_temp(&tmp_dir, &format!("{uniq}.err"))?;
     cleanup.0.push(err_path.clone());
-    let mut shell_cmd = build_shell_command(
-        command,
-        &cwd_dir,
-        std::process::Stdio::from(out_file),
-        std::process::Stdio::from(err_file),
-    );
+    let mut shell_cmd = if sandbox {
+        build_shell_command_sandboxed(
+            command,
+            workspace,
+            &cwd_dir,
+            std::process::Stdio::from(out_file),
+            std::process::Stdio::from(err_file),
+        )
+    } else {
+        build_shell_command(
+            command,
+            &cwd_dir,
+            std::process::Stdio::from(out_file),
+            std::process::Stdio::from(err_file),
+        )
+    };
     let mut child = shell_cmd.spawn().map_err(ToolError::Io)?;
     let deadline = Instant::now() + Duration::from_secs(timeout_secs);
     let mut code: Option<i32> = None;
@@ -6458,6 +6583,11 @@ pub fn run_shell_status_in_cancellable(
             Some(c) => s.push_str(&format!("[exit {c}]\n")),
             None => s.push_str("[exit: killed by signal]\n"),
         }
+    }
+    if sandbox {
+        s = format!(
+            "[sandbox: bubblewrap - workspace writable, rest of filesystem read-only]\n{s}"
+        );
     }
     Ok((s, code))
 }
@@ -6655,6 +6785,61 @@ mod tests {
         // Missing/unreadable paths read as empty.
         assert_eq!(read_bounded_capture(&dir.join("missing.bin")), String::new());
         assert!(read_bounded_capture(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn sandboxed_shell_contains_writes_to_workspace() {
+        if !bwrap_available() {
+            return; // sandbox is opt-in; CI images without bwrap skip.
+        }
+        let dir = std::env::temp_dir().join(format!("ab-sandboxshell-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        // Probe outside BOTH the workspace bind and the sandbox's
+        // ephemeral /tmp tmpfs: $HOME sits under the read-only
+        // root bind, so the write must be refused. (A probe under
+        // temp_dir() would only prove the tmpfs works — see the
+        // tmpfs-isolation check below.)
+        let home = std::env::var_os("HOME")
+            .map(std::path::PathBuf::from)
+            .unwrap_or_else(|| std::path::PathBuf::from("/root"));
+        let outside = home.join(format!("ab-sandbox-outside-{}", std::process::id()));
+        let _ = std::fs::remove_file(&outside);
+        let tmpfs_probe =
+            std::env::temp_dir().join(format!("ab-sandbox-tmpfs-{}", std::process::id()));
+        let _ = std::fs::remove_file(&tmpfs_probe);
+        // Write inside the workspace bind: works.
+        let (out, code) = run_shell_status_in_cancellable_opts(
+            &dir, "", "printf made > made.txt && cat made.txt", true, 10, None, true,
+        )
+        .unwrap();
+        assert_eq!(code, Some(0), "{out}");
+        assert!(out.contains("[sandbox: bubblewrap"), "{out}");
+        assert_eq!(std::fs::read_to_string(dir.join("made.txt")).unwrap(), "made");
+        // Write outside the workspace: read-only root refuses.
+        let cmd = format!("printf evil > {}", outside.display());
+        let (out2, code2) = run_shell_status_in_cancellable_opts(
+            &dir, "", &cmd, true, 10, None, true,
+        )
+        .unwrap();
+        assert_ne!(code2, Some(0), "outside write must fail: {out2}");
+        assert!(!outside.exists(), "sandbox escape wrote outside the workspace");
+        // /tmp inside the sandbox is a fresh tmpfs: writes there
+        // succeed but must never leak back to the host /tmp.
+        let cmd = format!("printf tmp > {}", tmpfs_probe.display());
+        let (out3, code3) = run_shell_status_in_cancellable_opts(
+            &dir, "", &cmd, true, 10, None, true,
+        )
+        .unwrap();
+        assert_eq!(code3, Some(0), "{out3}");
+        assert!(!tmpfs_probe.exists(), "sandbox /tmp tmpfs leaked to host");
+        // Unsandboxed control still works (same helper, flag off).
+        let (_o, c3) = run_shell_status_in_cancellable_opts(
+            &dir, "", "printf ok", true, 10, None, false,
+        )
+        .unwrap();
+        assert_eq!(c3, Some(0));
         let _ = std::fs::remove_dir_all(&dir);
     }
 

@@ -23,7 +23,7 @@ main.rs ──► cli::parse_args (pure) ──► Config::load (files → env)
 | `theme` | Automata palette, splash | `palette()`, `splash()`, `VERSION` |
 | `config` | key=value files + env, endpoint/model/provider | `Config::load/set/api_key` |
 | `sandbox` | path jail, binary sniffing, `ToolError` | `resolve_inside`, `looks_binary` |
-| `tools` | list/read/write/edit/grep/run (approval-gated) | `read_file`, `edit_replace`, `grep`, `run_shell` |
+| `tools` | list/read/write/edit/grep/run (approval-gated); optional bubblewrap shell sandbox (fail-closed) | `read_file`, `edit_replace`, `grep`, `run_shell_status_in_cancellable_opts` |
 | `diff` | LCS line diff | `line_diff`, `render_diff` |
 | `provider` | model seam | `Provider` trait, `MockProvider`, `HttpProvider`, `provider_from_config` |
 | `agent` | intents → plan → tools → summary | `Agent::run(prompt, approved)` |

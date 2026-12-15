@@ -3016,7 +3016,7 @@ impl<'a> Agent<'a> {
             direct_run_exploratory = is_exploratory_shell(rest.trim());
             plan.push("Run shell command (opt-in only)".into());
             tool_calls = 1;
-            match tools::run_shell_status_cancellable(ws, rest.trim(), self.cfg.allow_shell, self.cfg.shell_timeout, Some(token))
+            match tools::run_shell_status_in_cancellable_opts(ws, "", rest.trim(), self.cfg.allow_shell, self.cfg.shell_timeout, Some(token), self.cfg.sandbox_shell)
             {
                 Ok((out, Some(0))) => ("Command finished.".into(), Some(out)),
                 Ok((out, Some(c))) => (format!("Command failed (exit {c})."), Some(out)),
@@ -3073,7 +3073,7 @@ impl<'a> Agent<'a> {
                 let mut all_passed = true;
                 for vc in &direct_verify_commands {
                     tool_calls += 1;
-                    match tools::run_shell_status(ws, vc, consent, self.cfg.shell_timeout) {
+                    match tools::run_shell_status_in_cancellable_opts(ws, "", vc, consent, self.cfg.shell_timeout, None, self.cfg.sandbox_shell) {
                         Ok((_out, Some(0))) => {}
                         Ok((out, code)) => {
                             direct_verify_failed = true;
@@ -3966,12 +3966,14 @@ impl<'a> Agent<'a> {
                         let mut result: (String, Option<i32>) = (String::new(), Some(0));
                         for vc in &verify_commands {
                             executed += 1;
-                            let r = match tools::run_shell_status_cancellable(
+                            let r = match tools::run_shell_status_in_cancellable_opts(
                                 &self.cfg.workspace,
+                                "",
                                 vc,
                                 self.cfg.allow_shell || self.cfg.verify_trusted,
                                 self.cfg.shell_timeout,
                                 Some(token),
+                                self.cfg.sandbox_shell,
                             ) {
                                 Ok(x) => x,
                                 Err(e) => (format!("ERROR: {e}"), None),
@@ -5662,12 +5664,14 @@ impl<'a> Agent<'a> {
                             .any(|p| shell_prefix_matches(p, &detected))
                     };
                     let shell_token = self.cancel_token.clone();
-                    let (out, code) = tools::run_shell_status_cancellable(
+                    let (out, code) = tools::run_shell_status_in_cancellable_opts(
                         ws,
+                        "",
                         &detected,
                         shell_allowed,
                         self.cfg.shell_timeout,
                         shell_token.as_ref(),
+                        self.cfg.sandbox_shell,
                     )
                     .map_err(|e| e.to_string())?;
                     cache.clear();
@@ -5806,14 +5810,15 @@ impl<'a> Agent<'a> {
                             .chain(grants.shell_prefixes.iter())
                             .any(|p| shell_prefix_matches(p, &command))
                     };
-                    let out = tools::run_shell_in_cancellable(
+                    let out = tools::run_shell_status_in_cancellable_opts(
                         ws,
                         &cwd,
                         &command,
                         shell_allowed,
                         timeout,
                         shell_token.as_ref(),
-                    )
+                        self.cfg.sandbox_shell,
+                    ).map(|(s, _)| s)
                     .map_err(|e| e.to_string())?;
                     // Any shell command may have mutated any file:
                     // serving pre-shell cached reads would feed the

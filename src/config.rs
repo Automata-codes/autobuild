@@ -14,6 +14,10 @@ pub struct Config {
     pub auto_approve: bool,
     pub workspace: PathBuf,
     pub allow_shell: bool,
+    /// Run shell commands inside a bubblewrap sandbox (Linux):
+    /// workspace writable, rest of the filesystem read-only.
+    /// Operator-supplied only; fail-closed when bwrap is absent.
+    pub sandbox_shell: bool,
     pub verify_command: String,
     /// Multiple verify commands (pipe-separated in config/env/CLI
     /// as `verify_commands`); when non-empty these run fail-fast
@@ -80,6 +84,7 @@ impl Default for Config {
             auto_approve: false,
             workspace: std::env::current_dir().unwrap_or_else(|_| PathBuf::from(".")),
             allow_shell: false,
+            sandbox_shell: false,
             verify_command: String::new(),
             verify_command_list: Vec::new(),
             verify_trusted: false,
@@ -190,7 +195,10 @@ impl Config {
                 }
                 continue;
             }
-            let privilege = matches!(k.as_str(), "allow_shell" | "auto_approve" | "unattended");
+            let privilege = matches!(
+                k.as_str(),
+                "allow_shell" | "auto_approve" | "unattended" | "sandbox_shell"
+            );
             let enabling = config_bool_enabled(&v);
             // Permission-policy lists are operator-only too: a
             // repo config must not pre-approve tools or shell
@@ -232,6 +240,7 @@ impl Config {
             ("AUTOBUILD_MAX_TURNS", "max_turns"),
             ("AUTOBUILD_UNATTENDED", "auto_approve"),
             ("AUTOBUILD_ALLOW_SHELL", "allow_shell"),
+            ("AUTOBUILD_SANDBOX_SHELL", "sandbox_shell"),
             ("AUTOBUILD_VERIFY", "verify_command"),
             ("AUTOBUILD_VERIFY_COMMANDS", "verify_commands"),
             ("AUTOBUILD_LESSONS", "lessons_file"),
@@ -311,6 +320,9 @@ impl Config {
             }
             "allow_shell" => {
                 self.allow_shell = config_bool_enabled(value)
+            }
+            "sandbox_shell" => {
+                self.sandbox_shell = config_bool_enabled(value)
             }
             "verify_command" | "verify" => {
                 self.verify_command = value.to_string();
@@ -768,6 +780,7 @@ mod tests {
             max_turns: usize,
             auto_approve: bool,
             allow_shell: bool,
+            sandbox_shell: bool,
             verify_command: String,
             lessons_file: String,
             lessons_trusted: bool,
@@ -785,6 +798,7 @@ mod tests {
                     max_turns: d.max_turns,
                     auto_approve: d.auto_approve,
                     allow_shell: d.allow_shell,
+                    sandbox_shell: d.sandbox_shell,
                     verify_command: d.verify_command,
                     lessons_file: d.lessons_file,
                     lessons_trusted: d.lessons_trusted,
@@ -803,7 +817,7 @@ mod tests {
                 {
                     return;
                 }
-                let privilege = matches!(k, "allow_shell" | "auto_approve" | "unattended");
+                let privilege = matches!(k, "allow_shell" | "auto_approve" | "unattended" | "sandbox_shell");
                 if !trusted && privilege && bool_model(v) {
                     return;
                 }
@@ -833,6 +847,7 @@ mod tests {
                     }
                     "auto_approve" | "unattended" => self.auto_approve = bool_model(&value),
                     "allow_shell" => self.allow_shell = bool_model(&value),
+                    "sandbox_shell" => self.sandbox_shell = bool_model(&value),
                     "verify_command" | "verify" => self.verify_command = value.clone(),
                     "lessons_file" | "lessons" => self.lessons_file = value.clone(),
                     "shell_timeout" => {
@@ -866,7 +881,7 @@ mod tests {
         let path = dir.join("config");
         let key_pool = [
             "model", "MODEL", "provider", "endpoint", "allow_shell", "Allow_Shell",
-            "auto_approve", "unattended", "verify_command", "lessons_file", "lessons",
+            "auto_approve", "unattended", "verify_command", "lessons_file", "lessons", "sandbox_shell",
             "max_turns", "shell_timeout", "unknown_key", "mcp_server", "mcp_servers",
         ];
         let val_pool = [
@@ -919,6 +934,7 @@ mod tests {
             assert_eq!(cfg.max_turns, model.max_turns, "max_turns text={text:?}");
             assert_eq!(cfg.auto_approve, model.auto_approve, "auto_approve text={text:?}");
             assert_eq!(cfg.allow_shell, model.allow_shell, "allow_shell text={text:?}");
+            assert_eq!(cfg.sandbox_shell, model.sandbox_shell, "sandbox_shell text={text:?}");
             assert_eq!(cfg.verify_command, model.verify_command, "verify text={text:?}");
             assert_eq!(cfg.lessons_file, model.lessons_file, "lessons text={text:?}");
             assert_eq!(cfg.lessons_trusted, model.lessons_trusted, "lessons_trusted text={text:?}");

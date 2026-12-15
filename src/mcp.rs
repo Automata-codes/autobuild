@@ -1314,7 +1314,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             let detected = crate::tools::detect_test_command(ws).ok_or_else(|| {
                 "no test command detected (looked for Cargo.toml, go.mod, pytest.ini/pyproject.toml/setup.cfg, package.json test script)".to_string()
             })?;
-            let (out, code) = crate::tools::run_shell_status(ws, &detected, true, cfg.shell_timeout)
+            let (out, code) = crate::tools::run_shell_status_in_cancellable_opts(ws, "", &detected, true, cfg.shell_timeout, None, cfg.sandbox_shell)
                 .map_err(|e| e.to_string())?;
             Ok(format!(
                 "run_tests: detected `{detected}` (exit {})\n{out}",
@@ -1375,7 +1375,7 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
             // tool call on this surface: surface it as Err so the
             // result carries isError=true, text (with the
             // [exit N] footer) preserved either way.
-            match crate::tools::run_shell_status_in(ws, &cwd, &command, true, timeout) {
+            match crate::tools::run_shell_status_in_cancellable_opts(ws, &cwd, &command, true, timeout, None, cfg.sandbox_shell) {
                 Ok((text, Some(0))) => Ok(text),
                 Ok((text, _)) => Err(text),
                 Err(e) => Err(e.to_string()),

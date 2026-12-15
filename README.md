@@ -55,7 +55,7 @@ semicolon-separated specs. Their tools appear to the model as
 | `/clear` | Removes the conversation from memory **and** disk — nothing uploaded |
 | Read-only tools | List, bounded read, workspace `grep` (binary-safe, workspace-locked) |
 | Write, append + edit tools | Refuse without approval; show a unified **diff preview**; append without rewriting the whole file; loud failure on absent patterns |
-| Shell tool | Off by default; opt-in env/config only |
+| Shell tool | Off by default; opt-in env/config only. `--sandbox-shell` / `sandbox_shell=true` / `AUTOBUILD_SANDBOX_SHELL=1` runs it under bubblewrap (Linux): workspace writable, rest of the filesystem read-only, `/tmp` ephemeral — and refuses outright when `bwrap` is missing instead of falling back unsandboxed (operator config only; repo config cannot enable or disable it) |
 | Session store | Local JSONL in `.autobuild/sessions/` (your workspace, your disk) |
 | Session traces | `autobuild traces` / `/traces`: export the transcript as JSONL (bounded, refused by name when blocked/oversized) |
 | Verification gate | `--verify <cmd>`: finish only when the command passes after changes |

@@ -26,6 +26,7 @@ FLAGS
   --json                         one-shot: emit a single JSON result object on stdout
   --session <name>               named transcript under .autobuild/sessions (<name>.jsonl)
   --allow-shell                  allow shell tool for this run (default off)
+  --sandbox-shell                run shell in a bubblewrap sandbox: workspace writable, rest read-only (Linux; env AUTOBUILD_SANDBOX_SHELL)
   --unattended                   pre-approve writes/edits (benchmarks/scripts)
   --model <name>                 override model for this run
   --provider <name>              http (default; offline mock without a key) or mock
@@ -986,8 +987,8 @@ mod tests {
         // tools' flags like cargo's). Short aliases (-h/-V/-y)
         // are deliberately abbreviated in help; the guard
         // covers the documented long forms.
-        const LONG_FLAGS: [&str; 18] = [
-            "--help", "--version", "--yes", "--allow-shell", "--unattended", "--tui", "--json", "--session",
+        const LONG_FLAGS: [&str; 19] = [
+            "--help", "--version", "--yes", "--allow-shell", "--sandbox-shell", "--unattended", "--tui", "--json", "--session",
             "--model", "--provider", "--max-turns", "--endpoint", "--verify", "--lessons",
             "--verify-commands", "--deny-tools", "--allow-tools", "--allow-shell-prefixes",
         ];
@@ -1220,6 +1221,9 @@ fn help_to<W: std::io::Write + ?Sized>(out: &mut W) -> ExitCode {
 fn apply_parsed_overrides(cfg: &mut Config, parsed: &ParsedArgs) {
     if parsed.allow_shell {
         cfg.allow_shell = true;
+    }
+    if parsed.sandbox_shell {
+        cfg.set("sandbox_shell", "true");
     }
     if parsed.unattended {
         cfg.set("auto_approve", "true");
