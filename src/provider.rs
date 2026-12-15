@@ -4508,7 +4508,8 @@ mod tests {
         }
         let grep = defs.iter().find(|d| d.name == "grep").unwrap();
         let gv: serde_json::Value = serde_json::from_str(&grep.parameters).unwrap();
-        assert_eq!(gv["properties"].as_object().unwrap().len(), 24);
+        assert_eq!(gv["properties"].as_object().unwrap().len(), 25);
+        assert!(gv["properties"].get("regex").is_some());
         assert!(gv["properties"].get("word").is_some());
         assert!(gv["properties"].get("suppress_filename").is_some());
     }
