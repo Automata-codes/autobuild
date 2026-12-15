@@ -402,6 +402,34 @@ fn env_bogus_provider_process_surface() {
 }
 
 #[test]
+fn env_numeric_clamp_process_surface() {
+    // Env numeric parsing at the process level (cycle 905):
+    // valid env values are pinned in-process (cycle 750);
+    // unparseable values are silently ignored (defaults
+    // stand) and parsed values clamp (max_turns 1..=200,
+    // shell_timeout >= 1s) - visible on the doctor line.
+    // Verified manually against the release binary first.
+    let dir = temp_workspace("envnum");
+    for (envs, want) in [
+        (&[("AUTOBUILD_MAX_TURNS", "abc")][..], "max_turns=50"),
+        (&[("AUTOBUILD_MAX_TURNS", "-3")][..], "max_turns=50"),
+        (&[("AUTOBUILD_MAX_TURNS", "0")][..], "max_turns=1"),
+        (&[("AUTOBUILD_MAX_TURNS", "999999")][..], "max_turns=200"),
+        (&[("AUTOBUILD_MAX_TURNS", "7")][..], "max_turns=7"),
+        (&[("AUTOBUILD_SHELL_TIMEOUT", "xyz")][..], "shell_timeout=180s"),
+        (&[("AUTOBUILD_SHELL_TIMEOUT", "-1")][..], "shell_timeout=180s"),
+        (&[("AUTOBUILD_SHELL_TIMEOUT", "0")][..], "shell_timeout=1s"),
+        (&[("AUTOBUILD_SHELL_TIMEOUT", "5")][..], "shell_timeout=5s"),
+    ] {
+        let (code, stdout, stderr) = run_bin_env(&["doctor"], &dir, envs);
+        assert_eq!(code, 0, "{envs:?} stderr: {stderr}");
+        assert!(stdout.contains(want), "{envs:?} stdout: {stdout}");
+        assert!(stderr.is_empty(), "{envs:?} stderr: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock

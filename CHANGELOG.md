@@ -22353,6 +22353,35 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/905 projects.
+- Env numeric parsing gains process-level
+  pin tests (test-only, no production
+  change): valid env values are pinned
+  in-process, but unparseable values being
+  silently ignored (defaults stand) and
+  parsed values clamping (max_turns
+  1..=200, shell_timeout at least 1s) were
+  only visible through the doctor line.
+  New subprocess test drives doctor under
+  nine env shapes (abc/-3 ignored, 0
+  clamped to 1, 999999 clamped to 200,
+  shell_timeout xyz/-1 ignored to 180s, 0
+  clamped to 1s), verified manually
+  against the release binary first.
+  Result: clean — pin agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-904
+  precedent). Suites: 858 default / 901
+  http green (incl. 1 new cli_subcommands
+  test in both), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 905 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/906 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
