@@ -143,6 +143,32 @@ mod tests {
     use super::*;
 
     #[test]
+    fn fg_hex_literal_pin_net() {
+        // fg/hex_to_rgb literal pins (cycle 767): cycle 658
+        // fuzzed the theme surface against models, but the
+        // exact ANSI byte form and hex-parser slice edges
+        // (multi-byte input must fail cleanly, never panic
+        // on a char boundary) are pinned literally here,
+        // plus VERSION drift against the crate version.
+        assert_eq!(fg("#46a866", "x"), "\x1b[38;2;70;168;102mx\x1b[0m");
+        assert_eq!(fg("#000000", ""), "\x1b[38;2;0;0;0m\x1b[0m");
+        assert_eq!(fg("#AABBCC", "y"), "\x1b[38;2;170;187;204my\x1b[0m");
+        for bad in ["red", "#123", "#gggggg", "", "46a866", "#1234567"] {
+            assert_eq!(fg(bad, "x"), "x", "fg({bad:?}) must pass through");
+        }
+        assert_eq!(hex_to_rgb("#000000"), Some((0, 0, 0)));
+        assert_eq!(hex_to_rgb("#ffffff"), Some((255, 255, 255)));
+        assert_eq!(hex_to_rgb("#FFFFFF"), Some((255, 255, 255)));
+        assert_eq!(hex_to_rgb("#12345"), None);
+        assert_eq!(hex_to_rgb("#1234567"), None);
+        assert_eq!(hex_to_rgb("##123456"), None);
+        assert_eq!(hex_to_rgb("#ééé"), None);
+        assert_eq!(hex_to_rgb("#éé"), None);
+        assert_eq!(hex_to_rgb(""), None);
+        assert_eq!(VERSION, env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
     fn theme_differential_fuzz() {
         // Theme differential net (cycle 658): hex parsing,
         // ANSI wrapping, color gating and palette/splash

@@ -18316,6 +18316,42 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/767 projects.
+- fg ANSI form and hex parser edges
+  gain literal pin tests (test-only, no
+  production change): cycle 658 fuzzed
+  the theme surface against models, but
+  the exact escape byte sequence and
+  hex_to_rgb slice edges had no literal
+  pins; a slip in the formatter silently
+  changes every painted token, and multi-
+  byte hex input must fail cleanly rather
+  than panic on a char boundary. Pinned:
+  fg emits the exact 38;2;r;g;b truecolor
+  sequence with reset for valid hex
+  (including uppercase digits and zero
+  components) and returns the input string
+  unchanged for every malformed form
+  (named color, short, long, non-hex
+  digits, missing hash, empty);
+  hex_to_rgb accepts only exactly six hex
+  digits after one leading hash (double
+  hash, short, long and multi-byte inputs
+  all None, no panic); VERSION equals the
+  crate version from Cargo metadata so
+  the const cannot drift from release
+  versioning. Result: clean — all pins
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/765/
+  766 precedent). Suites: 752 default /
+  789 http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood cycle
+  767 recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/768 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
