@@ -12378,6 +12378,21 @@
       "cost_usd": 0,
       "commit": "3b9311e",
       "features": "Test temp-dir collisions fixed (test-only renames, no production change): following the cycle-848 collision, a scan of every pid-only temp dir name in the suites found five pairs of distinct tests sharing one directory - ab-append (tools append vs session-store torn-tail), ab-docdisp (two doctor display tests), ab-greplink (two grep symlink tests), ab-listshallow (agent vs tools shallow-list), ab-shellcwd (two shell-cwd tests). All run in one lib test binary under parallel threads, so each pair could corrupt the other intermittently. Second site of each pair renamed uniquely; affected tests verified repeatedly green under parallel runs. Suites green: 810 default / 850 http (counts unchanged, renames only); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): fix lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 850,
+      "date": "2026-12-12",
+      "project": "Strobogrammatic-prime counting CLI strobo.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (strobogrammatic primes below 10000 listed independently: 11, 101, 181, 619; counts 0 at 10, 1 at 100, 4 at 1000, 4 at 10000)",
+      "result": "fail",
+      "perf_ms": 97,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "c59c4a5",
+      "features": "Temp-dir uniqueness guard test added (test-only, no production change): after the collision fixes at cycles 824/848/849, a guard in tests/codebase.rs now scans every format ab- literal across src/ and tests/ sources and fails if any pid-only temp-dir name repeats - two tests in one binary share a pid, so a reused name is a latent parallel-corruption hazard. Audit also confirmed the remaining shared-looking names are safe (ab-elsewhere is a subdir under unique bases; sequence/pointer-suffixed names are unique by construction; integration temp_workspace tags are all distinct). Suites green: 811 default / 851 http (incl. 1 new integration test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): guard lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

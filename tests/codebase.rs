@@ -106,3 +106,40 @@ fn tui_frame_is_boxed_and_status_bar_summarises() {
     assert!(status_bar("mock", "autobuild-auto", 3).contains("turns 3"));
     let _ = Path::new("");
 }
+
+#[test]
+fn test_temp_dir_names_are_unique_guard() {
+    // Regression guard (cycle 850, after the collisions
+    // fixed at cycles 824/848/849): pid-only temp dir names
+    // must be unique across the suites - two tests in one
+    // binary share a pid, so a reused name lets parallel
+    // tests corrupt each other's workspace. Scans every
+    // format!("ab-...") literal in src/ and tests/ sources.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let mut seen: std::collections::HashMap<String, String> = Default::default();
+    let mut files: Vec<std::path::PathBuf> = Vec::new();
+    for sub in ["src", "tests"] {
+        for entry in std::fs::read_dir(root.join(sub)).unwrap() {
+            let p = entry.unwrap().path();
+            if p.extension().is_some_and(|e| e == "rs") {
+                files.push(p);
+            }
+        }
+    }
+    assert!(!files.is_empty());
+    for path in &files {
+        let text = std::fs::read_to_string(path).unwrap();
+        for line in text.lines() {
+            if let Some(start) = line.find("format!(\"ab-") {
+                let lit: String = line[start..]
+                    .chars()
+                    .skip("format!(\"".len())
+                    .take_while(|c| *c != '"')
+                    .collect();
+                if let Some(prev) = seen.insert(lit.clone(), format!("{}", path.display())) {
+                    panic!("duplicate temp-dir literal {lit:?} in {prev} and {}", path.display());
+                }
+            }
+        }
+    }
+}

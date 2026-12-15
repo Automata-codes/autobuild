@@ -20876,6 +20876,35 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/850 projects.
+- Temp-dir uniqueness guard test added
+  (test-only, no production change): after
+  the collision fixes, a guard scans every
+  format ab- literal across src/ and
+  tests/ sources and fails if any pid-only
+  temp-dir name repeats - two tests in one
+  binary share a pid, so a reused name is
+  a latent parallel-corruption hazard.
+  The audit also confirmed the remaining
+  shared-looking names are safe (a shared
+  subdir name under unique per-test bases;
+  sequence/pointer-suffixed names unique
+  by construction; integration workspace
+  tags all distinct). Result: clean — the
+  guard passes on the current tree. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-849
+  precedent). Suites: 811 default / 851
+  http green (incl. 1 new integration test
+  in both), zero warnings; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 850 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): guard lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/851 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
