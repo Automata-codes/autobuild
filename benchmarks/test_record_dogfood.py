@@ -654,6 +654,43 @@ class MainAddFlowTests(unittest.TestCase):
             json.dumps({"records": records}, indent=2) + "\n",
             encoding="utf-8")
 
+    def test_add_write_failures_named_partial_publish(self):
+        # Write-failure pins (cycle 814): JSON store write
+        # failure refuses by name before anything lands;
+        # markdown write failure after a successful JSON
+        # append leaves the new record persisted with the
+        # markdown stale (partial publish, JSON first);
+        # bare regeneration failure leaves the store intact.
+        rec = valid_record()
+        # 1) JSON path unwritable (missing parent).
+        self.json_path = self.tmp / "missing" / "dogfood.json"
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(["--add", json.dumps(rec)])
+        self.assertIn(f"cannot write {self.json_path}", str(cm.exception))
+        self.assertFalse(self.json_path.exists())
+        self.assertFalse(self.md_path.exists())
+
+        # 2) JSON appends, markdown fails: partial publish.
+        self.json_path = self.tmp / "dogfood.json"
+        self.seed_store([valid_record()])
+        self.md_path = self.tmp / "missing-md" / "DOGFOOD.md"
+        rec2 = dict(valid_record())
+        rec2["cycle"] = 632
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main(["--add", json.dumps(rec2)])
+        self.assertIn(f"cannot write {self.md_path}", str(cm.exception))
+        stored = json.loads(self.json_path.read_text(encoding="utf-8"))
+        self.assertEqual([r["cycle"] for r in stored["records"]], [631, 632])
+        self.assertFalse(self.md_path.exists())
+
+        # 3) Bare regeneration with unwritable markdown:
+        # store bytes unchanged.
+        before = self.json_path.read_bytes()
+        with self.assertRaises(SystemExit) as cm:
+            self.run_main([])
+        self.assertIn(f"cannot write {self.md_path}", str(cm.exception))
+        self.assertEqual(self.json_path.read_bytes(), before)
+
     def test_valid_add_appends_and_regenerates(self):
         rec = valid_record()
         buf = io.StringIO()

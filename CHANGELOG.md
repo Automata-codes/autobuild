@@ -19822,6 +19822,35 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/814 projects.
+- Recorder main write failures gain pin
+  tests (benchmarks test-only, no
+  production change): write_named itself
+  was pinned at cycle 759, but its wiring
+  through main() --add flow was unpinned -
+  JSON-store write failure refuses by name
+  before anything lands, markdown write
+  failure after a successful JSON append
+  leaves the new record persisted with the
+  markdown stale (partial publish, JSON
+  first), and bare regeneration failure
+  leaves the store byte-untouched. Pinned:
+  unwritable JSON path refuses naming the
+  path and creates neither file; unwritable
+  markdown path after a successful append
+  refuses naming the markdown path while
+  the JSON store already holds both
+  records and no markdown appears; bare run
+  with unwritable markdown refuses by name
+  with store bytes unchanged. Bench
+  suites: 372 tests OK across six modules
+  (was 371); mock oracles OK then 0/2.
+  Dogfood cycle 814 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/815 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

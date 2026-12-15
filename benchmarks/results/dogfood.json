@@ -11838,6 +11838,21 @@
       "cost_usd": 0,
       "commit": "d477c18",
       "features": "Merge output write failures gain pin tests (benchmarks test-only, no production change): merge_official.main wraps output-directory creation in a named refusal (rc 1, stderr) but the write_atomic publish itself is unwrapped, so a read-only output directory surfaces a raw PermissionError instead of a named refusal - an asymmetry with compare.main (named) and the cohort writers (raw, cycles 802/803/812). Pinned: uncreatable output parent (a file in the path) refuses by name with rc 1 and nothing merged; read-only output dir propagates PermissionError raw and leaves the prior destination bytes untouched (temp+rename never landed). Bench suites: 371 tests OK across six modules (was 369); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 814,
+      "date": "2026-12-12",
+      "project": "Dual-thirteens counting CLI dual13.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (qualifying numbers below 1000 are 247, 364, 481, 715, 832; count 58 at 10000)",
+      "result": "fail",
+      "perf_ms": 256,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "cae2b43",
+      "features": "Recorder main write failures gain pin tests (benchmarks test-only, no production change): write_named itself was pinned at cycle 759, but its wiring through main() --add flow was unpinned - JSON-store write failure refuses by name before anything lands, markdown write failure after a successful JSON append leaves the new record persisted with the markdown stale (partial publish, JSON first), and bare regeneration failure leaves the store byte-untouched. Pinned: unwritable JSON path refuses naming the path and creates neither file; unwritable markdown path after a successful append refuses naming the markdown path while the JSON store already holds both records and no markdown appears; bare run with unwritable markdown refuses by name with store bytes unchanged. Bench suites: 372 tests OK across six modules (was 371); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
