@@ -790,5 +790,77 @@ class MainAddFlowTests(unittest.TestCase):
                       self.md_path.read_text(encoding="utf-8"))
 
 
+class RecorderSubprocessPinTests(unittest.TestCase):
+    """Subprocess pins (cycle 951): the in-process main()
+    pins (cycle 716) catch SystemExit directly; the real
+    interpreter invocation - argv handling, __main__ guard,
+    SystemExit rendering to stderr with exit code 1, and
+    file writes under a copied repo layout - was unpinned.
+    The script copy derives ROOT from its own __file__, so
+    a temp benchmarks/results + docs layout sandboxes it.
+    """
+
+    def setUp(self):
+        import shutil
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="dogfood-sub-"))
+        bench = self.tmp / "benchmarks"
+        (bench / "results").mkdir(parents=True)
+        (self.tmp / "docs").mkdir(parents=True)
+        src = Path(__file__).resolve().parent / "record_dogfood.py"
+        shutil.copyfile(src, bench / "record_dogfood.py")
+        self.script = bench / "record_dogfood.py"
+        self.json_path = bench / "results" / "dogfood.json"
+        self.md_path = self.tmp / "docs" / "DOGFOOD.md"
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_script(self, *args):
+        import subprocess
+
+        return subprocess.run(
+            [sys.executable, str(self.script), *args],
+            capture_output=True, text=True, timeout=60,
+        )
+
+    def seed_store(self, records):
+        self.json_path.write_text(
+            json.dumps({"records": records}, indent=2) + "\n",
+            encoding="utf-8")
+
+    def test_malformed_missing_and_duplicate_refuse_exit1(self):
+        self.seed_store([valid_record()])
+        before = self.json_path.read_bytes()
+        for argv, want in [
+            (("--add", "{not json"), "not valid JSON"),
+            (("--add",), "--add needs"),
+            (("--add", json.dumps(valid_record())), "duplicate cycle 631"),
+        ]:
+            proc = self.run_script(*argv)
+            self.assertEqual(proc.returncode, 1, (argv, proc.stdout, proc.stderr))
+            self.assertIn(want, proc.stderr)
+            self.assertEqual(proc.stdout, "")
+            self.assertEqual(self.json_path.read_bytes(), before)
+            self.assertFalse(self.md_path.exists())
+
+    def test_valid_add_and_bare_run_subprocess(self):
+        proc = self.run_script("--add", json.dumps(valid_record()))
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("appended cycle 631", proc.stdout)
+        self.assertIn("wrote docs/DOGFOOD.md (1 records)", proc.stdout)
+        stored = json.loads(self.json_path.read_text(encoding="utf-8"))
+        self.assertEqual([r["cycle"] for r in stored["records"]], [631])
+        self.assertIn("Mutation net fixture",
+                      self.md_path.read_text(encoding="utf-8"))
+
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("(1 records)", proc.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

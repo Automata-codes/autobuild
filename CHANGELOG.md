@@ -23741,6 +23741,38 @@
   valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/951 projects.
+- Recorder subprocess pins added (test-
+  only, no production change): the in-
+  process main() pins (cycle 716) catch
+  SystemExit directly; the real interpreter
+  invocation - argv handling, the __main__
+  guard, SystemExit rendering to stderr
+  with exit code 1, and file writes under a
+  copied repo layout - was unpinned. New
+  subprocess test class copies
+  record_dogfood.py into a temp
+  benchmarks/docs layout (paths derive from
+  __file__) and pins malformed-JSON,
+  missing-argument, and duplicate-cycle
+  refusals at exit 1 with the store byte-
+  identical, plus a valid append and bare
+  regeneration at exit 0. One authoring
+  syntax error (escaped quotes in a tuple
+  literal) was caught and fixed during
+  development. Result: clean after the
+  syntax fix. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-950 precedent). Suites: bench 380
+  tests green across six modules (incl. 2
+  new record_dogfood subprocess tests);
+  mock oracles OK then 0/2. Dogfood cycle
+  951 recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/952 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

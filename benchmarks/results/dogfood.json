@@ -13893,6 +13893,21 @@
       "cost_usd": 0,
       "commit": "20eab36",
       "features": "PRODUCTION FIX: the session_parent_unreadable probe now covers the .autobuild base component as well as sessions/. Pre-fix probe: mode 000 on .autobuild made traces exit 0 silent-empty and doctor report sessions=0 entries, because child stat fails EACCES through either component. Fix extends the helper to probe both directory components (open fails on either AND child cannot be opened); missing components and openable children stay unblocked. Post-fix: traces exits 1 with the named blocked refusal and doctor reports sessions=blocked, both instant. Unit pins extended (base leg in session_parent_unreadable_pins) plus a unix-gated process pin (unreadable_autobuild_dir_process_surface, root-skipping). Suites green: 889 default / 948 http (incl. 1 extended lib test in both and 1 new cli_subcommands test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): fix lands on unit plus process evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 951,
+      "date": "2026-12-15",
+      "project": "Euclid-numbers sum CLI euclidsum.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (Euclid numbers begin 3, 7, 31, 211, 2311, 30031; partial sums 3 at 1, 10 at 2, 2563 at 5, 6703028898 at 10)",
+      "result": "fail",
+      "perf_ms": 189,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "08205e4",
+      "features": "Recorder subprocess pins added (test-only, no production change): the in-process main() pins (cycle 716) catch SystemExit directly; the real interpreter invocation - argv handling, the __main__ guard, SystemExit rendering to stderr with exit code 1, and file writes under a copied repo layout - was unpinned. New subprocess test class copies record_dogfood.py into a temp benchmarks/docs layout (paths derive from __file__) and pins malformed-JSON, missing-argument, and duplicate-cycle refusals at exit 1 with the store byte-identical, plus a valid append and bare regeneration at exit 0. One authoring syntax error (escaped quotes in a tuple literal) was caught and fixed during development. Bench suites green: 380 tests across six modules (incl. 2 new record_dogfood subprocess tests); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
