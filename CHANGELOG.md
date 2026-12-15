@@ -23223,6 +23223,35 @@
   be re-run once a valid key is restored
   to /tmp/opencode/or_key.
   Scorecard: 591/935 projects.
+- HTTP 500 exhaustion gains a process-
+  level pin test (test-only, no production
+  change; http feature only): cycle 934
+  pinned recovery after two 500s;
+  persistent 500s must stop after the
+  attempt budget and surface as a rendered
+  Provider error turn result (exit still 0
+  one-shot), never a hang or process
+  failure. New subprocess test serves
+  always-500 from an in-process loopback
+  stub and asserts the rendered attempt-3
+  status-500 error plus perf line.
+  Behavior verified manually first (3
+  requests, error rendered, about 5s).
+  Result: clean — pin agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-934
+  precedent). Suites: 877 default / 931
+  http green (incl. 1 new http-gated
+  cli_subcommands test), zero warnings;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 935 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net
+  lands on suite evidence; dogfood must
+  be re-run once a valid key is restored
+  to /tmp/opencode/or_key.
+  Scorecard: 591/936 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

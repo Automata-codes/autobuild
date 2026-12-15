@@ -1995,6 +1995,86 @@ fn http_500_retry_recovery_process_surface() {
 }
 
 #[test]
+#[cfg(feature = "http")]
+fn http_500_exhaustion_process_surface() {
+    // HTTP 500 exhaustion (cycle 935): cycle 934 pinned
+    // recovery after two 500s; persistent 500s must stop
+    // after the attempt budget and surface as a rendered
+    // Provider error turn result (exit still 0 one-shot),
+    // never a hang or a process failure. Verified manually
+    // first (3 requests, attempt-3 error rendered, ~5s).
+    use std::io::{Read as _, Write as _};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind stub");
+    let port = listener.local_addr().expect("stub addr").port();
+    std::thread::spawn(move || {
+        loop {
+            let Ok((mut sock, _)) = listener.accept() else {
+                return;
+            };
+            let mut data: Vec<u8> = Vec::new();
+            let mut buf = [0u8; 8192];
+            while !data.windows(4).any(|w| w == b"\r\n\r\n") {
+                match sock.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => data.extend_from_slice(&buf[..n]),
+                    Err(_) => break,
+                }
+                if data.len() > 1_048_576 {
+                    break;
+                }
+            }
+            let head_end = data
+                .windows(4)
+                .position(|w| w == b"\r\n\r\n")
+                .map(|p| p + 4)
+                .unwrap_or(data.len());
+            let head = String::from_utf8_lossy(&data[..head_end]).to_ascii_lowercase();
+            let mut clen = 0usize;
+            for line in head.lines() {
+                if let Some(v) = line.strip_prefix("content-length:") {
+                    clen = v.trim().parse().unwrap_or(0);
+                }
+            }
+            while data.len() < head_end + clen {
+                match sock.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => data.extend_from_slice(&buf[..n]),
+                    Err(_) => break,
+                }
+            }
+            let err_body = "{\"error\":{\"message\":\"boom\"}}";
+            let resp = format!(
+                "HTTP/1.1 500 Internal Server Error\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                err_body.len(),
+                err_body
+            );
+            let _ = sock.write_all(resp.as_bytes());
+            let _ = sock.flush();
+        }
+    });
+
+    let dir = temp_workspace("retry500x");
+    let endpoint = format!("http://127.0.0.1:{port}/chat");
+    let (code, stdout, stderr) = run_bin_env(
+        &[
+            "--provider",
+            "http",
+            "--endpoint",
+            &endpoint,
+            "--unattended",
+            "hi there",
+        ],
+        &dir,
+        &[("AUTOBUILD_API_KEY", "test-key")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("Provider error (http /"), "{stdout}");
+    assert!(stdout.contains("status 500"), "{stdout}");
+    assert!(stdout.contains("perf "), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
