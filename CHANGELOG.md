@@ -20737,6 +20737,33 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/845 projects.
+- Undo journal compaction gains direct
+  pin tests (test-only, no production
+  change): only the composed over-cap
+  rewrite was covered. Pinned: missing
+  journal compacts to an empty published
+  file, garbage-only content drops to
+  empty (incomplete frames never survive
+  a rewrite), valid frames survive
+  byte-identically while junk lines
+  between them vanish, and a symlinked
+  workspace dir blocks compaction leaving
+  the target bytes untouched. Result:
+  clean — all pins agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-844
+  precedent). Suites: 807 default / 847
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 845 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/846 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

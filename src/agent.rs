@@ -9094,6 +9094,54 @@ mod tests {
     }
 
     #[test]
+    fn compact_undo_journal_direct_pins() {
+        // Direct pins (cycle 845): compaction had only the
+        // composed over-cap test. Pinned: missing journal
+        // compacts to an empty file (load yields no frames,
+        // rewrite still publishes), garbage-only content
+        // drops to empty, valid frames survive a rewrite
+        // while junk lines vanish, and a blocked workspace
+        // leaves the original bytes untouched.
+        let dir = std::env::temp_dir().join(format!("ab-jrncompact-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let journal = undo_journal_path(&dir);
+        let frame = "{\"path\":\"a.txt\",\"exists\":true,\"data_b64\":\"aGk=\"}\n{\"frame\":true}\n";
+
+        // Missing journal: publishes an empty file.
+        compact_undo_journal(&dir);
+        assert_eq!(std::fs::read_to_string(&journal).unwrap(), "");
+
+        // Garbage-only: drops to empty.
+        std::fs::write(&journal, "junk line\n{\"not\":\"a frame\"}\n").unwrap();
+        compact_undo_journal(&dir);
+        assert_eq!(std::fs::read_to_string(&journal).unwrap(), "");
+
+        // Valid frames survive; junk between them vanishes.
+        std::fs::write(&journal, format!("{frame}garbage\n{frame}")).unwrap();
+        compact_undo_journal(&dir);
+        assert_eq!(
+            std::fs::read_to_string(&journal).unwrap(),
+            format!("{frame}{frame}")
+        );
+
+        // Blocked (symlinked .autobuild dir): untouched.
+        let elsewhere = dir.join("elsewhere");
+        std::fs::create_dir_all(&elsewhere).unwrap();
+        let blocked_journal = elsewhere.join("undo.jsonl");
+        std::fs::write(&blocked_journal, "keep me\n").unwrap();
+        let dir2 = std::env::temp_dir().join(format!("ab-jrncompact2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir2);
+        std::fs::create_dir_all(&dir2).unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(&elsewhere, dir2.join(".autobuild")).unwrap();
+        compact_undo_journal(&dir2);
+        assert_eq!(std::fs::read_to_string(&blocked_journal).unwrap(), "keep me\n");
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[test]
     fn append_undo_journal_line_repair_and_block_pins() {
         // Direct pins (cycle 842): the journal line appender
         // (torn-tail repair + blocked refusal) had only
