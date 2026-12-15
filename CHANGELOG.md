@@ -22046,6 +22046,33 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/894 projects.
+- MCP named-string extraction gains
+  direct pin tests (test-only, no
+  production change): differential
+  coverage existed via the arguments net
+  but no direct pins. Pinned: params-own
+  scoping (a nested name inside arguments
+  cannot misroute the call, nested-only
+  name is None), flat legacy fallback to
+  the whole line, non-string and missing
+  values are None, and the literal
+  backslash+char escape semantics (no
+  newline or unicode-escape decoding)
+  pinned as-is. Result: clean — all pins
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-893 precedent).
+  Suites: 849 default / 892 http green
+  (incl. 1 new lib test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 894
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/895 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

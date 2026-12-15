@@ -2991,6 +2991,43 @@ mod tests {
     }
 
     #[test]
+    fn extract_named_string_pins() {
+        // Direct pins (cycle 894): params-scoped named-string
+        // extraction had differential coverage via the
+        // extract_arguments net but no direct pins. Semantics:
+        // scope is params' own object when present (nested
+        // fakes cannot misroute), else the whole line; escapes
+        // are backslash+char literal (no \n or \u decoding).
+        let get = |line: &str| extract_named_string(line, "name");
+        assert_eq!(get("{\"name\":\"read_file\"}"), Some("read_file".to_string()));
+        assert_eq!(
+            get("{\"params\":{\"name\":\"shell\",\"arguments\":{\"name\":\"evil\"}}}"),
+            Some("shell".to_string())
+        );
+        assert_eq!(
+            get("{\"params\":{\"arguments\":{\"name\":\"evil\"}}}"),
+            None
+        );
+        assert_eq!(get("{\"other\":1}"), None);
+        assert_eq!(get("{\"name\":123}"), None);
+        assert_eq!(
+            get("{\"name\":\"a\\\"b\\\\c\\nd\"}"),
+            Some("a\"b\\cnd".to_string())
+        );
+        assert_eq!(
+            get("{\"name\":\"\\u0061bc\"}"),
+            Some("u0061bc".to_string())
+        );
+        assert_eq!(
+            extract_named_string(
+                "{\"params\":{\"protocolVersion\":\"2025-01-01\"}}",
+                "protocolVersion"
+            ),
+            Some("2025-01-01".to_string())
+        );
+    }
+
+    #[test]
     fn trace_gating_and_fields_pin_net() {
         // Trace gating/field pins (cycle 780): the
         // AUTOBUILD_MCP_TRACE env gate and the stderr trace
