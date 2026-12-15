@@ -22359,6 +22359,42 @@ mod tests {
     }
 
     #[test]
+    fn required_string_arg_pins() {
+        // Direct pins (cycle 895): the required-string wrapper
+        // (typed_string_arg + missing_arg) had composed
+        // coverage via dispatch tests but no direct pins.
+        // Semantics: absent (incl. nested-only key) is the
+        // actionable missing-arg error; present string (even
+        // empty) is Ok; present wrong-type is invalid-arg.
+        let call = |args: &str| {
+            required_string_arg(
+                args,
+                "write_file",
+                "path",
+                "path, content",
+                "{\"path\":\"x\"}",
+            )
+        };
+        assert_eq!(call("{\"path\":\"src/a.rs\"}"), Ok("src/a.rs".to_string()));
+        assert_eq!(call("{\"path\":\"\"}"), Ok(String::new()));
+        assert_eq!(call("{\"path\":\"a\\\"b\"}"), Ok("a\"b".to_string()));
+        assert_eq!(
+            call("{}"),
+            Err("missing arg: path (write_file requires: path, content; e.g. {\"path\":\"x\"})".to_string())
+        );
+        assert_eq!(
+            call("{\"other\":{\"path\":\"nested\"}}"),
+            Err("missing arg: path (write_file requires: path, content; e.g. {\"path\":\"x\"})".to_string())
+        );
+        assert!(call("{\"path\":42}")
+            .unwrap_err()
+            .contains("write_file path must be a string"));
+        assert!(call("{\"path\":null}")
+            .unwrap_err()
+            .contains("must be a string"));
+    }
+
+    #[test]
     fn diff_preview_and_cache_path_pins() {
         // Direct pins (cycle 892): the edit before-image /
         // diff-preview seam and the read-cache key normalizer
