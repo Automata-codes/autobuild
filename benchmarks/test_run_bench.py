@@ -880,6 +880,51 @@ class RegradeTests(unittest.TestCase):
                       str(cm.exception))
         self.assertFalse(out_path.exists())
 
+    def test_jobs_regrade_refusal_and_precedence(self):
+        # --jobs refusal pins (cycle 790 supplement): the
+        # jobs+regrade combination guard had no coverage.
+        # It fires only for jobs != 1 (explicit --jobs 1 is
+        # the sequential default and regrades normally),
+        # after the verify-oracles and tasks guards, and
+        # argparse type refusals (--jobs 0) precede all
+        # combination checks.
+        from unittest import mock
+
+        results_path = self.write_results([
+            {"task": "demo", "pass": True, "workspace": str(self.ws_ok)},
+        ])
+        argv = ["run_bench.py", "--regrade", str(results_path),
+                "--jobs", "2"]
+        with mock.patch.object(run_bench.sys, "argv", argv):
+            with self.assertRaises(SystemExit) as cm:
+                run_bench.main()
+        self.assertIn("--jobs cannot combine with --regrade",
+                      str(cm.exception))
+
+        # Explicit --jobs 1 matches the default: regrades.
+        argv = ["run_bench.py", "--regrade", str(results_path),
+                "--jobs", "1"]
+        with mock.patch.object(run_bench.sys, "argv", argv):
+            self.assertEqual(run_bench.main(), 0)
+
+        # Precedence: tasks guard fires before jobs guard.
+        argv = ["run_bench.py", "--regrade", str(results_path),
+                "--jobs", "2", "--tasks", "demo"]
+        with mock.patch.object(run_bench.sys, "argv", argv):
+            with self.assertRaises(SystemExit) as cm:
+                run_bench.main()
+        self.assertIn("--tasks cannot combine with --regrade",
+                      str(cm.exception))
+
+        # Precedence: verify-oracles guard fires before jobs.
+        argv = ["run_bench.py", "--regrade", str(results_path),
+                "--jobs", "2", "--verify-oracles"]
+        with mock.patch.object(run_bench.sys, "argv", argv):
+            with self.assertRaises(SystemExit) as cm:
+                run_bench.main()
+        self.assertIn("--verify-oracles cannot combine with --regrade",
+                      str(cm.exception))
+
     def test_regrade_missing_file_refused_by_name(self):
         with self.assertRaises(SystemExit) as cm:
             run_bench.regrade_results(self.tmp / "nope.json")

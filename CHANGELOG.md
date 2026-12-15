@@ -19111,6 +19111,32 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/790 projects.
+- Jobs-plus-regrade refusal and its
+  precedence gain pin tests (benchmarks
+  test-only, no production change): the
+  fourth incoherent-combination guard in
+  main (jobs cannot combine with regrade,
+  firing only when jobs != 1) had zero
+  test references while its three sibling
+  guards were pinned at cycles 725/775,
+  and its precedence relative to the
+  verify-oracles and tasks guards was
+  unpinned. Pinned: jobs=2 with regrade
+  refuses by name with nothing written;
+  explicit jobs=1 (the sequential default
+  value) regrades normally to exit 0;
+  tasks guard precedes jobs guard and
+  verify-oracles guard precedes jobs guard
+  when several combinations apply at once.
+  Bench suites: 350 tests OK across six
+  modules (was 349); mock oracles OK then
+  0/2. Dogfood cycle 790 recorded as FAIL
+  on infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/791 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
