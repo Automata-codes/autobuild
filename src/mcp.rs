@@ -1638,6 +1638,52 @@ pub fn serve(cfg: &crate::config::Config) {
 mod tests {
     use super::*;
 
+    #[cfg(feature = "http")]
+    #[test]
+    fn tools_list_json_structure_pins() {
+        // Direct pins (cycle 870): the generated tools/list
+        // payload had only composed process coverage. It must
+        // parse as JSON with exactly the eight known tools,
+        // each carrying an inputSchema; gating disclosures
+        // ride the write/edit/append/run descriptions; and
+        // annotations match each tool's effect class.
+        let v: serde_json::Value =
+            serde_json::from_str(&tools_list_json()).expect("tools list parses");
+        let arr = v.as_array().expect("array");
+        assert_eq!(arr.len(), KNOWN_TOOLS.len());
+        let names: Vec<&str> = arr
+            .iter()
+            .map(|e| e["name"].as_str().expect("name"))
+            .collect();
+        for want in KNOWN_TOOLS {
+            assert!(names.contains(&want), "missing {want}: {names:?}");
+        }
+        for e in arr {
+            assert!(e["inputSchema"].is_object(), "schema for {}", e["name"]);
+            assert!(e["title"].as_str().is_some_and(|t| !t.is_empty()));
+            assert!(e["description"].as_str().is_some_and(|d| !d.is_empty()));
+        }
+        let by_name = |n: &str| arr.iter().find(|e| e["name"] == n).unwrap();
+        for n in ["autobuild_write", "autobuild_edit", "autobuild_append"] {
+            let d = by_name(n)["description"].as_str().unwrap();
+            assert!(d.ends_with("Requires the server's auto_approve config; calls are denied otherwise."), "{n}: {d}");
+        }
+        let d = by_name("autobuild_run")["description"].as_str().unwrap();
+        assert!(d.ends_with("Requires the server's allow_shell config; calls are denied otherwise."), "{d}");
+        assert!(!by_name("autobuild_list")["description"]
+            .as_str()
+            .unwrap()
+            .contains("Requires the server's"));
+
+        assert_eq!(by_name("autobuild_list")["annotations"]["readOnlyHint"], true);
+        assert_eq!(by_name("autobuild_read")["annotations"]["readOnlyHint"], true);
+        assert_eq!(by_name("autobuild_write")["annotations"]["destructiveHint"], true);
+        assert_eq!(by_name("autobuild_write")["annotations"]["idempotentHint"], true);
+        assert_eq!(by_name("autobuild_edit")["annotations"]["destructiveHint"], true);
+        assert!(by_name("autobuild_edit")["annotations"].get("idempotentHint").is_none());
+        assert_eq!(by_name("autobuild_run")["annotations"]["openWorldHint"], true);
+    }
+
     #[test]
     fn trace_core_pins() {
         // Direct pins (cycle 869): the extracted trace cores

@@ -21401,6 +21401,31 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/870 projects.
+- Grep tool schema was malformed JSON
+  (production fix): an extra closing
+  brace after context_after closed the
+  properties object early, and the
+  pattern_file description was missing
+  its closing quote, so the generated
+  tools/list payload failed strict JSON
+  parsing (verified at the process level).
+  Both defects fixed; the schema now
+  parses with all 24 grep properties.
+  Found by the new tools-list structure
+  pin test (RED before the fix), which
+  also pins names, schemas, gating-suffix
+  descriptions, and annotation classes
+  for all eight tools. Suites: 828
+  default / 870 http green (incl. 1 new
+  http-gated test), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 870 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): fix lands on
+  suite plus process evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/871 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
