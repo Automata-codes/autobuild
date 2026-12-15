@@ -21613,6 +21613,32 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/878 projects.
+- Config-file note boundary pins added
+  (test-only, no production change): the
+  classifier already had composed coverage
+  for missing/good/bad-UTF8/dir/oversized;
+  the exact-cap boundary and failure
+  branches were unpinned. Pinned: exactly
+  256KiB valid config is within cap
+  (None), one byte over truncates, mode-000
+  regular file reports unreadable, and a
+  FIFO reports not-a-regular-file from
+  metadata alone (never opened, so it
+  cannot block). Result: clean — all pins
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-877 precedent).
+  Suites: 834 default / 878 http green
+  (incl. 1 new lib test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 878
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/879 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

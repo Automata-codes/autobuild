@@ -4431,6 +4431,44 @@ mod tests {
     }
 
     #[test]
+    fn config_file_note_boundary_and_unreadable_pins() {
+        // Boundary pins (cycle 878): exactly 256KiB is within
+        // the cap (None), one byte over truncates, an
+        // unopenable regular file reports unreadable, and a
+        // FIFO reports not-a-regular-file from metadata
+        // alone (opening it would block).
+        let dir = std::env::temp_dir().join(format!("ab-confignote2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let exact = dir.join("exact.cfg");
+        std::fs::write(&exact, "a".repeat(256 * 1024)).unwrap();
+        assert_eq!(config_file_note(&exact), None);
+        let over = dir.join("over.cfg");
+        std::fs::write(&over, "a".repeat(256 * 1024 + 1)).unwrap();
+        assert_eq!(config_file_note(&over), Some("truncated at 256KiB"));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let locked = dir.join("locked.cfg");
+            std::fs::write(&locked, "model=x\n").unwrap();
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o000)).unwrap();
+            assert_eq!(config_file_note(&locked), Some("unreadable"));
+            std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(0o644)).unwrap();
+
+            let fifo = dir.join("pipe.cfg");
+            let st = std::process::Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .expect("mkfifo available");
+            assert!(st.success());
+            assert_eq!(config_file_note(&fifo), Some("not a regular file"));
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn config_file_note_classifies_probems() {
         // merge_file silently ignores missing/unreadable/non-regular/
         // invalid-UTF-8/oversized configs; doctor must surface which
