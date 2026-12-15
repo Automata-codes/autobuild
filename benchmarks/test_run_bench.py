@@ -422,6 +422,54 @@ class RunnerSubprocessPinTests(unittest.TestCase):
         self.assertIn("usage: run_official.py", proc.stdout)
 
 
+class MockRunSubprocessPinTests(unittest.TestCase):
+    """End-to-end mock subprocess pin (cycle 955): the
+    harness main() flow (task discovery, oracle verify,
+    agent subprocess, checker, results JSON) is exercised
+    in-process with mocks elsewhere; the assembled
+    interpreter run against the real binary in a copied
+    layout was unpinned. The mock provider deterministically
+    fails both starter tasks (documented expected-fail), so
+    the pin asserts completion shape, not task success.
+    """
+
+    def test_mock_run_end_to_end(self):
+        import shutil
+        import subprocess
+        import tempfile
+
+        binary = (
+            Path(__file__).resolve().parent.parent
+            / "target" / "release" / "autobuild"
+        )
+        if not binary.exists():
+            self.skipTest("release binary not built")
+        tmp = Path(tempfile.mkdtemp(prefix="runbench-sub-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bench = tmp / "benchmarks"
+        (bench / "tasks").mkdir(parents=True)
+        src_root = Path(__file__).resolve().parent
+        shutil.copyfile(src_root / "run_bench.py", bench / "run_bench.py")
+        for task in ("fix-average", "add-slugify"):
+            shutil.copytree(src_root / "tasks" / task, bench / "tasks" / task)
+        out = tmp / "out.json"
+        proc = subprocess.run(
+            [
+                sys.executable, str(bench / "run_bench.py"),
+                "--provider", "mock",
+                "--binary", str(binary),
+                "--tasks", "fix-average", "add-slugify",
+                "--out", str(out),
+            ],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        data = json.loads(out.read_text(encoding="utf-8"))
+        results = {r["task"]: r["pass"] for r in data["results"]}
+        self.assertEqual(
+            results, {"fix-average": False, "add-slugify": False})
+
+
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
     (cycle 769): run_bench.parse_perf and

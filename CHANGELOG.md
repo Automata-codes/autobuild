@@ -23860,6 +23860,37 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/955 projects.
+- End-to-end mock run_bench subprocess pin
+  added (test-only, no production change):
+  the harness main() flow (task discovery,
+  oracle verify, agent subprocess, checker,
+  results JSON) is exercised in-process
+  with mocks elsewhere; the assembled
+  interpreter run against the real binary
+  in a copied temp layout was unpinned. New
+  subprocess test copies run_bench.py plus
+  the fix-average/add-slugify tasks into a
+  temp layout, runs --provider mock against
+  the release binary, and asserts exit 0
+  with both starter tasks recorded
+  pass=False (the documented mock
+  expected-fail) in the results JSON.
+  Behavior probed manually first in a temp
+  copy (0.4s, rc0, both tasks false).
+  Result: clean — pin agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-954
+  precedent). Suites: bench 388 tests
+  green across six modules (incl. 1 new
+  end-to-end mock subprocess test); mock
+  oracles OK then 0/2. Dogfood cycle 955
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/956 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
