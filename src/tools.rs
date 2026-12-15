@@ -1381,6 +1381,27 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn bounded_line_content_pins() {
+        // Direct pins (cycle 866): the head-clip excerpt had
+        // only composed coverage. Char-counted (not bytes),
+        // identity at exactly the cap, quantified remainder.
+        assert_eq!(bounded_line_content(""), "");
+        assert_eq!(bounded_line_content("abc"), "abc");
+        let exact = "x".repeat(500);
+        assert_eq!(bounded_line_content(&exact), exact);
+        let over = "x".repeat(501);
+        assert_eq!(
+            bounded_line_content(&over),
+            format!("{}… (+1 chars)", "x".repeat(500))
+        );
+        let uni = "\u{e9}".repeat(600);
+        assert_eq!(
+            bounded_line_content(&uni),
+            format!("{}… (+100 chars)", "\u{e9}".repeat(500))
+        );
+    }
+
+    #[test]
     fn bounded_line_around_pins() {
         // Direct pins (cycle 865): the match-anchored excerpt
         // wrappers had only composed grep coverage. The

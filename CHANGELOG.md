@@ -21301,6 +21301,28 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/866 projects.
+- Head-clip excerpt gains direct pin
+  tests (test-only, no production change):
+  the head-window clip had only composed
+  coverage. Pinned: identity at and below
+  the 500-char cap, quantified remainder
+  past it, and char-counted (not byte)
+  clipping over multibyte text. Result:
+  clean — all pins agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-865
+  precedent). Suites: 824 default / 866
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 866 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/867 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
