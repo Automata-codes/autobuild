@@ -2908,6 +2908,45 @@ class RunOfficialSubprocessPinTests(unittest.TestCase):
                 self.assertEqual(proc.stdout, "")
                 self.assertFalse(out.exists())
 
+    def test_instance_deep_validation_refusals_subprocess(self):
+        # Deep validation layers (cycle 968): beyond the
+        # presence/type checks, load_instances refuses empty
+        # FAIL_TO_PASS, FAIL/PASS overlap, non-slug repos,
+        # non-hex base commits, traversing instance_ids, and
+        # out-of-range eval_timeout_sec - each by name at
+        # exit 1, no output written. Probed manually first.
+        import copy
+        import tempfile
+
+        rec = {"instance_id": "x-1", "repo": "owner/name",
+               "base_commit": "abcdef1", "patch": "p", "test_patch": "t",
+               "problem_statement": "prob", "FAIL_TO_PASS": ["t1"],
+               "PASS_TO_PASS": [], "version": "1"}
+        cases = []
+        r = copy.deepcopy(rec); r["FAIL_TO_PASS"] = []
+        cases.append((r, "'FAIL_TO_PASS' must be a non-empty list"))
+        r = copy.deepcopy(rec); r["PASS_TO_PASS"] = ["t1"]
+        cases.append((r, "FAIL_TO_PASS and PASS_TO_PASS overlap"))
+        r = copy.deepcopy(rec); r["repo"] = "noslash"
+        cases.append((r, "'repo' must be an owner/name slug"))
+        r = copy.deepcopy(rec); r["base_commit"] = "xyz"
+        cases.append((r, "'base_commit' must be a hex commit id"))
+        r = copy.deepcopy(rec); r["instance_id"] = "../escape"
+        cases.append((r, "must be a single path component"))
+        r = copy.deepcopy(rec); r["eval_timeout_sec"] = 99999
+        cases.append((r, "'eval_timeout_sec' must be an integer in 1..86400"))
+        with tempfile.TemporaryDirectory() as tmp:
+            for i, (record, want) in enumerate(cases):
+                data = Path(tmp) / f"deep{i}.json"
+                data.write_text(json.dumps([record]), encoding="utf-8")
+                out = Path(tmp) / f"out{i}.json"
+                proc = self.run_script(
+                    "--data", str(data), "--out", str(out))
+                self.assertEqual(
+                    proc.returncode, 1, (record, proc.stdout, proc.stderr))
+                self.assertIn(want, proc.stderr)
+                self.assertFalse(out.exists())
+
     def test_invalid_agent_choice_exit2(self):
         proc = self.run_script("--agent", "bogus")
         self.assertEqual(proc.returncode, 2, (proc.stdout, proc.stderr))

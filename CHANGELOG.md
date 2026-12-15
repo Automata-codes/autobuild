@@ -24273,6 +24273,36 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/968 projects.
+- Deep instance-validation layers gain
+  process-level pin tests (test-only, no
+  production change): load_instances
+  content checks beyond presence/types -
+  empty FAIL_TO_PASS, FAIL/PASS overlap,
+  owner/name repo slug, hex base_commit,
+  single-component instance_id,
+  eval_timeout_sec range - each refuse by
+  name at exit 1 before any instance work.
+  Cycle 967 pinned missing-key/non-object/
+  duplicate refusals; the deeper layers
+  assembled through the real interpreter
+  were unpinned (each was reached while
+  probing the duplicate fixture manually).
+  New subprocess test pins all six deep
+  refusals with hermetic --data paths.
+  Result: clean — pins agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-967
+  precedent). Suites: bench 403 tests
+  green across six modules (incl. 1 new
+  deep-validation subprocess test); mock
+  oracles OK then 0/2. Dogfood cycle 968
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/969 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
