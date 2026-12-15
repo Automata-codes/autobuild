@@ -19137,6 +19137,35 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/791 projects.
+- Official-runner prune-work disk reclaim
+  gains pin tests (benchmarks test-only,
+  no production change): the prune flag
+  had zero test references while its
+  sibling guards and paths were pinned.
+  The contract pinned here is the ordering
+  guarantee in record(): the summary is
+  persisted before the per-instance work
+  dir is removed, so pruning can never lose
+  cohort results. Pinned through main()
+  runs with a stubbed run_instance that
+  creates marker work dirs: with the flag,
+  all three instance dirs are removed, the
+  output file still holds all records, and
+  the prune banner prints once per
+  instance; without the flag dirs are
+  retained; dirs never created are
+  tolerated silently; under strict with one
+  unresolved instance the exit is still 1
+  after pruning and persisting. Bench
+  suites: 351 tests OK across six modules
+  (was 350); mock oracles OK then 0/2.
+  Dogfood cycle 791 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/792 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

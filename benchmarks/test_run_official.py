@@ -1443,6 +1443,78 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(len(set(threads)), 1)
 
+    def test_prune_work_removes_dirs_after_persisting(self):
+        # --prune-work pins (cycle 791): record() persists
+        # the summary BEFORE pruning, so enabling prune can
+        # never lose cohort results; without the flag dirs
+        # are retained; prune tolerates dirs the instance
+        # never created; strict exit still applies.
+        import contextlib
+        import io
+
+        def fake_create(inst, args):
+            wd = args.work_root / inst["instance_id"]
+            wd.mkdir(parents=True, exist_ok=True)
+            (wd / "marker.txt").write_text("clone\n", encoding="utf-8")
+            return {
+                "instance_id": inst["instance_id"], "agent": args.agent,
+                "trial": args.trial, "status": "resolved", "resolved": True,
+                "agent_seconds": 0.0, "tool_calls": 1, "prompt_tokens": 1,
+                "completion_tokens": 1, "cost_usd": 0.0,
+            }
+
+        def fake_none(inst, args):
+            # Same record as fake_create but creates no dirs.
+            return {
+                "instance_id": inst["instance_id"], "agent": args.agent,
+                "trial": args.trial, "status": "resolved", "resolved": True,
+                "agent_seconds": 0.0, "tool_calls": 1, "prompt_tokens": 1,
+                "completion_tokens": 1, "cost_usd": 0.0,
+            }
+
+        def run_captured(argv, fake):
+            buf = io.StringIO()
+            with contextlib.redirect_stdout(buf):
+                rc = self._run_main(argv, fake)
+            return rc, buf.getvalue()
+
+        # Prune on: dirs removed, records persisted, banner printed.
+        rc, out_text = run_captured(self._argv("--prune-work"), fake_create)
+        self.assertEqual(rc, 0)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(len(data["records"]), 3)
+        for iid in ("demo-a", "demo-b", "demo-c"):
+            self.assertFalse((self.work / iid).exists(), iid)
+        self.assertEqual(out_text.count("pruned work dir"), 3)
+
+        # Prune off: dirs retained.
+        rc, _ = run_captured(self._argv(), fake_create)
+        self.assertEqual(rc, 0)
+        for iid in ("demo-a", "demo-b", "demo-c"):
+            self.assertTrue((self.work / iid / "marker.txt").exists(), iid)
+
+        # Missing dirs tolerated (ignore_errors), still rc 0.
+        rc, out_text = run_captured(
+            self._argv("--prune-work"), fake_none)
+        self.assertEqual(rc, 0)
+        self.assertEqual(out_text.count("pruned work dir"), 3)
+
+        # Strict failure still exits 1 after pruning+persisting.
+        def fake_fail(inst, args):
+            rec = fake_create(inst, args)
+            if inst["instance_id"] == "demo-b":
+                rec["resolved"] = False
+                rec["status"] = "failed"
+            return rec
+
+        rc, _ = run_captured(
+            self._argv("--prune-work", "--strict"), fake_fail)
+        self.assertEqual(rc, 1)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(len(data["records"]), 3)
+        for iid in ("demo-a", "demo-b", "demo-c"):
+            self.assertFalse((self.work / iid).exists(), iid)
+
     def test_headline_counts_reasoning_dropped_runs(self):
         # Degraded-run visibility in the official headline
         # (cycle 596): summary counts dropped runs and the
