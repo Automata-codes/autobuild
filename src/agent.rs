@@ -22359,6 +22359,77 @@ mod tests {
     }
 
     #[test]
+    fn diff_preview_and_cache_path_pins() {
+        // Direct pins (cycle 892): the edit before-image /
+        // diff-preview seam and the read-cache key normalizer
+        // had no direct tests. Semantics: missing file is
+        // Some(""); oversized/non-regular/binary/jailed-out
+        // previews are None; any preview failure keeps the
+        // plain confirmation byte-identical.
+        let base_dir = std::env::temp_dir().join(format!(
+            "ab-diffprev892-{}-ws",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&base_dir);
+        std::fs::create_dir_all(&base_dir).unwrap();
+        let ws = base_dir.clone();
+        std::fs::write(ws.join("small.txt"), "hello\n").unwrap();
+        std::fs::write(ws.join("bin.dat"), [0u8, 1, 2, 3]).unwrap();
+        std::fs::write(ws.join("big.txt"), vec![b'x'; 1_048_577]).unwrap();
+        std::fs::create_dir(ws.join("subdir")).unwrap();
+        std::fs::write(base_dir.parent().unwrap().join("ab-diffprev892-outside.txt"), "secret\n").unwrap();
+
+        assert_eq!(bounded_before_image(&ws, "missing.txt"), Some(String::new()));
+        assert_eq!(
+            bounded_before_image(&ws, "small.txt"),
+            Some("hello\n".to_string())
+        );
+        assert_eq!(bounded_before_image(&ws, "bin.dat"), None);
+        assert_eq!(bounded_before_image(&ws, "big.txt"), None);
+        assert_eq!(bounded_before_image(&ws, "subdir"), None);
+        assert_eq!(
+            bounded_before_image(&ws, "../ab-diffprev892-outside.txt"),
+            None
+        );
+
+        let plain = "wrote file".to_string();
+        assert_eq!(with_diff_preview(&ws, "small.txt", None, plain.clone()), plain);
+        assert_eq!(
+            with_diff_preview(&ws, "missing.txt", Some("x\n".to_string()), plain.clone()),
+            plain
+        );
+        // Unchanged non-empty text renders context lines (only
+        // empty-vs-empty diffs are blank), pinned as-is.
+        assert_eq!(
+            with_diff_preview(&ws, "small.txt", Some("hello\n".to_string()), plain.clone()),
+            "wrote file\n  hello\n"
+        );
+        let created = with_diff_preview(&ws, "small.txt", Some(String::new()), plain.clone());
+        assert!(created.starts_with("wrote file\n"), "{created}");
+        assert!(created.contains("+ hello"), "{created}");
+        let changed = with_diff_preview(
+            &ws,
+            "small.txt",
+            Some("goodbye\n".to_string()),
+            plain.clone(),
+        );
+        assert!(changed.contains("- goodbye"), "{changed}");
+        assert!(changed.contains("+ hello"), "{changed}");
+
+        assert_eq!(normalize_cache_path("a.txt"), "a.txt");
+        assert_eq!(normalize_cache_path("./a.txt"), "a.txt");
+        assert_eq!(normalize_cache_path("././a.txt"), "a.txt");
+        assert_eq!(normalize_cache_path("."), ".");
+        assert_eq!(normalize_cache_path("./"), "");
+        assert_eq!(normalize_cache_path(""), "");
+        assert_eq!(normalize_cache_path("a/./b"), "a/./b");
+        assert_eq!(normalize_cache_path(".//x"), "/x");
+
+        let _ = std::fs::remove_file(base_dir.parent().unwrap().join("ab-diffprev892-outside.txt"));
+        let _ = std::fs::remove_dir_all(&base_dir);
+    }
+
+    #[test]
     fn decisive_scanner_and_octal_pins() {
         // Direct pins (cycle 891): the decisive-tier token
         // scanners and the octal mode arg had no direct

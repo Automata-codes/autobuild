@@ -21988,6 +21988,35 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/892 projects.
+- Edit diff-preview seam and read-cache
+  normalizer gain direct pin tests
+  (test-only, no production change): the
+  before-image/preview helpers and the
+  cache-key normalizer had no direct
+  tests. Pinned: missing file is Some
+  empty, oversized/non-regular/binary/
+  jailed-out previews are None, any
+  preview failure keeps the confirmation
+  byte-identical, unchanged non-empty
+  text renders context lines (two oracle
+  corrections during development: context
+  rendering and sign-space line format),
+  and ./-prefix stripping incl. degenerate
+  spellings. Result: clean after oracle
+  corrections. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-891 precedent).
+  Suites: 847 default / 890 http green
+  (incl. 1 new lib test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 892
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/893 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
