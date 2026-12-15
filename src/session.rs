@@ -1252,6 +1252,47 @@ mod tests {
     }
 
     #[test]
+    fn display_line_helpers_pins() {
+        // Direct pins (cycle 873): clip/bound display helpers
+        // had composed display-net coverage. Semantics:
+        // controls stripped before counting, char-counted
+        // clip with quantified remainder, head+tail keep
+        // with exact elision count, max clamped to >= 3.
+        assert_eq!(clip_display_line("abc", 3), "abc");
+        assert_eq!(clip_display_line("abcd", 3), "abc… (+1 chars)");
+        assert_eq!(clip_display_line("", 5), "");
+        assert_eq!(
+            clip_display_line("\u{e9}".repeat(10).as_str(), 4),
+            format!("{}… (+6 chars)", "\u{e9}".repeat(4))
+        );
+        assert_eq!(clip_display_line("a\u{1b}[31mb", 80), "a[31mb");
+        assert_eq!(clip_display_line("tab\tnewline\nkept", 80), "tab\tnewline\nkept");
+
+        let ten: Vec<String> = (0..10).map(|i| format!("L{i}")).collect();
+        let text = ten.join("\n");
+        let five = bounded_display_lines(&text, 5);
+        assert_eq!(
+            five,
+            vec![
+                "L0".to_string(),
+                "L1".to_string(),
+                "… (6 lines elided in display)".to_string(),
+                "L8".to_string(),
+                "L9".to_string(),
+            ]
+        );
+        let three = bounded_display_lines(&text, 3);
+        assert_eq!(three, vec!["L0", "… (8 lines elided in display)", "L9"]);
+        // max below 3 clamps to 3.
+        assert_eq!(bounded_display_lines(&text, 0), three);
+        assert_eq!(bounded_display_lines(&text, 1), three);
+        // At/under cap: identity.
+        assert_eq!(bounded_display_lines("a\nb", 5), vec!["a", "b"]);
+        assert!(bounded_display_lines("", 5).is_empty());
+        assert_eq!(bounded_display_lines("only", 3), vec!["only"]);
+    }
+
+    #[test]
     fn doctor_display_helpers_pin_net() {
         // Doctor display-helper pins (cycle 762): the
         // workspace/provider/model/endpoint/notes display
