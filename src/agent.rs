@@ -12951,6 +12951,26 @@ mod tests {
     }
 
     #[test]
+    fn shell_part_and_non_empty_pins() {
+        // Direct pins (cycle 886): the lesson-line suffix and
+        // the join-or-None helper had no direct tests.
+        // shell_part is empty at zero mutations and a
+        // space-prefixed count otherwise; non_empty joins
+        // with newlines or stays None.
+        assert_eq!(shell_part(0), "");
+        assert_eq!(shell_part(1), " shell=1");
+        assert_eq!(shell_part(42), " shell=42");
+
+        assert_eq!(non_empty(Vec::new()), None);
+        assert_eq!(non_empty(vec!["only".to_string()]), Some("only".to_string()));
+        assert_eq!(
+            non_empty(vec!["a".to_string(), "b".to_string(), "c".to_string()]),
+            Some("a\nb\nc".to_string())
+        );
+        assert_eq!(non_empty(vec!["".to_string()]), Some("".to_string()));
+    }
+
+    #[test]
     fn checklist_counter_pins() {
         // Direct pins (cycle 885): the checklist counters
         // shared by the finish gate and doctor had composed
