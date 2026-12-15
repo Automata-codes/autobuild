@@ -23285,6 +23285,37 @@
   be re-run once a valid key is restored
   to /tmp/opencode/or_key.
   Scorecard: 591/937 projects.
+- Rate-limit 429 retry recovery gains a
+  process-level pin test (test-only, no
+  production change; http feature only):
+  unlike billing 429s (cycle 936, fail fast
+  after one request), a rate-limit 429
+  honors backoff and retries - the turn
+  completes once the endpoint accepts. The
+  classifier truth table is unit-pinned
+  (cycle 854); the assembled retry-then-
+  recover chain through the binary was
+  unpinned. New subprocess test serves two
+  rate-limit 429s then a 200 from an in-
+  process loopback stub and asserts the
+  one-shot turn recovers. Behavior verified
+  manually first (three requests,
+  recovered content, about ten seconds of
+  backoff). Result: clean — pin agreed on
+  first run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-936 precedent). Suites: 877 default
+  / 933 http green (incl. 1 new http-gated
+  cli_subcommands test), zero warnings;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 937 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net
+  lands on suite evidence; dogfood must
+  be re-run once a valid key is restored
+  to /tmp/opencode/or_key.
+  Scorecard: 591/938 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
