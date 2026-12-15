@@ -19377,6 +19377,36 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/799 projects.
+- Empty-cohort summary and mean rounding
+  gain pin tests (benchmarks test-only,
+  no production change): build_summary
+  over zero results returns integer zeros
+  (pass_rate 0, mean_seconds 0 - not
+  floats) and the pass@1 line renders 0/0
+  with a degenerate 0%-0% interval, while
+  mean_seconds rounds half-even at 1dp on
+  a mixed cohort - both reachable only
+  through main() with an empty task set or
+  mixed timings, previously unpinned.
+  Pinned: empty task-dir run exits 0 with
+  passed/total/pass_rate/means all zero
+  (integer zeros), empty results list, and
+  the exact 0/0 headline line; a mixed
+  cohort with a 2.25s task reports
+  mean_seconds 0.8 (round-half-even of
+  0.75) and pass_rate 1.0. (Erratum: the
+  cycle-799 dogfood record's features text
+  contains a stray token from drafting;
+  the record is append-only and left as-is
+  with this note.) Bench suites: 359 tests
+  OK across six modules (was 358); mock
+  oracles OK then 0/2. Dogfood cycle 799
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/800 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

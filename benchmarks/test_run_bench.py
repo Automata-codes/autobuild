@@ -1274,6 +1274,55 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(data["reasoning_dropped_runs"], 0)
         self.assertEqual(data["total_cost_usd"], 0.0)
 
+    def test_empty_cohort_and_mean_rounding(self):
+        # Empty-cohort + mean-rounding pins (cycle 799):
+        # build_summary over zero results yields int zeros
+        # (pass_rate 0, mean_seconds 0 - not 0.0) and the
+        # pass@1 line renders 0/0 with a degenerate 0%-0%
+        # interval; mean_seconds rounds half-even at 1dp
+        # on a mixed cohort (0.75 -> 0.8).
+        import contextlib
+        import io
+        from unittest import mock
+
+        empty_tasks = self.tmp / "no-tasks"
+        empty_tasks.mkdir()
+        argv = ["run_bench.py", "--binary", str(self.binary),
+                "--provider", "mock", "--out", str(self.out)]
+        with mock.patch.object(run_bench, "TASKS_DIR", empty_tasks):
+            with mock.patch.object(run_bench.sys, "argv", argv):
+                buf = io.StringIO()
+                with contextlib.redirect_stdout(buf):
+                    rc = run_bench.main()
+        self.assertEqual(rc, 0)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(data["passed"], 0)
+        self.assertEqual(data["total"], 0)
+        self.assertEqual(data["pass_rate"], 0)
+        self.assertEqual(data["mean_seconds"], 0)
+        self.assertEqual(data["mean_tool_calls"], 0)
+        self.assertEqual(data["results"], [])
+        self.assertIn("pass@1 0/0 (0%; 95% Wilson CI 0%-0%)", buf.getvalue())
+
+        def fake_run_task(tid, args):
+            return {
+                "task": tid, "pass": True,
+                "seconds": 2.25 if tid == "fix-average" else 0.0,
+                "tool_calls": 1, "prompt_tokens": 1,
+                "completion_tokens": 1, "cost_usd": 0.0,
+                "tool_errors": 0, "checker": "",
+                "agent_tail": "", "workspace": "",
+            }
+
+        with mock.patch.object(run_bench, "run_task", fake_run_task):
+            with mock.patch.object(run_bench.sys, "argv", self._argv()):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc = run_bench.main()
+        self.assertEqual(rc, 0)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual(data["mean_seconds"], 0.8)  # round(0.75, 1) half-even
+        self.assertEqual(data["pass_rate"], 1.0)
+
     def test_jobs_parallel_keyboard_interrupt_persists_completed(self):
         # Parallel interrupt pin (cycle 796): with --jobs 2,
         # a KeyboardInterrupt surfacing from a worker takes
