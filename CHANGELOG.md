@@ -22573,6 +22573,31 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/913 projects.
+- Subcommand position sensitivity gains
+  process-level pin tests (test-only, no
+  production change): only the first bare
+  word can be a subcommand (x doctor is a
+  prompt), flags after the subcommand word
+  still parse (doctor --provider mock runs
+  doctor), and after -- the word is literal
+  prompt text. New subprocess test pins all
+  three shapes through the real binary,
+  verified manually first. Result: clean —
+  pin agreed on first run. Kept as
+  regression protection (cycles 600/604/605/
+  610/611/623/626/627/633/634/636/638-761/
+  762/765-768/770-772/775-912 precedent).
+  Suites: 866 default / 909 http green
+  (incl. 1 new cli_subcommands test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 913 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/914 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

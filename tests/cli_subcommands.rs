@@ -647,6 +647,35 @@ fn subcommand_case_process_surface() {
 }
 
 #[test]
+fn subcommand_position_process_surface() {
+    // Subcommand position sensitivity (cycle 913): only the
+    // first bare word can be a subcommand (x doctor is a
+    // prompt), flags after the subcommand word still parse
+    // (doctor --provider mock runs doctor), and after --
+    // the word is literal prompt text. Verified manually
+    // against the release binary first.
+    let dir = temp_workspace("subpos");
+    let (code, stdout, stderr) = run_bin(&["--provider", "mock", "x", "doctor"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("[1/1] Understand: x doctor"), "{stdout}");
+    assert!(!stdout.contains("workspace="), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+
+    let (code, stdout, stderr) = run_bin(&["doctor", "--provider", "mock"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("provider=mock"), "{stdout}");
+    assert!(!stdout.contains("Understand:"), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+
+    let (code, stdout, stderr) = run_bin(&["--provider", "mock", "--", "doctor"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("[1/1] Understand: doctor"), "{stdout}");
+    assert!(!stdout.contains("workspace="), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
