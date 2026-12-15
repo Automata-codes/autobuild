@@ -23553,6 +23553,37 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/945 projects.
+- FIFO base component and lessons-
+  directory shapes gain process-level pin
+  tests (test-only, no production change):
+  a FIFO parked at .autobuild/ itself
+  blocks traces and doctor through the
+  same component predicate (cycle 943
+  fix), and a lessons path naming a
+  directory loads no excerpt but never
+  hangs startup (probe read refuses non-
+  regular files). New unix-gated
+  subprocess test pins both shapes
+  through the real binary, verified
+  manually first (traces/doctor blocked
+  instantly; one-shot proceeds instantly
+  with the directory lessons path
+  configured). Result: clean — pin agreed
+  on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-944 precedent).
+  Suites: 883 default / 942 http green
+  (incl. 1 new unix-gated cli_subcommands
+  test in both), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 945 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/946 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

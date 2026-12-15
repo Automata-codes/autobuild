@@ -2695,6 +2695,55 @@ fn autobuild_file_component_and_clear_process_surface() {
 }
 
 #[test]
+#[cfg(unix)]
+fn autobuild_fifo_base_and_lessons_dir_process_surface() {
+    // FIFO base component + lessons-as-directory (cycle
+    // 945): a FIFO parked at .autobuild/ itself blocks
+    // traces/doctor through the same component predicate
+    // (cycle 943 fix), and a lessons path naming a
+    // directory loads no excerpt but never hangs startup.
+    // Verified manually first (all instant).
+    let dir = temp_workspace("fifobase");
+    let st = std::process::Command::new("mkfifo")
+        .arg(dir.join(".autobuild"))
+        .status()
+        .expect("spawn mkfifo");
+    assert!(st.success(), "mkfifo .autobuild failed");
+    let (code, stdout, stderr) = run_bin(&["traces"], &dir);
+    assert_eq!(code, 1, "stdout: {stdout} stderr: {stderr}");
+    assert!(stdout.is_empty(), "stdout: {stdout}");
+    assert!(
+        stderr.contains("traces: session store blocked"),
+        "stderr: {stderr}"
+    );
+    let (code, stdout, stderr) = run_bin(&["doctor"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("sessions=blocked (resume disabled)"),
+        "{stdout}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+
+    let dir2 = temp_workspace("lessonsdir");
+    std::fs::create_dir_all(dir2.join("lessonsdir")).unwrap();
+    let (code, stdout, stderr) = run_bin_env(
+        &["--provider", "mock", "--unattended", "hi"],
+        &dir2,
+        &[("AUTOBUILD_LESSONS", "lessonsdir")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("perf "), "{stdout}");
+    let (code, stdout, stderr) = run_bin_env(
+        &["doctor"],
+        &dir2,
+        &[("AUTOBUILD_LESSONS", "lessonsdir")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("lessons=lessonsdir"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir2);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
