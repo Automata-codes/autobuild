@@ -12228,6 +12228,21 @@
       "cost_usd": 0,
       "commit": "9fd422f",
       "features": "Byte-advance slice audit follow-up to cycle 838 (production hardening, behavior-identical): sweeping every find-loop advance in src/ found the two decisive-marker scanners still advancing one byte past rejected matches - safe only because their tokens are a fixed ASCII list, fragile by construction. Both now advance one full char like the cycle-838 sites (tools.rs occurrence loops already did). Audit verdicts recorded: tools.rs loops char-safe, test oracles char-indexed, decisive sites hardened here. Pinned with multibyte-prefix rejected-match cases (char-accurate positions after skips). Suites green: 800 default / 840 http (incl. 1 new lib test in both); zero warnings; release http build ok; mock oracles OK then 0/2; decisive differential net still green. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): hardening lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 840,
+      "date": "2026-12-12",
+      "project": "Wilson-prime counting CLI wilsonprime.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (Wilson primes below 1000 listed independently: 5, 13, 563; counts 1 at 10, 2 at 100, 3 at 1000)",
+      "result": "fail",
+      "perf_ms": 76,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "06d5958",
+      "features": "Byte-offset slice audit completes with pins (test-only, no production change): following the cycle-838 panic class, every manual slice and find-loop advance in src/ was audited. Verdicts: tools word/occurrence loops already char-advance; direct-grammar fixed offsets are guarded by ASCII prefixes (strip_prefix / starts_with) so offsets land on boundaries; extract_after_ci maps lowered offsets per char with a sentinel. No live hazards found. Pinned the remaining composed surfaces: word_match_char_pos with multibyte rejected-then-accepted occurrences in both case modes, and extract_after_ci widened-lowercase offset mapping including end-of-string. Suites green: 802 default / 842 http (incl. 2 new lib tests); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): audit pins land on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

@@ -1381,6 +1381,25 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn word_match_char_pos_multibyte_pins() {
+        // Char-boundary pins (cycle 840 audit): the word
+        // matcher advances one char past rejected matches;
+        // rejected occurrences embedded in multibyte text
+        // must neither panic nor misreport the accepted
+        // char position, in either case mode.
+        assert_eq!(word_match_char_pos("\u{e9}needle needle", "needle", false), Some(8));
+        assert_eq!(
+            word_match_char_pos("\u{c9}NEEDLE needle", "NEEDLE", true),
+            Some(8)
+        );
+        assert_eq!(word_match_char_pos("\u{e9}\u{e9}\u{e9}", "\u{e9}\u{e9}", false), None);
+        assert_eq!(word_match_char_pos("x\u{e9}\u{e9} y\u{e9}\u{e9}", "\u{e9}\u{e9}", false), None);
+        assert_eq!(word_match_char_pos("\u{e9}\u{e9} \u{e9}\u{e9}", "\u{e9}\u{e9}", false), Some(0));
+        assert_eq!(word_match_char_pos("abc", "", false), None);
+        assert_eq!(word_match_char_pos("abc", "", true), None);
+    }
+
+    #[test]
     fn ci_char_pos_unicode_pins() {
         // Direct pins (cycle 835): the case-insensitive
         // occurrence mapper (and its lowered-width byte-to-

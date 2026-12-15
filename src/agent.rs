@@ -20458,6 +20458,20 @@ mod tests {
     }
 
     #[test]
+    fn extract_after_ci_widened_lowercase_pins() {
+        // Offset-map pins (cycle 840 audit): lowered byte
+        // offsets are not valid in the original when a char
+        // widens under lowercasing (dotted capital I); the
+        // per-lowered-char offset table must land on real
+        // boundaries, including at end of string.
+        assert_eq!(extract_after_ci("a\u{130}b rest", "i\u{307}b"), Some(" rest"));
+        assert_eq!(extract_after_ci("x\u{130}", "i\u{307}"), Some(""));
+        assert_eq!(extract_after_ci("Hello World", "o w"), Some("orld"));
+        assert_eq!(extract_after_ci("Hello", "z"), None);
+        assert_eq!(extract_after_ci("", "x"), None);
+    }
+
+    #[test]
     fn decisive_markers_survive_multibyte_lines() {
         // Char-boundary pins (cycle 839): the decisive
         // scanners advanced one byte past a rejected match -

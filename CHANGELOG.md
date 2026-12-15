@@ -20596,6 +20596,37 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/840 projects.
+- Byte-offset slice audit completes with
+  pins (test-only, no production change):
+  following the retrieval panic class,
+  every manual slice and find-loop advance
+  in src/ was audited. Verdicts: tools
+  word/occurrence loops already char-
+  advance; direct-grammar fixed offsets
+  are guarded by ASCII prefixes so offsets
+  land on boundaries; the case-insensitive
+  extractor maps lowered offsets per char
+  with a sentinel. No live hazards found.
+  Pinned the remaining composed surfaces:
+  the word matcher with multibyte
+  rejected-then-accepted occurrences in
+  both case modes, and the extractor's
+  widened-lowercase offset mapping
+  including end-of-string. Result: clean
+  — all pins agreed on first run. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-839
+  precedent). Suites: 802 default / 842
+  http green (incl. 2 new lib tests), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 840
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  audit pins land on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/841 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
