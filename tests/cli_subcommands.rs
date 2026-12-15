@@ -548,6 +548,34 @@ fn flag_spelling_edges_process_surface() {
 }
 
 #[test]
+fn empty_prompt_edges_process_surface() {
+    // Empty-prompt edges (cycle 910): a bare -- with no
+    // following token yields no prompt parts, so the run
+    // is interactive (banner, EOF exits cleanly); an empty
+    // argv prompt is a one-shot turn with empty text; after
+    // --, a literal -- is prompt text. Verified manually
+    // against the release binary first.
+    let dir = temp_workspace("emptyprompt");
+    let (code, stdout, stderr) = run_bin_stdin(&["--provider", "mock", "--"], &dir, b"");
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("AUTOBUILD"), "{stdout}");
+    assert!(!stdout.contains("Understand:"), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+
+    let (code, stdout, stderr) = run_bin(&["--provider", "mock", ""], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("[1/1] Understand:"), "{stdout}");
+    assert!(stdout.contains("perf "), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+
+    let (code, stdout, stderr) = run_bin(&["--provider", "mock", "--", "--"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("[1/1] Understand: --"), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock

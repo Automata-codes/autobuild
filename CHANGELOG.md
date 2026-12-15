@@ -22496,6 +22496,32 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/910 projects.
+- Empty-prompt edges gain process-level
+  pin tests (test-only, no production
+  change): a bare -- with no following
+  token yields no prompt parts so the run
+  is interactive (banner, clean EOF
+  exit); an empty argv prompt is a
+  one-shot turn with empty text; after
+  --, a literal -- is prompt text. New
+  subprocess test pins all three shapes
+  through the real binary, verified
+  manually first. Result: clean — pin
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-909 precedent).
+  Suites: 863 default / 906 http green
+  (incl. 1 new cli_subcommands test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 910 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/911 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
