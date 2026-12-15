@@ -573,6 +573,44 @@ fn once_unknown_provider_process_surface() {
 }
 
 #[test]
+fn interactive_unknown_provider_process_surface() {
+    // Interactive unknown-provider at the process level
+    // (cycle 816): each REPL turn surfaces the provider
+    // error summary through the loop and the session
+    // continues to a clean /exit (the error is a turn
+    // result, never a session crash). One-shot coverage
+    // lives at cycle 815.
+    let dir = temp_workspace("bogusrepl");
+    let (code, stdout, stderr) = run_bin_stdin(
+        &["--provider", "bogus"],
+        &dir,
+        b"hello there\nagain please\n/exit\n",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(stdout.matches("Provider error (error /").count(), 2, "{stdout}");
+    assert!(stdout.contains("unknown provider: bogus"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn once_keyless_http_falls_back_to_mock_process() {
+    // Keyless http falls back to mock at the process level
+    // (cycle 816): with no AUTOBUILD_API_KEY in env (the
+    // runner removes it), --provider http resolves through
+    // the factory's ("http", None) arm to the mock
+    // provider - the one-shot completes offline with a
+    // rendered turn and perf line, no provider error.
+    let dir = temp_workspace("keylesshttp");
+    let (code, stdout, stderr) =
+        run_bin(&["--provider", "http", "say hello offline"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("say hello offline"), "{stdout}");
+    assert!(stdout.contains("perf "), "{stdout}");
+    assert!(!stdout.contains("Provider error"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;

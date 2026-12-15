@@ -19885,6 +19885,41 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/816 projects.
+- Interactive unknown-provider and
+  keyless-http fallback gain process-level
+  pin tests (test-only, no production
+  change): the factory error path was
+  pinned one-shot at cycle 815 and in-
+  process at cycles 97/768, but the REPL
+  loop continuation after provider errors
+  (each turn surfaces the error summary and
+  the session keeps accepting prompts until
+  /exit) and the keyless-http-to-mock
+  factory fallback through the real binary
+  (no key in env, http provider completes
+  offline as mock with no provider error)
+  were unpinned. Pinned by spawning the
+  binary: two bogus-provider turns each
+  render the provider error summary naming
+  the unknown provider, then /exit ends
+  cleanly at exit 0; and a keyless http
+  one-shot renders the prompt and perf
+  line with no provider error. Result:
+  clean — all pins agreed on first run in
+  both feature sets. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-815 precedent).
+  Suites: 780 default / 817 http green
+  (incl. 2 new process tests in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 816
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/817 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
