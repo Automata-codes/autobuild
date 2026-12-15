@@ -20793,6 +20793,31 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/847 projects.
+- Undo restore writer gains direct pin
+  tests (test-only, no production change):
+  the byte-exact restore path had only
+  composed undo coverage. Pinned: all byte
+  values round-trip exactly (no lossy text
+  conversion on the undo path), missing
+  parents are created, overwrite truncates
+  wholly, empty payload creates an empty
+  file, and jail escapes are refused
+  without touching the outside path.
+  Result: clean — all pins agreed on first
+  run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-846 precedent). Suites: 809 default
+  / 849 http green (incl. 1 new lib test
+  in both), zero warnings; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 847 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/848 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

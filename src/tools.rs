@@ -1381,6 +1381,36 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn restore_bytes_pins() {
+        // Direct pins (cycle 847): the undo restore writer
+        // had only composed coverage. It must round-trip
+        // arbitrary bytes exactly (no lossy text), create
+        // missing parents, overwrite in place, and refuse
+        // jail escapes.
+        let dir = std::env::temp_dir().join(format!("ab-restore-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        let payload: Vec<u8> = (0u8..=255).collect();
+        let out = restore_bytes(&dir, "sub/dir/blob.bin", &payload).unwrap();
+        assert_eq!(out, dir.join("sub/dir/blob.bin"));
+        assert_eq!(std::fs::read(dir.join("sub/dir/blob.bin")).unwrap(), payload);
+
+        // Overwrite replaces wholly, including truncation.
+        restore_bytes(&dir, "sub/dir/blob.bin", b"tiny").unwrap();
+        assert_eq!(std::fs::read(dir.join("sub/dir/blob.bin")).unwrap(), b"tiny");
+
+        // Empty payload creates an empty file.
+        restore_bytes(&dir, "empty.bin", b"").unwrap();
+        assert_eq!(std::fs::read(dir.join("empty.bin")).unwrap(), b"");
+
+        // Jail escapes refuse.
+        assert!(restore_bytes(&dir, "../escape.bin", b"x").is_err());
+        assert!(!dir.parent().unwrap().join("escape.bin").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn word_match_char_pos_multibyte_pins() {
         // Char-boundary pins (cycle 840 audit): the word
         // matcher advances one char past rejected matches;
