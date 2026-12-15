@@ -23612,6 +23612,34 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/947 projects.
+- Symlinked .autobuild base gains a
+  process-level pin test (test-only, no
+  production change): completes the
+  symlink-component process matrix -
+  session file link (cycle 941),
+  sessions/ link (cycle 946), and now the
+  .autobuild/ base link redirecting the
+  whole store outside the workspace blocks
+  traces and doctor the same way. New
+  unix-gated subprocess test pins traces
+  exit 1 with the named refusal and doctor
+  sessions=blocked for a symlinked base,
+  verified manually first. Result: clean —
+  pin agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-946
+  precedent). Suites: 885 default / 944
+  http green (incl. 1 new unix-gated
+  cli_subcommands test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 947
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/948 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

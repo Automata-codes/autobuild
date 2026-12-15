@@ -2781,6 +2781,41 @@ fn symlinked_sessions_dir_process_surface() {
 }
 
 #[test]
+#[cfg(unix)]
+fn symlinked_autobuild_base_process_surface() {
+    // Symlinked .autobuild base (cycle 947): completes the
+    // symlink-component process matrix - session file link
+    // (cycle 941), sessions/ link (cycle 946), and now the
+    // .autobuild/ base link redirecting the whole store
+    // outside the workspace. Verified manually first.
+    let dir = temp_workspace("symbase");
+    let realcfg = dir.join("realcfg");
+    std::fs::create_dir_all(realcfg.join("sessions")).unwrap();
+    std::fs::write(
+        realcfg.join("sessions").join("session.jsonl"),
+        "{\"role\":\"user\",\"content\":\"x\"}\n",
+    )
+    .unwrap();
+    std::os::unix::fs::symlink(&realcfg, dir.join(".autobuild")).unwrap();
+
+    let (code, stdout, stderr) = run_bin(&["traces"], &dir);
+    assert_eq!(code, 1, "stdout: {stdout} stderr: {stderr}");
+    assert!(stdout.is_empty(), "stdout: {stdout}");
+    assert!(
+        stderr.contains("traces: session store blocked"),
+        "stderr: {stderr}"
+    );
+
+    let (code, stdout, stderr) = run_bin(&["doctor"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("sessions=blocked (resume disabled)"),
+        "{stdout}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
