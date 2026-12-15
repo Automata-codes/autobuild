@@ -196,6 +196,29 @@ fn once_process_surface_fresh_and_seeded() {
 }
 
 #[test]
+fn once_dashdash_separator_process_surface() {
+    // "--" separator at the process level (cycle 899): after
+    // a bare --, flag-shaped text is the one-shot prompt, not
+    // a flag (--help must not print usage, --bogus-flag must
+    // not be an unknown-flag error). The parser fuzz covers
+    // the flag model; the main-arm wiring was unpinned.
+    let dir = temp_workspace("dashdash");
+    let (code, stdout, stderr) = run_bin(&["--provider", "mock", "--", "--help"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("[1/1] Understand: --help"), "{stdout}");
+    assert!(!stdout.contains("USAGE"), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+
+    let (code, stdout, stderr) =
+        run_bin(&["--provider", "mock", "--", "--bogus-flag"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("[1/1] Understand: --bogus-flag"), "{stdout}");
+    assert!(!stdout.contains("unknown flag"), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_tui_process_surface() {
     // TUI interactive at the process level (cycle 784):
     // --tui forces the framed session even on piped

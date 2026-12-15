@@ -22181,6 +22181,35 @@
   be re-run once a valid key is restored
   to /tmp/opencode/or_key.
   Scorecard: 591/899 projects.
+- Dash-dash separator gains a process-
+  level pin test (test-only, no production
+  change): the CLI parser fuzz covers the
+  flag model including prompt_only, but the
+  main-arm wiring through the real binary
+  was unpinned. New subprocess test runs
+  the built binary with -- --help and
+  -- --bogus-flag against the mock
+  provider: both exit 0 as one-shot
+  prompts (the Understand line shows the
+  flag-shaped prompt), no USAGE block and
+  no unknown-flag error, empty stderr.
+  Verified manually against the release
+  binary before pinning. Result: clean —
+  pin agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-898
+  precedent). Suites: 852 default / 895
+  http green (incl. 1 new cli_subcommands
+  test in both), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 899 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/900 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
