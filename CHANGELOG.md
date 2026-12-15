@@ -19571,6 +19571,42 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/806 projects.
+- Doctor verify/lessons trust labels gain
+  process-level pin tests (test-only, no
+  production change): doctor renders gate-
+  consent state (trusted, shell allowed,
+  needs shell consent for verify;
+  trusted/untrusted for lessons) from
+  layered config, pinned in-process at
+  cycles 689/750/751/777, but the assembled
+  labels through the real binary
+  (workspace values untrusted, env values
+  trusted, flag promotion, shell-consent
+  wording) were unpinned. Pinned by
+  spawning doctor with temp HOME/workspace
+  configs and env/flag overrides: workspace
+  verify renders needs-shell-consent and
+  workspace lessons renders missing-
+  untrusted; env verify and lessons render
+  trusted; the verify flag promotes over
+  the workspace value to trusted; the
+  allow-shell env flips the untrusted
+  verify label to shell allowed. Result:
+  clean — all pins agreed on first run in
+  both feature sets. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-805 precedent).
+  Suites: 773 default / 810 http green
+  (incl. 1 new process test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 806
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/807 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

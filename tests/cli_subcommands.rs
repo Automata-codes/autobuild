@@ -320,6 +320,74 @@ fn env_and_flag_precedence_process_surface() {
 }
 
 #[test]
+fn doctor_verify_lessons_trust_process_surface() {
+    // Verify/lessons trust labels at the process level
+    // (cycle 806): doctor renders the gate-consent state
+    // (trusted / shell allowed / needs shell consent for
+    // verify; trusted/untrusted for lessons) from layered
+    // config. In-process pins live at cycles 750/751/777;
+    // this pins the assembled labels through the binary:
+    // workspace verify is untrusted, env verify is
+    // trusted, the flag promotes to trusted, and
+    // allow_shell consent flips the label wording.
+    let dir = temp_workspace("trustlabels");
+    let home = dir.join("home");
+    let ws = dir.join("ws");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(ws.join(".autobuild")).unwrap();
+    std::fs::write(
+        ws.join(".autobuild").join("config"),
+        "verify_command=ws-check\nlessons_file=ws-lessons.md\n",
+    )
+    .unwrap();
+    let home_str = home.to_string_lossy().into_owned();
+    // Workspace (untrusted) labels.
+    let (code, stdout, stderr) = run_bin_env(
+        &["doctor"],
+        &ws,
+        &[("HOME", &home_str), ("AUTOBUILD_PROVIDER", "mock")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("verify=ws-check (needs shell consent)"), "{stdout}");
+    assert!(stdout.contains("ws-lessons.md (missing) (untrusted)"), "{stdout}");
+    // Env values are trusted.
+    let (code, stdout, stderr) = run_bin_env(
+        &["doctor"],
+        &ws,
+        &[
+            ("HOME", &home_str),
+            ("AUTOBUILD_PROVIDER", "mock"),
+            ("AUTOBUILD_VERIFY", "env-check"),
+            ("AUTOBUILD_LESSONS", "env-lessons.md"),
+        ],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("verify=env-check (trusted)"), "{stdout}");
+    assert!(stdout.contains("env-lessons.md (missing) (trusted)"), "{stdout}");
+    // Flag promotes verify to trusted over the workspace value.
+    let (code, stdout, stderr) = run_bin_env(
+        &["--verify", "flag-check", "doctor"],
+        &ws,
+        &[("HOME", &home_str), ("AUTOBUILD_PROVIDER", "mock")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("verify=flag-check (trusted)"), "{stdout}");
+    // allow_shell consent flips the untrusted label wording.
+    let (code, stdout, stderr) = run_bin_env(
+        &["doctor"],
+        &ws,
+        &[
+            ("HOME", &home_str),
+            ("AUTOBUILD_PROVIDER", "mock"),
+            ("AUTOBUILD_ALLOW_SHELL", "1"),
+        ],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("verify=ws-check (shell allowed)"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;
