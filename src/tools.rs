@@ -1381,6 +1381,44 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn entry_metadata_accessor_pins() {
+        // Direct pins (cycle 859): the unix metadata
+        // accessors behind stat/list filters had only
+        // composed coverage. Pins the exact field mapping
+        // plus the fallbacks (missing path: link_count 0,
+        // entry_inum u64::MAX sentinel) that filter
+        // comparisons rely on.
+        let dir = std::env::temp_dir().join(format!("ab-metaacc-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("sub")).unwrap();
+        let file = dir.join("f.txt");
+        std::fs::write(&file, "x").unwrap();
+        let md = std::fs::symlink_metadata(&file).unwrap();
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::MetadataExt;
+            assert_eq!(entry_ctime(&md), (md.ctime(), md.ctime_nsec() as u64));
+            assert!(entry_ctime(&md).1 < 1_000_000_000);
+            assert_eq!(link_count(&file), md.nlink());
+            assert_eq!(entry_inum(&file), md.ino());
+            assert_ne!(entry_inum(&file), entry_inum(&dir.join("sub")));
+        }
+        match md.created() {
+            Ok(t) => {
+                let d = t.duration_since(std::time::SystemTime::UNIX_EPOCH).unwrap();
+                assert_eq!(entry_btime(&md), (d.as_secs(), d.subsec_nanos()));
+            }
+            Err(_) => assert_eq!(entry_btime(&md), (0, 0)),
+        }
+
+        // Missing-path fallbacks.
+        assert_eq!(link_count(&dir.join("missing")), 0);
+        assert_eq!(entry_inum(&dir.join("missing")), u64::MAX);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn binary_refusal_message_pins() {
         // Direct pins (cycle 858): the shared binary-content
         // refusal message had only composed coverage through
