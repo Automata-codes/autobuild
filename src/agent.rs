@@ -19901,6 +19901,74 @@ mod tests {
     }
 
     #[test]
+    fn recent_reads_block_edge_pins() {
+        // Edge pins (cycle 844): per-file dedupe and headers
+        // are covered by recent_reads_survivor_dedupes_by_file;
+        // here: the five-slot cap (newest win, chronological
+        // order), ERROR/short/other-tool results skipped,
+        // strict-greater min_chars, unmapped content dedupe
+        // with bare header, and the None cases.
+        let read = |id: &str, path: &str, body: &str| {
+            let mut a = Message::assistant("calling");
+            a.tool_calls = vec![crate::provider::ToolCall {
+                id: id.to_string(),
+                name: "read_file".to_string(),
+                arguments: format!(r#"{{"path":"{path}"}}"#),
+            }];
+            vec![a, Message::tool(body.to_string(), id, "read_file")]
+        };
+        let long = |tag: &str| format!("{tag} {}", "x".repeat(300));
+
+        assert_eq!(recent_reads_block(&[], 0), None);
+
+        // ERROR results and exactly-at-boundary bodies skip.
+        let mut msgs = read("e1", "err.txt", &format!("ERROR boom {}", "x".repeat(300)));
+        assert_eq!(recent_reads_block(&msgs, 240), None);
+        msgs.extend(read("s1", "short.txt", &"y".repeat(240)));
+        assert_eq!(recent_reads_block(&msgs, 240), None);
+        msgs.extend(read("s2", "short.txt", &"y".repeat(241)));
+        assert!(recent_reads_block(&msgs, 240).is_some());
+
+        // Other tools never qualify.
+        let mut msgs2 = vec![Message::tool(long("GREP"), "g1", "grep")];
+        assert_eq!(recent_reads_block(&msgs2, 0), None);
+        msgs2.extend(read("r1", "a.txt", &long("AAA")));
+        let block = recent_reads_block(&msgs2, 0).unwrap();
+        assert!(block.contains("AAA") && !block.contains("GREP"), "{block}");
+
+        // Five-slot cap: newest five files, chronological order.
+        let mut msgs3: Vec<Message> = Vec::new();
+        for i in 1..=7u32 {
+            msgs3.extend(read(
+                &format!("c{i}"),
+                &format!("f{i}.txt"),
+                &long(&format!("FILE{i}")),
+            ));
+        }
+        let block3 = recent_reads_block(&msgs3, 0).unwrap();
+        assert!(!block3.contains("FILE1") && !block3.contains("FILE2"), "{block3}");
+        let pos = |t: &str| block3.find(t).unwrap();
+        assert!(pos("FILE3") < pos("FILE4") && pos("FILE4") < pos("FILE7"), "{block3}");
+
+        // Unmapped results dedupe by content with bare header.
+        let dup = long("DUPBODY");
+        let msgs4 = vec![
+            Message::tool(dup.clone(), "unknown1", "read_file"),
+            Message::tool(dup.clone(), "unknown2", "read_file"),
+        ];
+        let block4 = recent_reads_block(&msgs4, 0).unwrap();
+        assert_eq!(block4.matches("DUPBODY").count(), 1, "{block4}");
+        assert!(block4.contains("\n---\n"), "{block4}");
+
+        // Oversized bodies are head/tail clipped inside the block.
+        let big = format!("HEADMARK{}TAILMARK", "x".repeat(1980));
+        let msgs5 = read("b1", "big.txt", &big);
+        let block5 = recent_reads_block(&msgs5, 0).unwrap();
+        assert!(block5.contains("HEADMARK") && block5.contains("TAILMARK"), "{block5}");
+        assert!(block5.len() < big.len(), "{block5}");
+    }
+
+    #[test]
     fn recent_reads_survivor_dedupes_by_file_and_names_paths() {
         // Compaction guidance: resurfaced files come back by
         // name (text or path reference). The reads survivor
