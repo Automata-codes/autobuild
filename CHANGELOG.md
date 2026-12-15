@@ -17853,6 +17853,54 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/754 projects.
+- traces export writer arms gain pin
+  tests over a behavior-identical
+  writer seam (test-only plus a pure
+  extraction, no behavioral change):
+  export_traces wrote straight to locked
+  stdout/stderr, so existing tests could
+  check only exit codes (missing store
+  succeeds empty, blocked FIFO refuses)
+  while the success bytes, the exact
+  refusal texts, the over-cap arm and
+  the failing-writer arm were unpinned.
+  export_traces now delegates to
+  export_traces_to(cfg, out, err) with
+  identical messages and exit codes, and
+  out_line/out_str accept unsized
+  writers. Pinned: a two-entry store
+  exports exactly two newline-terminated
+  lines with SUCCESS and an empty err; a
+  failing out writer FAILs; a missing
+  store is an empty SUCCESS through the
+  seam; an over-cap store (sparse file
+  past 64MiB with a further line after
+  the over-cap segment, since a final
+  over-cap line ending the file is
+  counted not truncated per count_capped
+  semantics) refuses with the 64MiB
+  message and exports nothing; a blocked
+  FIFO store refuses with the blocked
+  message and exports nothing. One
+  compile fix in the extraction (unsized
+  writer bound) and one test-fixture fix
+  (the over-cap file initially had no
+  segment after the over-cap line, so by
+  documented count_capped semantics it
+  was not truncation). Result: clean —
+  all pins agreed. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-753
+  precedent). Suites: 749 default / 786
+  http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood
+  cycle 754 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/755 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

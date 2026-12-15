@@ -45,11 +45,11 @@ Local-first: no telemetry. /clear removes the conversation from memory and disk.
 /// Checked CLI writes (false on EPIPE/write error): entry-point
 /// prints must never panic via println!/eprintln! when stdout or
 /// stderr is a closed pipe (cycles 74–76 policy).
-fn out_line<W: std::io::Write>(w: &mut W, text: &str) -> bool {
+fn out_line<W: std::io::Write + ?Sized>(w: &mut W, text: &str) -> bool {
     writeln!(w, "{text}").is_ok()
 }
 
-fn out_str<W: std::io::Write>(w: &mut W, text: &str) -> bool {
+fn out_str<W: std::io::Write + ?Sized>(w: &mut W, text: &str) -> bool {
     w.write_all(text.as_bytes()).is_ok()
 }
 
@@ -462,6 +462,108 @@ mod tests {
     }
 
     #[test]
+    fn traces_export_writer_pins() {
+        // export_traces writer pins (cycle 754): success
+        // writes the stored lines to the out writer with
+        // SUCCESS and an empty err writer; blocked and
+        // over-cap stores write nothing to out, name the
+        // refusal on err, and FAIL; a failing out writer
+        // FAILs; a missing store is an empty SUCCESS.
+        use std::io::Write as _;
+        struct FailWriter;
+        impl std::io::Write for FailWriter {
+            fn write(&mut self, _buf: &[u8]) -> std::io::Result<usize> {
+                Err(std::io::Error::new(std::io::ErrorKind::BrokenPipe, "closed"))
+            }
+            fn flush(&mut self) -> std::io::Result<()> {
+                Ok(())
+            }
+        }
+        fn cfg_for(dir: &std::path::Path) -> Config {
+            let mut cfg = Config::default();
+            cfg.workspace = dir.to_path_buf();
+            cfg
+        }
+        let base = std::env::temp_dir().join(format!("ab-traceswr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        // Success path with two stored entries.
+        let store = autobuild_lib::session_store::SessionStore::new(&base);
+        store.append("user", "hello traces").unwrap();
+        store.append("assistant", "second line").unwrap();
+        let cfg = cfg_for(&base);
+        let mut out: Vec<u8> = Vec::new();
+        let mut err: Vec<u8> = Vec::new();
+        assert_eq!(export_traces_to(&cfg, &mut out, &mut err), ExitCode::SUCCESS);
+        let text = String::from_utf8(out).unwrap();
+        assert!(text.contains("hello traces"), "{text}");
+        assert!(text.contains("second line"), "{text}");
+        assert_eq!(text.lines().count(), 2, "{text}");
+        assert!(text.ends_with('\n'), "{text}");
+        assert!(err.is_empty());
+        // Failing out writer: FAILURE (checked writes).
+        let mut fw = FailWriter;
+        let mut err: Vec<u8> = Vec::new();
+        assert_eq!(
+            export_traces_to(&cfg, &mut fw, &mut err),
+            ExitCode::FAILURE
+        );
+        // Missing store: empty SUCCESS through the seam.
+        let empty_dir = base.join("empty");
+        std::fs::create_dir_all(&empty_dir).unwrap();
+        let cfg = cfg_for(&empty_dir);
+        let mut out: Vec<u8> = Vec::new();
+        let mut err: Vec<u8> = Vec::new();
+        assert_eq!(export_traces_to(&cfg, &mut out, &mut err), ExitCode::SUCCESS);
+        assert!(out.is_empty() && err.is_empty());
+        // Over-cap store (sparse, just past 64MiB with a
+        // further line after the over-cap segment: a final
+        // over-cap line ending the file is counted, not
+        // truncated): named refusal on err, nothing on out,
+        // FAILURE.
+        let sessions = base.join("big").join(".autobuild").join("sessions");
+        std::fs::create_dir_all(&sessions).unwrap();
+        {
+            let mut f = std::fs::File::create(sessions.join("session.jsonl")).unwrap();
+            use std::io::{Seek as _, SeekFrom};
+            f.seek(SeekFrom::Start(64 * 1024 * 1024 + 8)).unwrap();
+            f.write_all(b"\ny\n").unwrap();
+        }
+        let cfg = cfg_for(&base.join("big"));
+        let mut out: Vec<u8> = Vec::new();
+        let mut err: Vec<u8> = Vec::new();
+        assert_eq!(export_traces_to(&cfg, &mut out, &mut err), ExitCode::FAILURE);
+        assert!(out.is_empty());
+        let err_text = String::from_utf8_lossy(&err).into_owned();
+        assert!(err_text.contains("64MiB"), "{err_text}");
+        assert!(err_text.contains("nothing exported"), "{err_text}");
+        #[cfg(unix)]
+        {
+            // Blocked (FIFO) store: named refusal, empty out.
+            let dir = base.join("blocked");
+            let sessions = dir.join(".autobuild").join("sessions");
+            std::fs::create_dir_all(&sessions).unwrap();
+            let st = std::process::Command::new("mkfifo")
+                .arg(sessions.join("session.jsonl"))
+                .status()
+                .expect("mkfifo available");
+            assert!(st.success(), "mkfifo failed");
+            let cfg = cfg_for(&dir);
+            let mut out: Vec<u8> = Vec::new();
+            let mut err: Vec<u8> = Vec::new();
+            assert_eq!(
+                export_traces_to(&cfg, &mut out, &mut err),
+                ExitCode::FAILURE
+            );
+            assert!(out.is_empty());
+            let err_text = String::from_utf8_lossy(&err).into_owned();
+            assert!(err_text.contains("session store blocked"), "{err_text}");
+            assert!(err_text.contains("nothing exported"), "{err_text}");
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn cli_io_helpers_differential_fuzz() {
         // CLI IO helpers net (cycle 704): out_line/out_str
         // are the checked-write entry-point prints (false on
@@ -717,29 +819,36 @@ fn seed_notes_scaffold(workspace: &std::path::Path) {
 /// rather than partially exported. Missing store exports
 /// nothing and succeeds (empty trace).
 fn export_traces(cfg: &Config) -> ExitCode {
+    let mut out = std::io::stdout().lock();
+    let mut err = std::io::stderr().lock();
+    export_traces_to(cfg, &mut out, &mut err)
+}
+
+fn export_traces_to<W: std::io::Write>(
+    cfg: &Config,
+    out: &mut W,
+    err: &mut dyn std::io::Write,
+) -> ExitCode {
     let store = autobuild_lib::session_store::SessionStore::new(&cfg.workspace);
     let lines = match store.export_lines() {
         Ok(lines) => lines,
         Err("blocked") => {
-            let mut err = std::io::stderr().lock();
             out_line(
-                &mut err,
+                err,
                 "traces: session store blocked (symlinked, non-regular, or unreadable path); nothing exported",
             );
             return ExitCode::FAILURE;
         }
         Err(_) => {
-            let mut err = std::io::stderr().lock();
             out_line(
-                &mut err,
+                err,
                 "traces: session store exceeds the 64MiB export cap; nothing exported",
             );
             return ExitCode::FAILURE;
         }
     };
-    let mut out = std::io::stdout().lock();
     for line in &lines {
-        if !out_line(&mut out, line) {
+        if !out_line(out, line) {
             return ExitCode::FAILURE;
         }
     }
