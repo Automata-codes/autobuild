@@ -19002,6 +19002,40 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/786 projects.
+- Sweep verdict message exactness gains
+  pin tests (benchmarks test-only, no
+  production change): earlier sweep nets
+  assert substrings, leaving the exact
+  emitted forms unpinned - the oversize
+  entry byte count, the exactly-20
+  unreadable boundary (no overflow
+  suffix), the domain term double-report
+  (its text contains the short term, so
+  both hit lines fire in avoid-list
+  order), and skip-name matching being
+  exact-name case-sensitive (lowercase
+  notice and NOTICE.txt are scanned,
+  unlike the exact skip basenames).
+  Pinned: oversize entry carries the exact
+  byte count (cap+1 rendered) and an
+  oversize file containing a banned term
+  at offset zero still reports INCOMPLETE
+  never FAILED (oversize entries are
+  skipped before scanning); exactly 20
+  unreadable entries all listed with no
+  overflow suffix; domain-term file
+  produces both hit lines short-term first
+  and no unrelated term line; lowercase
+  notice and suffixed NOTICE.txt both scan
+  and hit. Bench suites: 340 tests OK
+  across six modules (was 336); mock
+  oracles OK then 0/2. Dogfood cycle 786
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/787 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

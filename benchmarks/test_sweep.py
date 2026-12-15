@@ -291,5 +291,94 @@ class SweepEndToEndTests(unittest.TestCase):
         self.assertIn("edge.bin", out)
 
 
+class SweepMessageExactnessPinTests(unittest.TestCase):
+    """Sweep message exactness pins (cycle 786 supplement):
+    earlier nets assert substrings; pinned exactly here:
+    the oversize entry carries the exact byte count and an
+    oversize file's banned term never becomes a hit (no
+    FAILED line), exactly 20 unreadable entries show no
+    overflow suffix, the domain term double-reports (its
+    text contains the short term too), and skip-file
+    matching is exact-name case-sensitive (lowercase
+    notice and NOTICE.txt are scanned)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sweep-exact-"))
+        self.root = self.tmp / "tree"
+        self.root.mkdir()
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_sweep(self):
+        proc = subprocess.run(
+            [sys.executable, str(SWEEP), str(self.root)],
+            capture_output=True, text=True, timeout=120,
+        )
+        return proc.returncode, proc.stdout + proc.stderr
+
+    def write(self, rel, data):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        if isinstance(data, bytes):
+            p.write_bytes(data)
+        else:
+            p.write_text(data, encoding="utf-8")
+        return p
+
+    def test_oversize_exact_count_and_no_hit(self):
+        cap = 32 * 1024 * 1024
+        p = self.root / "huge.bin"
+        with open(p, "wb") as fh:
+            fh.write(b"codex at offset zero")
+            fh.seek(cap)
+            fh.write(b"x")
+        self.assertEqual(p.stat().st_size, cap + 1)
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP INCOMPLETE", out)
+        self.assertNotIn("SWEEP FAILED", out)
+        self.assertIn(
+            f"huge.bin (too large to scan: {cap + 1} bytes)", out)
+
+    def test_exactly_twenty_unreadable_no_overflow_suffix(self):
+        for i in range(20):
+            proc = subprocess.run(["mkfifo", str(self.root / f"f{i:02d}")],
+                                  capture_output=True, timeout=30)
+            if proc.returncode != 0:
+                self.skipTest("mkfifo unavailable")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("f19", out)
+        self.assertNotIn("more)", out)
+
+    def test_domain_term_double_reports(self):
+        # The domain term contains the short term as a
+        # substring, so both hit lines fire (avoid-list
+        # order: short term first).
+        self.write("a.txt", "see chatgpt.com/codex/cli\n")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("a.txt: contains 'codex'", out)
+        self.assertIn("a.txt: contains 'chatgpt.com/codex'", out)
+        self.assertNotIn("contains 'openai'", out)
+        self.assertLess(out.index("contains 'codex'"),
+                        out.index("contains 'chatgpt.com/codex'"))
+
+    def test_skip_names_are_exact_and_case_sensitive(self):
+        self.write("notice", "codex in lowercase notice\n")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP FAILED", out)
+        (self.root / "notice").unlink()
+        self.write("NOTICE.txt", "codex in suffixed notice\n")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP FAILED", out)
+        self.assertIn("NOTICE.txt", out)
+
+
 if __name__ == "__main__":
     unittest.main()
