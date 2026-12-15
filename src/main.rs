@@ -24,6 +24,7 @@ USAGE
 FLAGS
   --yes                          approve writes/edits for this run
   --json                         one-shot: emit a single JSON result object on stdout
+  --session <name>               named transcript under .autobuild/sessions (<name>.jsonl)
   --allow-shell                  allow shell tool for this run (default off)
   --unattended                   pre-approve writes/edits (benchmarks/scripts)
   --model <name>                 override model for this run
@@ -103,19 +104,34 @@ fn main() -> ExitCode {
             mcp::serve(&cfg);
             ExitCode::SUCCESS
         }
-        Action::Traces => export_traces(&cfg),
+        Action::Traces => export_traces(&cfg, parsed.session.as_deref()),
         Action::Interactive => {
             if parsed.tui {
-                session::interactive_tui(&cfg);
+                session::interactive_tui_named(&cfg, parsed.session.as_deref());
             } else {
-                session::interactive(&cfg);
+                session::interactive_named(&cfg, parsed.session.as_deref());
             }
             ExitCode::SUCCESS
         }
         Action::Once(prompt) => {
             let mut out = std::io::stdout().lock();
             let mut err = std::io::stderr().lock();
-            once_core(&cfg, &prompt, parsed.approved, parsed.json, &mut out, &mut err)
+            let store = match session_store_for(&cfg, parsed.session.as_deref()) {
+                Ok(s) => s,
+                Err(e) => {
+                    out_line(&mut err, &format!("autobuild: {e}"));
+                    return ExitCode::from(2);
+                }
+            };
+            once_core_store(
+                &cfg,
+                &prompt,
+                parsed.approved,
+                parsed.json,
+                &store,
+                &mut out,
+                &mut err,
+            )
         }
     }
 }
@@ -372,7 +388,7 @@ mod tests {
         std::fs::create_dir_all(&dir).unwrap();
         let mut cfg = Config::default();
         cfg.workspace = dir.clone();
-        assert_eq!(export_traces(&cfg), ExitCode::SUCCESS);
+        assert_eq!(export_traces(&cfg, None), ExitCode::SUCCESS);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -391,7 +407,7 @@ mod tests {
         assert!(st.success(), "mkfifo failed");
         let mut cfg = Config::default();
         cfg.workspace = dir.clone();
-        assert_eq!(export_traces(&cfg), ExitCode::FAILURE);
+        assert_eq!(export_traces(&cfg, None), ExitCode::FAILURE);
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -473,6 +489,30 @@ mod tests {
             ExitCode::SUCCESS
         );
         assert_eq!(store3.load_recent(10).len(), 4);
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn once_named_session_appends_to_its_own_store() {
+        let base = std::env::temp_dir().join(format!("ab-oncenamed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = base.clone();
+        cfg.provider = "mock".to_string();
+        let work = autobuild_lib::session_store::SessionStore::named(&base, "work").unwrap();
+        work.append("user", "earlier work prompt").unwrap();
+        work.append("assistant", "earlier work reply").unwrap();
+        let default = autobuild_lib::session_store::SessionStore::new(&base);
+        let mut out: Vec<u8> = Vec::new();
+        let mut err: Vec<u8> = Vec::new();
+        let code = once_core_store(&cfg, "follow up named", false, false, &work, &mut out, &mut err);
+        assert_eq!(code, ExitCode::SUCCESS, "err: {}", String::from_utf8_lossy(&err));
+        assert_eq!(work.load().len(), 4, "named turn must append to named store");
+        assert!(!default.path.exists(), "default store must stay untouched");
+        let entries = work.load();
+        assert_eq!(entries[2], ("user".to_string(), "follow up named".to_string()));
+        assert_eq!(entries[3].0, "assistant");
         let _ = std::fs::remove_dir_all(&base);
     }
 
@@ -946,8 +986,8 @@ mod tests {
         // tools' flags like cargo's). Short aliases (-h/-V/-y)
         // are deliberately abbreviated in help; the guard
         // covers the documented long forms.
-        const LONG_FLAGS: [&str; 17] = [
-            "--help", "--version", "--yes", "--allow-shell", "--unattended", "--tui", "--json",
+        const LONG_FLAGS: [&str; 18] = [
+            "--help", "--version", "--yes", "--allow-shell", "--unattended", "--tui", "--json", "--session",
             "--model", "--provider", "--max-turns", "--endpoint", "--verify", "--lessons",
             "--verify-commands", "--deny-tools", "--allow-tools", "--allow-shell-prefixes",
         ];
@@ -1093,6 +1133,17 @@ fn once_to(
     once_core(cfg, prompt, approved, false, out, err)
 }
 
+fn session_store_for(
+    cfg: &Config,
+    name: Option<&str>,
+) -> Result<autobuild_lib::session_store::SessionStore, String> {
+    match name {
+        Some(n) => autobuild_lib::session_store::SessionStore::named(&cfg.workspace, n),
+        None => Ok(autobuild_lib::session_store::SessionStore::new(&cfg.workspace)),
+    }
+}
+
+#[cfg(test)]
 fn once_core(
     cfg: &Config,
     prompt: &str,
@@ -1101,13 +1152,26 @@ fn once_core(
     out: &mut dyn std::io::Write,
     err: &mut dyn std::io::Write,
 ) -> ExitCode {
+    let store = autobuild_lib::session_store::SessionStore::new(&cfg.workspace);
+    once_core_store(cfg, prompt, approved, json, &store, out, err)
+}
+
+fn once_core_store(
+    cfg: &Config,
+    prompt: &str,
+    approved: bool,
+    json: bool,
+    store: &autobuild_lib::session_store::SessionStore,
+    out: &mut dyn std::io::Write,
+    err: &mut dyn std::io::Write,
+) -> ExitCode {
     let mut agent = Agent::new(cfg);
     // Resume continuity only where a session store already
-    // exists (prior interactive use); fresh one-shot and
-    // benchmark workspaces stay pristine, and only a resumed
-    // workspace gets this turn appended back to its store.
-    let store = autobuild_lib::session_store::SessionStore::new(&cfg.workspace);
-    let seeded = session::seed_from_store(&mut agent, &store);
+    // exists (prior interactive use or --session naming one);
+    // fresh one-shot and benchmark workspaces stay pristine,
+    // and only a resumed workspace gets this turn appended
+    // back to its store.
+    let seeded = session::seed_from_store(&mut agent, store);
     let result = agent.run(prompt, approved);
     if seeded > 0 {
         let _ = store.append("user", prompt);
@@ -1226,18 +1290,34 @@ fn init_action_to(
     }
 }
 
-fn export_traces(cfg: &Config) -> ExitCode {
+fn export_traces(cfg: &Config, session: Option<&str>) -> ExitCode {
     let mut out = std::io::stdout().lock();
     let mut err = std::io::stderr().lock();
-    export_traces_to(cfg, &mut out, &mut err)
+    let store = match session_store_for(cfg, session) {
+        Ok(s) => s,
+        Err(e) => {
+            out_line(&mut err, &format!("traces: {e}"));
+            return ExitCode::from(2);
+        }
+    };
+    export_traces_to_store(&store, &mut out, &mut err)
 }
 
+#[cfg(test)]
 fn export_traces_to<W: std::io::Write>(
     cfg: &Config,
     out: &mut W,
     err: &mut dyn std::io::Write,
 ) -> ExitCode {
     let store = autobuild_lib::session_store::SessionStore::new(&cfg.workspace);
+    export_traces_to_store(&store, out, err)
+}
+
+fn export_traces_to_store<W: std::io::Write>(
+    store: &autobuild_lib::session_store::SessionStore,
+    out: &mut W,
+    err: &mut dyn std::io::Write,
+) -> ExitCode {
     let lines = match store.export_lines() {
         Ok(lines) => lines,
         Err("blocked") => {

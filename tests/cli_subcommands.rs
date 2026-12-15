@@ -342,6 +342,65 @@ fn once_process_surface_fresh_and_seeded() {
 }
 
 #[test]
+fn named_session_process_surface() {
+    // Named transcripts: --session selects sessions/<name>.jsonl
+    // for one-shot, interactive, and traces; fresh named runs stay
+    // pristine; switching in the REPL persists to the named store;
+    // unsafe names are rejected at parse time (exit 2).
+    let dir = temp_workspace("sessionnamed");
+    let (code, stdout, stderr) =
+        run_bin(&["--provider", "mock", "--session", "work", "say fresh named"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("say fresh named"), "{stdout}");
+    let sessions = dir.join(".autobuild").join("sessions");
+    assert!(!sessions.join("work.jsonl").exists(), "fresh named one-shot must stay pristine");
+
+    std::fs::create_dir_all(&sessions).unwrap();
+    std::fs::write(
+        sessions.join("work.jsonl"),
+        "{\"role\":\"user\",\"content\":\"earlier work\"}\n{\"role\":\"assistant\",\"content\":\"earlier reply\"}\n",
+    )
+    .unwrap();
+    let (code, stdout, stderr) =
+        run_bin(&["--provider", "mock", "--session", "work", "follow up named"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("follow up named"), "{stdout}");
+    let work = std::fs::read_to_string(sessions.join("work.jsonl")).unwrap();
+    assert_eq!(work.lines().count(), 4, "{work}");
+    assert!(work.contains("follow up named"), "{work}");
+    assert!(!sessions.join("session.jsonl").exists(), "default store must stay untouched");
+
+    let (code, stdout, stderr) = run_bin(&["traces", "--session", "work"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(stdout.lines().count(), 4, "{stdout}");
+    assert!(stdout.contains("follow up named"), "{stdout}");
+    let (code, stdout, _stderr) = run_bin(&["traces"], &dir);
+    assert_eq!(code, 0);
+    assert!(stdout.is_empty(), "default traces must be empty: {stdout}");
+
+    let (code, stdout, stderr) = run_bin_stdin(
+        &["--provider", "mock", "--session", "work"],
+        &dir,
+        b"/sessions\n/traces\n/exit\n",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("session 'work': 4 entr(ies) on disk"), "{stdout}");
+    assert!(stdout.contains("* work (4 entr(ies))"), "{stdout}");
+    assert!(stdout.contains("follow up named"), "{stdout}");
+
+    for bad in ["../x", ".hidden", "a/b", "with space"] {
+        let (code, _stdout, stderr) =
+            run_bin(&["--provider", "mock", "--session", bad, "hi"], &dir);
+        assert_eq!(code, 2, "{bad}: stderr: {stderr}");
+        assert!(stderr.contains("invalid session name"), "{bad}: {stderr}");
+    }
+    let (code, _stdout, stderr) = run_bin(&["doctor", "--session", "work"], &dir);
+    assert_eq!(code, 2, "stderr: {stderr}");
+    assert!(stderr.contains("--session only applies"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn once_json_process_surface() {
     // Headless contract at the process level: --json emits one
     // JSON object on stdout (never the text renderer), exits

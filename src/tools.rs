@@ -3904,6 +3904,7 @@ pub fn web_url_allowed(url: &str) -> Result<(), ToolError> {
 /// Naive HTML-to-text reduction for fetched pages: drop tags,
 /// decode the few entities that matter, collapse blank lines.
 /// Deliberately NOT a parser - readability aid only.
+#[cfg(feature = "http")]
 fn html_to_text(body: &str) -> String {
     let mut out = String::with_capacity(body.len());
     let mut chars = body.chars().peekable();

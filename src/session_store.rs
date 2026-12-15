@@ -5,10 +5,43 @@
 use crate::mcp::json_escape;
 use std::collections::VecDeque;
 use std::io::{BufRead, Write};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+/// Named-session support: the legacy implicit transcript stays
+/// `sessions/session.jsonl`; `--session <name>` selects
+/// `sessions/<name>.jsonl`. Names are validated to a safe
+/// filename alphabet so they can never escape the sessions
+/// directory or collide with dotfiles.
+pub const MAX_SESSION_NAME_CHARS: usize = 64;
+
+pub fn validate_session_name(name: &str) -> Result<(), String> {
+    if name.is_empty() {
+        return Err("session name must not be empty".into());
+    }
+    if name.chars().count() > MAX_SESSION_NAME_CHARS {
+        return Err(format!(
+            "session name must be at most {MAX_SESSION_NAME_CHARS} characters"
+        ));
+    }
+    let first_ok = name
+        .chars()
+        .next()
+        .map(|c| c.is_ascii_alphanumeric())
+        .unwrap_or(false);
+    let rest_ok = name
+        .chars()
+        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-'));
+    if !first_ok || !rest_ok {
+        return Err(format!(
+            "invalid session name '{name}': must start with an ASCII letter or digit and contain only letters, digits, '.', '_' or '-'"
+        ));
+    }
+    Ok(())
+}
 
 pub struct SessionStore {
     pub path: PathBuf,
+    pub name: String,
 }
 
 fn is_symlink_path(path: &std::path::Path) -> bool {
@@ -110,7 +143,77 @@ impl SessionStore {
                 .join(".autobuild")
                 .join("sessions")
                 .join("session.jsonl"),
+            name: "session".to_string(),
         }
+    }
+
+    /// Open a named session transcript (`--session <name>`).
+    /// The name "session" maps to the legacy default file so
+    /// explicit and implicit default sessions share one store.
+    pub fn named(workspace: &Path, name: &str) -> Result<Self, String> {
+        validate_session_name(name)?;
+        let file = if name == "session" {
+            "session.jsonl".to_string()
+        } else {
+            format!("{name}.jsonl")
+        };
+        Ok(Self {
+            path: workspace
+                .join(".autobuild")
+                .join("sessions")
+                .join(file),
+            name: name.to_string(),
+        })
+    }
+
+    /// List saved session transcripts (regular, non-symlinked
+    /// `*.jsonl` files with valid names), sorted by name with
+    /// their entry counts. `Err("blocked")` reports a symlinked,
+    /// non-directory, or unreadable store without pretending it
+    /// is empty.
+    pub fn list(workspace: &Path) -> Result<Vec<(String, usize)>, &'static str> {
+        let base = workspace.join(".autobuild");
+        let dir = base.join("sessions");
+        if is_symlink_path(&base) || is_symlink_path(&dir) {
+            return Err("blocked");
+        }
+        for component in [&base, &dir] {
+            if let Ok(meta) = component.symlink_metadata() {
+                if !meta.file_type().is_dir() {
+                    return Err("blocked");
+                }
+            }
+        }
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(e) => e,
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(_) => return Err("blocked"),
+        };
+        let mut out: Vec<(String, usize)> = Vec::new();
+        for entry in entries.flatten() {
+            let path = entry.path();
+            let Ok(meta) = path.symlink_metadata() else {
+                continue;
+            };
+            if !meta.file_type().is_file() {
+                continue;
+            }
+            let Some(fname) = path.file_name().and_then(|n| n.to_str()) else {
+                continue;
+            };
+            let Some(stem) = fname.strip_suffix(".jsonl") else {
+                continue;
+            };
+            if validate_session_name(stem).is_err() {
+                continue;
+            }
+            let Ok(store) = SessionStore::named(workspace, stem) else {
+                continue;
+            };
+            out.push((stem.to_string(), store.count()));
+        }
+        out.sort_by(|a, b| a.0.cmp(&b.0));
+        Ok(out)
     }
 
     pub fn append(&self, role: &str, content: &str) -> std::io::Result<()> {
@@ -2042,4 +2145,47 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         let _ = store.clear();
     }
+    #[test]
+    fn named_sessions_validate_and_isolate() {
+        assert!(validate_session_name("session").is_ok());
+        assert!(validate_session_name("work-2026.01_a").is_ok());
+        for bad in ["", ".", "..", "../x", "a/b", ".hidden", "-lead", "_lead", "with space", "a\\b", "é"] {
+            assert!(validate_session_name(bad).is_err(), "accepted {bad:?}");
+        }
+        let long = "a".repeat(MAX_SESSION_NAME_CHARS + 1);
+        assert!(validate_session_name(&long).is_err());
+        assert!(validate_session_name(&"a".repeat(MAX_SESSION_NAME_CHARS)).is_ok());
+        let dir = std::env::temp_dir().join(format!("ab-namedsess-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let default = SessionStore::new(&dir);
+        assert_eq!(default.name, "session");
+        let explicit = SessionStore::named(&dir, "session").unwrap();
+        assert_eq!(explicit.path, default.path);
+        let work = SessionStore::named(&dir, "work").unwrap();
+        assert_eq!(work.path, dir.join(".autobuild/sessions/work.jsonl"));
+        work.append("user", "work prompt").unwrap();
+        work.append("assistant", "work reply").unwrap();
+        default.append("user", "default prompt").unwrap();
+        assert_eq!(work.load().len(), 2);
+        assert_eq!(default.load().len(), 1);
+        let listed = SessionStore::list(&dir).unwrap();
+        assert_eq!(listed, vec![("session".to_string(), 1), ("work".to_string(), 2)]);
+        // Junk, symlinks and non-regular files are not sessions.
+        let sdir = dir.join(".autobuild/sessions");
+        std::fs::write(sdir.join("notjsonl.txt"), "x").unwrap();
+        std::fs::write(sdir.join("bad name.jsonl"), "x").unwrap();
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(
+                dir.join("secret"),
+                sdir.join("link.jsonl"),
+            )
+            .unwrap();
+        }
+        std::fs::create_dir_all(sdir.join("adir.jsonl")).unwrap();
+        let listed = SessionStore::list(&dir).unwrap();
+        assert_eq!(listed, vec![("session".to_string(), 1), ("work".to_string(), 2)]);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
 }

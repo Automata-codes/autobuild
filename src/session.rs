@@ -202,21 +202,36 @@ pub fn read_repl_line(
 }
 
 pub fn interactive(cfg: &Config) {
-    run_session(cfg, false);
+    interactive_named(cfg, None);
+}
+
+pub fn interactive_named(cfg: &Config, session: Option<&str>) {
+    run_session(cfg, false, session);
 }
 
 pub fn interactive_tui(cfg: &Config) {
-    run_session(cfg, true);
+    interactive_tui_named(cfg, None);
 }
 
-fn run_session(cfg: &Config, tui_mode: bool) {
+pub fn interactive_tui_named(cfg: &Config, session: Option<&str>) {
+    run_session(cfg, true, session);
+}
+
+fn run_session(cfg: &Config, tui_mode: bool, session: Option<&str>) {
     use std::io::IsTerminal as _;
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
     let mut out = std::io::stdout().lock();
     // Live approval prompts only on a real terminal: piped
     // stdin must never have its lines eaten as answers.
-    run_session_io_inner(&mut input, &mut out, cfg, tui_mode, stdin.is_terminal());
+    run_session_io_inner(
+        &mut input,
+        &mut out,
+        cfg,
+        tui_mode,
+        stdin.is_terminal(),
+        session,
+    );
 }
 
 /// Parse one live-approval answer line: y/yes/empty = once,
@@ -236,8 +251,9 @@ fn parse_approval_answer(line: &str) -> crate::agent::ApprovalAnswer {
 /// (already lowercased) first token, for "Did you mean …?"
 /// recovery on typos. Bounded: tokens over 32 chars never
 /// suggest (a pasted blob starting with '/' must stay cheap).
-const SLASH_COMMANDS: [&str; 12] = [
-    "/help", "/model", "/tools", "/doctor", "/traces", "/undo", "/usage", "/theme", "/clear", "/exit", "/quit", "/q",
+const SLASH_COMMANDS: [&str; 14] = [
+    "/help", "/model", "/tools", "/doctor", "/traces", "/undo", "/usage", "/theme", "/clear",
+    "/sessions", "/session", "/exit", "/quit", "/q",
 ];
 
 fn edit_distance(a: &str, b: &str) -> usize {
@@ -329,13 +345,14 @@ fn tools_syntax_line() -> String {
         .join(" · ")
 }
 
+#[cfg(test)]
 fn run_session_io<R: std::io::BufRead, W: Write>(
     input_reader: &mut R,
     out: &mut W,
     cfg: &Config,
     tui_mode: bool,
 ) {
-    run_session_io_inner(input_reader, out, cfg, tui_mode, false);
+    run_session_io_inner(input_reader, out, cfg, tui_mode, false, None);
 }
 
 fn run_session_io_inner<R: std::io::BufRead, W: Write>(
@@ -344,25 +361,41 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
     cfg: &Config,
     tui_mode: bool,
     live_approval: bool,
+    session_name: Option<&str>,
 ) {
     if write!(out, "{}", theme::splash()).is_err() {
         return;
     }
-    let store = SessionStore::new(&cfg.workspace);
+    let mut store = match session_name {
+        Some(name) => match SessionStore::named(&cfg.workspace, name) {
+            Ok(s) => s,
+            Err(e) => {
+                let _ = writeln!(out, "  session: {e}");
+                return;
+            }
+        },
+        None => SessionStore::new(&cfg.workspace),
+    };
     if cfg.workspace.join(".autobuild").exists() {
         // Blocked stores (symlinked/non-regular/unreadable
         // session path) count as 0 - say blocked, not empty
-        // (honest splash).
+        // (honest splash). Named sessions name themselves so
+        // the operator sees which transcript is active.
+        let prefix = if store.name == "session" {
+            "session store".to_string()
+        } else {
+            format!("session '{}'", store.name)
+        };
         let label = if store.blocked() {
-            "session store: blocked (symlinked, non-regular, or unreadable path); resume disabled".to_string()
+            format!("{prefix}: blocked (symlinked, non-regular, or unreadable path); resume disabled")
         } else {
             // Capped count: a huge transcript must not tax every
             // startup with a full scan just for the splash line.
             let (n, capped) = store.count_capped(16 * 1024 * 1024);
             if capped {
-                format!("session store: {n}+ entr(ies) on disk (first 16MiB counted)")
+                format!("{prefix}: {n}+ entr(ies) on disk (first 16MiB counted)")
             } else {
-                format!("session store: {n} entr(ies) on disk")
+                format!("{prefix}: {n} entr(ies) on disk")
             }
         };
         if writeln!(out, "  {}", theme::paint(theme::TEXT_FAINT, &label)).is_err() {
@@ -499,6 +532,96 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                 };
                 if writeln!(out, "{}", strip_terminal_controls(&msg)).is_err() {
                     return;
+                }
+            }
+            "/sessions" => {
+                match SessionStore::list(&cfg.workspace) {
+                    Err(_) => {
+                        if writeln!(
+                            out,
+                            "  sessions: blocked (symlinked, non-regular, or unreadable session store)"
+                        )
+                        .is_err()
+                        {
+                            return;
+                        }
+                    }
+                    Ok(list) if list.is_empty() => {
+                        if writeln!(
+                            out,
+                            "  sessions: none saved (current: {})",
+                            strip_terminal_controls(&store.name)
+                        )
+                        .is_err()
+                        {
+                            return;
+                        }
+                    }
+                    Ok(list) => {
+                        if writeln!(
+                            out,
+                            "  sessions (current: {}):",
+                            strip_terminal_controls(&store.name)
+                        )
+                        .is_err()
+                        {
+                            return;
+                        }
+                        for (name, n) in list {
+                            let marker = if name == store.name { "*" } else { " " };
+                            if writeln!(
+                                out,
+                                "    {} {} ({} entr(ies))",
+                                marker,
+                                strip_terminal_controls(&name),
+                                n
+                            )
+                            .is_err()
+                            {
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+            "/session" => {
+                if writeln!(out, "  session: usage: /session <name>").is_err() {
+                    return;
+                }
+            }
+            _ if command_key.starts_with("/session ") => {
+                let parts: Vec<&str> = input.split_whitespace().collect();
+                if parts.len() != 2 {
+                    if writeln!(out, "  session: usage: /session <name>").is_err() {
+                        return;
+                    }
+                    continue;
+                }
+                match SessionStore::named(&cfg.workspace, parts[1]) {
+                    Err(e) => {
+                        if writeln!(out, "  session: {}", strip_terminal_controls(&e)).is_err() {
+                            return;
+                        }
+                    }
+                    Ok(new_store) => {
+                        store = new_store;
+                        agent.clear();
+                        let resumed = seed_from_store(&mut agent, &store);
+                        let msg = if resumed > 0 {
+                            format!(
+                                "Switched to session '{}' (resumed {resumed} previous turn(s) from disk).",
+                                strip_terminal_controls(&store.name)
+                            )
+                        } else {
+                            format!(
+                                "Switched to session '{}' (empty).",
+                                strip_terminal_controls(&store.name)
+                            )
+                        };
+                        if writeln!(out, "  {msg}").is_err() {
+                            return;
+                        }
+                    }
                 }
             }
             "/theme" => {
@@ -4817,6 +4940,57 @@ mod tests {
     }
 
     #[test]
+    fn repl_named_sessions_switch_list_and_persist() {
+        let base = std::env::temp_dir().join(format!("ab-replnamed-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        let sdir = base.join(".autobuild").join("sessions");
+        std::fs::create_dir_all(&sdir).unwrap();
+        std::fs::write(
+            sdir.join("work.jsonl"),
+            "{\"role\":\"user\",\"content\":\"work q1\"}\n{\"role\":\"assistant\",\"content\":\"work a1\"}\n",
+        )
+        .unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = base.clone();
+        cfg.provider = "mock".to_string();
+        let mut cursor = std::io::Cursor::new(
+            b"/sessions\n/session work\nhello named\n/sessions\n/session\n/session bad/name\n/session a b\n/exit\n".to_vec(),
+        );
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io_inner(&mut cursor, &mut out, &cfg, false, false, None);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("sessions (current: session):") || text.contains("work (2 entr(ies))"), "{text}");
+        assert!(text.contains("work (2 entr(ies))"), "{text}");
+        assert!(
+            text.contains("Switched to session 'work' (resumed 1 previous turn(s) from disk)."),
+            "{text}"
+        );
+        assert!(text.contains("* work (4 entr(ies))"), "{text}");
+        assert!(text.contains("session: usage: /session <name>"), "{text}");
+        assert!(text.contains("invalid session name 'bad/name'"), "{text}");
+        assert!(text.contains("hello named"), "{text}");
+        assert!(!sdir.join("session.jsonl").exists(), "default store must not be created");
+        assert_eq!(
+            std::fs::read_to_string(sdir.join("work.jsonl")).unwrap().lines().count(),
+            4
+        );
+        // Starting directly on a named session resumes and exports it.
+        let mut cursor = std::io::Cursor::new(b"/traces\n/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io_inner(&mut cursor, &mut out, &cfg, false, false, Some("work"));
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("session 'work': 4 entr(ies) on disk"), "{text}");
+        assert!(text.contains("resumed 2 previous turn(s) from disk"), "{text}");
+        assert!(text.contains("hello named"), "{text}");
+        // Invalid names are refused by the API path too, never panic.
+        let mut cursor = std::io::Cursor::new(b"".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io_inner(&mut cursor, &mut out, &cfg, false, false, Some("../escape"));
+        assert!(String::from_utf8_lossy(&out).contains("invalid session name"));
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn turn_result_json_escapes_and_carries_status() {
         let result = crate::agent::TurnResult {
             plan: vec!["step \"one\"".to_string(), "line\ntwo".to_string()],
@@ -4871,6 +5045,8 @@ pub fn help_text() -> &'static str {
      /tools   show agent tool syntax\n  \
      /doctor  workspace + config health\n  \
      /traces  export session transcript as JSONL\n  \
+     /sessions  list saved session transcripts\n  \
+     /session <name>  switch to a named session transcript\n  \
      /undo    restore files changed by the last turn (/undo N for N turns)\n  \
      /usage   session token/cost totals\n  \
      /theme   show Automata brand palette\n  \

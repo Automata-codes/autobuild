@@ -21,6 +21,7 @@ pub struct ParsedArgs {
     pub unattended: bool,
     pub tui: bool,
     pub json: bool,
+    pub session: Option<String>,
     pub model: Option<String>,
     pub provider: Option<String>,
     pub endpoint: Option<String>,
@@ -42,6 +43,7 @@ impl Default for ParsedArgs {
             unattended: false,
             tui: false,
             json: false,
+            session: None,
             model: None,
             provider: None,
             endpoint: None,
@@ -83,6 +85,14 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             "--unattended" => out.unattended = true,
             "--tui" => out.tui = true,
             "--json" => out.json = true,
+            "--session" => {
+                i += 1;
+                let v = args.get(i).cloned().ok_or("--session needs a value")?;
+                if v.trim().is_empty() || v.starts_with("--") {
+                    return Err("--session needs a value".into());
+                }
+                out.session = Some(v);
+            }
             "--model" => {
                 i += 1;
                 let v = args.get(i).cloned().ok_or("--model needs a value")?;
@@ -185,6 +195,13 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
                 }
                 out.endpoint = Some(val.into())
             }
+            x if x.starts_with("--session=") => {
+                let val = &x["--session=".len()..];
+                if val.trim().is_empty() || val.starts_with("--") {
+                    return Err("--session needs a value".into());
+                }
+                out.session = Some(val.into())
+            }
             x if x.starts_with("--verify=") => {
                 let val = &x["--verify=".len()..];
                 if val.trim().is_empty() || val.starts_with("--") {
@@ -285,6 +302,18 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             "--json only applies to one-shot runs (drop it for interactive sessions and subcommands)"
                 .into(),
         );
+    }
+    if let Some(name) = &out.session {
+        if matches!(
+            out.action,
+            Action::Doctor | Action::Init | Action::McpServe | Action::Help | Action::Version
+        ) {
+            return Err(
+                "--session only applies to interactive, one-shot, and traces runs (drop it here)"
+                    .into(),
+            );
+        }
+        crate::session_store::validate_session_name(name)?;
     }
     // --yes approves writes/edits for run actions only; on
     // subcommands it was silently dropped (mcp-serve gates on
@@ -429,6 +458,11 @@ mod tests {
                     out.tui = true;
                 } else if a == "--json" {
                     out.json = true;
+                } else if a == "--session" {
+                    i += 1;
+                    let v = args.get(i).cloned().ok_or("--session needs a value")?;
+                    let v = need_value("--session", &v)?;
+                    out.session = Some(v);
                 } else if a == "--model" || a == "--provider" || a == "--endpoint"
                     || a == "--verify" || a == "--verify-commands" || a == "--lessons" || a == "--deny-tools"
                     || a == "--allow-tools" || a == "--allow-shell-prefixes"
@@ -504,6 +538,9 @@ mod tests {
                     } else {
                         out.lessons_file = Some(v);
                     }
+                } else if let Some(val) = a.strip_prefix("--session=") {
+                    let v = need_value("--session", val)?;
+                    out.session = Some(v);
                 } else if let Some(v) = a.strip_prefix("--max-turns=") {
                     out.max_turns = Some(
                         v.parse::<usize>()
@@ -549,6 +586,12 @@ mod tests {
             }
             if out.json && !matches!(out.action, Action::Once(_)) {
                 return Err("--json only applies to one-shot runs (drop it for interactive sessions and subcommands)".into());
+            }
+            if let Some(name) = &out.session {
+                if matches!(out.action, Action::Doctor | Action::Init | Action::McpServe | Action::Help | Action::Version) {
+                    return Err("--session only applies to interactive, one-shot, and traces runs (drop it here)".into());
+                }
+                crate::session_store::validate_session_name(name)?;
             }
             if out.approved
                 && matches!(out.action, Action::Doctor | Action::Init | Action::McpServe | Action::Traces | Action::Help | Action::Version)
@@ -614,7 +657,8 @@ mod tests {
         };
         let pool = [
             "--help", "-h", "--version", "-V", "--yes", "-y", "--allow-shell",
-            "--unattended", "--tui", "--json", "--model", "--provider", "--endpoint",
+            "--unattended", "--tui", "--json", "--session", "--session=work", "--session=", "--session=../x",
+            "--session=bad name", "--model", "--provider", "--endpoint",
             "--verify", "--lessons", "--max-turns", "--model=m1", "--model=",
             "--model=--x", "--provider=mock", "--max-turns=5", "--max-turns=abc",
             "--max-turns=", "--endpoint=http://e", "--verify=make test", "--verify-commands=cargo test | make check", "--verify-commands",
@@ -777,6 +821,44 @@ mod tests {
         let a = parse_args(&v(&["--", "--json"])).unwrap();
         assert!(!a.json);
         assert_eq!(a.action, Action::Once("--json".into()));
+    }
+
+    #[test]
+    fn session_flag_parses_names_and_rejects_traversal() {
+        let a = parse_args(&v(&["--session", "work-1", "fix", "bug"])).unwrap();
+        assert_eq!(a.action, Action::Once("fix bug".into()));
+        assert_eq!(a.session.as_deref(), Some("work-1"));
+        let a = parse_args(&v(&["--session=work.2"])).unwrap();
+        assert_eq!(a.action, Action::Interactive);
+        assert_eq!(a.session.as_deref(), Some("work.2"));
+        let a = parse_args(&v(&["--session", "work", "traces"])).unwrap();
+        assert_eq!(a.action, Action::Traces);
+        assert_eq!(a.session.as_deref(), Some("work"));
+        // Name validation: traversal and unsafe names are refused.
+        for bad in ["../x", ".hidden", "a/b", "with space", "-lead", "bad!"] {
+            assert!(
+                parse_args(&v(&["--session", bad, "hi"])).is_err(),
+                "accepted {bad:?}"
+            );
+        }
+        // Missing / empty values.
+        assert!(parse_args(&v(&["--session"])).is_err());
+        assert!(parse_args(&v(&["--session=", "hi"])).is_err());
+        assert!(parse_args(&v(&["--session", "--help"])).is_err());
+        // Applicability: run actions + traces only.
+        for args in [
+            vec!["--session", "work", "doctor"],
+            vec!["doctor", "--session", "work"],
+            vec!["init", "--session", "work"],
+            vec!["mcp-serve", "--session", "work"],
+        ] {
+            let err = parse_args(&v(&args)).unwrap_err();
+            assert!(err.contains("--session only applies"), "{args:?}: {err}");
+        }
+        // After -- it is literal prompt text.
+        let a = parse_args(&v(&["--", "--session", "work"])).unwrap();
+        assert_eq!(a.session, None);
+        assert_eq!(a.action, Action::Once("--session work".into()));
     }
 
     #[test]
