@@ -5391,6 +5391,32 @@ pub fn run_shell_in(
     run_shell_status_in(workspace, cwd_rel, command, allow_shell, timeout_secs).map(|(s, _)| s)
 }
 
+/// `run_shell_in` with cooperative cancellation: when
+/// `token` fires, the process group is killed promptly
+/// (checked on the same 25ms poll as the timeout).
+pub fn run_shell_in_cancellable(
+    workspace: &Path,
+    cwd_rel: &str,
+    command: &str,
+    allow_shell: bool,
+    timeout_secs: u64,
+    token: Option<&crate::provider::CancelToken>,
+) -> Result<String, ToolError> {
+    run_shell_status_in_cancellable(workspace, cwd_rel, command, allow_shell, timeout_secs, token)
+        .map(|(s, _)| s)
+}
+
+/// `run_shell_status` with cooperative cancellation.
+pub fn run_shell_status_cancellable(
+    workspace: &Path,
+    command: &str,
+    allow_shell: bool,
+    timeout_secs: u64,
+    token: Option<&crate::provider::CancelToken>,
+) -> Result<(String, Option<i32>), ToolError> {
+    run_shell_status_in_cancellable(workspace, "", command, allow_shell, timeout_secs, token)
+}
+
 /// Resolve a shell cwd inside the workspace jail: empty/"." is
 /// the root; anything else must resolve inside and be an existing
 /// directory. Refusals name the cwd argument so the model can
@@ -5435,6 +5461,18 @@ pub fn run_shell_status_in(
     command: &str,
     allow_shell: bool,
     timeout_secs: u64,
+) -> Result<(String, Option<i32>), ToolError> {
+    run_shell_status_in_cancellable(workspace, cwd_rel, command, allow_shell, timeout_secs, None)
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn run_shell_status_in_cancellable(
+    workspace: &Path,
+    cwd_rel: &str,
+    command: &str,
+    allow_shell: bool,
+    timeout_secs: u64,
+    token: Option<&crate::provider::CancelToken>,
 ) -> Result<(String, Option<i32>), ToolError> {
     use std::time::{Duration, Instant};
     if !allow_shell {
@@ -5482,6 +5520,7 @@ pub fn run_shell_status_in(
     let mut code: Option<i32> = None;
     let mut timed_out = false;
     let mut capped = false;
+    let mut cancelled = false;
     const CAPTURE_CAP: u64 = 32 * 1024 * 1024;
     let kill_group = |child: &std::process::Child| {
         #[cfg(unix)]
@@ -5501,6 +5540,13 @@ pub fn run_shell_status_in(
                 break;
             }
             None => {
+                if token.map(|t| t.is_cancelled()).unwrap_or(false) {
+                    cancelled = true;
+                    kill_group(&child);
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    break;
+                }
                 let over_cap = [&out_path, &err_path].iter().any(|p| {
                     std::fs::metadata(p).map(|m| m.len() > CAPTURE_CAP).unwrap_or(false)
                 });
@@ -5545,7 +5591,9 @@ pub fn run_shell_status_in(
         s.push_str("[stderr]\n");
         s.push_str(&err);
     }
-    if capped {
+    if cancelled {
+        s.push_str("\n[cancelled by user; process killed]\n");
+    } else if capped {
         s.push_str("\n[capture exceeded 32MiB cap; process killed]\n");
     } else if timed_out {
         s.push_str(&format!("\n[timed out after {timeout_secs}s; process killed]\n"));
@@ -11786,4 +11834,24 @@ mod tests {
         assert!(err.contains("(+146 chars)"), "similar-line clip unquantified:\n{err}");
         let _ = std::fs::remove_dir_all(&dir);
     }
+    #[cfg(unix)]
+    #[test]
+    fn shell_cancellation_kills_long_command() {
+        let dir = std::env::temp_dir().join(format!("ab-shellcancel-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let tok = crate::provider::CancelToken::new();
+        let tok2 = tok.clone();
+        let handle = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(150));
+            tok2.cancel();
+        });
+        let started = std::time::Instant::now();
+        let (out, code) = run_shell_status_cancellable(&dir, "sleep 5", true, 30, Some(&tok)).unwrap();
+        let _ = handle.join();
+        assert!(started.elapsed() < std::time::Duration::from_secs(3), "cancel must kill promptly: {:?}", started.elapsed());
+        assert!(out.contains("cancelled"), "output names cancellation: {out}");
+        assert_eq!(code, None);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
 }

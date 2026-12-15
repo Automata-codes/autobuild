@@ -144,6 +144,47 @@ impl Message {
     }
 }
 
+/// Cooperative cancellation flag shared across threads:
+/// clone it into the agent loop, the HTTP stream reader,
+/// and shell waits. Setting it asks every blocking step to
+/// stop at its next checkpoint; transports that cannot be
+/// interrupted mid-read (plain `chat`) still honor it
+/// before/after the call.
+#[derive(Debug, Clone)]
+pub struct CancelToken {
+    flag: std::sync::Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl CancelToken {
+    pub fn new() -> Self {
+        Self { flag: std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)) }
+    }
+    /// Wrap an externally-owned flag (e.g. a signal handler's
+    /// static) so the same atomic drives cancellation.
+    pub fn from_flag(flag: std::sync::Arc<std::sync::atomic::AtomicBool>) -> Self {
+        Self { flag }
+    }
+    pub fn cancel(&self) {
+        self.flag.store(true, std::sync::atomic::Ordering::Relaxed);
+    }
+    pub fn is_cancelled(&self) -> bool {
+        self.flag.load(std::sync::atomic::Ordering::Relaxed)
+    }
+}
+
+impl Default for CancelToken {
+    fn default() -> Self { Self::new() }
+}
+
+/// Error string produced when a cancelled operation aborts.
+/// Kept stable so callers can distinguish user cancellation
+/// from provider failure (`is_cancelled_error`).
+pub const CANCELLED_ERROR: &str = "cancelled by user";
+
+pub fn is_cancelled_error(e: &str) -> bool {
+    e == CANCELLED_ERROR || e.contains(CANCELLED_ERROR)
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct ToolDef {
     pub name: &'static str,
@@ -207,6 +248,32 @@ pub trait Provider {
         messages: &[Message],
         tools: &[ToolDef],
     ) -> Result<AssistantReply, String>;
+
+    /// Streaming variant: deltas are pushed to `on_delta`
+    /// as they arrive and `token` cancellation is honored
+    /// between chunks. Default implementation emits the
+    /// completed reply's content once (providers without a
+    /// streaming transport, and all test stubs). Errors
+    /// containing `CANCELLED_ERROR` mean the token fired.
+    fn stream_chat(
+        &self,
+        messages: &[Message],
+        tools: &[ToolDef],
+        token: &CancelToken,
+        on_delta: &mut dyn FnMut(&str),
+    ) -> Result<AssistantReply, String> {
+        if token.is_cancelled() {
+            return Err(CANCELLED_ERROR.to_string());
+        }
+        let reply = self.chat(messages, tools)?;
+        if token.is_cancelled() {
+            return Err(CANCELLED_ERROR.to_string());
+        }
+        if !reply.content.is_empty() {
+            on_delta(&reply.content);
+        }
+        Ok(reply)
+    }
 
     /// Whether this provider has stickily dropped its
     /// reasoning request after empty replies (cycle 584;
@@ -614,6 +681,26 @@ impl Provider for HttpProvider {
         #[cfg(not(feature = "http"))]
         {
             let _ = (messages, tools);
+            Err("http provider needs a feature build: cargo build --features http \
+                 (then set AUTOBUILD_API_KEY)"
+                .to_string())
+        }
+    }
+
+    fn stream_chat(
+        &self,
+        messages: &[Message],
+        tools: &[ToolDef],
+        token: &CancelToken,
+        on_delta: &mut dyn FnMut(&str),
+    ) -> Result<AssistantReply, String> {
+        #[cfg(feature = "http")]
+        {
+            http_chat_stream(self, messages, tools, token, on_delta)
+        }
+        #[cfg(not(feature = "http"))]
+        {
+            let _ = (messages, tools, token, on_delta);
             Err("http provider needs a feature build: cargo build --features http \
                  (then set AUTOBUILD_API_KEY)"
                 .to_string())
@@ -1097,12 +1184,11 @@ fn error_body_excerpt(body: &str) -> String {
     }
 }
 
+
+/// Pre-send provider guards shared by the blocking and
+/// streaming chat paths (endpoint/model/key validation).
 #[cfg(feature = "http")]
-fn http_chat(
-    p: &HttpProvider,
-    messages: &[Message],
-    tools: &[ToolDef],
-) -> Result<AssistantReply, String> {
+fn validate_http_provider(p: &HttpProvider) -> Result<(), String> {
     // Fail fast on an empty endpoint (misconfigured env/CLI):
     // ureq would otherwise burn all retry attempts + backoff
     // before an opaque transport error.
@@ -1170,6 +1256,14 @@ fn http_chat(
                 .to_string(),
         );
     }
+    Ok(())
+}
+
+/// Wire JSON for history, sanitizing malformed tool calls
+/// (empty id / non-JSON arguments) so they cannot poison a
+/// resend with HTTP 400.
+#[cfg(feature = "http")]
+fn build_messages_json(messages: &[Message]) -> Vec<serde_json::Value> {
     // Sanitise history before re-sending: a malformed tool call from the
     // model (empty id, non-JSON arguments) otherwise poisons every later
     // request with HTTP 400 (live-found on pylint-7114).
@@ -1227,6 +1321,11 @@ fn http_chat(
         }
         msgs.push(obj);
     }
+    msgs
+}
+
+#[cfg(feature = "http")]
+fn build_tools_json(tools: &[ToolDef]) -> Vec<serde_json::Value> {
     let tools_json: Vec<serde_json::Value> = tools
         .iter()
         .map(|t| {
@@ -1241,6 +1340,503 @@ fn http_chat(
             })
         })
         .collect();
+    tools_json
+}
+
+/// Streaming chat completion (SSE): content deltas are
+/// pushed to `on_delta` as they arrive; tool-call deltas
+/// are reassembled by index. Cancellation is checked
+/// between chunks. Deliberately simpler than `http_chat`:
+/// no retry/adaptation loop (single attempt; the agent's
+/// fallback/budget layers sit above), because a partially
+/// delivered stream cannot be safely replayed.
+/// Sleep in small steps so cancellation stays responsive
+/// during retry backoff. Returns false when cancelled.
+#[cfg(feature = "http")]
+fn sleep_cancellable(ms: u64, token: &CancelToken) -> bool {
+    let mut done = 0u64;
+    while done < ms {
+        if token.is_cancelled() {
+            return false;
+        }
+        let step = (ms - done).min(50);
+        std::thread::sleep(std::time::Duration::from_millis(step));
+        done += step;
+    }
+    !token.is_cancelled()
+}
+
+/// Streaming chat completion (SSE): content deltas are
+/// pushed to `on_delta` as they arrive; tool-call deltas
+/// are reassembled by index. Cancellation is checked
+/// between chunks and during retry backoff. Endpoints that
+/// ignore `stream:true` and answer plain JSON are handled
+/// too (sniffed): the full body is parsed with the same
+/// embedded-error / reasoning-length / retry-adaptation
+/// semantics as the blocking path, because no delta has
+/// been delivered yet at that point. Once SSE deltas have
+/// flowed, a failure cannot be safely replayed, so the
+/// attempt budget only applies pre-delta (status/transport/
+/// JSON-parse errors), mirroring http_chat.
+#[cfg(feature = "http")]
+fn http_chat_stream(
+    p: &HttpProvider,
+    messages: &[Message],
+    tools: &[ToolDef],
+    token: &CancelToken,
+    on_delta: &mut dyn FnMut(&str),
+) -> Result<AssistantReply, String> {
+    if token.is_cancelled() {
+        return Err(CANCELLED_ERROR.to_string());
+    }
+    validate_http_provider(p)?;
+    let msgs = build_messages_json(messages);
+    let tools_json = build_tools_json(tools);
+    let effort_max = reasoning_effort_for(&p.model) == "max";
+    let sticky_drop = p.drop_reasoning.load(std::sync::atomic::Ordering::Relaxed);
+    let build_body =
+        |with_reasoning: bool, use_max_completion_tokens: bool, include_temperature: bool| -> String {
+        let mut body = serde_json::json!({
+            "model": p.model,
+            "messages": msgs.clone(),
+            "tools": tools_json.clone(),
+            "tool_choice": "auto",
+            "stream": true,
+        });
+        if include_temperature {
+            body.as_object_mut()
+                .unwrap()
+                .insert("temperature".into(), serde_json::json!(p.resolved_temperature()));
+        }
+        if let Some(sid) = openrouter_session_id(&p.endpoint) {
+            body.as_object_mut()
+                .unwrap()
+                .insert("session_id".into(), serde_json::json!(sid));
+        }
+        let limit_field = if use_max_completion_tokens {
+            "max_completion_tokens"
+        } else {
+            "max_tokens"
+        };
+        body.as_object_mut().unwrap().insert(
+            limit_field.into(),
+            serde_json::json!(p.resolved_max_output().max(if effort_max { 16384 } else { 0 })),
+        );
+        if with_reasoning && effort_max {
+            body.as_object_mut()
+                .unwrap()
+                .insert("reasoning".into(), serde_json::json!({"effort": "max"}));
+        }
+        body.to_string()
+    };
+    let mut body = build_body(!sticky_drop, false, true);
+    let mut sent_with_reasoning = effort_max && !sticky_drop;
+    let mut length_retried = false;
+    let mut swapped_completion_limit = false;
+    let mut dropped_temperature = false;
+    let mut spent = (0u64, 0u64, 0u64, 0.0f64, 0u64);
+    let mut last_err = String::new();
+
+    for attempt in 0..3 {
+        if token.is_cancelled() {
+            return Err(CANCELLED_ERROR.to_string());
+        }
+        let result = ureq::post(&p.endpoint)
+            .timeout(std::time::Duration::from_secs(120))
+            .set("Authorization", &format!("Bearer {}", p.api_key))
+            .set("Content-Type", "application/json")
+            .send_string(&body);
+        match result {
+            Err(ureq::Error::Status(code, resp)) => {
+                let now_epoch = std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_secs())
+                    .unwrap_or(0);
+                let retry_after = resp
+                    .header("Retry-After")
+                    .and_then(|v| parse_retry_after(v, now_epoch));
+                let err_body = {
+                    use std::io::Read as _;
+                    let mut buf = Vec::new();
+                    let _ = resp.into_reader().take(8192).read_to_end(&mut buf);
+                    String::from_utf8_lossy(&buf).into_owned()
+                };
+                let billing_429 = code == 429 && non_retryable_429_code(&err_body);
+                let rejects_max_tokens =
+                    code == 400 && !swapped_completion_limit && err_body.contains("max_tokens");
+                let rejects_temperature =
+                    code == 400 && !dropped_temperature && err_body.contains("temperature");
+                let err_body = error_body_excerpt(&err_body);
+                last_err = format!(
+                    "provider request failed (attempt {}): status {code}: {}",
+                    attempt + 1,
+                    err_body.replace(&p.api_key, "***")
+                );
+                if rejects_max_tokens {
+                    swapped_completion_limit = true;
+                    body = build_body(sent_with_reasoning, true, !dropped_temperature);
+                    continue;
+                }
+                if rejects_temperature {
+                    dropped_temperature = true;
+                    body = build_body(sent_with_reasoning, swapped_completion_limit, false);
+                    continue;
+                }
+                if billing_429 {
+                    break;
+                }
+                match retry_delay_ms(Some(code), attempt, retry_after) {
+                    Some(ms) => {
+                        if !sleep_cancellable(ms, token) {
+                            return Err(CANCELLED_ERROR.to_string());
+                        }
+                    }
+                    None => break,
+                }
+            }
+            Err(e) => {
+                last_err = format!("provider request failed (attempt {}): {e}", attempt + 1);
+                match retry_delay_ms(None, attempt, None) {
+                    Some(ms) => {
+                        if !sleep_cancellable(ms, token) {
+                            return Err(CANCELLED_ERROR.to_string());
+                        }
+                    }
+                    None => break,
+                }
+            }
+            Ok(resp) => {
+                use std::io::{BufRead as _, BufReader};
+                let reader = BufReader::new(resp.into_reader());
+                let mut content = String::new();
+                let mut calls: Vec<ToolCall> = Vec::new();
+                let mut by_index: std::collections::HashMap<usize, usize> =
+                    std::collections::HashMap::new();
+                let mut finish_reason: Option<String> = None;
+                let (mut prompt_tokens, mut completion_tokens, mut cached_tokens, mut reasoning_tokens) =
+                    (0u64, 0u64, 0u64, 0u64);
+                let mut cost_usd = 0.0f64;
+                let mut saw_data = false;
+                let mut json_buf = String::new();
+                let mut done = false;
+                for line in reader.lines() {
+                    if token.is_cancelled() {
+                        return Err(CANCELLED_ERROR.to_string());
+                    }
+                    let line = line.map_err(|e| format!("provider stream read failed: {e}"))?;
+                    let Some(data) = line.strip_prefix("data:") else {
+                        if !saw_data {
+                            json_buf.push_str(&line);
+                            json_buf.push('\n');
+                            if json_buf.len() > MAX_PROVIDER_RESPONSE_BYTES {
+                                return Err(
+                                    "provider request failed: response exceeded size cap"
+                                        .to_string(),
+                                );
+                            }
+                        }
+                        continue;
+                    };
+                    saw_data = true;
+                    let data = data.trim();
+                    if data.is_empty() {
+                        continue;
+                    }
+                    if data == "[DONE]" {
+                        done = true;
+                        break;
+                    }
+                    let Ok(v) = serde_json::from_str::<serde_json::Value>(data) else {
+                        continue;
+                    };
+                    if let Some(n) = usage_u64_opt(&v["usage"]["prompt_tokens"])
+                        .or_else(|| usage_u64_opt(&v["usage"]["input_tokens"]))
+                    {
+                        prompt_tokens = n;
+                    }
+                    if let Some(n) = usage_u64_opt(&v["usage"]["completion_tokens"])
+                        .or_else(|| usage_u64_opt(&v["usage"]["output_tokens"]))
+                    {
+                        completion_tokens = n;
+                    }
+                    let cached = cached_tokens_from_usage(&v["usage"]);
+                    if cached > 0 {
+                        cached_tokens = cached;
+                    }
+                    let reasoning = reasoning_tokens_from_usage(&v["usage"]);
+                    if reasoning > 0 {
+                        reasoning_tokens = reasoning;
+                    }
+                    if let Some(c) = v["usage"]["cost"].as_f64() {
+                        if c.is_finite() {
+                            cost_usd = c;
+                        }
+                    }
+                    let Some(choice) = v["choices"].as_array().and_then(|a| a.first()) else {
+                        continue;
+                    };
+                    if let Some(delta) = choice.get("delta") {
+                        if let Some(text) = delta["content"].as_str() {
+                            if !text.is_empty() {
+                                content.push_str(text);
+                                on_delta(text);
+                            }
+                        }
+                        if let Some(tcs) = delta["tool_calls"].as_array() {
+                            for tc in tcs {
+                                let idx = tc["index"]
+                                    .as_u64()
+                                    .map(|v| v as usize)
+                                    .unwrap_or_else(|| calls.len().saturating_sub(1));
+                                let pos = match by_index.get(&idx) {
+                                    Some(&pos) => pos,
+                                    None => {
+                                        by_index.insert(idx, calls.len());
+                                        calls.push(ToolCall {
+                                            id: String::new(),
+                                            name: String::new(),
+                                            arguments: String::new(),
+                                        });
+                                        calls.len() - 1
+                                    }
+                                };
+                                let call = &mut calls[pos];
+                                if let Some(id) = tc["id"].as_str() {
+                                    if !id.is_empty() {
+                                        call.id = id.to_string();
+                                    }
+                                }
+                                if let Some(name) = tc["function"]["name"].as_str() {
+                                    if !name.is_empty() {
+                                        call.name = name.to_string();
+                                    }
+                                }
+                                if let Some(args) = tc["function"]["arguments"].as_str() {
+                                    call.arguments.push_str(args);
+                                }
+                            }
+                        }
+                    }
+                    if let Some(fr) = choice["finish_reason"].as_str() {
+                        finish_reason = Some(fr.to_string());
+                    }
+                    if token.is_cancelled() {
+                        return Err(CANCELLED_ERROR.to_string());
+                    }
+                }
+                let _ = done;
+
+                if !saw_data {
+                    // Plain-JSON endpoint (stream ignored): same
+                    // classification as the blocking path.
+                    let text = json_buf;
+                    let embedded_status = embedded_error_status(&text);
+                    let embedded_billing = non_retryable_429_code(&text);
+                    match parse_chat_response(&text) {
+                        Ok(mut reply) => {
+                            let exhausted = sent_with_reasoning
+                                && !length_retried
+                                && reply.content.trim().is_empty()
+                                && reply.tool_calls.is_empty()
+                                && reply.finish_reason.as_deref() == Some("length");
+                            if exhausted {
+                                length_retried = true;
+                                sent_with_reasoning = false;
+                                p.drop_reasoning
+                                    .store(true, std::sync::atomic::Ordering::Relaxed);
+                                spent.0 = spent.0.saturating_add(reply.prompt_tokens);
+                                spent.1 = spent.1.saturating_add(reply.completion_tokens);
+                                spent.2 = spent.2.saturating_add(reply.cached_tokens);
+                                spent.4 = spent.4.saturating_add(reply.reasoning_tokens);
+                                spent.3 = if spent.3.is_finite() && reply.cost_usd.is_finite() {
+                                    spent.3 + reply.cost_usd
+                                } else {
+                                    f64::MAX
+                                };
+                                body = build_body(false, swapped_completion_limit, !dropped_temperature);
+                                last_err = format!(
+                                    "provider request failed (attempt {}): reasoning budget exhausted (finish=length, empty reply)",
+                                    attempt + 1
+                                );
+                                match retry_delay_ms(None, attempt, None) {
+                                    Some(ms) => {
+                                        if !sleep_cancellable(ms, token) {
+                                            return Err(CANCELLED_ERROR.to_string());
+                                        }
+                                        continue;
+                                    }
+                                    None => break,
+                                }
+                            }
+                            if sent_with_reasoning
+                                && reply.content.trim().is_empty()
+                                && reply.tool_calls.is_empty()
+                                && reply.reasoning_tokens > 0
+                            {
+                                p.drop_reasoning
+                                    .store(true, std::sync::atomic::Ordering::Relaxed);
+                            }
+                            if spent != (0, 0, 0, 0.0, 0) {
+                                reply.prompt_tokens = reply.prompt_tokens.saturating_add(spent.0);
+                                reply.completion_tokens =
+                                    reply.completion_tokens.saturating_add(spent.1);
+                                reply.cached_tokens = reply.cached_tokens.saturating_add(spent.2);
+                                reply.reasoning_tokens =
+                                    reply.reasoning_tokens.saturating_add(spent.4);
+                                reply.cost_usd = if reply.cost_usd.is_finite()
+                                    && spent.3.is_finite()
+                                {
+                                    reply.cost_usd + spent.3
+                                } else {
+                                    f64::MAX
+                                };
+                            }
+                            if !reply.content.is_empty() {
+                                on_delta(&reply.content);
+                            }
+                            return Ok(reply);
+                        }
+                        Err(e) => {
+                            last_err =
+                                format!("provider request failed (attempt {}): {e}", attempt + 1);
+                            if !swapped_completion_limit
+                                && embedded_status == Some(400)
+                                && e.contains("max_tokens")
+                            {
+                                swapped_completion_limit = true;
+                                body =
+                                    build_body(sent_with_reasoning, true, !dropped_temperature);
+                                continue;
+                            }
+                            if !dropped_temperature
+                                && embedded_status == Some(400)
+                                && e.contains("temperature")
+                            {
+                                dropped_temperature = true;
+                                body = build_body(
+                                    sent_with_reasoning,
+                                    swapped_completion_limit,
+                                    false,
+                                );
+                                continue;
+                            }
+                            if embedded_billing {
+                                break;
+                            }
+                            let delay = match embedded_status {
+                                Some(c) => retry_delay_ms(Some(c), attempt, None),
+                                None => retry_delay_ms(None, attempt, None),
+                            };
+                            match delay {
+                                Some(ms) => {
+                                    if !sleep_cancellable(ms, token) {
+                                        return Err(CANCELLED_ERROR.to_string());
+                                    }
+                                }
+                                None => break,
+                            }
+                            continue;
+                        }
+                    }
+                }
+
+                // SSE assembled reply. Nameless fragments are
+                // dropped like the blocking parser drops them;
+                // ids are synthesized deterministically.
+                let mut calls: Vec<ToolCall> =
+                    calls.into_iter().filter(|c| !c.name.is_empty()).collect();
+                for (i, c) in calls.iter_mut().enumerate() {
+                    if c.id.is_empty() {
+                        c.id = format!("call-{i}");
+                    }
+                }
+                let mut reply = AssistantReply {
+                    content,
+                    tool_calls: calls,
+                    prompt_tokens,
+                    completion_tokens,
+                    cached_tokens,
+                    reasoning_tokens,
+                    cost_usd,
+                    finish_reason,
+                };
+                // Reasoning-length exhaustion with nothing
+                // delivered: safe to retry once without the
+                // reasoning request (no delta was emitted).
+                let exhausted = sent_with_reasoning
+                    && !length_retried
+                    && reply.content.trim().is_empty()
+                    && reply.tool_calls.is_empty()
+                    && reply.finish_reason.as_deref() == Some("length");
+                if exhausted {
+                    length_retried = true;
+                    sent_with_reasoning = false;
+                    p.drop_reasoning
+                        .store(true, std::sync::atomic::Ordering::Relaxed);
+                    spent.0 = spent.0.saturating_add(reply.prompt_tokens);
+                    spent.1 = spent.1.saturating_add(reply.completion_tokens);
+                    spent.2 = spent.2.saturating_add(reply.cached_tokens);
+                    spent.4 = spent.4.saturating_add(reply.reasoning_tokens);
+                    spent.3 = if spent.3.is_finite() && reply.cost_usd.is_finite() {
+                        spent.3 + reply.cost_usd
+                    } else {
+                        f64::MAX
+                    };
+                    body = build_body(false, swapped_completion_limit, !dropped_temperature);
+                    last_err = format!(
+                        "provider request failed (attempt {}): reasoning budget exhausted (finish=length, empty reply)",
+                        attempt + 1
+                    );
+                    match retry_delay_ms(None, attempt, None) {
+                        Some(ms) => {
+                            if !sleep_cancellable(ms, token) {
+                                return Err(CANCELLED_ERROR.to_string());
+                            }
+                            continue;
+                        }
+                        None => break,
+                    }
+                }
+                if sent_with_reasoning
+                    && reply.content.trim().is_empty()
+                    && reply.tool_calls.is_empty()
+                    && reply.reasoning_tokens > 0
+                {
+                    p.drop_reasoning
+                        .store(true, std::sync::atomic::Ordering::Relaxed);
+                }
+                if spent != (0, 0, 0, 0.0, 0) {
+                    reply.prompt_tokens = reply.prompt_tokens.saturating_add(spent.0);
+                    reply.completion_tokens = reply.completion_tokens.saturating_add(spent.1);
+                    reply.cached_tokens = reply.cached_tokens.saturating_add(spent.2);
+                    reply.reasoning_tokens = reply.reasoning_tokens.saturating_add(spent.4);
+                    reply.cost_usd =
+                        if reply.cost_usd.is_finite() && spent.3.is_finite() {
+                            reply.cost_usd + spent.3
+                        } else {
+                            f64::MAX
+                        };
+                }
+                return Ok(reply);
+            }
+        }
+    }
+    Err(if p.api_key.is_empty() {
+        last_err
+    } else {
+        last_err.replace(&p.api_key, "***")
+    })
+}
+
+#[cfg(feature = "http")]
+fn http_chat(
+    p: &HttpProvider,
+    messages: &[Message],
+    tools: &[ToolDef],
+) -> Result<AssistantReply, String> {
+    validate_http_provider(p)?;
+    let msgs = build_messages_json(messages);
+    let tools_json = build_tools_json(tools);
     // Muse Ember on OpenRouter accepts a reasoning-effort request;
     // ask for the maximum. Other models keep the historical payload
     // below unchanged (benchmark comparability, no surprise 400s).
@@ -1575,6 +2171,25 @@ impl Provider for FallbackProvider {
     }
     fn reset_reasoning_drop(&self) {
         self.primary.reset_reasoning_drop()
+    }
+    fn stream_chat(
+        &self,
+        messages: &[Message],
+        tools: &[ToolDef],
+        token: &CancelToken,
+        on_delta: &mut dyn FnMut(&str),
+    ) -> Result<AssistantReply, String> {
+        if token.is_cancelled() {
+            return Err(CANCELLED_ERROR.to_string());
+        }
+        match self.primary.stream_chat(messages, tools, token, on_delta) {
+            Ok(r) => Ok(r),
+            Err(e) if is_cancelled_error(&e) || token.is_cancelled() => Err(e),
+            Err(e) => match self.fallback.stream_chat(messages, tools, token, on_delta) {
+                Ok(r) => Ok(r),
+                Err(fe) => Err(format!("{e} (fallback {} also failed: {fe})", self.fallback.name())),
+            },
+        }
     }
 }
 
@@ -5168,6 +5783,161 @@ mod tests {
         let e = both.chat(&[Message::user("hi")], &[]).unwrap_err();
         assert!(e.contains("context_length_exceeded"), "primary cause preserved: {e}");
         assert!(is_context_overflow_error(&e), "combined error still classifies: {e}");
+    }
+
+    #[test]
+    fn mock_stream_emits_content_via_callback() {
+        let p = MockProvider { model: "m".into() };
+        let mut seen = String::new();
+        let tok = CancelToken::new();
+        let r = p.stream_chat(&[Message::user("hi")], &[], &tok, &mut |d| seen.push_str(d)).unwrap();
+        assert_eq!(seen, r.content, "default stream emits reply content");
+        assert!(!seen.is_empty());
+    }
+
+    #[test]
+    fn stream_precancelled_never_calls_chat() {
+        struct Count {
+            calls: std::sync::atomic::AtomicUsize,
+        }
+        impl Provider for Count {
+            fn name(&self) -> &str { "count" }
+            fn chat(&self, _m: &[Message], _t: &[ToolDef]) -> Result<AssistantReply, String> {
+                self.calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                Ok(AssistantReply::text("should not happen"))
+            }
+        }
+        let p = Count { calls: std::sync::atomic::AtomicUsize::new(0) };
+        let tok = CancelToken::new();
+        tok.cancel();
+        let err = p.stream_chat(&[Message::user("hi")], &[], &tok, &mut |_| {}).unwrap_err();
+        assert!(is_cancelled_error(&err), "err: {err}");
+        assert_eq!(p.calls.load(std::sync::atomic::Ordering::Relaxed), 0, "chat must not run when precancelled");
+    }
+
+    #[test]
+    fn fallback_stream_uses_fallback_once() {
+        struct Stub {
+            err: Option<String>,
+        }
+        impl Provider for Stub {
+            fn name(&self) -> &str { "stub" }
+            fn chat(&self, _m: &[Message], _t: &[ToolDef]) -> Result<AssistantReply, String> {
+                match &self.err {
+                    Some(e) => Err(e.clone()),
+                    None => Ok(AssistantReply::text("from fallback")),
+                }
+            }
+        }
+        let fb = FallbackProvider {
+            primary: Box::new(Stub { err: Some("primary down".into()) }),
+            fallback: Box::new(Stub { err: None }),
+        };
+        let mut seen = String::new();
+        let r = fb.stream_chat(&[Message::user("hi")], &[], &CancelToken::new(), &mut |d| seen.push_str(d)).unwrap();
+        assert_eq!(r.content, "from fallback");
+        assert_eq!(seen, "from fallback");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn http_stream_sse_assembles_content_and_tool_calls() {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let Ok((mut sock, _)) = listener.accept() else { return };
+            let _ = sock.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+            let mut raw = Vec::new();
+            let mut buf = [0u8; 8192];
+            let header_end = loop {
+                match sock.read(&mut buf) {
+                    Ok(0) | Err(_) => break None,
+                    Ok(n) => {
+                        raw.extend_from_slice(&buf[..n]);
+                        if let Some(pos) = raw.windows(4).position(|w| w == b"\r\n\r\n") { break Some(pos + 4); }
+                    }
+                }
+            };
+            let Some(hend) = header_end else { return };
+            let head = String::from_utf8_lossy(&raw[..hend]).to_lowercase();
+            let clen: usize = head.lines().find_map(|l| l.strip_prefix("content-length:")).and_then(|v| v.trim().parse().ok()).unwrap_or(0);
+            while raw.len() < hend + clen {
+                match sock.read(&mut buf) { Ok(0) | Err(_) => break, Ok(n) => raw.extend_from_slice(&buf[..n]) }
+            }
+            assert!(String::from_utf8_lossy(&raw).contains("\"stream\":true"), "stream flag must be sent");
+            let body = concat!(
+                "data: {\"choices\":[{\"delta\":{\"content\":\"Hel\"}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{\"content\":\"lo\"}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"id\":\"c1\",\"function\":{\"name\":\"read_file\",\"arguments\":\"{\\\"path\\\":\"}}]}}]}\n\n",
+                "data: {\"choices\":[{\"delta\":{\"tool_calls\":[{\"index\":0,\"function\":{\"arguments\":\"\\\"a.txt\\\"}\"}}]},\"finish_reason\":\"tool_calls\"}],\"usage\":{\"prompt_tokens\":10,\"completion_tokens\":5}}\n\n",
+                "data: [DONE]\n\n"
+            );
+            let resp = format!("HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: text/event-stream\r\n\r\n{}", body.len(), body);
+            let _ = sock.write_all(resp.as_bytes());
+            let _ = sock.flush();
+        });
+        let p = HttpProvider {
+            endpoint: format!("http://127.0.0.1:{port}/chat"),
+            model: "m-test".into(),
+            api_key: "test-key".into(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
+        };
+        let mut seen = String::new();
+        let r = p.stream_chat(&[Message::user("hi")], &[], &CancelToken::new(), &mut |d| seen.push_str(d)).unwrap();
+        assert_eq!(r.content, "Hello");
+        assert_eq!(seen, "Hello");
+        assert_eq!(r.tool_calls.len(), 1);
+        assert_eq!(r.tool_calls[0].name, "read_file");
+        assert!(r.tool_calls[0].arguments.contains("a.txt"), "args assembled: {}", r.tool_calls[0].arguments);
+        assert_eq!(r.prompt_tokens, 10);
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn http_stream_cancellation_stops_mid_stream() {
+        use std::io::{Read as _, Write as _};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let Ok((mut sock, _)) = listener.accept() else { return };
+            let _ = sock.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+            let mut buf = [0u8; 8192];
+            let mut raw = Vec::new();
+            loop {
+                match sock.read(&mut buf) {
+                    Ok(0) | Err(_) => break,
+                    Ok(n) => { raw.extend_from_slice(&buf[..n]); if raw.windows(4).any(|w| w == b"\r\n\r\n") { break; } }
+                }
+            }
+            let first = "data: {\"choices\":[{\"delta\":{\"content\":\"first\"}}]}\n\n";
+            let resp1 = format!("HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Type: text/event-stream\r\n\r\n{:x}\r\n{}\r\n", first.len(), first);
+            let _ = sock.write_all(resp1.as_bytes());
+            let _ = sock.flush();
+            std::thread::sleep(std::time::Duration::from_millis(600));
+            let second = "data: {\"choices\":[{\"delta\":{\"content\":\"second\"}}]}\n\n";
+            let resp2 = format!("{:x}\r\n{}\r\n0\r\n\r\n", second.len(), second);
+            let _ = sock.write_all(resp2.as_bytes());
+            let _ = sock.flush();
+        });
+        let p = HttpProvider {
+            endpoint: format!("http://127.0.0.1:{port}/chat"),
+            model: "m-test".into(),
+            api_key: "test-key".into(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
+        };
+        let tok = CancelToken::new();
+        let tok2 = tok.clone();
+        let mut seen = String::new();
+        let started = std::time::Instant::now();
+        let err = p.stream_chat(&[Message::user("hi")], &[], &tok, &mut |d| { seen.push_str(d); tok2.cancel(); }).unwrap_err();
+        assert!(is_cancelled_error(&err), "err: {err}");
+        assert_eq!(seen, "first", "only the first delta delivered");
+        assert!(started.elapsed() < std::time::Duration::from_secs(5), "cancel must not wait for stream end: {:?}", started.elapsed());
     }
 
 }

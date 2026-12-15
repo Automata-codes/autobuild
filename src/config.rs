@@ -30,6 +30,12 @@ pub struct Config {
     pub fallback_model: String,
     /// Endpoint for `fallback_model`; empty = primary endpoint.
     pub fallback_endpoint: String,
+    /// Wall-clock budget per run in seconds; 0 = unlimited.
+    pub max_wall_seconds: u64,
+    /// Total prompt+completion token budget per run; 0 = unlimited.
+    pub max_total_tokens: u64,
+    /// Cost budget per run in USD; 0.0 = unlimited.
+    pub max_cost_usd: f64,
     /// Keys present in repo-supplied config but refused under the
     /// trust policy (verify_command, lessons_file, provider,
     /// endpoint, enabling privilege grants). Surfaced by doctor
@@ -58,6 +64,9 @@ impl Default for Config {
             temperature: 0.2,
             fallback_model: String::new(),
             fallback_endpoint: String::new(),
+            max_wall_seconds: 0,
+            max_total_tokens: 0,
+            max_cost_usd: 0.0,
             ignored_untrusted: Vec::new(),
             values: BTreeMap::new(),
         }
@@ -186,6 +195,9 @@ impl Config {
             ("AUTOBUILD_TEMPERATURE", "temperature"),
             ("AUTOBUILD_FALLBACK_MODEL", "fallback_model"),
             ("AUTOBUILD_FALLBACK_ENDPOINT", "fallback_endpoint"),
+            ("AUTOBUILD_MAX_WALL_SECONDS", "max_wall_seconds"),
+            ("AUTOBUILD_MAX_TOTAL_TOKENS", "max_total_tokens"),
+            ("AUTOBUILD_MAX_COST_USD", "max_cost_usd"),
         ] {
             if let Some(v) = get(env) {
                 if key == "verify_command" {
@@ -281,6 +293,21 @@ impl Config {
             }
             "fallback_endpoint" => {
                 self.fallback_endpoint = value.to_string();
+            }
+            "max_wall_seconds" | "max_wall" => {
+                if let Ok(v) = value.trim().parse::<u64>() {
+                    self.max_wall_seconds = v;
+                }
+            }
+            "max_total_tokens" => {
+                if let Ok(v) = value.trim().parse::<u64>() {
+                    self.max_total_tokens = v;
+                }
+            }
+            "max_cost_usd" | "max_cost" => {
+                if let Ok(v) = value.trim().parse::<f64>() {
+                    self.max_cost_usd = if v.is_finite() && v > 0.0 { v } else { 0.0 };
+                }
             }
             _ => {}
         }
@@ -1296,6 +1323,24 @@ mod tests {
         assert!((custom.temperature - 2.0).abs() < 1e-9, "temperature clamps to 2.0");
         custom.set("context_window_tokens", "2048");
         assert_eq!(custom.context_window_tokens, 2048);
+    }
+
+    #[test]
+    fn budget_fields_parse_and_clamp() {
+        let mut cfg = Config::default();
+        assert_eq!(cfg.max_wall_seconds, 0);
+        assert_eq!(cfg.max_total_tokens, 0);
+        assert_eq!(cfg.max_cost_usd, 0.0);
+        cfg.set("max_wall_seconds", "120");
+        cfg.set("max_total_tokens", "5000");
+        cfg.set("max_cost_usd", "1.50");
+        assert_eq!(cfg.max_wall_seconds, 120);
+        assert_eq!(cfg.max_total_tokens, 5000);
+        assert!((cfg.max_cost_usd - 1.5).abs() < 1e-9);
+        cfg.set("max_cost_usd", "-3");
+        assert_eq!(cfg.max_cost_usd, 0.0, "negative cost budget disables instead of storing");
+        cfg.set("max_wall_seconds", "bogus");
+        assert_eq!(cfg.max_wall_seconds, 120, "invalid keeps current");
     }
 
 }

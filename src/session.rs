@@ -1147,8 +1147,16 @@ fn doctor_with_usage(
         " context={}tok max_out={}tok temp={}",
         prof.context_window_tokens, prof.max_output_tokens, cfg.temperature
     );
+    let budget_suffix = if cfg.max_wall_seconds > 0 || cfg.max_total_tokens > 0 || cfg.max_cost_usd > 0.0 {
+        format!(
+            " budgets=wall:{}s tok:{} cost:${:.2}",
+            cfg.max_wall_seconds, cfg.max_total_tokens, cfg.max_cost_usd
+        )
+    } else {
+        String::new()
+    };
     format!(
-        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}{profile_suffix}",
+        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}{profile_suffix}{budget_suffix}",
         workspace_display_for(&cfg.workspace),
         provider,
         model_display_for(&cfg.model),
@@ -3282,8 +3290,16 @@ mod tests {
                 " context={}tok max_out={}tok temp={}",
                 prof.context_window_tokens, prof.max_output_tokens, cfg.temperature
             );
+            let budget_suffix = if cfg.max_wall_seconds > 0 || cfg.max_total_tokens > 0 || cfg.max_cost_usd > 0.0 {
+                format!(
+                    " budgets=wall:{}s tok:{} cost:${:.2}",
+                    cfg.max_wall_seconds, cfg.max_total_tokens, cfg.max_cost_usd
+                )
+            } else {
+                String::new()
+            };
             format!(
-                "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}{profile_suffix}",
+                "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}{profile_suffix}{budget_suffix}",
                 workspace_display_for(&cfg.workspace),
                 provider,
                 model_display_for(&cfg.model),

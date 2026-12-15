@@ -83,6 +83,10 @@ pub struct Agent<'a> {
     /// changes are not tracked (same limitation as checkpoint
     /// systems: use version control for those).
     undo_stack: Vec<Vec<(String, Option<Vec<u8>>)>>,
+    /// Cancellation token of the in-flight run (set by
+    /// run_llm_loop), consulted by the shell tool so a user
+    /// cancel kills a long-running command promptly.
+    cancel_token: Option<crate::provider::CancelToken>,
 }
 
 /// Maximum tool calls executed from a single provider reply.
@@ -108,6 +112,43 @@ How to work:
 - Turn budget: explore for at most 2-3 tool calls, then EDIT your best hypothesis, then verify. Do not spend turn after turn reading/grepping without editing — an unverified edit you can iterate on beats a perfect understanding you never applied. Use python3/pytest/cargo from PATH for verification; do not waste calls hunting for interpreters. For reading/searching files use read_file/grep tools (bounded, cached), not shell cat/grep/ls pipelines.
 - When finished, answer with a concise final summary: what changed, which files, and how you verified it.";
 
+
+/// Why a run exceeded its configured budgets, if it did.
+/// Zero caps are unlimited. `usage` is the running
+/// (prompt_tokens, completion_tokens, cost_usd) totals.
+fn budget_exceeded_reason(
+    cfg: &Config,
+    elapsed: std::time::Duration,
+    usage: (u64, u64, f64),
+) -> Option<String> {
+    if cfg.max_wall_seconds > 0 && elapsed.as_secs() >= cfg.max_wall_seconds {
+        return Some(format!(
+            "wall-clock budget exceeded ({}s of {}s)",
+            elapsed.as_secs(),
+            cfg.max_wall_seconds
+        ));
+    }
+    if cfg.max_total_tokens > 0 {
+        let total = usage.0.saturating_add(usage.1);
+        if total > cfg.max_total_tokens {
+            return Some(format!(
+                "token budget exceeded ({total} of {} tokens)",
+                cfg.max_total_tokens
+            ));
+        }
+    }
+    if cfg.max_cost_usd > 0.0 && usage.2.is_finite() && usage.2 > cfg.max_cost_usd {
+        return Some(format!(
+            "cost budget exceeded (${:.4} of ${:.4})",
+            usage.2, cfg.max_cost_usd
+        ));
+    }
+    if cfg.max_cost_usd > 0.0 && !usage.2.is_finite() {
+        return Some("cost budget exceeded (non-finite cost reported by provider)".to_string());
+    }
+    None
+}
+
 impl<'a> Agent<'a> {
     pub fn new(cfg: &'a Config) -> Self {
         Self {
@@ -123,6 +164,7 @@ impl<'a> Agent<'a> {
             undo_stack: load_undo_frames(&cfg.workspace),
             usage_totals: (0, 0, 0, 0, 0.0),
             usage_turns: 0,
+            cancel_token: None,
         }
     }
 
@@ -140,6 +182,7 @@ impl<'a> Agent<'a> {
             undo_stack: load_undo_frames(&cfg.workspace),
             usage_totals: (0, 0, 0, 0, 0.0),
             usage_turns: 0,
+            cancel_token: None,
         }
     }
 
@@ -358,6 +401,22 @@ impl<'a> Agent<'a> {
     }
 
     pub fn run(&mut self, prompt: &str, approved: bool) -> TurnResult {
+        self.run_cancellable(prompt, approved, &crate::provider::CancelToken::new(), &mut |_| {})
+    }
+
+    /// `run` with cooperative cancellation and a streaming
+    /// text sink: `on_text` receives reply deltas as the
+    /// provider produces them (whole-content chunks for
+    /// non-streaming providers). Cancelling `token` stops
+    /// the loop between turns, mid-stream, and inside
+    /// shell waits; the turn ends with a Cancelled summary.
+    pub fn run_cancellable(
+        &mut self,
+        prompt: &str,
+        approved: bool,
+        token: &crate::provider::CancelToken,
+        on_text: &mut dyn FnMut(&str),
+    ) -> TurnResult {
         let started = Instant::now();
         let ws: &Path = &self.cfg.workspace;
         let provider_name = self.provider.name().to_string();
@@ -2664,7 +2723,7 @@ impl<'a> Agent<'a> {
             direct_run_exploratory = is_exploratory_shell(rest.trim());
             plan.push("Run shell command (opt-in only)".into());
             tool_calls = 1;
-            match tools::run_shell_status(ws, rest.trim(), self.cfg.allow_shell, self.cfg.shell_timeout)
+            match tools::run_shell_status_cancellable(ws, rest.trim(), self.cfg.allow_shell, self.cfg.shell_timeout, Some(token))
             {
                 Ok((out, Some(0))) => ("Command finished.".into(), Some(out)),
                 Ok((out, Some(c))) => (format!("Command failed (exit {c})."), Some(out)),
@@ -2681,7 +2740,7 @@ impl<'a> Agent<'a> {
             // General task: model-driven loop.
             direct_path = false;
             let (final_text, output, calls, u) =
-                self.run_llm_loop(prompt, approved_eff, &mut plan);
+                self.run_llm_loop(prompt, approved_eff, &mut plan, token, on_text);
             tool_calls = calls;
             usage = u;
             (final_text, output)
@@ -2833,7 +2892,11 @@ impl<'a> Agent<'a> {
         prompt: &str,
         approved: bool,
         plan: &mut Vec<String>,
+        token: &crate::provider::CancelToken,
+        on_text: &mut dyn FnMut(&str),
     ) -> (String, Option<String>, usize, (u64, u64, f64, u64, u64)) {
+        self.cancel_token = Some(token.clone());
+        let run_started = Instant::now();
         let ws = self.cfg.workspace.clone();
         let system = SYSTEM_PROMPT_TEMPLATE.replace("{workspace}", &ws.display().to_string());
         // End-of-session notes hygiene (cycle 304): when NOTES.md
@@ -3069,6 +3132,54 @@ impl<'a> Agent<'a> {
         let mut length_continuations = 0usize;
 
         for turn_idx in 0..self.cfg.max_turns {
+            if token.is_cancelled() {
+                append_lesson(
+                    &self.cfg.workspace,
+                    &self.cfg.lessons_file,
+                    self.cfg.lessons_trusted,
+                    "cancelled",
+                    prompt,
+                    &format!(
+                        "cancelled by user | tools={executed} mutations={mutations}{}",
+                        shell_part(shell_mutations)
+                    ),
+                    self.cfg.api_key().as_deref(),
+                );
+                return (
+                    format!(
+                        "Cancelled by user after {executed} tool call(s); work may be incomplete - inspect the workspace before continuing."
+                    ),
+                    non_empty(transcript),
+                    executed,
+                    usage,
+                );
+            }
+            if let Some(reason) = budget_exceeded_reason(
+                &self.cfg,
+                run_started.elapsed(),
+                (usage.0, usage.1, usage.2),
+            ) {
+                append_lesson(
+                    &self.cfg.workspace,
+                    &self.cfg.lessons_file,
+                    self.cfg.lessons_trusted,
+                    "incomplete(budget_exceeded)",
+                    prompt,
+                    &format!(
+                        "{reason} | tools={executed} mutations={mutations}{}",
+                        shell_part(shell_mutations)
+                    ),
+                    self.cfg.api_key().as_deref(),
+                );
+                return (
+                    format!(
+                        "Budget exceeded: {reason}; run stopped after {executed} tool call(s); work may be incomplete."
+                    ),
+                    non_empty(transcript),
+                    executed,
+                    usage,
+                );
+            }
             // Mechanical budget: advice in the prompt is not enforcement.
             // If we have explored for several turns without editing, say so.
             if turn_idx + 3 >= self.cfg.max_turns
@@ -3200,9 +3311,31 @@ impl<'a> Agent<'a> {
                     }
                 }
             }
-            let reply = match self.provider.chat(&messages, &tools) {
+            let reply = match self.provider.stream_chat(&messages, &tools, token, &mut *on_text) {
                 Ok(r) => r,
                 Err(e) => {
+                    if token.is_cancelled() || crate::provider::is_cancelled_error(&e) {
+                        append_lesson(
+                            &self.cfg.workspace,
+                            &self.cfg.lessons_file,
+                            self.cfg.lessons_trusted,
+                            "cancelled",
+                            prompt,
+                            &format!(
+                                "cancelled by user | tools={executed} mutations={mutations}{}",
+                                shell_part(shell_mutations)
+                            ),
+                            self.cfg.api_key().as_deref(),
+                        );
+                        return (
+                            format!(
+                                "Cancelled by user after {executed} tool call(s); work may be incomplete - inspect the workspace before continuing."
+                            ),
+                            non_empty(transcript),
+                            executed,
+                            usage,
+                        );
+                    }
                     // Context overflow is the one provider
                     // error compaction can fix: shrink the
                     // context (deep compaction + survivors +
@@ -3264,6 +3397,32 @@ impl<'a> Agent<'a> {
             usage.2 = if cost.is_finite() { cost } else { f64::MAX };
             usage.3 = usage.3.saturating_add(reply.cached_tokens);
             usage.4 = usage.4.saturating_add(reply.reasoning_tokens);
+            if let Some(reason) = budget_exceeded_reason(
+                &self.cfg,
+                run_started.elapsed(),
+                (usage.0, usage.1, usage.2),
+            ) {
+                append_lesson(
+                    &self.cfg.workspace,
+                    &self.cfg.lessons_file,
+                    self.cfg.lessons_trusted,
+                    "incomplete(budget_exceeded)",
+                    prompt,
+                    &format!(
+                        "{reason} | tools={executed} mutations={mutations}{}",
+                        shell_part(shell_mutations)
+                    ),
+                    self.cfg.api_key().as_deref(),
+                );
+                return (
+                    format!(
+                        "Budget exceeded: {reason}; run stopped before executing this reply's tool calls; work may be incomplete."
+                    ),
+                    non_empty(transcript),
+                    executed,
+                    usage,
+                );
+            }
             if !(reply.content.trim().is_empty() && reply.tool_calls.is_empty()) {
                 empty_streak = 0;
             }
@@ -3444,11 +3603,12 @@ impl<'a> Agent<'a> {
                         // flag / env, verify_trusted). A command from
                         // repo-supplied config alone is untrusted and
                         // must not execute without shell consent.
-                        let r = match tools::run_shell_status(
+                        let r = match tools::run_shell_status_cancellable(
                             &self.cfg.workspace,
                             &self.cfg.verify_command,
                             self.cfg.allow_shell || self.cfg.verify_trusted,
                             self.cfg.shell_timeout,
+                            Some(token),
                         ) {
                             Ok(x) => x,
                             Err(e) => (format!("ERROR: {e}"), None),
@@ -4926,12 +5086,14 @@ impl<'a> Agent<'a> {
                         )?,
                         self.cfg.shell_timeout,
                     );
-                    let out = tools::run_shell_in(
+                    let shell_token = self.cancel_token.clone();
+                    let out = tools::run_shell_in_cancellable(
                         ws,
                         &cwd,
                         &command,
                         self.cfg.allow_shell,
                         timeout,
+                        shell_token.as_ref(),
                     )
                     .map_err(|e| e.to_string())?;
                     // Any shell command may have mutated any file:
@@ -23172,6 +23334,104 @@ mod tests {
         assert!(changed, "over-budget context must compact");
         let after = crate::provider::estimate_messages_tokens(&msgs);
         assert!(after < before, "compaction must shrink estimate {before} -> {after}");
+    }
+
+    struct BudgetStub {
+        calls: std::sync::atomic::AtomicUsize,
+    }
+    impl crate::provider::Provider for BudgetStub {
+        fn name(&self) -> &str { "stub" }
+        fn chat(&self, _m: &[crate::provider::Message], _t: &[crate::provider::ToolDef])
+            -> Result<crate::provider::AssistantReply, String>
+        {
+            self.calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            let mut r = crate::provider::AssistantReply::text("");
+            r.prompt_tokens = 100;
+            r.tool_calls = vec![crate::provider::ToolCall {
+                id: "c1".into(),
+                name: "read_file".into(),
+                arguments: r#"{"path":"a.txt"}"#.into(),
+            }];
+            Ok(r)
+        }
+    }
+
+    #[test]
+    fn token_budget_aborts_before_tool_execution() {
+        let dir = std::env::temp_dir().join(format!("ab-tokenbudget-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 5;
+        cfg.max_total_tokens = 50;
+        let mut agent = Agent::with_provider(
+            Box::new(BudgetStub { calls: std::sync::atomic::AtomicUsize::new(0) }),
+            &cfg,
+        );
+        let r = agent.run("please read a and do things", false);
+        assert!(r.summary.contains("Budget exceeded"), "summary: {}", r.summary);
+        assert!(r.summary.contains("token"), "summary names budget: {}", r.summary);
+        assert_eq!(r.tool_calls, 0, "no tool may execute once budget is blown");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn precancelled_run_never_calls_provider() {
+        let dir = std::env::temp_dir().join(format!("ab-cancel-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 5;
+        let stub = BudgetStub { calls: std::sync::atomic::AtomicUsize::new(0) };
+        let calls_ptr = &stub.calls as *const std::sync::atomic::AtomicUsize;
+        let mut agent = Agent::with_provider(Box::new(stub), &cfg);
+        let tok = crate::provider::CancelToken::new();
+        tok.cancel();
+        let r = agent.run_cancellable("do the thing please", false, &tok, &mut |_| {});
+        assert!(r.summary.contains("Cancelled"), "summary: {}", r.summary);
+        let calls = unsafe { &*calls_ptr }.load(std::sync::atomic::Ordering::Relaxed);
+        assert_eq!(calls, 0, "provider chat must not run when precancelled");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn streaming_sink_receives_reply_text() {
+        let dir = std::env::temp_dir().join(format!("ab-sink-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 5;
+        let mut agent = Agent::with_provider(
+            Box::new(BudgetStub { calls: std::sync::atomic::AtomicUsize::new(0) }),
+            &cfg,
+        );
+        // BudgetStub returns a tool call, not text; use mock for text sink.
+        let _ = &mut agent;
+        let mut cfg2 = Config::default();
+        cfg2.workspace = dir.clone();
+        cfg2.provider = "mock".to_string();
+        let mut agent2 = Agent::new(&cfg2);
+        let mut seen = String::new();
+        let r = agent2.run_cancellable("design a queue please", false, &crate::provider::CancelToken::new(), &mut |d| seen.push_str(d));
+        assert!(r.summary.contains("Local provider"), "{}", r.summary);
+        assert!(seen.contains("Draft plan"), "sink must receive streamed text: {seen}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn budget_helper_names_exhausted_budget() {
+        let mut cfg = Config::default();
+        cfg.max_wall_seconds = 60;
+        let reason = budget_exceeded_reason(&cfg, std::time::Duration::from_secs(61), (0, 0, 0.0));
+        assert!(reason.unwrap_or_default().contains("wall"), "wall budget named");
+        let mut cfg2 = Config::default();
+        cfg2.max_cost_usd = 1.0;
+        assert!(budget_exceeded_reason(&cfg2, std::time::Duration::ZERO, (0, 0, 2.5)).unwrap_or_default().contains("cost"));
+        let mut cfg3 = Config::default();
+        cfg3.max_total_tokens = 10;
+        assert!(budget_exceeded_reason(&cfg3, std::time::Duration::ZERO, (8, 5, 0.0)).unwrap_or_default().contains("token"));
+        assert!(budget_exceeded_reason(&Config::default(), std::time::Duration::from_secs(9999), (u64::MAX, u64::MAX, f64::MAX)).is_none(), "zero caps are unlimited");
     }
 
 }
