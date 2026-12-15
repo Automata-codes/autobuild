@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased — deep research (`/deep`)
+
+- **D1 `web_search` tool** (17th tool, loop-only like `web_fetch`):
+  operator-env-selected backend via `AUTOBUILD_SEARCH_BACKEND` —
+  Tavily (`TAVILY_API_KEY`), self-hosted SearXNG
+  (`AUTOBUILD_SEARXNG_URL`, https or loopback only), or keyless
+  DuckDuckGo HTML scrape (marked experimental in results).
+  Repo config can never select a backend or supply keys. Same
+  egress gate as `web_fetch` (live approval / `--yes` /
+  `allow_tools=web_search`; `deny_tools` wins). Default builds
+  refuse by name; live-verified end-to-end against the keyless
+  backend.
+- **D2/D3 `/deep` research runs**: `/deep <question>
+  [--effort quick|standard|deep] [--out <dir>]` in the REPL
+  initializes an on-disk knowledge base at
+  `research/<slug>/` (`question.md`, `plan.md`, `evidence.jsonl`,
+  `sources/`, `notes/`, `report.md` — FS-Researcher pattern:
+  evidence outlives the context window and a run can resume from
+  the folder) and rewrites the line into a research procedure
+  prompt (plan → breadth-first search → fetch + evidence ledger
+  → per-subquestion notes → gap reflection → cited synthesis).
+  After the turn, a deterministic FACT-lite check verifies every
+  URL cited in `report.md` appears in `evidence.jsonl`; orphans
+  fail loudly, missing files report NOT RUN.
+- **D5 eval harness**: `benchmarks/research_eval.py` re-checks a
+  research folder offline (citation precision + optional lexical
+  rubric recall, no judge model).
+- **Known limits**: no RL-trained browsing model (gateway model
+  only — the scaffold is reproducible, the training is not); no
+  visual/JS browser; parallel subagents and semantic KB search
+  deferred (subagents remain sequential depth-1); keyless search
+  markup is fragile; `--out` takes a KB directory, not a single
+  report path.
+
 ## Unreleased — general-task hardening (Phases 1–7)
 
 - **Trust hardening**: repo `.autobuild/config` can no longer set
@@ -42,7 +76,8 @@
   (fixed command per ecosystem, consent-gated), SSRF-guarded
   `web_fetch` (http builds only), and all-or-nothing
   `apply_patch` unified-diff application. Agent surface: 16
-  tools (with Phase 7 subagents); MCP server exposes 10.
+  tools (with Phase 7 subagents), 17 with D1 `web_search`;
+  MCP server exposes 10.
 - **Phase 5 — sessions & headless**: `--json` one-shot output
   with honest `TurnStatus` exit codes (0 ok / 1 incomplete or
   error / 130 cancelled — a deliberate contract change), named

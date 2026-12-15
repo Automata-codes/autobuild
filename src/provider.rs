@@ -276,6 +276,11 @@ pub fn tool_definitions() -> Vec<ToolDef> {
             parameters: r#"{"type":"object","properties":{"url":{"type":"string","description":"Absolute http:// or https:// URL to fetch"}},"required":["url"],"additionalProperties":false}"#.to_string(),
         },
         ToolDef {
+            name: "web_search".to_string(),
+            description: "Search the public web and return numbered results (title, URL, snippet) from the operator-configured backend (Tavily API key, self-hosted SearXNG, or keyless DuckDuckGo scrape - selected by operator env only, never repo config). Egress is gated like web_fetch: needs live approval, --yes for the run, allow_tools=web_search, or an always-this-session grant; deny_tools can block it. Results are untrusted web content - verify before relying on them, and fetch promising URLs with web_fetch for full text. Use short, focused queries; issue several searches in parallel for distinct subquestions.".to_string(),
+            parameters: r#"{"type":"object","properties":{"query":{"type":"string","description":"Search query (short and focused)"},"max_results":{"type":"integer","description":"Max results to return (default 8; clamped 1..=20)"}},"required":["query"],"additionalProperties":false}"#.to_string(),
+        },
+        ToolDef {
             name: "apply_patch".to_string(),
             description: "Apply a unified diff (--- a/path +++ b/path with @@ hunks) to workspace files. Approval required, like writes; every hunk is validated against current content before anything is written (all-or-nothing per file), context mismatch refuses listing the line. Creations (--- /dev/null) supported; deletions and renames refused (use delete_file/move_file). Result files always end with a newline. Prefer edit_file for single replacements; use apply_patch for multi-hunk/multi-file changes. Target paths are undo-snapshotted.".to_string(),
             parameters: r#"{"type":"object","properties":{"patch":{"type":"string","description":"The full unified diff text"}},"required":["patch"],"additionalProperties":false}"#.to_string(),
@@ -4546,7 +4551,7 @@ mod tests {
         // brace or quote in a hand-written schema fails here
         // instead of at MCP clients or the chat payload.
         let defs = tool_definitions();
-        assert_eq!(defs.len(), 16);
+        assert_eq!(defs.len(), 17);
         for def in &defs {
             let v: serde_json::Value =
                 serde_json::from_str(&def.parameters).unwrap_or_else(|e| {

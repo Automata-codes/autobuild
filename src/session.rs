@@ -361,9 +361,9 @@ fn parse_approval_answer(line: &str) -> crate::agent::ApprovalAnswer {
 /// (already lowercased) first token, for "Did you mean …?"
 /// recovery on typos. Bounded: tokens over 32 chars never
 /// suggest (a pasted blob starting with '/' must stay cheap).
-const SLASH_COMMANDS: [&str; 14] = [
+const SLASH_COMMANDS: [&str; 15] = [
     "/help", "/model", "/tools", "/doctor", "/traces", "/undo", "/usage", "/theme", "/clear",
-    "/sessions", "/session", "/exit", "/quit", "/q",
+    "/sessions", "/session", "/deep", "/exit", "/quit", "/q",
 ];
 
 fn edit_distance(a: &str, b: &str) -> usize {
@@ -443,6 +443,7 @@ fn tools_syntax_line() -> String {
             "git" => "git <status|diff|log> [path] (read)".to_string(),
             "run_tests" => "run_tests (shell opt-in)".to_string(),
             "web_fetch" => "web_fetch <url>".to_string(),
+            "web_search" => "web_search <query>".to_string(),
             "apply_patch" => "apply_patch <patch> --yes".to_string(),
             "delete_file" => "delete <path> --yes".to_string(),
             "move_file" => "move <from> => <to> --yes".to_string(),
@@ -636,7 +637,57 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                 break;
             }
         };
-        let input = line.trim();
+        let mut input_owned = line.trim().to_string();
+        // `/deep <question> [--effort t] [--out dir]`: initialize
+        // the on-disk KB, print its location, and rewrite the
+        // line into the research procedure prompt so the normal
+        // turn path (streaming, approvals, persistence) runs it
+        // unchanged. `deep_kb` carries the folder to the
+        // post-turn citation check below.
+        let mut deep_kb: Option<String> = None;
+        {
+            let lower = input_owned.to_ascii_lowercase();
+            if lower == "/deep" || lower.starts_with("/deep ") || lower.starts_with("/deep\t") {
+                let rest = input_owned[5..].trim_start();
+                match crate::research::parse_deep_args(rest) {
+                    Err(e) => {
+                        if writeln!(out, "  deep: {e}").is_err() {
+                            return;
+                        }
+                        continue;
+                    }
+                    Ok((question, effort, out_dir)) => {
+                        let kb = match &out_dir {
+                            Some(d) => crate::research::init_kb_at(&cfg.workspace, d, &question, effort),
+                            None => crate::research::init_kb(&cfg.workspace, &question, effort),
+                        };
+                        match kb {
+                            Err(e) => {
+                                if writeln!(out, "  deep: {e}").is_err() {
+                                    return;
+                                }
+                                continue;
+                            }
+                            Ok(rel) => {
+                                if writeln!(
+                                    out,
+                                    "  deep research (effort {}): {}",
+                                    effort.name(),
+                                    strip_terminal_controls(&rel)
+                                )
+                                .is_err()
+                                {
+                                    return;
+                                }
+                                input_owned = crate::research::deep_prompt(&question, effort, &rel);
+                                deep_kb = Some(rel);
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        let input = input_owned.as_str();
         if input.is_empty() {
             continue;
         }
@@ -1052,6 +1103,39 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                 }
                 if render_turn_body_to(out, &result, streamed_any).is_err() {
                     return;
+                }
+                if let Some(kb_rel) = &deep_kb {
+                    // FACT-lite citation check (D2): every URL in
+                    // report.md must be in evidence.jsonl. Absence
+                    // of either file is reported as NOT RUN, never
+                    // silently passed.
+                    let report = crate::research::read_kb_file(&cfg.workspace, kb_rel, "report.md");
+                    let evidence =
+                        crate::research::read_kb_file(&cfg.workspace, kb_rel, "evidence.jsonl");
+                    let msg = match (report, evidence) {
+                        (Some(r), Some(e)) => {
+                            let (cited, orphans) = crate::research::verify_citations(&r, &e);
+                            if orphans.is_empty() {
+                                format!(
+                                    "  deep: citations verified ({}/{} URLs in evidence) - report at {kb_rel}/report.md",
+                                    cited.len(),
+                                    cited.len()
+                                )
+                            } else {
+                                format!(
+                                    "  deep: CITATION CHECK FAILED - {} orphan URL(s) not in evidence: {}",
+                                    orphans.len(),
+                                    strip_terminal_controls(&orphans.join(", "))
+                                )
+                            }
+                        }
+                        _ => format!(
+                            "  deep: citation check NOT RUN (report.md/evidence.jsonl missing under {kb_rel})"
+                        ),
+                    };
+                    if writeln!(out, "{}", strip_terminal_controls(&msg)).is_err() {
+                        return;
+                    }
                 }
                 if tui_mode {
                     let (p, c, _cached, _reasoning, cost) = agent.usage_totals();
@@ -2604,10 +2688,10 @@ mod tests {
         // name must appear exactly once.
         let line = splash_tools_line();
         assert!(line.starts_with("tools: "), "{line}");
-        for short in ["list", "read", "grep", "edit", "write", "append", "run", "update_plan", "delete", "move", "git", "run_tests", "web_fetch", "apply_patch", "spawn_subagent"] {
+        for short in ["list", "read", "grep", "edit", "write", "append", "run", "update_plan", "delete", "move", "git", "run_tests", "web_fetch", "web_search", "apply_patch", "spawn_subagent"] {
             assert!(line.contains(short), "missing {short}: {line}");
         }
-        assert_eq!(line.matches(" · ").count(), 15, "{line}");
+        assert_eq!(line.matches(" · ").count(), 16, "{line}");
     }
 
     #[test]
@@ -2631,6 +2715,7 @@ mod tests {
             "git <status|diff|log> [path] (read)",
             "run_tests (shell opt-in)",
             "web_fetch <url>",
+            "web_search <query>",
             "apply_patch <patch> --yes",
             "delete <path> --yes",
             "move <from> => <to> --yes",
@@ -2638,7 +2723,7 @@ mod tests {
         ] {
             assert!(line.contains(frag), "missing {frag}: {line}");
         }
-        assert_eq!(line.matches(" · ").count(), 15, "{line}");
+        assert_eq!(line.matches(" · ").count(), 16, "{line}");
     }
 
     #[test]
@@ -3374,7 +3459,7 @@ mod tests {
         // definition add/remove/reorder or fragment edit
         // must update this test deliberately), and both
         // lines are recomputed from tool_definitions().
-        let syntax_table: [(&str, &str); 16] = [
+        let syntax_table: [(&str, &str); 17] = [
             ("list_files", "list [path] [depth=<n>] [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [sort=<key>] [reverse] [min_size=<bytes>] [max_size=<bytes>] [files_only] [dirs_only] [min_mtime=<sec>] [max_mtime=<sec>] [empty_only] [executable_only] [min_links=<n>] [mode=<octal>] [mode_any=<octal>] [mode_all=<octal>] [newer_than=<path>] [user=<uid>] [group=<gid>] [inum=<n>] [readable_only] [writable_only] [samefile=<path>] [min_depth=<n>] [lname=<glob>] [symlinks_only] [iname=<glob>] [relpath=<glob>] [ipath=<glob>] [ilname=<glob>] [anewer=<path>] [cnewer=<path>] [min_atime=<sec>] [max_atime=<sec>] [min_ctime=<sec>] [max_ctime=<sec>] [bnewer=<path>] [min_btime=<sec>] [max_btime=<sec>] [min_used_days=<n>] [max_used_days=<n>] [max_links=<n>] (read)"),
             ("read_file", "read <path> [offset=<n>|line=<n>]"),
             ("stat_file", "stat <path> (read)"),
@@ -3386,6 +3471,7 @@ mod tests {
             ("git", "git <status|diff|log> [path] (read)"),
             ("run_tests", "run_tests (shell opt-in)"),
             ("web_fetch", "web_fetch <url>"),
+            ("web_search", "web_search <query>"),
             ("apply_patch", "apply_patch <patch> --yes"),
             ("delete_file", "delete <path> --yes"),
             ("move_file", "move <from> => <to> --yes"),
@@ -3401,7 +3487,7 @@ mod tests {
             ("run_shell", "run"),
         ];
         let defs = crate::provider::tool_definitions();
-        assert_eq!(defs.len(), 16, "tool count drifted: {:?}", defs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>());
+        assert_eq!(defs.len(), 17, "tool count drifted: {:?}", defs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>());
         let def_names: Vec<&str> = defs.iter().map(|d| d.name.as_str()).collect();
         let table_names: Vec<&str> = syntax_table.iter().map(|(n, _)| *n).collect();
         assert_eq!(def_names, table_names, "definition order drifted");
@@ -4801,7 +4887,7 @@ mod tests {
         assert!(line.contains("effort=max"), "{line}");
         assert!(line.contains("verify=off"), "{line}");
         assert!(line.contains("lessons=off"), "{line}");
-        assert!(line.contains("tools=16"), "{line}");
+        assert!(line.contains("tools=17"), "{line}");
         assert!(line.contains("shell_timeout=180"), "{line}");
         cfg.verify_command = "cargo test".to_string();
         cfg.lessons_file = ".autobuild/lessons.md".to_string();
@@ -5359,6 +5445,7 @@ pub fn help_text() -> &'static str {
      /usage   session token/cost totals\n  \
      /theme   show Automata brand palette\n  \
      /clear   remove this conversation from memory and disk\n  \
+     /deep <question> [--effort quick|standard|deep] [--out <dir>]  deep research: plan, search, fetch, cited report under research/<slug>/\n  \
      /exit    quit (aliases /quit, /q)\n\
      Try:  list files  ·  read README.md  ·  grep autobuild\n      \
      write notes.txt: hello --yes  ·  edit notes.txt: hello => hi --yes  ·  append notes.txt: more --yes"
