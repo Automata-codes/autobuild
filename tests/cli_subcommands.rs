@@ -841,6 +841,30 @@ fn env_identity_empty_process_surface() {
 }
 
 #[test]
+fn env_api_key_trim_process_surface() {
+    // Env API-key trimming (cycle 918): clean_api_key
+    // trims incidental surrounding whitespace (CRLF-sourced
+    // files, padded exports) and treats whitespace-only as
+    // no key; doctor reports presence only and must never
+    // echo the value. The obviously-fake probe value is
+    // not a credential. Verified manually first.
+    let dir = temp_workspace("envkey");
+    for (envs, want) in [
+        (&[("AUTOBUILD_API_KEY", "  testkey123  ")][..], "api key: present"),
+        (&[("AUTOBUILD_API_KEY", "testkey123")][..], "api key: present"),
+        (&[("AUTOBUILD_API_KEY", "   ")][..], "api key: none"),
+        (&[("AUTOBUILD_API_KEY", "")][..], "api key: none"),
+    ] {
+        let (code, stdout, stderr) = run_bin_env(&["doctor"], &dir, envs);
+        assert_eq!(code, 0, "{envs:?} stderr: {stderr}");
+        assert!(stdout.contains(want), "{envs:?} stdout: {stdout}");
+        assert!(!stdout.contains("testkey123"), "{envs:?} stdout: {stdout}");
+        assert!(stderr.is_empty(), "{envs:?} stderr: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock

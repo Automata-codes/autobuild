@@ -22713,6 +22713,34 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/918 projects.
+- Env API-key trimming gains process-level
+  pin tests (test-only, no production
+  change): clean_api_key trims incidental
+  surrounding whitespace and treats
+  whitespace-only as no key, and doctor
+  reports presence only without echoing
+  the value. New subprocess test pins
+  padded/plain presence and whitespace/
+  empty absence on the doctor line,
+  asserting the probe value never appears
+  in stdout. The probe uses an obviously
+  fake non-credential string, consistent
+  with the no-realistic-fake-keys rule.
+  Result: clean — pin agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-917
+  precedent). Suites: 871 default / 914
+  http green (incl. 1 new cli_subcommands
+  test in both feature sets), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 918
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/919 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
