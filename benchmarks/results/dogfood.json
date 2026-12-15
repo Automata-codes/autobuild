@@ -13818,6 +13818,21 @@
       "cost_usd": 0,
       "commit": "0d8f057",
       "features": "FIFO base component and lessons-directory shapes gain process-level pin tests (test-only, no production change): a FIFO parked at .autobuild/ itself blocks traces and doctor through the same component predicate (cycle 943 fix), and a lessons path naming a directory loads no excerpt but never hangs startup (probe read refuses non-regular files). New unix-gated subprocess test pins both shapes through the real binary, verified manually first (traces/doctor blocked instantly; one-shot proceeds instantly with the directory lessons path configured). Suites green: 883 default / 942 http (incl. 1 new unix-gated cli_subcommands test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 946,
+      "date": "2026-12-15",
+      "project": "Distinct-partitions sum CLI distinctsum.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt via coin-change DP (distinct-partition counts begin 1, 1, 2, 2, 3, 4, 5, 6, 8, 10; partial sums 1 at 1, 9 at 5, 42 at 10, 370 at 20, 31582 at 50). The prompt efficiency guidance was convolutedly worded; the formal definition and anchors govern and were verified independently.",
+      "result": "fail",
+      "perf_ms": 55,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "a822d2d",
+      "features": "Symlinked sessions directory gains a process-level pin test (test-only, no production change): the symlink component check (unit matrix cycle 701) and the symlinked session file (cycle 941) are pinned; a symlinked sessions/ directory redirecting the store outside the workspace must block traces and doctor the same way. New unix-gated subprocess test pins traces exit 1 with the named refusal and doctor sessions=blocked for a symlinked sessions directory, verified manually first. Suites green: 884 default / 943 http (incl. 1 new unix-gated cli_subcommands test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

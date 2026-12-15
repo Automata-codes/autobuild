@@ -2744,6 +2744,43 @@ fn autobuild_fifo_base_and_lessons_dir_process_surface() {
 }
 
 #[test]
+#[cfg(unix)]
+fn symlinked_sessions_dir_process_surface() {
+    // Symlinked sessions directory (cycle 946): the
+    // symlink component check (unit matrix cycle 701) and
+    // the symlinked session file (cycle 941) are pinned;
+    // a symlinked sessions/ directory redirecting the
+    // store outside the workspace must block traces and
+    // doctor the same way. Verified manually first.
+    let dir = temp_workspace("symsessions");
+    let outside = dir.join("outside");
+    std::fs::create_dir_all(&outside).unwrap();
+    std::fs::write(
+        outside.join("session.jsonl"),
+        "{\"role\":\"user\",\"content\":\"x\"}\n",
+    )
+    .unwrap();
+    std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+    std::os::unix::fs::symlink(&outside, dir.join(".autobuild").join("sessions")).unwrap();
+
+    let (code, stdout, stderr) = run_bin(&["traces"], &dir);
+    assert_eq!(code, 1, "stdout: {stdout} stderr: {stderr}");
+    assert!(stdout.is_empty(), "stdout: {stdout}");
+    assert!(
+        stderr.contains("traces: session store blocked"),
+        "stderr: {stderr}"
+    );
+
+    let (code, stdout, stderr) = run_bin(&["doctor"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("sessions=blocked (resume disabled)"),
+        "{stdout}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock

@@ -23584,6 +23584,34 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/946 projects.
+- Symlinked sessions directory gains a
+  process-level pin test (test-only, no
+  production change): the symlink component
+  check (unit matrix cycle 701) and the
+  symlinked session file (cycle 941) are
+  pinned; a symlinked sessions/ directory
+  redirecting the store outside the
+  workspace must block traces and doctor
+  the same way. New unix-gated subprocess
+  test pins traces exit 1 with the named
+  refusal and doctor sessions=blocked for
+  a symlinked sessions directory, verified
+  manually first. Result: clean — pin
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-945 precedent).
+  Suites: 884 default / 943 http green
+  (incl. 1 new unix-gated cli_subcommands
+  test in both), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 946 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/947 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
