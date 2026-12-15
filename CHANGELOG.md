@@ -23773,6 +23773,37 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/952 projects.
+- compare.py subprocess pins added (test-
+  only, no production change): main()
+  aggregation is exercised in-process
+  elsewhere; the real interpreter
+  invocation under a copied layout
+  (RESULTS derives from __file__) - empty-
+  store skeleton generation, malformed-
+  results refusal at exit 1, and a seeded
+  latest.json rendering its recomputed
+  aggregate row - was unpinned. New
+  subprocess test class copies compare.py
+  into a temp benchmarks/results layout
+  and pins all three shapes. Behavior
+  probed manually in a temp copy first
+  (empty: 8-line skeleton at exit 0;
+  malformed latest.json: exit 1 invalid
+  JSON, no outputs; seeded: 1/2 (50%)
+  row). Result: clean — pins agreed on
+  first run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-951 precedent). Suites: bench 383
+  tests green across six modules (incl. 3
+  new compare subprocess tests); mock
+  oracles OK then 0/2. Dogfood cycle 952
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/953 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

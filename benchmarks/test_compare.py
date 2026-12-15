@@ -10,6 +10,7 @@ into the denominator.
 
 import importlib.util
 import json
+import sys
 import unittest
 from pathlib import Path
 
@@ -1076,6 +1077,77 @@ class WilsonPinTests(unittest.TestCase):
         for k, n in [(10, 5), (11, 10), (-1, 10)]:
             with self.assertRaises(TypeError, msg=f"{k}/{n}"):
                 compare.wilson(k, n)
+
+
+class CompareSubprocessPinTests(unittest.TestCase):
+    """Subprocess pins (cycle 952): compare.py main() is
+    exercised in-process elsewhere; the real interpreter
+    invocation under a copied layout (RESULTS derives from
+    __file__) - empty-store generation, malformed-results
+    refusal at exit 1, and a seeded latest.json rendering
+    its recomputed aggregate row - was unpinned.
+    """
+
+    def setUp(self):
+        import shutil
+        import tempfile
+
+        self.tmp = Path(tempfile.mkdtemp(prefix="compare-sub-"))
+        bench = self.tmp / "benchmarks"
+        (bench / "results").mkdir(parents=True)
+        src = Path(__file__).resolve().with_name("compare.py")
+        shutil.copyfile(src, bench / "compare.py")
+        self.script = bench / "compare.py"
+        self.results = bench / "results"
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_script(self):
+        import subprocess
+
+        return subprocess.run(
+            [sys.executable, str(self.script)],
+            capture_output=True, text=True, timeout=60,
+        )
+
+    def test_empty_results_generates_skeleton(self):
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        self.assertIn("(8 lines)", proc.stdout)
+        md = (self.results / "comparison.md").read_text(encoding="utf-8")
+        self.assertIn("# Autobuild benchmark comparison", md)
+        data = json.loads(
+            (self.results / "comparison.json").read_text(encoding="utf-8"))
+        self.assertEqual(data["rows"], [])
+
+    def test_malformed_latest_refuses_exit1(self):
+        (self.results / "latest.json").write_text("{bad", encoding="utf-8")
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+        self.assertIn("invalid JSON", proc.stderr)
+        self.assertEqual(proc.stdout, "")
+        self.assertFalse((self.results / "comparison.md").exists())
+
+    def test_seeded_latest_renders_recomputed_row(self):
+        (self.results / "latest.json").write_text(json.dumps({
+            "provider": "mock", "model": "m1",
+            "results": [
+                {"task": "fix-average", "pass": True, "seconds": 1.5,
+                 "tool_calls": 3, "tool_errors": 0},
+                {"task": "add-slugify", "pass": False, "seconds": 2.5,
+                 "tool_calls": 5, "tool_errors": 1},
+            ],
+        }), encoding="utf-8")
+        proc = self.run_script()
+        self.assertEqual(proc.returncode, 0, proc.stderr)
+        md = (self.results / "comparison.md").read_text(encoding="utf-8")
+        self.assertIn("1/2 (50%)", md)
+        data = json.loads(
+            (self.results / "comparison.json").read_text(encoding="utf-8"))
+        self.assertEqual(len(data["rows"]), 1)
 
 
 if __name__ == "__main__":
