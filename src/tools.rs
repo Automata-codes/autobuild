@@ -1381,6 +1381,29 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn binary_refusal_message_pins() {
+        // Direct pins (cycle 858): the shared binary-content
+        // refusal message had only composed coverage through
+        // read paths. It must name the path and the remedy
+        // (inspect via shell) in one Denied error.
+        match binary_refusal(std::path::Path::new("data.bin")) {
+            ToolError::Denied(m) => {
+                assert_eq!(
+                    m,
+                    "data.bin looks binary (NUL bytes in content); not loaded as text - use run_shell to inspect it (e.g. file or xxd)"
+                );
+            }
+            other => panic!("expected Denied, got {other:?}"),
+        }
+        match binary_refusal(std::path::Path::new("sub/dir/blob.dat")) {
+            ToolError::Denied(m) => {
+                assert!(m.starts_with("sub/dir/blob.dat looks binary"), "{m}");
+            }
+            other => panic!("expected Denied, got {other:?}"),
+        }
+    }
+
+    #[test]
     fn walk_files_depth_pins() {
         // Direct pins (cycle 857): the shared walker behind
         // list/retrieval had only composed coverage. Pins:
