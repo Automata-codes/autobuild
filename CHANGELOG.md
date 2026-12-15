@@ -22686,6 +22686,33 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/917 projects.
+- Env identity empties gain process-level
+  pin tests (test-only, no production
+  change): blank AUTOBUILD_PROVIDER/
+  AUTOBUILD_ENDPOINT values are ignored by
+  set() with defaults standing (the
+  identity-key branch, unlike the
+  verify/lessons overwrite-to-off of cycle
+  916), while whitespace --provider/
+  --endpoint flags are parse errors. New
+  subprocess test pins all shapes through
+  the real binary under both feature sets,
+  verified manually first. Result: clean
+  — pin agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-916
+  precedent). Suites: 870 default / 913
+  http green (incl. 1 new cli_subcommands
+  test in both), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 917 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/918 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

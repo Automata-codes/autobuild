@@ -797,6 +797,50 @@ fn env_verify_lessons_empty_process_surface() {
 }
 
 #[test]
+fn env_identity_empty_process_surface() {
+    // Env identity empties (cycle 917): blank
+    // AUTOBUILD_PROVIDER/AUTOBUILD_ENDPOINT values are
+    // ignored by set() (defaults stand, unlike the
+    // verify/lessons overwrite-to-off of cycle 916), while
+    // whitespace --provider/--endpoint flags are parse
+    // errors. Verified manually first.
+    let dir = temp_workspace("envident");
+    for (envs, want) in [
+        (
+            &[("AUTOBUILD_PROVIDER", "")][..],
+            "provider=http",
+        ),
+        (
+            &[("AUTOBUILD_PROVIDER", "  ")][..],
+            "provider=http",
+        ),
+        (
+            &[("AUTOBUILD_ENDPOINT", "")][..],
+            "endpoint=https://openrouter.ai/api/v1/chat/completions",
+        ),
+        (
+            &[("AUTOBUILD_ENDPOINT", "  ")][..],
+            "endpoint=https://openrouter.ai/api/v1/chat/completions",
+        ),
+    ] {
+        let (code, stdout, stderr) = run_bin_env(&["doctor"], &dir, envs);
+        assert_eq!(code, 0, "{envs:?} stderr: {stderr}");
+        assert!(stdout.contains(want), "{envs:?} stdout: {stdout}");
+        assert!(stderr.is_empty(), "{envs:?} stderr: {stderr}");
+    }
+    for (args, want) in [
+        (&["--provider", "  ", "doctor"][..], "--provider needs a value"),
+        (&["--endpoint", "  ", "doctor"][..], "--endpoint needs a value"),
+    ] {
+        let (code, stdout, stderr) = run_bin(args, &dir);
+        assert_eq!(code, 2, "{args:?} stdout: {stdout} stderr: {stderr}");
+        assert!(stdout.is_empty(), "{args:?} stdout: {stdout}");
+        assert!(stderr.contains(want), "{args:?} stderr: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock

@@ -13383,6 +13383,21 @@
       "cost_usd": 0,
       "commit": "ab6bb19",
       "features": "Env verify/lessons empties gain process-level pin tests (test-only, no production change): blank env values trim to empty meaning off (an empty env value also overwrites any lower-layer command or path, so the presence-based trust promotion lands on a disabled empty value), while whitespace --verify/--lessons flags are parse errors. New subprocess test pins env verify/lessons empty and whitespace shapes, a valid lessons path, the shell_timeout 600s upper clamp, and both flag refusals through the real binary, verified manually first after reading the set() overwrite semantics. Suites green: 869 default / 912 http (incl. 1 new cli_subcommands test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 917,
+      "date": "2026-12-15",
+      "project": "Primorial sum CLI primorialsum.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (primorials begin 2, 6, 30, 210, 2310; sums 2 at 2, 38 at 5, 248 at 10, 32588 at 15, 10242788 at 20)",
+      "result": "fail",
+      "perf_ms": 205,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "b23ad30",
+      "features": "Env identity empties gain process-level pin tests (test-only, no production change): blank AUTOBUILD_PROVIDER/AUTOBUILD_ENDPOINT values are ignored by set() with defaults standing (the identity-key branch, unlike the verify/lessons overwrite-to-off of cycle 916), while whitespace --provider/--endpoint flags are parse errors. New subprocess test pins all shapes through the real binary under both feature sets, verified manually first. Suites green: 870 default / 913 http (incl. 1 new cli_subcommands test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
