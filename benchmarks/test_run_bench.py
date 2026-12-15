@@ -1005,6 +1005,34 @@ class MockRunSubprocessPinTests(unittest.TestCase):
         self.assertIs(data["results"][0]["pass"], False)
 
 
+    def test_mock_run_jobs2_order_subprocess(self):
+        # Parallel jobs order (cycle 979): --jobs 2 runs
+        # concurrently (rows print in completion order) but
+        # the stored results stay in task-selection order,
+        # so downstream compare/merge inputs are stable.
+        # Verified manually first in a temp layout.
+        import subprocess
+        import tempfile
+
+        tmp = Path(tempfile.mkdtemp(prefix="runbench-jobs-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bench, binary = self._layout(tmp)
+        out = tmp / "jobs.json"
+        proc = subprocess.run(
+            [sys.executable, str(bench / "run_bench.py"),
+             "--provider", "mock", "--binary", str(binary),
+             "--tasks", "fix-average", "add-slugify",
+             "--jobs", "2", "--out", str(out)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        data = json.loads(out.read_text(encoding="utf-8"))
+        self.assertEqual([r["task"] for r in data["results"]],
+                         ["fix-average", "add-slugify"])
+        self.assertEqual([r["pass"] for r in data["results"]], [False, False])
+        self.assertEqual((data["passed"], data["total"]), (0, 2))
+
+
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
     (cycle 769): run_bench.parse_perf and

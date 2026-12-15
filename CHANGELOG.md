@@ -24605,6 +24605,41 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/979 projects.
+- run_bench --jobs 2 parallel mock run gains
+  a process-level pin test (test-only, no
+  production change): rows may print in
+  completion order, but stored results
+  remain in task-selection order with
+  correct passed/total, so downstream
+  compare/merge inputs are stable regardless
+  of parallelism. Cycles 955-978 pinned
+  sequential assembled run shapes; the
+  parallel path assembled through the real
+  interpreter was unpinned. New subprocess
+  test pins order and counts in a copied
+  layout, probed manually first (exit 0,
+  stored order fix-average then add-slugify,
+  both fail, 0/2). Disclosure: the test
+  insertion briefly duplicated a def line,
+  caught by an ast syntax check before any
+  test run, repaired and re-verified
+  (syntax ok, single def, 14 class tests
+  green) - no broken state was run or
+  committed. Result: clean — pin agreed on
+  first executed run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-978 precedent).
+  Suites: bench 416 tests green across six
+  modules (incl. 1 new jobs-order
+  subprocess test); mock oracles OK then
+  0/2. Dogfood cycle 979 recorded as FAIL
+  on infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/980 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
