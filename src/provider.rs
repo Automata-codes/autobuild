@@ -249,6 +249,11 @@ pub fn tool_definitions() -> Vec<ToolDef> {
             parameters: r#"{"type":"object","properties":{},"required":[],"additionalProperties":false}"#,
         },
         ToolDef {
+            name: "web_fetch",
+            description: "Fetch a public http/https URL and return bounded readable text (HTML reduced to text; 32k char cap with truncation disclosed). Egress is gated: needs approval (live prompt, --yes for the run, allow_tools=web_fetch, or an always-this-session grant) and deny_tools can block it. Non-public IP literals (loopback/private/link-local incl. cloud metadata 169.254.169.254), localhost-style names, non-http(s) schemes, and userinfo URLs are refused. Use for docs/API references the task names; do not fetch secrets or internal addresses.",
+            parameters: r#"{"type":"object","properties":{"url":{"type":"string","description":"Absolute http:// or https:// URL to fetch"}},"required":["url"],"additionalProperties":false}"#,
+        },
+        ToolDef {
             name: "delete_file",
             description: "Delete a regular file in the workspace (approval required; directories are refused - use run_shell for those). The deletion is undoable from the last turn's before-image (files up to 1MiB) via /undo. Prefer this over shell rm so the approval gate and undo journal apply.",
             parameters: r#"{"type":"object","properties":{"path":{"type":"string","description":"Workspace-relative path of the file to delete"}},"required":["path"],"additionalProperties":false}"#,
@@ -4506,7 +4511,7 @@ mod tests {
         // brace or quote in a hand-written schema fails here
         // instead of at MCP clients or the chat payload.
         let defs = tool_definitions();
-        assert_eq!(defs.len(), 13);
+        assert_eq!(defs.len(), 14);
         for def in &defs {
             let v: serde_json::Value =
                 serde_json::from_str(&def.parameters).unwrap_or_else(|e| {

@@ -182,7 +182,7 @@ fn tools_list_json() -> String {
     // (approval/undo are loop concepts; see Phase 4 notes).
     let defs: Vec<_> = crate::provider::tool_definitions()
         .into_iter()
-        .filter(|d| !matches!(d.name, "update_plan" | "delete_file" | "move_file"))
+        .filter(|d| !matches!(d.name, "update_plan" | "delete_file" | "move_file" | "web_fetch"))
         .collect();
     for (i, def) in defs.iter().enumerate() {
         let (mcp_name, title) = match def.name {
@@ -297,7 +297,7 @@ fn extract_arguments(line: &str) -> String {
     }
 }
 
-const KNOWN_TOOLS: [&str; 8] = [
+const KNOWN_TOOLS: [&str; 10] = [
     "autobuild_list",
     "autobuild_read",
     "autobuild_stat",
@@ -306,6 +306,8 @@ const KNOWN_TOOLS: [&str; 8] = [
     "autobuild_edit",
     "autobuild_grep",
     "autobuild_run",
+    "autobuild_git",
+    "autobuild_test",
 ];
 
 /// Execute a tools/call against the configured workspace.
@@ -1708,7 +1710,7 @@ mod tests {
     fn tools_list_json_structure_pins() {
         // Direct pins (cycle 870): the generated tools/list
         // payload had only composed process coverage. It must
-        // parse as JSON with exactly the eight known tools,
+        // parse as JSON with exactly the known tools,
         // each carrying an inputSchema; gating disclosures
         // ride the write/edit/append/run descriptions; and
         // annotations match each tool's effect class.

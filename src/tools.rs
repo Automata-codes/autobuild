@@ -3824,6 +3824,212 @@ pub fn move_file(
     Ok(to)
 }
 
+/// Validate a web_fetch URL target: http/https only, no
+/// userinfo, and no loopback/private/link-local/reserved IP
+/// literals or localhost-style hostnames (SSRF guard for the
+/// cloud-metadata class of targets). DNS names are not resolved
+/// here (rebinding residuum is documented), so this is a
+/// literal-target guard, not a full egress firewall.
+pub fn web_url_allowed(url: &str) -> Result<(), ToolError> {
+    let url = url.trim();
+    let refuse = |why: &str| ToolError::Denied(format!("web fetch refused: {why}"));
+    if url.is_empty() || url.len() > 4096 {
+        return Err(refuse("url must be non-empty and at most 4096 chars"));
+    }
+    if url.chars().any(|c| c.is_control() || c == ' ') {
+        return Err(refuse("url contains whitespace/control characters"));
+    }
+    let Some((scheme, rest)) = url.split_once("://") else {
+        return Err(refuse("url must be absolute (http:// or https://...)"));
+    };
+    if !scheme.eq_ignore_ascii_case("http") && !scheme.eq_ignore_ascii_case("https") {
+        return Err(refuse(&format!(
+            "scheme {scheme:?} is not allowed (http/https only)"
+        )));
+    }
+    let authority = rest.split(|c| matches!(c, '/' | '?' | '#')).next().unwrap_or("");
+    if authority.contains('@') {
+        return Err(refuse("userinfo in URLs is not allowed"));
+    }
+    let host = if let Some(stripped) = authority.strip_prefix('[') {
+        // IPv6 literal: [addr] or [addr]:port
+        stripped.split(']').next().unwrap_or("").to_string()
+    } else {
+        authority.split(':').next().unwrap_or("").to_string()
+    };
+    let host_l = host.to_ascii_lowercase();
+    if host_l.is_empty() {
+        return Err(refuse("url has no host"));
+    }
+    if host_l == "localhost"
+        || host_l.ends_with(".localhost")
+        || host_l.ends_with(".local")
+        || host_l.ends_with(".internal")
+    {
+        return Err(refuse(&format!("host {host:?} is a local/reserved name")));
+    }
+    if let Ok(ip) = host_l.parse::<std::net::IpAddr>() {
+        let blocked = match ip {
+            std::net::IpAddr::V4(v4) => {
+                let o = v4.octets();
+                v4.is_loopback()
+                    || v4.is_private()
+                    || v4.is_link_local()
+                    || v4.is_multicast()
+                    || v4.is_unspecified()
+                    || v4.is_documentation()
+                    || o[0] == 0
+                    || (o[0] == 192 && o[1] == 0 && o[2] == 0)
+                    || (o[0] == 198 && (o[1] == 18 || o[1] == 19))
+                    || (o[0] == 240)
+                    || o[0] == 255
+            }
+            std::net::IpAddr::V6(v6) => {
+                let seg = v6.segments();
+                v6.is_loopback()
+                    || v6.is_multicast()
+                    || v6.is_unspecified()
+                    || (seg[0] & 0xffc0) == 0xfe80
+                    || (seg[0] & 0xfe00) == 0xfc00
+                    || (seg[0] == 0x2001 && seg[1] == 0xdb8)
+            }
+        };
+        if blocked {
+            return Err(refuse(&format!("host {host:?} is a non-public IP literal")));
+        }
+    }
+    Ok(())
+}
+
+/// Naive HTML-to-text reduction for fetched pages: drop tags,
+/// decode the few entities that matter, collapse blank lines.
+/// Deliberately NOT a parser - readability aid only.
+fn html_to_text(body: &str) -> String {
+    let mut out = String::with_capacity(body.len());
+    let mut chars = body.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c == '<' {
+            for t in chars.by_ref() {
+                if t == '>' {
+                    break;
+                }
+            }
+            out.push(' ');
+        } else if c == '&' {
+            let mut ent = String::new();
+            let mut closed = false;
+            for t in chars.by_ref() {
+                if t == ';' {
+                    closed = true;
+                    break;
+                }
+                ent.push(t);
+                if ent.len() > 10 {
+                    break;
+                }
+            }
+            if closed {
+                match ent.as_str() {
+                    "amp" => out.push('&'),
+                    "lt" => out.push('<'),
+                    "gt" => out.push('>'),
+                    "quot" => out.push('"'),
+                    "#39" | "apos" => out.push('\''),
+                    "nbsp" => out.push(' '),
+                    _ => {
+                        out.push('&');
+                        out.push_str(&ent);
+                        out.push(';');
+                    }
+                }
+            } else {
+                out.push('&');
+                out.push_str(&ent);
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    let mut res = String::with_capacity(out.len());
+    let mut blank = 0usize;
+    for line in out.lines() {
+        let t = line.trim();
+        if t.is_empty() {
+            blank += 1;
+            if blank <= 1 {
+                res.push('\n');
+            }
+        } else {
+            blank = 0;
+            res.push_str(t);
+            res.push('\n');
+        }
+    }
+    res.trim().to_string()
+}
+
+/// Fetch a URL (http/https, SSRF-literal-guarded) and return
+/// bounded readable text. Approval-gated by the caller policy
+/// (see agent permission_decision); `approved` here is the
+/// execute_tool-level gate mirroring write tools. Only exists
+/// in http-feature builds (ureq); the stub refuses by name.
+#[cfg(feature = "http")]
+pub fn fetch_url(url: &str, approved: bool) -> Result<String, ToolError> {
+    web_url_allowed(url)?;
+    if !approved {
+        return Err(ToolError::Denied(
+            "web fetch requires approval (run approval, --yes, allow_tools=web_fetch, or a live approval)".into(),
+        ));
+    }
+    use std::io::Read as _;
+    let agent = ureq::AgentBuilder::new()
+        .timeout(std::time::Duration::from_secs(20))
+        .redirects(5)
+        .build();
+    let resp = agent.get(url.trim()).call().map_err(|e| {
+        ToolError::Denied(format!("web fetch failed for {url}: {e}"))
+    })?;
+    let content_type = resp
+        .header("content-type")
+        .unwrap_or("application/octet-stream")
+        .to_string();
+    let status = resp.status();
+    let mut bytes = Vec::new();
+    let size_capped = {
+        let mut limited = resp.into_reader().take(1024 * 1024 + 1);
+        limited
+            .read_to_end(&mut bytes)
+            .map_err(|e| ToolError::Denied(format!("web fetch read failed: {e}")))?;
+        bytes.len() > 1024 * 1024
+    };
+    let raw = String::from_utf8_lossy(&bytes).into_owned();
+    let is_html = content_type.to_ascii_lowercase().contains("html")
+        || raw.trim_start().starts_with('<');
+    let text = if is_html { html_to_text(&raw) } else { raw };
+    let clipped = truncate_chars(&text, 32_000);
+    let mut note = String::new();
+    if size_capped || clipped.len() < text.len() {
+        note = " [truncated]".to_string();
+    }
+    Ok(format!(
+        "fetched {url} [HTTP {status} {content_type}] {}{note}\n{clipped}",
+        text.len()
+    ))
+}
+
+#[cfg(not(feature = "http"))]
+pub fn fetch_url(url: &str, approved: bool) -> Result<String, ToolError> {
+    web_url_allowed(url)?;
+    if !approved {
+        return Err(ToolError::Denied(
+            "web fetch requires approval (run approval, --yes, allow_tools=web_fetch, or a live approval)".into(),
+        ));
+    }
+    Err(ToolError::Denied(
+        "web fetch unavailable in this build (rebuild with --features http)".into(),
+    ))
+}
+
 /// Detected standard test command for a workspace, by project
 /// marker files in fixed priority order. Detection only reads
 /// file existence (plus a bounded peek at package.json for a

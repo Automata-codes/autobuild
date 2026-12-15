@@ -112,6 +112,7 @@ How to work:
 - Use delete_file/move_file for removing or renaming files (approval-gated and undoable) instead of shell rm/mv.
 - Inspect version-control state with the git tool (status/diff/log, read-only) instead of shell git for those three.
 - Verify with run_tests (auto-detected standard test command, disclosed in its result) before run_shell-invented test commands.
+- Look up external references named by the task with web_fetch instead of guessing URLs or APIs from memory.
 - Paths are workspace-relative. Stay inside the workspace.
 - After changing code, VERIFY: run_shell the relevant tests/build when shell is available, read failures as ground truth, and fix. Never claim success on unverified changes when you could have tested. Run the existing test file(s) most relevant to the files you changed (grep tests for the module/class names you touched) — ad-hoc snippets alone are not verification. When you write your own checks, derive expected values by an independent method (a closed-form formula, a hand-computed anchor, or a different algorithm) instead of mirroring the implementation — a checker that reuses the same logic shares its blind spots. If a relevant test fails, read its assertion, fix the code, and re-run that same test.
 - Numeric loops: when iteration ends on a computed value reaching zero or a target, snap values within a small epsilon to the target and clamp — looping on raw float residue creates phantom extra iterations (e.g. an extra zero cycle) that rounded output hides. Test the boundary case where the loop should stop immediately.
@@ -255,7 +256,20 @@ fn permission_decision(
                 Permission::Ask(format!("{name} modifies files and needs approval"))
             }
         }
-        "run_tests" => {
+        "web_fetch" => {
+            // Egress gate: --yes (run_approved) DOES pre-approve
+            // fetching for the run (unlike shell), but allow_tools/
+            // session grants are the durable policy. Deny (above)
+            // still wins over everything.
+            if cfg.allow_tools.iter().any(|t| t == name)
+                || grants.tools.iter().any(|t| t == name)
+            {
+                Permission::Allow
+            } else {
+                Permission::Ask("web_fetch reaches the network and needs approval".to_string())
+            }
+        }
+"run_tests" => {
             if cfg.allow_shell {
                 return Permission::Allow;
             }
@@ -4456,6 +4470,7 @@ impl<'a> Agent<'a> {
                 "update_plan" => &["plan"],
                 "git" => &["action", "path", "staged", "max"],
                 "run_tests" => &[],
+                "web_fetch" => &["url"],
                 "delete_file" => &["path"],
                 "move_file" => &["from", "to", "overwrite"],
                 _ => &[],
@@ -5471,7 +5486,14 @@ impl<'a> Agent<'a> {
                         })
                         .map_err(|e| e.to_string())
                 }
-                                                                "run_tests" => {
+                                                                "web_fetch" => {
+                    let url = required_string_arg(
+                        args, "web_fetch", "url", "url",
+                        "{\"url\":\"https://example.com\"}",
+                    )?;
+                    tools::fetch_url(&url, approved).map_err(|e| e.to_string())
+                }
+                "run_tests" => {
                     let detected = tools::detect_test_command(ws).ok_or_else(|| {
                         "no test command detected (looked for Cargo.toml, go.mod, pytest.ini/pyproject.toml/setup.cfg, package.json test script); use run_shell with the project's test command instead".to_string()
                     })?;
@@ -24668,6 +24690,41 @@ mod tests {
             assert!(out.starts_with("ERROR"), "out: {out}");
             assert!(out.contains("no test command detected"), "out: {out}");
         }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn web_fetch_gates_approval_and_blocks_ssrf_targets() {
+        let dir = std::env::temp_dir().join(format!("ab-webfetch-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let agent = Agent::new(&cfg);
+        let mut cache = HashMap::new();
+        // Unapproved fetch refused.
+        let call = perm_call("web_fetch", r#"{"url":"https://example.com/page"}"#);
+        let out = agent.execute_tool(&call, false, &mut cache);
+        assert!(out.starts_with("ERROR"), "out: {out}");
+        // SSRF-shaped targets refused even when approved.
+        for url in [
+            "http://169.254.169.254/latest/meta-data/",
+            "http://127.0.0.1:8080/admin",
+            "http://10.0.0.5/secret",
+            "http://192.168.1.1/router",
+            "http://[::1]/",
+            "http://localhost:3000/",
+            "file:///etc/passwd",
+            "gopher://example.com/",
+            "https://user:pass@example.com/",
+        ] {
+            let c = perm_call("web_fetch", &format!(r#"{{"url":"{url}"}}"#));
+            let out = agent.execute_tool(&c, true, &mut cache);
+            assert!(out.starts_with("ERROR"), "url {url} must be refused: {out}");
+        }
+        // Missing url refused by name.
+        let c = perm_call("web_fetch", "{}");
+        let out = agent.execute_tool(&c, true, &mut cache);
+        assert!(out.starts_with("ERROR") && out.contains("url"), "out: {out}");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
