@@ -2256,6 +2256,46 @@ mod tests {
 
     #[cfg(feature = "http")]
     #[test]
+    fn non_retryable_429_code_pins() {
+        // Direct pins (cycle 854): the fail-fast billing
+        // classifier had no direct tests (only stub-server
+        // billing nets). Semantics: top-level error first,
+        // then choices[0].error; string code in the billing
+        // list or type insufficient_quota counts; numeric
+        // codes, case variants and everything else do not.
+        for code in [
+            "credit_balance_exhausted",
+            "insufficient_quota",
+            "organization_spend_limit_exceeded",
+            "project_spend_limit_exceeded",
+            "api_key_spend_limit_exceeded",
+            "organization_usage_limit_exceeded",
+        ] {
+            let body = format!(r#"{{"error":{{"code":"{code}"}}}}"#);
+            assert!(non_retryable_429_code(&body), "code={code}");
+        }
+        assert!(non_retryable_429_code(r#"{"error":{"type":"insufficient_quota"}}"#));
+        assert!(non_retryable_429_code(r#"{"choices":[{"error":{"code":"insufficient_quota"}}]}"#));
+        assert!(non_retryable_429_code(
+            r#"{"error":{"code":"rate_limited"},"choices":[{"error":{"code":"credit_balance_exhausted"}}]}"#
+        ));
+        for body in [
+            r#"{"error":{"code":"rate_limited"}}"#,
+            r#"{"error":{"code":429}}"#,
+            r#"{"error":{"code":"Credit_Balance_Exhausted"}}"#,
+            r#"{"error":{"type":"other"}}"#,
+            r#"{"choices":[{"error":{"code":"rate_limited"}}]}"#,
+            r#"{"choices":[]}"#,
+            "{}",
+            "not json",
+            "",
+        ] {
+            assert!(!non_retryable_429_code(body), "body={body:?}");
+        }
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
     fn usage_f64_pins() {
         // Direct pins (cycle 830): the cost reader guards
         // perf-line totals against NaN/inf poisoning (one

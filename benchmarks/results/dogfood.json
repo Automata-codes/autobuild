@@ -12438,6 +12438,21 @@
       "cost_usd": 0,
       "commit": "1bb8616",
       "features": "Undo journal tail-window loading gains a direct pin test (test-only, no production change): past the 16MiB cap the loader seeks into the tail and skips the first partial line - only exercised composed through the over-cap compaction test. Pinned with a 17MiB journal (complete old frame, filler, complete new frame): only the newest frame loads, the pre-window frame never resurrects, and the partial first line is skipped cleanly. Suites green: 813 default / 853 http (incl. 1 new lib test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 854,
+      "date": "2026-12-12",
+      "project": "Powerful-number counting CLI powerful.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (powerful numbers below 80 listed independently: 1, 4, 8, 9, 16, 25, 27, 32, 36, 49, 64, 72; counts 4 at 10, 14 at 100, 54 at 1000)",
+      "result": "fail",
+      "perf_ms": 34,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "0e434f0",
+      "features": "Billing fail-fast classifier gains direct pin tests (test-only, no production change): non_retryable_429_code had no direct tests (only stub-server billing nets). Pinned: all six billing/spend/quota string codes count, the insufficient_quota type counts, the choices-level error is consulted when the top level does not match, numeric codes and case variants do not count, and malformed/empty bodies are false. Suites green: 814 default / 854 http (incl. 1 new http-gated test); zero warnings; release http build ok; mock oracles OK then 0/2. Two transient billing-test flakes across the first two http runs (embedded_billing then billing_429), targeted and full reruns green, disclosed. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

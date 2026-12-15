@@ -20985,6 +20985,35 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/854 projects.
+- Billing fail-fast classifier gains
+  direct pin tests (test-only, no
+  production change): the classifier had
+  no direct tests (only stub-server
+  billing nets end to end). Pinned: all
+  six billing/spend/quota string codes
+  count, the insufficient-quota type
+  counts, the choices-level error is
+  consulted when the top level does not
+  match, numeric codes and case variants
+  do not count, and malformed/empty bodies
+  are false. Result: clean — all pins
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-853 precedent).
+  Suites: 814 default / 854 http green
+  (incl. 1 new http-gated test), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Two transient
+  billing-test flakes in the first http
+  runs, targeted and full reruns green,
+  disclosed. Dogfood cycle 854 recorded
+  as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/855 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
