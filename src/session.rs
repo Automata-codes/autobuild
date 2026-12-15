@@ -1252,6 +1252,56 @@ mod tests {
     }
 
     #[test]
+    fn notes_suffix_pins() {
+        // Direct pins (cycle 877): the doctor notes segment
+        // had composed coverage. Semantics: absent is silent,
+        // non-regular is named, present-but-unloadable says
+        // so, loaded notes report the exact excerpt size the
+        // loop injects plus the unchecked count and next
+        // item with doctor/loop parity.
+        let dir = std::env::temp_dir().join(format!("ab-notessfx-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+
+        assert_eq!(notes_suffix_for(&dir), "");
+
+        std::fs::create_dir(dir.join("NOTES.md")).unwrap();
+        assert_eq!(
+            notes_suffix_for(&dir),
+            " notes: NOTES.md (not a regular file)"
+        );
+        std::fs::remove_dir(dir.join("NOTES.md")).unwrap();
+
+        std::fs::write(dir.join("NOTES.md"), "").unwrap();
+        assert_eq!(
+            notes_suffix_for(&dir),
+            " notes: NOTES.md (present, nothing loaded)"
+        );
+
+        std::fs::write(dir.join("NOTES.md"), "plain notes here\n").unwrap();
+        let loaded = crate::agent::load_notes(&dir).expect("loads");
+        assert_eq!(
+            notes_suffix_for(&dir),
+            format!(" notes: NOTES.md ({} chars loaded)", loaded.excerpt.chars().count())
+        );
+
+        std::fs::write(
+            dir.join("NOTES.md"),
+            "plan\n- [ ] task one\n- [x] done\n- [ ] task two\n",
+        )
+        .unwrap();
+        let loaded = crate::agent::load_notes(&dir).expect("loads");
+        assert_eq!(
+            notes_suffix_for(&dir),
+            format!(
+                " notes: NOTES.md ({} chars loaded, 2 unchecked) next: task one",
+                loaded.excerpt.chars().count()
+            )
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn provider_and_model_display_pins() {
         // Direct pins (cycle 876): provider/model display
         // segments had composed doctor/model coverage.

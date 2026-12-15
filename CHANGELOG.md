@@ -21587,6 +21587,32 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/877 projects.
+- Doctor notes suffix gains direct pin
+  tests (test-only, no production change):
+  composed doctor coverage existed.
+  Pinned: absent NOTES.md is silent, a
+  directory at NOTES.md is named not-a-
+  regular-file, an empty file reports
+  present-but-nothing-loaded, loaded
+  notes report the exact excerpt size the
+  loop injects (parity with load_notes),
+  and unchecked checklist items report
+  count plus the next item. Result: clean
+  — all pins agreed on first run. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-876
+  precedent). Suites: 833 default / 877
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 877 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/878 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
