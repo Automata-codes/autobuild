@@ -1338,6 +1338,49 @@ pub fn read_line_tail_capped(
 }
 
     #[test]
+    fn clip_and_pattern_not_found_pins() {
+        // Direct pins (cycle 836): the elision clip and the
+        // edit-error similar-lines message had no direct
+        // tests (only composed edit_replace coverage).
+        // clip_elided counts chars, not bytes; the message
+        // ranks by distinct >=3-char token hits (score desc,
+        // line asc), shows at most three, and omits the
+        // section when no token qualifies.
+        assert_eq!(clip_elided("abc", 200), "abc");
+        assert_eq!(clip_elided("abc", 3), "abc");
+        assert_eq!(clip_elided("abcd", 3), "abc… (+1 chars)");
+        assert_eq!(clip_elided("", 5), "");
+        let uni = clip_elided(&"é".repeat(250), 200);
+        assert!(uni.starts_with(&"é".repeat(200)), "{uni}");
+        assert!(uni.ends_with("… (+50 chars)"), "{uni}");
+
+        let text = "alpha beta\ngamma alpha\ndelta\n";
+        let msg = pattern_not_found_message(text, "alpha beta gamma");
+        assert!(msg.starts_with("alpha beta gamma (no exact match;"), "{msg}");
+        assert!(msg.contains("\nSimilar lines:\n- L1: alpha beta\n- L2: gamma alpha"), "{msg}");
+
+        // Higher score beats earlier line.
+        let text2 = "alpha only\nalpha beta gamma\n";
+        let msg2 = pattern_not_found_message(text2, "alpha beta gamma");
+        assert!(msg2.contains("- L2: alpha beta gamma\n- L1: alpha only"), "{msg2}");
+
+        // Tokens under 3 chars never qualify a line.
+        let msg3 = pattern_not_found_message("ab cd ef\n", "ab cd");
+        assert!(!msg3.contains("Similar lines"), "{msg3}");
+
+        // Case-insensitive deduped tokens score once.
+        let msg4 = pattern_not_found_message("alpha\n", "ALPHA alpha");
+        assert!(msg4.contains("- L1: alpha"), "{msg4}");
+        assert_eq!(msg4.matches("- L1:").count(), 1, "{msg4}");
+
+        // Long find is elided at 200 chars in the header.
+        let long_find = "x".repeat(250);
+        let msg5 = pattern_not_found_message("nothing here\n", &long_find);
+        assert!(msg5.contains("… (+50 chars) (no exact match;"), "{msg5}");
+        assert!(!msg5.contains("Similar lines"), "{msg5}");
+    }
+
+    #[test]
     fn ci_char_pos_unicode_pins() {
         // Direct pins (cycle 835): the case-insensitive
         // occurrence mapper (and its lowered-width byte-to-

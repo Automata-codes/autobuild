@@ -20490,6 +20490,34 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/836 projects.
+- Edit-error elision and similar-lines
+  message gain direct pin tests (test-only,
+  no production change): the elision clip
+  and the not-found message had no direct
+  tests (only composed edit coverage).
+  Pinned: char-counted elision with
+  quantified remainder (Unicode-safe),
+  token threshold of three chars, case-
+  insensitive deduped scoring, score-
+  descending then line-ascending ranking,
+  three-line cap, section omitted when no
+  token qualifies, and header elision at
+  two hundred chars. Result: clean — all
+  pins agreed on first run. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-835
+  precedent). Suites: 797 default / 837
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 836 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/837 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

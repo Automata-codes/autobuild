@@ -12168,6 +12168,21 @@
       "cost_usd": 0,
       "commit": "65db37d",
       "features": "Case-insensitive occurrence mapping gains Unicode pin tests (test-only, no production change): ci_match_char_pos and lowered_byte_to_char_pos had no direct tests (only composed grep coverage), leaving widened-lowercase mappings unpinned. Pinned: byte offsets inside a widened char (dotted capital I lowercases to two chars) map back to that char; final-sigma context rule means a double-sigma needle misses a double-sigma haystack (str lowercase is context-sensitive) while a lone sigma before a letter matches; final sigma never matches sigma; empty needle finds offset 0 at the mapper level (grep refuses it upstream). One test-oracle correction during development (final-sigma rule). Suites green: 796 default / 836 http (incl. 1 new lib test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 836,
+      "date": "2026-12-12",
+      "project": "Sexy-prime counting CLI sexyprime.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (sexy pairs with p+6<=100 listed independently by lower prime: 5, 7, 11, 13, 17, 23, 31, 37, 41, 47, 53, 61, 67, 73, 83; counts 0 at 10, 15 at 100, 74 at 1000)",
+      "result": "fail",
+      "perf_ms": 102,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "00450f2",
+      "features": "Edit-error elision and similar-lines message gain direct pin tests (test-only, no production change): clip_elided and pattern_not_found_message had no direct tests (only composed edit_replace coverage from the similar-line edit errors). Pinned: char-counted elision with quantified remainder (Unicode-safe), token threshold of three chars, case-insensitive deduped scoring, score-descending then line-ascending ranking, three-line cap, section omitted when no token qualifies, and header elision at two hundred chars. Suites green: 797 default / 837 http (incl. 1 new lib test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
