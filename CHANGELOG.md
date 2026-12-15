@@ -20344,6 +20344,32 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/831 projects.
+- Reasoning-token reader gains direct pin
+  tests (test-only, no production change):
+  the reader had no direct tests while its
+  cached-tokens sibling did, leaving the
+  spelling precedence unpinned. Pinned:
+  completion-details wins over output-
+  details wins over top-level; an unusable
+  higher-precedence value (fractional
+  float) falls through to the next spelling;
+  string and integral-float encodings
+  count; missing/null/non-object shapes
+  read as zero. Result: clean — all pins
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-830 precedent).
+  Suites: 792 default / 832 http green
+  (incl. 1 new http-gated test), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 831
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/832 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

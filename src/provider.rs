@@ -2156,6 +2156,60 @@ mod tests {
 
     #[cfg(feature = "http")]
     #[test]
+    fn reasoning_tokens_parsed_from_usage_variants() {
+        // Sibling pins (cycle 831): the reasoning reader had
+        // no direct tests while its cached-tokens twin did.
+        // Precedence: completion details, then output
+        // details, then top-level; an unusable value at a
+        // higher-precedence spelling falls through (the
+        // shared usage_u64_opt rejects fractional floats).
+        use serde_json::json;
+        assert_eq!(
+            reasoning_tokens_from_usage(
+                &json!({"completion_tokens_details": {"reasoning_tokens": 11}})
+            ),
+            11
+        );
+        assert_eq!(
+            reasoning_tokens_from_usage(
+                &json!({"output_tokens_details": {"reasoning_tokens": 22}})
+            ),
+            22
+        );
+        assert_eq!(reasoning_tokens_from_usage(&json!({"reasoning_tokens": 33})), 33);
+        assert_eq!(
+            reasoning_tokens_from_usage(&json!({
+                "reasoning_tokens": 33,
+                "output_tokens_details": {"reasoning_tokens": 22},
+                "completion_tokens_details": {"reasoning_tokens": 11}
+            })),
+            11
+        );
+        assert_eq!(
+            reasoning_tokens_from_usage(&json!({
+                "completion_tokens_details": {"reasoning_tokens": 45.9},
+                "reasoning_tokens": 33
+            })),
+            33
+        );
+        assert_eq!(
+            reasoning_tokens_from_usage(&json!({"reasoning_tokens": "42"})),
+            42
+        );
+        assert_eq!(
+            reasoning_tokens_from_usage(&json!({"reasoning_tokens": 42.0})),
+            42
+        );
+        assert_eq!(reasoning_tokens_from_usage(&json!({"prompt_tokens": 10})), 0);
+        assert_eq!(reasoning_tokens_from_usage(&json!(null)), 0);
+        assert_eq!(
+            reasoning_tokens_from_usage(&json!({"completion_tokens_details": 7})),
+            0
+        );
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
     fn error_body_excerpt_quantifies_elision() {
         // The 500-char error-body clip was bare: a 600-char body
         // showed 500 chars with no accounting. The excerpt now
