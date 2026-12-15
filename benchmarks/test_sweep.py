@@ -18,6 +18,74 @@ from pathlib import Path
 SWEEP = Path(__file__).resolve().parent.parent / "scripts" / "sweep.py"
 
 
+class SweepRootAndTermsPinTests(unittest.TestCase):
+    """Sweep root/term pins (cycle 785 supplement): the
+    end-to-end nets always pass an explicit root. Pinned
+    here: a missing root fails closed as INCOMPLETE naming
+    '.' (the walk-error relative name of the root itself),
+    the no-argument default root is the process cwd, a
+    file with several banned terms reports one hit line
+    per term in AVOID-list order (not text order) with the
+    exact rel-path format, and a term embedded inside a
+    larger word still hits (substring semantics)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sweep-root-"))
+        self.root = self.tmp / "tree"
+        self.root.mkdir()
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_sweep(self, *args, cwd=None):
+        proc = subprocess.run(
+            [sys.executable, str(SWEEP), *args],
+            capture_output=True, text=True, timeout=120, cwd=cwd,
+        )
+        return proc.returncode, proc.stdout + proc.stderr
+
+    def write(self, rel, data):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(data, encoding="utf-8")
+        return p
+
+    def test_missing_root_fails_closed(self):
+        rc, out = self.run_sweep(str(self.tmp / "nonexistent-xyz"))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP INCOMPLETE", out)
+        self.assertIn("\n.\n", out)
+
+    def test_default_root_is_cwd(self):
+        self.write("a.txt", "clean\n")
+        rc, out = self.run_sweep(cwd=self.root)
+        self.assertEqual(rc, 0, out)
+        self.assertIn("SWEEP CLEAN", out)
+        self.write("b.txt", "has codex term\n")
+        rc, out = self.run_sweep(cwd=self.root)
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP FAILED", out)
+        self.assertIn("b.txt: contains 'codex'", out)
+
+    def test_multiple_terms_in_avoid_order(self):
+        self.write("a.txt", "openai mentioned before codex here\n")
+        rc, out = self.run_sweep(str(self.root))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("a.txt: contains 'codex'", out)
+        self.assertIn("a.txt: contains 'openai'", out)
+        self.assertLess(out.index("contains 'codex'"),
+                        out.index("contains 'openai'"))
+
+    def test_substring_term_in_word_hits(self):
+        self.write("a.txt", "codexfoo and unopenaied words\n")
+        rc, out = self.run_sweep(str(self.root))
+        self.assertEqual(rc, 1, out)
+        self.assertIn("contains 'codex'", out)
+        self.assertIn("contains 'openai'", out)
+
+
 class SweepEndToEndTests(unittest.TestCase):
     def setUp(self):
         self.tmp = Path(tempfile.mkdtemp(prefix="sweep-test-"))

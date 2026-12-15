@@ -18972,6 +18972,36 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/785 projects.
+- Sweep root handling and multi-term
+  reporting gain pin tests (benchmarks
+  test-only, no production change): the
+  end-to-end sweep nets always pass an
+  explicit root, leaving three operator-
+  visible behaviors unpinned - a missing
+  root must fail closed as INCOMPLETE (it
+  does, naming '.' for the root itself via
+  the walk-error relative path), the
+  no-argument default root is the process
+  cwd, and a file containing several
+  banned terms reports one hit line per
+  term in avoid-list order (not text
+  order) with substring semantics. Pinned:
+  missing-root INCOMPLETE with the '.'
+  entry and exit 1 (verified empirically
+  before pinning); default-root cwd
+  behavior for both clean and banned
+  trees; multi-term hit lines in avoid-
+  list order with exact rel-path format;
+  terms embedded inside larger words still
+  hit. Bench suites: 336 tests OK across
+  six modules (was 332); mock oracles OK
+  then 0/2. Dogfood cycle 785 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net lands
+  on suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/786 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
