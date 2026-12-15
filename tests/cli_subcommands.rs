@@ -619,6 +619,34 @@ fn prompt_interleave_and_tui_guard_process_surface() {
 }
 
 #[test]
+fn subcommand_case_process_surface() {
+    // Subcommand case-insensitivity (cycle 912): the
+    // subcommand words doctor/init/traces/mcp-serve match
+    // case-insensitively - Doctor/DOCTOR run the doctor arm
+    // (not a one-shot prompt), and Init/TRACES are still
+    // recognized (hence refused with --provider). Verified
+    // manually against the release binary first.
+    let dir = temp_workspace("subcase");
+    for word in ["Doctor", "DOCTOR"] {
+        let (code, stdout, stderr) = run_bin(&["--provider", "mock", word], &dir);
+        assert_eq!(code, 0, "{word} stderr: {stderr}");
+        assert!(stdout.contains("provider=mock"), "{word} stdout: {stdout}");
+        assert!(!stdout.contains("Understand:"), "{word} stdout: {stdout}");
+        assert!(stderr.is_empty(), "{word} stderr: {stderr}");
+    }
+    for word in ["Init", "TRACES"] {
+        let (code, stdout, stderr) = run_bin(&["--provider", "mock", word], &dir);
+        assert_eq!(code, 2, "{word} stdout: {stdout} stderr: {stderr}");
+        assert!(stdout.is_empty(), "{word} stdout: {stdout}");
+        assert!(
+            stderr.contains("--provider only applies"),
+            "{word} stderr: {stderr}"
+        );
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
