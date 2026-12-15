@@ -19313,6 +19313,45 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/797 projects.
+- Sequential exception isolation and
+  interrupt pins for the local bench
+  runner (benchmarks test-only, no
+  production change): the per-task wrapper
+  catches Exception into a runner-exception
+  record with redacted truncated checker
+  text and continues the cohort, while
+  KeyboardInterrupt (BaseException)
+  propagates after completed records
+  persist incrementally - the sequential
+  counterparts of the cycle-793 official
+  isolation and cycle-796 parallel pins
+  were unpinned for this runner. Pinned
+  through main() runs with a stubbed
+  run_task: a raising middle task records
+  a failure with the env key redacted from
+  its checker text (short-message case
+  proving redaction rather than truncation
+  sanitizes), the long-message case
+  truncates to exactly the last 1500
+  chars, healthy tasks before and after
+  still record, and a KeyboardInterrupt on
+  the second task propagates with exactly
+  the first record persisted. One test-
+  oracle fix during development (the
+  1500-char tail of a long message is
+  entirely filler, so the runner-exception
+  prefix is truncated away; assertions
+  corrected to the exact tail with a
+  separate short-message redaction case).
+  Bench suites: 357 tests OK across six
+  modules (was 356); mock oracles OK then
+  0/2. Dogfood cycle 797 recorded as FAIL
+  on infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/798 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

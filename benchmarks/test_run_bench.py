@@ -1145,6 +1145,83 @@ class JobsTests(unittest.TestCase):
         self.assertEqual(rc, 0)
         self.assertEqual(len(set(threads)), 1)
 
+    def test_sequential_exception_isolation_and_interrupt(self):
+        # Sequential isolation pins (cycle 797): run_one
+        # catches Exception per task (runner-exception
+        # record with redacted, truncated checker text,
+        # cohort continues) while KeyboardInterrupt
+        # propagates after completed records persist -
+        # the sequential counterparts of the cycle-793
+        # official-runner and cycle-796 parallel pins.
+        import contextlib
+        import io
+        from unittest import mock
+
+        def ok_rec(tid):
+            return {
+                "task": tid, "pass": True, "seconds": 0.0,
+                "tool_calls": 1, "prompt_tokens": 1,
+                "completion_tokens": 1, "cost_usd": 0.0,
+                "tool_errors": 0, "checker": "",
+                "agent_tail": "", "workspace": "",
+            }
+
+        def fake_exc(tid, args):
+            if tid == "add-slugify":
+                raise RuntimeError("boom test-key " + "y" * 2000)
+            return ok_rec(tid)
+
+        argv = self._argv()
+        with mock.patch.object(run_bench, "run_task", fake_exc):
+            with mock.patch.dict(run_bench.os.environ,
+                                 {"AUTOBUILD_API_KEY": "test-key"}):
+                with mock.patch.object(run_bench.sys, "argv", argv):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        rc = run_bench.main()
+        self.assertEqual(rc, 0)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual([r["task"] for r in data["results"]],
+                         ["fix-average", "add-slugify", "csv-totals"])
+        bad = data["results"][1]
+        self.assertFalse(bad["pass"])
+        # Tail is exactly the last 1500 chars (all filler):
+        # the "runner exception:" prefix was truncated away.
+        self.assertEqual(bad["checker"], "y" * 1500)
+        self.assertNotIn("test-key", bad["checker"])
+
+        # Short exception: redaction (not truncation) is
+        # what keeps the key out of the checker field.
+        def fake_short(tid, args):
+            if tid == "add-slugify":
+                raise RuntimeError("short test-key leak")
+            return ok_rec(tid)
+
+        with mock.patch.object(run_bench, "run_task", fake_short):
+            with mock.patch.dict(run_bench.os.environ,
+                                 {"AUTOBUILD_API_KEY": "test-key"}):
+                with mock.patch.object(run_bench.sys, "argv", argv):
+                    with contextlib.redirect_stdout(io.StringIO()):
+                        rc = run_bench.main()
+        self.assertEqual(rc, 0)
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        bad = data["results"][1]
+        self.assertEqual(
+            bad["checker"], "runner exception: RuntimeError: short *** leak")
+
+        def fake_ki(tid, args):
+            if tid == "add-slugify":
+                raise KeyboardInterrupt
+            return ok_rec(tid)
+
+        with mock.patch.object(run_bench, "run_task", fake_ki):
+            with mock.patch.object(run_bench.sys, "argv", argv):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    with self.assertRaises(KeyboardInterrupt):
+                        run_bench.main()
+        data = json.loads(self.out.read_text(encoding="utf-8"))
+        self.assertEqual([r["task"] for r in data["results"]],
+                         ["fix-average"])
+
     def test_jobs_parallel_keyboard_interrupt_persists_completed(self):
         # Parallel interrupt pin (cycle 796): with --jobs 2,
         # a KeyboardInterrupt surfacing from a worker takes
