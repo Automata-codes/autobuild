@@ -635,6 +635,59 @@ class MockRunSubprocessPinTests(unittest.TestCase):
                       proc.stdout)
 
 
+    def test_regrade_with_retained_workspace_subprocess(self):
+        # Regrade with retained workspace (cycle 959):
+        # AUTOBUILD_BENCH_KEEP_WORKSPACE retains each task
+        # workspace and records its path; --regrade then
+        # re-checks the retained tree instead of skipping
+        # (cycle 958), reporting fail (was False) for the
+        # mock's unfinished starter code, and a missing
+        # results file refuses by name at exit 1. Verified
+        # manually first in a temp layout.
+        import subprocess
+        import tempfile
+
+        tmp = Path(tempfile.mkdtemp(prefix="runbench-regrade2-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bench, binary = self._layout(tmp)
+        out = tmp / "out.json"
+        env = dict(os.environ)
+        env["AUTOBUILD_BENCH_KEEP_WORKSPACE"] = "1"
+        base = [
+            sys.executable, str(bench / "run_bench.py"),
+            "--provider", "mock",
+            "--binary", str(binary),
+        ]
+        proc = subprocess.run(
+            base + ["--tasks", "fix-average", "--out", str(out)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+            env=env,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        data = json.loads(out.read_text(encoding="utf-8"))
+        workspace = data["results"][0].get("workspace") or ""
+        self.assertTrue(workspace, data["results"][0])
+        self.addCleanup(shutil.rmtree, workspace, ignore_errors=True)
+
+        proc = subprocess.run(
+            base + ["--regrade", str(out)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+            env=env,
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        self.assertIn("fix-average: fail (was False)", proc.stdout)
+        self.assertIn("regraded 1 record(s): 0 pass, 1 fail, 0 skipped",
+                      proc.stdout)
+
+        proc = subprocess.run(
+            base + ["--regrade", str(tmp / "missing.json")],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+            env=env,
+        )
+        self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+        self.assertIn("cannot read results file", proc.stderr)
+
+
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
     (cycle 769): run_bench.parse_perf and
