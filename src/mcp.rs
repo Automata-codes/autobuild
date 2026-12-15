@@ -1639,6 +1639,40 @@ mod tests {
     use super::*;
 
     #[test]
+    fn trace_core_pins() {
+        // Direct pins (cycle 869): the extracted trace cores
+        // had only composed serve-loop coverage. The env
+        // gate shares config_bool_enabled's truthy set;
+        // trace fields strip control chars from the raw
+        // method/id tokens (escapes survive verbatim).
+        assert!(!trace_enabled_from(None));
+        for v in ["1", "true", "TRUE", " yes ", "on", "On"] {
+            assert!(trace_enabled_from(Some(v.to_string())), "{v:?}");
+        }
+        for v in ["0", "false", "", "enabled", "2", "off"] {
+            assert!(!trace_enabled_from(Some(v.to_string())), "{v:?}");
+        }
+
+        assert_eq!(
+            trace_fields(r#"{"jsonrpc":"2.0","id":7,"method":"ping"}"#),
+            ("ping".to_string(), "7".to_string())
+        );
+        assert_eq!(
+            trace_fields(r#"{"id":"abc"}"#),
+            ("".to_string(), "\"abc\"".to_string())
+        );
+        assert_eq!(
+            trace_fields("{\"id\":\"a\u{1}b\",\"method\":\"c\u{1}d\"}"),
+            ("cd".to_string(), "\"ab\"".to_string())
+        );
+        assert_eq!(
+            trace_fields(r#"{"id":1,"method":"a\"b"}"#),
+            ("a\\\"b".to_string(), "1".to_string())
+        );
+        assert_eq!(trace_fields(""), ("".to_string(), "null".to_string()));
+    }
+
+    #[test]
     fn extract_id_and_method_pins() {
         // Direct pins (cycle 868): the id/method extractors
         // had only composed handler coverage. extract_id

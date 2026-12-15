@@ -21375,6 +21375,32 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/869 projects.
+- MCP trace cores gain direct pin tests
+  (test-only, no production change): the
+  extracted pure cores had only composed
+  serve-loop coverage. Pinned: the env
+  gate shares the config truthy set
+  (1/true/yes/on case-insensitively,
+  trimmed; everything else off incl.
+  unset), and trace fields strip control
+  chars from raw method/id tokens while
+  escapes survive verbatim, with missing
+  method rendering empty and missing id
+  rendering null. Result: clean — all pins
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-868 precedent).
+  Suites: 827 default / 869 http green
+  (incl. 1 new lib test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 869
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/870 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
