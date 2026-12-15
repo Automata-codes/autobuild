@@ -21902,6 +21902,34 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/889 projects.
+- Salient-token extraction gains direct
+  pin tests (test-only, no production
+  change): token rules had one composed
+  plain-identifier test. Pinned:
+  backticked tokens win order and need
+  only 4 bytes (multibyte counts by byte
+  length), all-digit/dot tokens refuse,
+  plain pass needs len 5+ alphabetic
+  start outside the stoplist (case-
+  insensitive), camel needs initial+later
+  uppercase, underscore/dotted forms need
+  a non-empty final segment, dedupe is
+  exact-case, and output caps at 12.
+  Result: clean — all pins agreed on first
+  run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-888 precedent). Suites: 843 default
+  / 887 http green (incl. 1 new lib test
+  in both), zero warnings; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 889 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/890 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

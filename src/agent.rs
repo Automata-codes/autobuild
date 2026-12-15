@@ -22359,6 +22359,45 @@ mod tests {
     }
 
     #[test]
+    fn salient_tokens_pins() {
+        // Direct pins (cycle 889): token extraction rules had
+        // one composed plain-identifier test. Pinned:
+        // backticked tokens win order and need only 4 bytes
+        // (multibyte counts by byte length), all-digit/dot
+        // tokens refuse, plain pass needs len>=5 alphabetic
+        // start outside the stoplist (case-insensitive),
+        // camel needs initial+later uppercase, dotted needs
+        // a non-empty final segment, dedupe is exact-case,
+        // and output caps at 12.
+        assert_eq!(salient_tokens("fix `abcd` now"), vec!["abcd"]);
+        assert!(salient_tokens("fix `abc` now").is_empty());
+        assert_eq!(salient_tokens("fix `\u{e9}\u{e9}` now"), vec!["\u{e9}\u{e9}"]);
+        assert!(salient_tokens("fix `1234` and `1.2.3` now").is_empty());
+
+        let toks = salient_tokens("plainword first `backtick` second plainword");
+        assert_eq!(toks[0], "backtick");
+        assert!(toks.contains(&"plainword".to_string()));
+
+        assert!(salient_tokens("please fix the parser").contains(&"parser".to_string()));
+        assert!(!salient_tokens("Please fix this").iter().any(|t| t.eq_ignore_ascii_case("please")));
+        assert!(salient_tokens("fix pars now").iter().all(|t| t != "pars"));
+        assert!(salient_tokens("use Parserly here").contains(&"Parserly".to_string()));
+        assert!(salient_tokens("call a_b_c now").contains(&"a_b_c".to_string()));
+        assert!(!salient_tokens("call a_b now").iter().any(|t| t == "a_b"));
+        assert!(salient_tokens("open ab.cd now").contains(&"ab.cd".to_string()));
+        assert!(!salient_tokens("open ab. now").iter().any(|t| t.starts_with("ab")));
+
+        let dup = salient_tokens("`Token` `Token` token");
+        assert_eq!(dup.iter().filter(|t| *t == "Token").count(), 1);
+
+        let many: Vec<String> = (0..15).map(|i| format!("tok{i:02}en")).collect();
+        let prompt_many = many.iter().map(|t| format!("`{t}`")).collect::<Vec<_>>().join(" ");
+        let capped = salient_tokens(&prompt_many);
+        assert_eq!(capped.len(), 12);
+        assert_eq!(capped[11], many[11]);
+    }
+
+    #[test]
     fn salient_tokens_include_plain_identifiers() {
         // Candidate-generation recall (ColBERT): plain lowercase
         // and Capitalized identifiers ("parser", "Parser") were

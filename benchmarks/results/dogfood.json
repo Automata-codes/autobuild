@@ -12963,6 +12963,21 @@
       "cost_usd": 0,
       "commit": "2cc6708",
       "features": "Sweep walk-error naming pin added (test-only, no production change): on_walk_error had only a comment reference and the missing-root case from cycle 785. New subprocess test locks a non-skipped subdirectory (mode 000): the sweep fails closed INCOMPLETE naming the root-relative locked dir, and content inside is never scanned or reported as a hit. Bench suites green: 374 tests across six modules (incl. 1 new sweep test); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 889,
+      "date": "2026-12-15",
+      "project": "Perfect-power counting CLI perfectpow.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (perfect powers incl. 1 counted once: 1 at 1, 5 at 10, 13 at 100, 41 at 1000)",
+      "result": "fail",
+      "perf_ms": 32,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "38e2a4a",
+      "features": "Salient-token extraction gains direct pin tests (test-only, no production change): token rules had one composed plain-identifier test. Pinned: backticked tokens win order and need only 4 bytes (multibyte counts by byte length), all-digit/dot tokens refuse, plain pass needs len 5+ alphabetic start outside the stoplist (case-insensitive), camel needs initial+later uppercase, underscore/dotted forms need a non-empty final segment, dedupe is exact-case, and output caps at 12. Suites green: 843 default / 887 http (incl. 1 new lib test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
