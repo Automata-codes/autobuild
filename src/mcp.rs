@@ -1639,6 +1639,36 @@ mod tests {
     use super::*;
 
     #[test]
+    fn extract_id_and_method_pins() {
+        // Direct pins (cycle 868): the id/method extractors
+        // had only composed handler coverage. extract_id
+        // echoes the raw token verbatim (quotes kept) and
+        // defaults to "null"; extract_method strips only the
+        // outer quotes - escapes inside survive verbatim.
+        assert_eq!(extract_id(r#"{"id":42}"#), "42");
+        assert_eq!(extract_id(r#"{"id":"abc"}"#), "\"abc\"");
+        assert_eq!(extract_id(r#"{"id":null}"#), "null");
+        assert_eq!(extract_id(r#"{"id":{"x":1}}"#), "{\"x\":1}");
+        assert_eq!(extract_id(r#"{"method":"ping"}"#), "null");
+        assert_eq!(extract_id(r#"{"a":{"id":7}}"#), "null");
+        assert_eq!(extract_id(""), "null");
+        assert_eq!(extract_id("not json"), "null");
+
+        assert_eq!(
+            extract_method(r#"{"method":"tools/list"}"#).as_deref(),
+            Some("tools/list")
+        );
+        assert_eq!(extract_method(r#"{"method":42}"#), None);
+        assert_eq!(extract_method(r#"{"method":null}"#), None);
+        assert_eq!(extract_method(r#"{"id":1}"#), None);
+        assert_eq!(
+            extract_method(r#"{"method":"a\"b"}"#).as_deref(),
+            Some("a\\\"b")
+        );
+        assert_eq!(extract_method(""), None);
+    }
+
+    #[test]
     fn top_level_raw_and_range_pins() {
         // Direct pins (cycle 867): the raw-value extractor
         // behind id/method/cursor extraction had no direct
