@@ -24576,6 +24576,35 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/978 projects.
+- compare argv-ignored characterization
+  gains a process-level pin test (test-only,
+  no production change): compare.py has no
+  argparse surface at all, so --help,
+  unknown flags, and positionals are ignored
+  and the comparison runs normally at exit
+  0 writing the skeleton outputs. Cycle 977
+  pinned the recorder fallthrough; compare's
+  total argv ignorance assembled through the
+  real interpreter was unpinned. New
+  subprocess test pins all three argv shapes
+  in a copied layout (run_script helper
+  extended with optional args), probed
+  manually first (each exit 0 with the
+  8-line skeleton written). Result: clean —
+  pin agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-977 precedent).
+  Suites: bench 415 tests green across six
+  modules (incl. 1 new argv-ignored
+  subprocess test); mock oracles OK then
+  0/2. Dogfood cycle 978 recorded as FAIL
+  on infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/979 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

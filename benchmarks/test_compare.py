@@ -1105,11 +1105,11 @@ class CompareSubprocessPinTests(unittest.TestCase):
 
         shutil.rmtree(self.tmp, ignore_errors=True)
 
-    def run_script(self):
+    def run_script(self, *args):
         import subprocess
 
         return subprocess.run(
-            [sys.executable, str(self.script)],
+            [sys.executable, str(self.script), *args],
             capture_output=True, text=True, timeout=60,
         )
 
@@ -1130,6 +1130,18 @@ class CompareSubprocessPinTests(unittest.TestCase):
         self.assertIn("invalid JSON", proc.stderr)
         self.assertEqual(proc.stdout, "")
         self.assertFalse((self.results / "comparison.md").exists())
+
+    def test_unknown_argv_ignored_subprocess(self):
+        # argv ignored (cycle 978): compare.py has no
+        # argparse surface at all - --help, unknown flags,
+        # and positionals are ignored and the comparison
+        # runs normally at exit 0. Verified manually first
+        # in a temp layout.
+        for argv in [("--bogus",), ("--help",), ("positional",)]:
+            proc = self.run_script(*argv)
+            self.assertEqual(proc.returncode, 0, (argv, proc.stdout, proc.stderr))
+            self.assertIn("(8 lines)", proc.stdout)
+            self.assertTrue((self.results / "comparison.md").exists())
 
     def test_record_shape_refusals_subprocess(self):
         # Record-shape refusals (cycle 972): load()
