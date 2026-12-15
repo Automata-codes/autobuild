@@ -1252,6 +1252,67 @@ mod tests {
     }
 
     #[test]
+    fn repl_loop_counted_undo_theme_tui_pins() {
+        // Counted-undo/theme/TUI pins (cycle 747): /undo N
+        // pops up to N frames aggregating skipped names,
+        // /theme lists the palette roles, and tui_mode
+        // prints the framed splash with the status bar.
+        fn run_input_tui(
+            workspace: &std::path::Path,
+            input: &[u8],
+            tui: bool,
+        ) -> String {
+            let mut cfg = Config::default();
+            cfg.workspace = workspace.to_path_buf();
+            cfg.provider = "mock".to_string();
+            cfg.model = "test-model".to_string();
+            let mut cursor = std::io::Cursor::new(input.to_vec());
+            let mut out: Vec<u8> = Vec::new();
+            run_session_io(&mut cursor, &mut out, &cfg, tui);
+            String::from_utf8_lossy(&out).into_owned()
+        }
+        let base = std::env::temp_dir().join(format!("ab-replcnt-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join(".autobuild")).unwrap();
+        std::fs::write(base.join("a.txt"), "new-a\n").unwrap();
+        std::fs::write(base.join("b.txt"), "new-b\n").unwrap();
+        // b64("old-a\n") = b2xkLWEK ; b64("old-b\n") = b2xkLWI=
+        let journal = concat!(
+            "{\"path\":\"a.txt\",\"exists\":true,\"data_b64\":\"b2xkLWEK\"}\n{\"frame\":true}\n",
+            "{\"path\":\"b.txt\",\"exists\":true,\"data_b64\":\"b2xkLWIK\"}\n{\"frame\":true}\n",
+        );
+        std::fs::write(base.join(".autobuild").join("undo.jsonl"), journal).unwrap();
+        let text = run_input_tui(&base, b"/undo 2\n/exit\n", false);
+        assert!(text.contains("undo: restored b.txt"), "{text}");
+        assert!(text.contains("undo: restored a.txt"), "{text}");
+        assert_eq!(std::fs::read_to_string(base.join("a.txt")).unwrap(), "old-a\n");
+        assert_eq!(std::fs::read_to_string(base.join("b.txt")).unwrap(), "old-b\n");
+        // Count larger than depth: pops what exists, no error
+        // line and no nothing-to-undo line.
+        std::fs::write(base.join("a.txt"), "new-a2\n").unwrap();
+        std::fs::write(
+            base.join(".autobuild").join("undo.jsonl"),
+            "{\"path\":\"a.txt\",\"exists\":true,\"data_b64\":\"b2xkLWEK\"}\n{\"frame\":true}\n",
+        )
+        .unwrap();
+        let text = run_input_tui(&base, b"/undo 20\n/exit\n", false);
+        assert!(text.contains("undo: restored a.txt"), "{text}");
+        assert!(!text.contains("undo: nothing to undo"), "{text}");
+        assert!(!text.contains("invalid count"), "{text}");
+        assert_eq!(std::fs::read_to_string(base.join("a.txt")).unwrap(), "old-a\n");
+        // /theme lists the palette header and a role row.
+        let text = run_input_tui(&base, b"/theme\n/exit\n", false);
+        assert!(text.contains("Automata gray system:"), "{text}");
+        assert!(text.contains("accent"), "{text}");
+        // TUI splash frame with status bar.
+        let text = run_input_tui(&base, b"/exit\n", true);
+        assert!(text.contains("AUTOBUILD — Automata"), "{text}");
+        assert!(text.contains("mock"), "{text}");
+        assert!(text.contains("test-model"), "{text}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn repl_loop_undo_traces_persistence_pins() {
         // Loop undo/traces/persistence pins (cycle 746):
         // /undo restores journaled frames in LIFO order with

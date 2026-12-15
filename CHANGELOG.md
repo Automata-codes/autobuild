@@ -17611,6 +17611,40 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/747 projects.
+- REPL counted-undo/theme/TUI flows
+  gain pin tests (test-only, no
+  production change): cycles 745/746
+  pinned prompt/exit/usage/refusals and
+  single undo; counted undo, theme
+  listing and the TUI splash frame were
+  unpinned. Pinned end-to-end through
+  run_session_io: /undo 2 restores both
+  journaled frames in LIFO order with
+  exact prior bytes verified on disk;
+  /undo 20 with a single frame restores
+  it once with no nothing-to-undo line
+  and no invalid-count refusal; /theme
+  prints the Automata gray system header
+  and palette role rows; tui_mode prints
+  the framed AUTOBUILD splash containing
+  provider and model in the status bar.
+  One test-fixture bug found and fixed
+  in the new net (hand-computed base64
+  for one snapshot payload was wrong;
+  corrected after the failure diff).
+  Result: clean — all pins agreed. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-746 precedent). Suites: 744
+  default / 781 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 747 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/748 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
