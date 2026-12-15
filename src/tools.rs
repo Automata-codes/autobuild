@@ -1381,6 +1381,73 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn entry_predicate_pins() {
+        // Direct pins (cycle 861): the entry predicates
+        // behind empty/mode/symlink list filters had only
+        // composed coverage. Semantics: emptiness never
+        // follows symlinks; mode bits use the any-of-bits
+        // sense on the entry's own metadata; missing paths
+        // are false everywhere.
+        let dir = std::env::temp_dir().join(format!("ab-entrypred-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("emptydir")).unwrap();
+        std::fs::create_dir_all(dir.join("fulldir")).unwrap();
+        std::fs::write(dir.join("fulldir/x"), "x").unwrap();
+        let empty = dir.join("empty.txt");
+        std::fs::write(&empty, "").unwrap();
+        let full = dir.join("full.txt");
+        std::fs::write(&full, "data").unwrap();
+
+        assert!(is_empty_entry(&empty));
+        assert!(!is_empty_entry(&full));
+        assert!(is_empty_entry(&dir.join("emptydir")));
+        assert!(!is_empty_entry(&dir.join("fulldir")));
+        assert!(!is_empty_entry(&dir.join("missing")));
+
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            let set_mode = |p: &std::path::Path, mode: u32| {
+                std::fs::set_permissions(p, std::fs::Permissions::from_mode(mode)).unwrap();
+            };
+            set_mode(&full, 0o000);
+            assert!(!is_executable_entry(&full));
+            assert!(!is_readable_entry(&full));
+            assert!(!is_writable_entry(&full));
+            set_mode(&full, 0o100);
+            assert!(is_executable_entry(&full));
+            assert!(!is_readable_entry(&full));
+            assert!(!is_writable_entry(&full));
+            set_mode(&full, 0o400);
+            assert!(!is_executable_entry(&full));
+            assert!(is_readable_entry(&full));
+            assert!(!is_writable_entry(&full));
+            set_mode(&full, 0o200);
+            assert!(!is_executable_entry(&full));
+            assert!(!is_readable_entry(&full));
+            assert!(is_writable_entry(&full));
+            set_mode(&full, 0o777);
+            assert!(is_executable_entry(&full) && is_readable_entry(&full) && is_writable_entry(&full));
+
+            // Symlinks: own metadata, never followed.
+            let link = dir.join("link.txt");
+            std::os::unix::fs::symlink(&empty, &link).unwrap();
+            assert!(is_symlink_entry(&link));
+            assert!(!is_symlink_entry(&full));
+            assert!(!is_empty_entry(&link), "emptiness must not follow symlinks");
+            let dangling = dir.join("dangling");
+            std::os::unix::fs::symlink(dir.join("no-such"), &dangling).unwrap();
+            assert!(is_symlink_entry(&dangling));
+            assert!(!is_empty_entry(&dangling));
+        }
+        assert!(!is_symlink_entry(&dir.join("missing")));
+        assert!(!is_executable_entry(&dir.join("missing")));
+        assert!(!is_readable_entry(&dir.join("missing")));
+        assert!(!is_writable_entry(&dir.join("missing")));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn entry_owner_accessor_pins() {
         // Direct pins (cycle 860): uid/gid/dev accessors fed
         // the user/group filters; composed coverage existed

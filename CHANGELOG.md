@@ -21166,6 +21166,33 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/861 projects.
+- Entry predicates gain direct pin tests
+  (test-only, no production change):
+  emptiness and mode-bit/symlink
+  predicates behind the list filters had
+  only composed coverage. Pinned:
+  emptiness never follows symlinks (a link
+  to an empty file is not empty), mode
+  bits use the any-of-bits sense per
+  class (owner-x alone is executable-
+  only), missing paths are false
+  everywhere, and dangling symlinks still
+  count as symlinks. Result: clean — all
+  pins agreed on first run. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-860
+  precedent). Suites: 819 default / 861
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 861 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/862 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
