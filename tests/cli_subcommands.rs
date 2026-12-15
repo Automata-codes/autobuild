@@ -178,6 +178,47 @@ fn flag_applicability_process_surface() {
 }
 
 #[test]
+fn mcp_serve_flag_guard_process_surface() {
+    // mcp-serve/init guard exemptions at the process level
+    // (cycle 902): cycle 901 pinned traces/doctor guards;
+    // mcp-serve differs (gate flags --allow-shell/
+    // --unattended are legitimate there, config/run flags
+    // are not) and init refuses config flags. Verified
+    // manually against the release binary first.
+    let dir = temp_workspace("mcpguard");
+    for (args, want) in [
+        (
+            &["--yes", "mcp-serve"][..],
+            "--yes only approves writes/edits for interactive and one-shot runs (drop it for subcommands)",
+        ),
+        (
+            &["--model", "x", "mcp-serve"][..],
+            "--model only applies to interactive, one-shot, and doctor runs (drop it here)",
+        ),
+        (
+            &["--verify", "x", "mcp-serve"][..],
+            "--verify only applies to interactive, one-shot, and doctor runs (drop it here)",
+        ),
+        (
+            &["--provider", "mock", "init"][..],
+            "--provider only applies to interactive, one-shot, and doctor runs (drop it here)",
+        ),
+    ] {
+        let (code, stdout, stderr) = run_bin(args, &dir);
+        assert_eq!(code, 2, "{args:?} stdout: {stdout} stderr: {stderr}");
+        assert!(stdout.is_empty(), "{args:?} stdout: {stdout}");
+        assert!(stderr.contains(want), "{args:?} stderr: {stderr}");
+    }
+    // Positive control: gate flags are legitimate for
+    // mcp-serve; closed stdin ends the serve loop cleanly.
+    let (code, stdout, stderr) = run_bin_stdin(&["--allow-shell", "mcp-serve"], &dir, b"");
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.is_empty(), "{stdout}");
+    assert!(stderr.is_empty(), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn doctor_and_init_process_surface() {
     let dir = temp_workspace("docinit");
     let (code, stdout, stderr) = run_bin(&["doctor"], &dir);
