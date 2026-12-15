@@ -718,6 +718,51 @@ fn env_endpoint_and_empty_home_process_surface() {
 }
 
 #[test]
+fn flag_endpoint_and_env_model_process_surface() {
+    // Flag endpoint redaction and empty env model (cycle
+    // 915): a credentialed --endpoint flag is redacted on
+    // the doctor line exactly like the env form (cycle
+    // 914); empty/whitespace AUTOBUILD_MODEL is ignored
+    // (default stands) while a whitespace --model flag is a
+    // parse error. Verified manually first.
+    let dir = temp_workspace("flagep");
+    let (code, stdout, stderr) = run_bin(
+        &[
+            "--endpoint",
+            "https://user:pass@host.invalid/v1",
+            "doctor",
+        ],
+        &dir,
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("https://user:***@host.invalid/v1"),
+        "{stdout}"
+    );
+    assert!(!stdout.contains("user:pass@"), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+
+    for envs in [
+        &[("AUTOBUILD_MODEL", "")][..],
+        &[("AUTOBUILD_MODEL", "  ")][..],
+    ] {
+        let (code, stdout, stderr) = run_bin_env(&["doctor"], &dir, envs);
+        assert_eq!(code, 0, "{envs:?} stderr: {stderr}");
+        assert!(
+            stdout.contains("model=meta/muse-ember-1.1:free"),
+            "{envs:?} stdout: {stdout}"
+        );
+        assert!(stderr.is_empty(), "{envs:?} stderr: {stderr}");
+    }
+
+    let (code, stdout, stderr) = run_bin(&["--model", "  ", "doctor"], &dir);
+    assert_eq!(code, 2, "stdout: {stdout} stderr: {stderr}");
+    assert!(stdout.is_empty(), "stdout: {stdout}");
+    assert!(stderr.contains("--model needs a value"), "stderr: {stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock

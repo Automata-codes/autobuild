@@ -22628,6 +22628,33 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/915 projects.
+- Flag endpoint redaction and empty env
+  model gain process-level pin tests
+  (test-only, no production change): a
+  credentialed --endpoint flag is redacted
+  on the doctor line exactly like the env
+  form (cycle 914); empty/whitespace
+  AUTOBUILD_MODEL is ignored with the
+  default model standing; a whitespace
+  --model flag is a parse error. New
+  subprocess test pins all three shapes
+  through the real binary under both
+  feature sets, verified manually first.
+  Result: clean — pin agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-914
+  precedent). Suites: 868 default / 911
+  http green (incl. 1 new cli_subcommands
+  test in both), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 915 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/916 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
