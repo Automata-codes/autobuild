@@ -1252,6 +1252,72 @@ mod tests {
     }
 
     #[test]
+    fn repl_loop_undo_traces_persistence_pins() {
+        // Loop undo/traces/persistence pins (cycle 746):
+        // /undo restores journaled frames in LIFO order with
+        // skipped files named (jail-escaping snapshots),
+        // /traces exports through the loop (blocked variant
+        // named), and a plain mock turn persists user +
+        // assistant entries to the store.
+        fn run_input(workspace: &std::path::Path, input: &[u8]) -> String {
+            let mut cfg = Config::default();
+            cfg.workspace = workspace.to_path_buf();
+            cfg.provider = "mock".to_string();
+            let mut cursor = std::io::Cursor::new(input.to_vec());
+            let mut out: Vec<u8> = Vec::new();
+            run_session_io(&mut cursor, &mut out, &cfg, false);
+            String::from_utf8_lossy(&out).into_owned()
+        }
+        let base = std::env::temp_dir().join(format!("ab-replundo-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(base.join(".autobuild")).unwrap();
+        // Frame A (bottom): a.txt did not exist before the turn.
+        // Frame B (top): escaping path snapshot (skipped).
+        let journal = concat!(
+            "{\"path\":\"a.txt\",\"exists\":false}\n{\"frame\":true}\n",
+            "{\"path\":\"../evil.txt\",\"exists\":true,\"data_b64\":\"eA==\"}\n{\"frame\":true}\n",
+        );
+        std::fs::write(base.join(".autobuild").join("undo.jsonl"), journal).unwrap();
+        std::fs::write(base.join("a.txt"), "created by turn\n").unwrap();
+        let text = run_input(&base, b"/undo\n/undo\n/exit\n");
+        assert!(
+            text.contains("undo: restored the turn, but skipped 1 file(s): ../evil.txt"),
+            "{text}");
+        assert!(text.contains("undo: restored a.txt"), "{text}");
+        assert!(!base.join("a.txt").exists(), "undo of creation must delete");
+        // /traces blocked (symlinked session file).
+        let store = crate::session_store::SessionStore::new(&base);
+        store.append("user", "hi").unwrap();
+        #[cfg(unix)]
+        {
+            let sdir = base.join(".autobuild").join("sessions");
+            let file = sdir.join("session.jsonl");
+            std::fs::write(sdir.join("real.jsonl"), "{}\n").unwrap();
+            let _ = std::fs::remove_file(&file);
+            std::os::unix::fs::symlink(sdir.join("real.jsonl"), &file).unwrap();
+            let text = run_input(&base, b"/traces\n/exit\n");
+            assert!(
+                text.contains("traces: session store blocked (symlinked, non-regular, or unreadable path); nothing exported"),
+                "{text}");
+            let _ = std::fs::remove_file(&file);
+            store.append("user", "hi").unwrap();
+        }
+        // /traces normal: exported lines carry the two-space
+        // prefix.
+        let text = run_input(&base, b"/traces\n/exit\n");
+        assert!(text.contains("  {\"role\":\"user\",\"content\":\"hi\"}"), "{text}");
+        // Plain mock turn persists user + assistant entries.
+        let _ = store.clear();
+        let text = run_input(&base, b"hello there\n/exit\n");
+        let loaded = store.load();
+        assert_eq!(loaded.len(), 2, "{loaded:?} out={text}");
+        assert_eq!(loaded[0], ("user".to_string(), "hello there".to_string()));
+        assert_eq!(loaded[1].0, "assistant");
+        assert!(loaded[1].1.contains("Draft plan"), "{loaded:?}");
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn repl_loop_flow_pins() {
         // REPL loop-flow pins (cycle 745): prompt/EOF/exit
         // spellings, empty-line reprompting, /usage fresh

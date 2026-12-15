@@ -17578,6 +17578,39 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/746 projects.
+- REPL loop undo/traces/persistence
+  flows gain pin tests (test-only, no
+  production change): cycle 745 pinned
+  prompt/exit/usage/refusal flows; the
+  stateful loop effects were unpinned.
+  Pinned end-to-end through
+  run_session_io: /undo pops journal
+  frames LIFO (skipped jail-escaping
+  snapshot named, creation undo deletes
+  the file), /traces exports store lines
+  with the two-space prefix and names
+  the blocked-store refusal on a
+  symlinked session file, and a plain
+  mock turn persists exactly the user
+  entry plus the assistant draft to the
+  store. One test-fixture fix in the new
+  net (blocked-traces case consumed the
+  session file the normal-traces case
+  needed; re-appended after symlink
+  removal). Result: clean — all pins
+  agreed. Kept as regression protection
+  (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-745 precedent). Suites: 743
+  default / 780 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 746 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/747 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
