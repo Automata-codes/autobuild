@@ -2594,6 +2594,58 @@ fn fifo_session_path_refuses_without_hanging_process_surface() {
 }
 
 #[test]
+#[cfg(unix)]
+fn fifo_component_and_lessons_process_surface() {
+    // FIFO directory component + FIFO lessons file (cycle
+    // 943): a FIFO parked at sessions/ (the directory
+    // component, not the file) now reads as blocked
+    // everywhere instead of a misleading empty store, and
+    // a FIFO lessons file is refused by the probe read -
+    // neither may hang (the harness kill makes a hang fail
+    // loudly). Verified manually first.
+    let dir = temp_workspace("fifocomp");
+    let sessions = dir.join(".autobuild").join("sessions");
+    std::fs::create_dir_all(sessions.parent().unwrap()).unwrap();
+    let st = std::process::Command::new("mkfifo")
+        .arg(&sessions)
+        .status()
+        .expect("spawn mkfifo");
+    assert!(st.success(), "mkfifo sessions failed");
+
+    let (code, stdout, stderr) = run_bin(&["traces"], &dir);
+    assert_eq!(code, 1, "stdout: {stdout} stderr: {stderr}");
+    assert!(stdout.is_empty(), "stdout: {stdout}");
+    assert!(
+        stderr.contains("traces: session store blocked"),
+        "stderr: {stderr}"
+    );
+
+    let (code, stdout, stderr) = run_bin(&["doctor"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("sessions=blocked (resume disabled)"),
+        "{stdout}"
+    );
+
+    let dir2 = temp_workspace("fifolessons");
+    let st = std::process::Command::new("mkfifo")
+        .arg(dir2.join("lessons.md"))
+        .status()
+        .expect("spawn mkfifo");
+    assert!(st.success(), "mkfifo lessons failed");
+    let (code, stdout, stderr) = run_bin_env(
+        &["--provider", "mock", "--unattended", "hi"],
+        &dir2,
+        &[("AUTOBUILD_LESSONS", "lessons.md")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("perf "), "{stdout}");
+
+    let _ = std::fs::remove_dir_all(&dir);
+    let _ = std::fs::remove_dir_all(&dir2);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock

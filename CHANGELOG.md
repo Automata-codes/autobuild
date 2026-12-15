@@ -23479,6 +23479,51 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/943 projects.
+- PRODUCTION FIX: a non-directory
+  .autobuild/sessions component (FIFO or
+  regular file parked where the directory
+  belongs) now reads as blocked everywhere
+  instead of a misleading empty store.
+  session_component_non_regular() joins the
+  blocked predicate in blocked(),
+  count_inner, load_recent, and append
+  (named non-regular refusal before
+  create_dir_all); missing components stay
+  unblocked so append still creates them.
+  Pre-fix manual probe: doctor reported
+  sessions=0 entries for a FIFO sessions
+  component. Post-fix: traces exits 1 with
+  the named blocked refusal and doctor
+  reports sessions=blocked (resume
+  disabled), both instant. A FIFO lessons
+  file was also probed (probe read refuses
+  non-regular, one-shot proceeds instantly
+  - pinned as regression behavior, no code
+  change needed there). New unit pins
+  (session_component_non_regular_pins:
+  missing/regular unblocked, sessions-file
+  and .autobuild-file and sessions-FIFO
+  blocked) plus a unix-gated process pin
+  (fifo_component_and_lessons_process_surface).
+  One test-authoring bug fixed during
+  development (.autobuild dir removed
+  before writing the file variant). Result:
+  clean after the test fix. Kept as a
+  production fix with regression pins
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-942 precedent). Suites: 881 default
+  / 940 http green (incl. 1 new lib test
+  in both and 1 new unix-gated
+  cli_subcommands test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 943
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  fix lands on unit plus process evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/944 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

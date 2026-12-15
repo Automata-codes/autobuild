@@ -36,6 +36,25 @@ fn session_symlink_blocked(path: &std::path::Path) -> bool {
     is_symlink_path(path)
 }
 
+/// True when an existing directory component of the session
+/// path (.autobuild or sessions/) is not a directory (FIFO,
+/// regular file, device): the store is unusable and must
+/// read as blocked, not as an empty store - a FIFO parked
+/// at sessions/ otherwise makes every read path miss with
+/// ENOTDIR and doctor reports a misleading zero entries.
+/// Missing components are not blocked (append creates them).
+fn session_component_non_regular(path: &std::path::Path) -> bool {
+    let parent = path.parent();
+    let base = parent.and_then(|p| p.parent());
+    let component_bad = |c: &std::path::Path| {
+        c.symlink_metadata()
+            .map(|m| !m.file_type().is_dir())
+            .unwrap_or(false)
+    };
+    base.map(component_bad).unwrap_or(false)
+        || parent.map(component_bad).unwrap_or(false)
+}
+
 fn symlink_refused() -> std::io::Error {
     std::io::Error::new(
         std::io::ErrorKind::InvalidInput,
@@ -83,6 +102,9 @@ impl SessionStore {
         // every pre-planted link.)
         if session_symlink_blocked(&self.path) {
             return Err(symlink_refused());
+        }
+        if session_component_non_regular(&self.path) {
+            return Err(non_regular_refused());
         }
         if let Some(parent) = self.path.parent() {
             std::fs::create_dir_all(parent)?;
@@ -149,6 +171,7 @@ impl SessionStore {
     pub fn blocked(&self) -> bool {
         session_symlink_blocked(&self.path)
             || is_non_regular_path(&self.path)
+            || session_component_non_regular(&self.path)
             || (self.path.exists() && std::fs::File::open(&self.path).is_err())
     }
 
@@ -157,7 +180,10 @@ impl SessionStore {
     }
 
     fn count_inner(&self, max_bytes: u64) -> (usize, bool) {
-        if session_symlink_blocked(&self.path) || is_non_regular_path(&self.path) {
+        if session_symlink_blocked(&self.path)
+            || is_non_regular_path(&self.path)
+            || session_component_non_regular(&self.path)
+        {
             return (0, false);
         }
         // Stream lines instead of reading the whole transcript into
@@ -231,7 +257,11 @@ impl SessionStore {
 
     pub fn load_recent(&self, max_entries: usize) -> Vec<(String, String)> {
         use std::io::{Seek, SeekFrom};
-        if max_entries == 0 || session_symlink_blocked(&self.path) || is_non_regular_path(&self.path) {
+        if max_entries == 0
+            || session_symlink_blocked(&self.path)
+            || is_non_regular_path(&self.path)
+            || session_component_non_regular(&self.path)
+        {
             return Vec::new();
         }
         let Ok(mut file) = std::fs::File::open(&self.path) else {
@@ -423,6 +453,62 @@ fn extract_string(line: &str, key: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn session_component_non_regular_pins() {
+        // Direct pins (cycle 943): a non-directory
+        // .autobuild/sessions component (regular file or
+        // FIFO parked where the directory belongs) must read
+        // as blocked everywhere - previously every read path
+        // missed with ENOTDIR and doctor reported a
+        // misleading zero entries. Missing components and
+        // regular directories stay unblocked.
+        let dir = std::env::temp_dir().join(format!("ab-compnr-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let store = SessionStore::new(&dir);
+        assert!(!session_component_non_regular(&store.path));
+        assert!(!store.blocked());
+
+        std::fs::create_dir_all(store.path.parent().unwrap()).unwrap();
+        assert!(!session_component_non_regular(&store.path));
+        assert!(!store.blocked());
+
+        // sessions/ as a regular file.
+        std::fs::remove_dir_all(store.path.parent().unwrap()).unwrap();
+        std::fs::write(store.path.parent().unwrap(), "not a dir").unwrap();
+        assert!(session_component_non_regular(&store.path));
+        assert!(store.blocked());
+        assert_eq!(store.count_capped(100), (0, false));
+        assert_eq!(store.export_lines(), Err("blocked"));
+        assert!(store
+            .append("user", "x")
+            .unwrap_err()
+            .to_string()
+            .contains("refusing non-regular"));
+        std::fs::remove_file(store.path.parent().unwrap()).unwrap();
+
+        // .autobuild/ as a regular file.
+        std::fs::remove_dir_all(dir.join(".autobuild")).unwrap();
+        std::fs::write(dir.join(".autobuild"), "not a dir").unwrap();
+        assert!(session_component_non_regular(&store.path));
+        assert!(store.blocked());
+        std::fs::remove_file(dir.join(".autobuild")).unwrap();
+
+        #[cfg(unix)]
+        {
+            std::fs::create_dir_all(store.path.parent().unwrap()).unwrap();
+            std::fs::remove_dir(store.path.parent().unwrap()).unwrap();
+            let st = std::process::Command::new("mkfifo")
+                .arg(store.path.parent().unwrap())
+                .status()
+                .expect("spawn mkfifo");
+            assert!(st.success(), "mkfifo failed");
+            assert!(session_component_non_regular(&store.path));
+            assert!(store.blocked());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
 
     #[test]
     fn count_skips_torn_or_malformed_lines() {
