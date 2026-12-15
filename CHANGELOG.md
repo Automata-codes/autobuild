@@ -20285,6 +20285,37 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/829 projects.
+- Embedded error-status reader gains
+  direct pin tests (test-only, no
+  production change): the reader had zero
+  direct test references (exercised only
+  through stub-server billing nets),
+  leaving its precedence and range edges
+  unpinned. Pinned over nineteen hand
+  cases: top-level error wins over
+  choices-level (a codeless top-level
+  error yields nothing even when a choices
+  error carries a code), numeric codes
+  must fit the status range (65535 ok,
+  65536 and 70000 refused), string codes
+  parse as the status type (leading zeros
+  ok), negatives/floats/bools/garbage
+  refused, null error and empty choices
+  refused. Result: clean — all pins agreed
+  on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-828 precedent).
+  Suites: 792 default / 830 http green
+  (incl. 1 new http-gated test), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 829
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/830 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

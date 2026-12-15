@@ -2167,6 +2167,41 @@ mod tests {
 
     #[cfg(feature = "http")]
     #[test]
+    fn embedded_error_status_pins() {
+        // Direct pins (cycle 829): the embedded-status reader
+        // had zero direct test references (only exercised
+        // through stub-server billing nets). Semantics:
+        // top-level error wins over choices[0].error; numeric
+        // codes must fit u16; string codes parse as u16
+        // (leading zeros ok); anything else is None.
+        let cases: &[(&str, Option<u16>)] = &[
+            (r#"{"error":{"code":429,"message":"slow down"}}"#, Some(429)),
+            (r#"{"error":{"code":"402"}}"#, Some(402)),
+            (r#"{"error":{"code":"0429"}}"#, Some(429)),
+            (r#"{"choices":[{"error":{"code":500}}]}"#, Some(500)),
+            (r#"{"choices":[{"error":{"code":"503"}}]}"#, Some(503)),
+            (r#"{"choices":[]}"#, None),
+            (r#"{"error":null}"#, None),
+            (r#"{"choices":[{"content":"ok"}]}"#, None),
+            (r#"not json"#, None),
+            (r#"{"error":{"code":70000}}"#, None),
+            (r#"{"error":{"code":-1}}"#, None),
+            (r#"{"error":{"code":429.5}}"#, None),
+            (r#"{"error":{"code":true}}"#, None),
+            (r#"{"error":{"code":"abc"}}"#, None),
+            (r#"{"error":{"code":"99999999999999999999999"}}"#, None),
+            (r#"{"error":{"message":"x"},"choices":[{"error":{"code":500}}]}"#, None),
+            (r#"{"error":{"code":0}}"#, Some(0)),
+            (r#"{"error":{"code":65535}}"#, Some(65535)),
+            (r#"{"error":{"code":65536}}"#, None),
+        ];
+        for (body, want) in cases {
+            assert_eq!(embedded_error_status(body), *want, "body={body:?}");
+        }
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
     fn reasoning_max_models_get_larger_completion_budget() {
         // Live evidence (cycle 238 probe): with reasoning effort
         // max + max_tokens 4096, an agent-shaped request returns
