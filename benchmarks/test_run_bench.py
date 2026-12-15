@@ -848,6 +848,58 @@ class MockRunSubprocessPinTests(unittest.TestCase):
             self.assertIn(want, proc.stderr)
 
 
+    def test_regrade_malformed_and_unwritable_out_subprocess(self):
+        # Malformed regrade inputs + unwritable out (cycle
+        # 963): regrade_results refuses malformed/shape-wrong
+        # results files by name at exit 1 before any checker
+        # runs, and an unwritable --regrade-out surfaces the
+        # named write failure after the summary prints.
+        # Verified manually first in a temp layout.
+        import subprocess
+        import tempfile
+
+        tmp = Path(tempfile.mkdtemp(prefix="runbench-regrade5-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bench, binary = self._layout(tmp)
+        base = [
+            sys.executable, str(bench / "run_bench.py"),
+            "--provider", "mock",
+            "--binary", str(binary),
+        ]
+        bad = tmp / "bad.json"
+        bad.write_text("{bad", encoding="utf-8")
+        proc = subprocess.run(
+            base + ["--regrade", str(bad)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+        self.assertIn("invalid results file", proc.stderr)
+
+        shape = tmp / "shape.json"
+        shape.write_text('{"results": {}}', encoding="utf-8")
+        proc = subprocess.run(
+            base + ["--regrade", str(shape)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+        self.assertIn("expected an object with a results list", proc.stderr)
+
+        out = tmp / "out.json"
+        proc = subprocess.run(
+            base + ["--tasks", "fix-average", "--out", str(out)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        proc = subprocess.run(
+            base + ["--regrade", str(out),
+                    "--regrade-out", str(tmp / "missing-dir" / "x.json")],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+        self.assertIn("regraded 1 record(s)", proc.stdout)
+        self.assertIn("cannot write", proc.stderr)
+
+
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
     (cycle 769): run_bench.parse_perf and
