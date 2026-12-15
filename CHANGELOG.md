@@ -18861,6 +18861,45 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/782 projects.
+- CLI subcommand surface gains process-
+  level pin tests (test-only, no
+  production change): main() dispatch
+  wiring for version/help/parse-error/
+  doctor/init/traces was pinned only in-
+  process through extracted helpers
+  (cycles 754/776/777/778) or not at the
+  printed-line level, so the actual binary
+  surface users and scripts depend on had
+  no end-to-end coverage. New
+  tests/cli_subcommands.rs spawns the
+  built binary via CARGO_BIN_EXE with
+  timeout-guarded waits: --version prints
+  the exact crate-version line with exit
+  0 and empty stderr; --help prints
+  usage/flags with exit 0; an unknown flag
+  exits 2 with the prefixed envelope and
+  usage on stderr and nothing on stdout;
+  doctor exits 0 naming provider and api-
+  key segments; init creates then reports
+  already-exists with template bytes
+  preserved; traces exports nothing on a
+  missing store and both seeded entries as
+  JSONL when present. Result: clean — all
+  pins agreed on first run in both feature
+  sets. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-781 precedent). Suites: 766 default
+  / 803 http green (incl. 4 new process
+  tests in both), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 782 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/783 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

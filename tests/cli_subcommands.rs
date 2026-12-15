@@ -1,0 +1,127 @@
+//! Process-level pins for the CLI subcommand surface
+//! (cycle 782): main() dispatch wiring (parse-error exit
+//! code and envelope, --help/--version output, doctor and
+//! init arms, traces export) was pinned only in-process
+//! (cycles 754/776/777/778) or not at all for init/doctor
+//! printing. These tests spawn the built binary and pin
+//! exit codes plus stdout/stderr shapes end to end.
+
+use std::process::{Command, Stdio};
+use std::time::Duration;
+
+fn run_bin(args: &[&str], cwd: &std::path::Path) -> (i32, String, String) {
+    let mut child = Command::new(env!("CARGO_BIN_EXE_autobuild"))
+        .args(args)
+        .current_dir(cwd)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .env_remove("AUTOBUILD_API_KEY")
+        .spawn()
+        .expect("spawn autobuild");
+    let mut status = None;
+    for _ in 0..500 {
+        match child.try_wait().expect("try_wait") {
+            Some(s) => {
+                status = Some(s);
+                break;
+            }
+            None => std::thread::sleep(Duration::from_millis(20)),
+        }
+    }
+    let status = status.unwrap_or_else(|| {
+        let _ = child.kill();
+        panic!("autobuild {args:?} did not exit within 10s");
+    });
+    let output = child.wait_with_output().expect("wait_with_output");
+    (
+        status.code().unwrap_or(-1),
+        String::from_utf8_lossy(&output.stdout).into_owned(),
+        String::from_utf8_lossy(&output.stderr).into_owned(),
+    )
+}
+
+fn temp_workspace(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("ab-cliproc-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).unwrap();
+    dir
+}
+
+#[test]
+fn version_and_help_process_surface() {
+    let dir = temp_workspace("ver");
+    let (code, stdout, stderr) = run_bin(&["--version"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(
+        stdout,
+        format!("autobuild {} (Automata · autocodes)\n", env!("CARGO_PKG_VERSION"))
+    );
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+
+    let (code, stdout, stderr) = run_bin(&["--help"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("USAGE"), "{stdout}");
+    assert!(stdout.contains("--allow-shell"), "{stdout}");
+    assert!(stdout.contains("mcp-serve"), "{stdout}");
+    assert!(stderr.is_empty(), "stderr: {stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn parse_error_process_surface() {
+    let dir = temp_workspace("err");
+    let (code, stdout, stderr) = run_bin(&["--bogus-flag"], &dir);
+    assert_eq!(code, 2, "stdout: {stdout} stderr: {stderr}");
+    assert!(stdout.is_empty(), "stdout: {stdout}");
+    assert!(stderr.starts_with("autobuild:"), "stderr: {stderr}");
+    assert!(stderr.contains("USAGE"), "stderr: {stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn doctor_and_init_process_surface() {
+    let dir = temp_workspace("docinit");
+    let (code, stdout, stderr) = run_bin(&["doctor"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("provider="), "{stdout}");
+    assert!(stdout.contains("api key:"), "{stdout}");
+
+    let (code, stdout, stderr) = run_bin(&["init"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("Created "), "{stdout}");
+    assert!(stdout.contains("edit it, then run"), "{stdout}");
+    let config = dir.join(".autobuild").join("config");
+    let body = std::fs::read_to_string(&config).expect("config template written");
+    assert!(body.contains("model="), "{body}");
+
+    let (code, stdout, stderr) = run_bin(&["init"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("Already exists "), "{stdout}");
+    assert!(stdout.contains("left untouched"), "{stdout}");
+    assert_eq!(std::fs::read_to_string(&config).unwrap(), body);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn traces_process_surface() {
+    let dir = temp_workspace("traces");
+    // Missing store: empty success.
+    let (code, stdout, stderr) = run_bin(&["traces"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.is_empty(), "stdout: {stdout}");
+    // Seeded store: entries exported as JSONL lines.
+    let sessions = dir.join(".autobuild").join("sessions");
+    std::fs::create_dir_all(&sessions).unwrap();
+    std::fs::write(
+        sessions.join("session.jsonl"),
+        "{\"role\":\"user\",\"content\":\"hello traces\"}\n{\"role\":\"assistant\",\"content\":\"second line\"}\n",
+    )
+    .unwrap();
+    let (code, stdout, stderr) = run_bin(&["traces"], &dir);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert_eq!(stdout.lines().count(), 2, "{stdout}");
+    assert!(stdout.contains("hello traces"), "{stdout}");
+    assert!(stdout.contains("second line"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}

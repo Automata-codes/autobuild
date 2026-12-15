@@ -11358,6 +11358,21 @@
       "cost_usd": 0,
       "commit": "24b6796",
       "features": "Process-level MCP serve pins added as integration tests (test-only, no production change): the stdio server path (binary spawn, stdin/stdout wiring in serve(), EOF shutdown, trace env plumbing from main dispatch) had only in-process serve_io coverage (cycles 690/779/780), so the production wiring that connects Action::McpServe to the locked streams was unpinned - a wiring slip (wrong stream, missing lock, lost trace flag) would only surface for real MCP clients. New tests/mcp_serve.rs spawns the built binary via CARGO_BIN_EXE with poll-with-timeout EOF handling: initialize/ping/tools-list are answered in order with the notification silent, exit is success on EOF with empty untraced stderr, and AUTOBUILD_MCP_TRACE=1 adds method/id trace lines on stderr while stdout bytes stay identical in count and content shape. Suites green: 762 default / 799 http (incl. the 2 new process tests in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 782,
+      "date": "2026-12-12",
+      "project": "Summatory totient CLI totsum.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (sieve phi sums: 32 at 10, 3044 at 100, 304192 at 1000)",
+      "result": "fail",
+      "perf_ms": 37,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "67de9ef",
+      "features": "CLI subcommand surface gains process-level pin tests (test-only, no production change): main() dispatch wiring for version/help/parse-error/doctor/init/traces was pinned only in-process through extracted helpers (cycles 754/776/777/778) or not at the printed-line level, so the actual binary surface users and scripts depend on (exact version line, exit code 2 envelope on stderr for parse errors, doctor segment presence, init Created/AlreadyExists lines with on-disk template effects, traces empty-vs-seeded export) had no end-to-end coverage. New tests/cli_subcommands.rs spawns the built binary via CARGO_BIN_EXE with timeout-guarded waits: --version prints the exact crate-version line with exit 0 and empty stderr; --help prints usage/flags with exit 0; an unknown flag exits 2 with the prefixed envelope and usage on stderr and nothing on stdout; doctor exits 0 naming provider and api-key segments; init creates then reports already-exists with template bytes preserved; traces exports nothing on a missing store and both seeded entries as JSONL when present. Suites green: 766 default / 803 http (incl. 4 new process tests in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
