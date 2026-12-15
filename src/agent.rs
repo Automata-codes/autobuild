@@ -22359,6 +22359,69 @@ mod tests {
     }
 
     #[test]
+    fn decisive_scanner_and_octal_pins() {
+        // Direct pins (cycle 891): the decisive-tier token
+        // scanners and the octal mode arg had no direct
+        // tests. Positions are CHAR indices; boundaries are
+        // ASCII-alphabetic (digits/underscore/multibyte count
+        // as boundaries); retries advance by char. The strong
+        // scanner additionally allows a trailing s/ed/ing.
+        let contains = |l: &str| decisive_contains_token_pos(l, "error");
+        assert_eq!(contains("error here"), Some(0));
+        assert_eq!(contains("an error."), Some(3));
+        assert_eq!(contains("terror"), None);
+        assert_eq!(contains("errors"), None);
+        assert_eq!(contains("errorless x error"), Some(12));
+        assert_eq!(contains("1error2"), Some(1));
+        assert_eq!(contains("\u{e9}\u{e9} error"), Some(3));
+        assert_eq!(contains("\u{e9}error"), Some(1));
+        assert_eq!(contains("\u{e9}\u{e9}errors error"), Some(9));
+        assert_eq!(contains("no match here"), None);
+        assert!(decisive_contains_token("an error", "error"));
+        assert!(!decisive_contains_token("terror", "error"));
+
+        let strong = |l: &str| decisive_strong_marker_pos(l, "error");
+        assert_eq!(strong("error"), Some(0));
+        assert_eq!(strong("errors:"), Some(0));
+        assert_eq!(strong("errors"), Some(0));
+        assert_eq!(strong("errored"), Some(0));
+        assert_eq!(strong("erroring"), Some(0));
+        assert_eq!(strong("errorless"), None);
+        assert_eq!(strong("erroredx"), None);
+        assert_eq!(strong("errorings"), None);
+        assert_eq!(strong("errorss"), None);
+        assert_eq!(strong("terror"), None);
+        assert_eq!(strong("_error"), Some(1));
+        assert_eq!(strong("errorless error"), Some(10));
+        assert_eq!(strong("\u{e9}error"), Some(1));
+        assert_eq!(decisive_strong_marker_pos("failsafe", "fail"), None);
+        assert_eq!(decisive_strong_marker_pos("fails", "fail"), Some(0));
+        assert_eq!(decisive_strong_marker_pos("failing", "fail"), Some(0));
+        assert_eq!(decisive_strong_marker_pos("failed", "fail"), Some(0));
+        assert_eq!(decisive_strong_marker_pos("failure", "fail"), None);
+
+        // octal_arg: absent is None; 3-4 octal digits parse;
+        // anything else (incl. non-string) is the one error.
+        let oct = |args: &str| octal_arg(args, "chmod", "mode");
+        assert_eq!(oct("{}"), Ok(None));
+        assert_eq!(oct("{\"mode\":\"755\"}"), Ok(Some(0o755)));
+        assert_eq!(oct("{\"mode\":\"0644\"}"), Ok(Some(0o644)));
+        assert_eq!(oct("{\"mode\":\"4755\"}"), Ok(Some(0o4755)));
+        assert_eq!(oct("{\"mode\":\"7777\"}"), Ok(Some(0o7777)));
+        let want_oct_err = "invalid arg: mode (chmod mode must be 3-4 octal digits, e.g. {\"mode\":\"755\"})";
+        for bad in [
+            "{\"mode\":\"75\"}",
+            "{\"mode\":\"77777\"}",
+            "{\"mode\":\"888\"}",
+            "{\"mode\":\"75a\"}",
+            "{\"mode\":\"\"}",
+        ] {
+            assert_eq!(oct(bad), Err(want_oct_err.to_string()), "{bad}");
+        }
+        assert!(oct("{\"mode\":755}").unwrap_err().contains("must be a string"));
+    }
+
+    #[test]
     fn string_list_arg_and_pattern_file_pins() {
         // Direct pins (cycle 890): the grep patterns-arg
         // parser and pattern-file loader had no direct tests.

@@ -21959,6 +21959,35 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/891 projects.
+- Decisive-tier scanners and octal mode
+  arg gain direct pin tests (test-only,
+  no production change): both scanners
+  and octal_arg had zero test references.
+  Pinned: char-index positions with
+  ASCII-alphabetic boundaries
+  (digits/underscore/multibyte count as
+  boundaries), retry-by-char advancement
+  past false matches incl. multibyte-led
+  tokens, strong-tier trailing s/ed/ing
+  rules (errorless/failsafe/failure
+  refuse), and octal_arg absent/3-4-digit/
+  non-string semantics with the exact
+  actionable error. Result: clean — all
+  pins agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-890
+  precedent). Suites: 846 default / 889
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 891 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/892 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
