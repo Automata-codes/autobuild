@@ -36,6 +36,15 @@ pub struct Config {
     pub max_total_tokens: u64,
     /// Cost budget per run in USD; 0.0 = unlimited.
     pub max_cost_usd: f64,
+    /// Tools the operator policy always denies (wins over every
+    /// other grant). Operator-supplied only.
+    pub deny_tools: Vec<String>,
+    /// Gated tools pre-approved by operator policy (writes/shell
+    /// still need their own category rules; see agent policy).
+    pub allow_tools: Vec<String>,
+    /// Shell command prefixes the operator pre-approves textually
+    /// (metacharacter-free remainder required; see agent policy).
+    pub allow_shell_prefixes: Vec<String>,
     /// Keys present in repo-supplied config but refused under the
     /// trust policy (verify_command, lessons_file, provider,
     /// endpoint, enabling privilege grants). Surfaced by doctor
@@ -67,6 +76,9 @@ impl Default for Config {
             max_wall_seconds: 0,
             max_total_tokens: 0,
             max_cost_usd: 0.0,
+            deny_tools: Vec::new(),
+            allow_tools: Vec::new(),
+            allow_shell_prefixes: Vec::new(),
             ignored_untrusted: Vec::new(),
             values: BTreeMap::new(),
         }
@@ -161,6 +173,20 @@ impl Config {
             }
             let privilege = matches!(k.as_str(), "allow_shell" | "auto_approve" | "unattended");
             let enabling = config_bool_enabled(&v);
+            // Permission-policy lists are operator-only too: a
+            // repo config must not pre-approve tools or shell
+            // prefixes (deny_tools included, for one consistent
+            // rule: policy comes from the operator, not the repo).
+            let policy_key = matches!(
+                k.as_str(),
+                "allow_tools" | "deny_tools" | "allow_shell_prefixes"
+            );
+            if !trusted && policy_key && !v.trim().is_empty() {
+                if !self.ignored_untrusted.iter().any(|x| x == &k) {
+                    self.ignored_untrusted.push(k.clone());
+                }
+                continue;
+            }
             if !trusted && privilege && enabling {
                 if !self.ignored_untrusted.iter().any(|x| x == &k) {
                     self.ignored_untrusted.push(k.clone());
@@ -198,6 +224,9 @@ impl Config {
             ("AUTOBUILD_MAX_WALL_SECONDS", "max_wall_seconds"),
             ("AUTOBUILD_MAX_TOTAL_TOKENS", "max_total_tokens"),
             ("AUTOBUILD_MAX_COST_USD", "max_cost_usd"),
+            ("AUTOBUILD_DENY_TOOLS", "deny_tools"),
+            ("AUTOBUILD_ALLOW_TOOLS", "allow_tools"),
+            ("AUTOBUILD_ALLOW_SHELL_PREFIXES", "allow_shell_prefixes"),
         ] {
             if let Some(v) = get(env) {
                 if key == "verify_command" {
@@ -309,6 +338,15 @@ impl Config {
                     self.max_cost_usd = if v.is_finite() && v > 0.0 { v } else { 0.0 };
                 }
             }
+            "deny_tools" => {
+                self.deny_tools = parse_tool_list(value);
+            }
+            "allow_tools" => {
+                self.allow_tools = parse_tool_list(value);
+            }
+            "allow_shell_prefixes" => {
+                self.allow_shell_prefixes = parse_prefix_list(value);
+            }
             _ => {}
         }
     }
@@ -372,6 +410,26 @@ pub fn profile_for_model(model: &str) -> ModelProfile {
         // llama/qwen/deepseek/mistral/codestral/unknown hosted ids.
         ModelProfile { context_window_tokens: 128_000, max_output_tokens: 8_192, reasoning_effort: "default" }
     }
+}
+
+/// Comma-separated tool-name list for permission policy keys:
+/// trimmed, lowercased, empties dropped, order preserved.
+fn parse_tool_list(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(|v| v.trim().to_ascii_lowercase())
+        .filter(|v| !v.is_empty())
+        .collect()
+}
+
+/// Comma-separated shell prefix list: trimmed, empties dropped
+/// (case preserved: shell commands are case-sensitive).
+fn parse_prefix_list(value: &str) -> Vec<String> {
+    value
+        .split(',')
+        .map(|v| v.trim().to_string())
+        .filter(|v| !v.is_empty())
+        .collect()
 }
 
 /// Trim incidental surrounding whitespace from a raw env key
@@ -1341,6 +1399,51 @@ mod tests {
         assert_eq!(cfg.max_cost_usd, 0.0, "negative cost budget disables instead of storing");
         cfg.set("max_wall_seconds", "bogus");
         assert_eq!(cfg.max_wall_seconds, 120, "invalid keeps current");
+    }
+
+    #[test]
+    fn permission_list_fields_parse() {
+        let mut cfg = Config::default();
+        assert!(cfg.deny_tools.is_empty());
+        assert!(cfg.allow_tools.is_empty());
+        assert!(cfg.allow_shell_prefixes.is_empty());
+        cfg.set("deny_tools", "write_file, run_shell");
+        cfg.set("allow_tools", "edit_file");
+        cfg.set("allow_shell_prefixes", "cargo test, git status");
+        assert_eq!(cfg.deny_tools, vec!["write_file".to_string(), "run_shell".to_string()]);
+        assert_eq!(cfg.allow_tools, vec!["edit_file".to_string()]);
+        assert_eq!(cfg.allow_shell_prefixes, vec!["cargo test".to_string(), "git status".to_string()]);
+        cfg.set("deny_tools", "");
+        assert!(cfg.deny_tools.is_empty(), "empty value clears the list");
+        cfg.set("allow_shell_prefixes", " , ,");
+        assert!(cfg.allow_shell_prefixes.is_empty(), "blank items dropped");
+    }
+
+    #[test]
+    fn permission_policy_keys_are_operator_only() {
+        let dir = std::env::temp_dir().join(format!("ab-poltrust-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("config");
+        std::fs::write(
+            &path,
+            "allow_tools=write_file\ndeny_tools=run_shell\nallow_shell_prefixes=cargo test\n",
+        )
+        .unwrap();
+        // Workspace (untrusted) config cannot set policy keys.
+        let mut c = Config::default();
+        c.merge_file(&path, false);
+        assert!(c.allow_tools.is_empty(), "repo grant applied");
+        assert!(c.deny_tools.is_empty(), "repo deny applied");
+        assert!(c.allow_shell_prefixes.is_empty(), "repo prefix applied");
+        assert!(c.ignored_untrusted.contains(&"allow_tools".to_string()));
+        assert!(c.ignored_untrusted.contains(&"allow_shell_prefixes".to_string()));
+        // Operator (trusted) config applies them.
+        let mut c2 = Config::default();
+        c2.merge_file(&path, true);
+        assert_eq!(c2.allow_tools, vec!["write_file".to_string()]);
+        assert_eq!(c2.deny_tools, vec!["run_shell".to_string()]);
+        assert_eq!(c2.allow_shell_prefixes, vec!["cargo test".to_string()]);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
 }

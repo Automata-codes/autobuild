@@ -26,6 +26,9 @@ pub struct ParsedArgs {
     pub max_turns: Option<usize>,
     pub verify_command: Option<String>,
     pub lessons_file: Option<String>,
+    pub deny_tools: Option<String>,
+    pub allow_tools: Option<String>,
+    pub allow_shell_prefixes: Option<String>,
 }
 
 impl Default for ParsedArgs {
@@ -42,6 +45,9 @@ impl Default for ParsedArgs {
             max_turns: None,
             verify_command: None,
             lessons_file: None,
+            deny_tools: None,
+            allow_tools: None,
+            allow_shell_prefixes: None,
         }
     }
 }
@@ -117,6 +123,30 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
                 }
                 out.lessons_file = Some(v);
             }
+            "--deny-tools" => {
+                i += 1;
+                let v = args.get(i).cloned().ok_or("--deny-tools needs a value")?;
+                if v.trim().is_empty() || v.starts_with("--") {
+                    return Err("--deny-tools needs a value".into());
+                }
+                out.deny_tools = Some(v);
+            }
+            "--allow-tools" => {
+                i += 1;
+                let v = args.get(i).cloned().ok_or("--allow-tools needs a value")?;
+                if v.trim().is_empty() || v.starts_with("--") {
+                    return Err("--allow-tools needs a value".into());
+                }
+                out.allow_tools = Some(v);
+            }
+            "--allow-shell-prefixes" => {
+                i += 1;
+                let v = args.get(i).cloned().ok_or("--allow-shell-prefixes needs a value")?;
+                if v.trim().is_empty() || v.starts_with("--") {
+                    return Err("--allow-shell-prefixes needs a value".into());
+                }
+                out.allow_shell_prefixes = Some(v);
+            }
             x if x.starts_with("--model=") => {
                 let val = &x["--model=".len()..];
                 if val.trim().is_empty() || val.starts_with("--") {
@@ -155,6 +185,27 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
                     return Err("--lessons needs a value".into());
                 }
                 out.lessons_file = Some(val.into())
+            }
+            x if x.starts_with("--deny-tools=") => {
+                let val = &x["--deny-tools=".len()..];
+                if val.trim().is_empty() || val.starts_with("--") {
+                    return Err("--deny-tools needs a value".into());
+                }
+                out.deny_tools = Some(val.into())
+            }
+            x if x.starts_with("--allow-tools=") => {
+                let val = &x["--allow-tools=".len()..];
+                if val.trim().is_empty() || val.starts_with("--") {
+                    return Err("--allow-tools needs a value".into());
+                }
+                out.allow_tools = Some(val.into())
+            }
+            x if x.starts_with("--allow-shell-prefixes=") => {
+                let val = &x["--allow-shell-prefixes=".len()..];
+                if val.trim().is_empty() || val.starts_with("--") {
+                    return Err("--allow-shell-prefixes needs a value".into());
+                }
+                out.allow_shell_prefixes = Some(val.into())
             }
             x if x.starts_with("--") => return Err(format!("unknown flag: {x}")),
             x if x.starts_with('-') && x.len() > 1 => return Err(format!("unknown flag: {x}")),
@@ -251,6 +302,12 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
         Some("--endpoint")
     } else if out.max_turns.is_some() {
         Some("--max-turns")
+    } else if out.deny_tools.is_some() {
+        Some("--deny-tools")
+    } else if out.allow_tools.is_some() {
+        Some("--allow-tools")
+    } else if out.allow_shell_prefixes.is_some() {
+        Some("--allow-shell-prefixes")
     } else {
         None
     };
@@ -340,7 +397,8 @@ mod tests {
                 } else if a == "--tui" {
                     out.tui = true;
                 } else if a == "--model" || a == "--provider" || a == "--endpoint"
-                    || a == "--verify" || a == "--lessons"
+                    || a == "--verify" || a == "--lessons" || a == "--deny-tools"
+                    || a == "--allow-tools" || a == "--allow-shell-prefixes"
                 {
                     i += 1;
                     let v = args.get(i).cloned().ok_or(format!("{a} needs a value"))?;
@@ -350,6 +408,9 @@ mod tests {
                         "--provider" => out.provider = Some(v),
                         "--endpoint" => out.endpoint = Some(v),
                         "--verify" => out.verify_command = Some(v),
+                        "--deny-tools" => out.deny_tools = Some(v),
+                        "--allow-tools" => out.allow_tools = Some(v),
+                        "--allow-shell-prefixes" => out.allow_shell_prefixes = Some(v),
                         _ => out.lessons_file = Some(v),
                     }
                 } else if a == "--max-turns" {
@@ -364,6 +425,9 @@ mod tests {
                         .or_else(|| a.strip_prefix("--endpoint="))
                         .or_else(|| a.strip_prefix("--verify="))
                         .or_else(|| a.strip_prefix("--lessons="))
+                        .or_else(|| a.strip_prefix("--deny-tools="))
+                        .or_else(|| a.strip_prefix("--allow-tools="))
+                        .or_else(|| a.strip_prefix("--allow-shell-prefixes="))
                 {
                     let v = need_value(
                         if a.starts_with("--model=") {
@@ -374,6 +438,12 @@ mod tests {
                             "--endpoint"
                         } else if a.starts_with("--verify=") {
                             "--verify"
+                        } else if a.starts_with("--deny-tools=") {
+                            "--deny-tools"
+                        } else if a.starts_with("--allow-tools=") {
+                            "--allow-tools"
+                        } else if a.starts_with("--allow-shell-prefixes=") {
+                            "--allow-shell-prefixes"
                         } else {
                             "--lessons"
                         },
@@ -387,6 +457,12 @@ mod tests {
                         out.endpoint = Some(v);
                     } else if a.starts_with("--verify=") {
                         out.verify_command = Some(v);
+                    } else if a.starts_with("--deny-tools=") {
+                        out.deny_tools = Some(v);
+                    } else if a.starts_with("--allow-tools=") {
+                        out.allow_tools = Some(v);
+                    } else if a.starts_with("--allow-shell-prefixes=") {
+                        out.allow_shell_prefixes = Some(v);
                     } else {
                         out.lessons_file = Some(v);
                     }
@@ -458,6 +534,12 @@ mod tests {
                 Some("--endpoint")
             } else if out.max_turns.is_some() {
                 Some("--max-turns")
+            } else if out.deny_tools.is_some() {
+                Some("--deny-tools")
+            } else if out.allow_tools.is_some() {
+                Some("--allow-tools")
+            } else if out.allow_shell_prefixes.is_some() {
+                Some("--allow-shell-prefixes")
             } else {
                 None
             };
@@ -493,7 +575,8 @@ mod tests {
             "--verify", "--lessons", "--max-turns", "--model=m1", "--model=",
             "--model=--x", "--provider=mock", "--max-turns=5", "--max-turns=abc",
             "--max-turns=", "--endpoint=http://e", "--verify=make test",
-            "--lessons=lessons.md", "--bogus", "-x", "-", "--", "doctor",
+            "--lessons=lessons.md", "--deny-tools=run_shell", "--deny-tools=read_file,write_file",
+            "--allow-tools=edit_file", "--allow-shell-prefixes=cargo test", "--deny-tools", "--bogus", "-x", "-", "--", "doctor",
             "Doctor", "DOCTOR", "traces", "init", "serve", "mcp-serve",
             "help", "version", "fix", "the", "bug", "m1", "", " ", "5", "0",
             "-1", "abc", "99999999999999999999999", "--flaglike", "-h",

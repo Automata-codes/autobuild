@@ -87,6 +87,8 @@ pub struct Agent<'a> {
     /// run_llm_loop), consulted by the shell tool so a user
     /// cancel kills a long-running command promptly.
     cancel_token: Option<crate::provider::CancelToken>,
+    /// Session-scoped "always" approval grants (in-memory only).
+    session_grants: std::cell::RefCell<SessionGrants>,
 }
 
 /// Maximum tool calls executed from a single provider reply.
@@ -149,6 +151,123 @@ fn budget_exceeded_reason(
     None
 }
 
+
+/// Outcome of the permission policy for one tool call.
+/// `Ask` carries a human-readable reason for the approver prompt.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Permission {
+    Allow,
+    Deny(String),
+    Ask(String),
+}
+
+/// Operator answer to a live approval prompt.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum ApprovalAnswer {
+    /// Allow this one call.
+    Once,
+    /// Allow this tool (or shell prefix) for the rest of the session.
+    Always,
+    /// Refuse this call.
+    Never,
+}
+
+/// In-memory session-scoped grants ("always" answers). Never
+/// persisted: a restarted session re-asks.
+#[derive(Debug, Default, Clone, PartialEq)]
+pub(crate) struct SessionGrants {
+    pub tools: Vec<String>,
+    pub shell_prefixes: Vec<String>,
+}
+
+fn shell_has_metachars(s: &str) -> bool {
+    s.chars()
+        .any(|c| matches!(c, ';' | '&' | '|' | '>' | '<' | '$' | '`' | '\n' | '\r'))
+}
+
+/// Whether `command` may ride an operator shell-prefix grant:
+/// the command must start with the prefix at a word boundary
+/// and the remainder must be metacharacter-free, so a grant for
+/// `cargo test` can never smuggle `cargo test; rm -rf x` or a
+/// pipe. The prefix itself must also be metacharacter-free.
+pub(crate) fn shell_prefix_matches(prefix: &str, command: &str) -> bool {
+    let prefix = prefix.trim();
+    let command = command.trim();
+    if prefix.is_empty() || command.is_empty() || shell_has_metachars(prefix) {
+        return false;
+    }
+    let Some(rest) = command.strip_prefix(prefix) else {
+        return false;
+    };
+    if !rest.is_empty() && !rest.starts_with(|c: char| c.is_whitespace()) {
+        return false;
+    }
+    !shell_has_metachars(rest)
+}
+
+/// Grant prefix recorded for an "always" shell approval: the
+/// first two words of the command (e.g. `cargo test`), or the
+/// single word when there is only one.
+fn shell_grant_prefix(command: &str) -> String {
+    let mut words = command.split_whitespace();
+    let first = words.next().unwrap_or("");
+    match words.next() {
+        Some(second) if !first.is_empty() => format!("{first} {second}"),
+        _ => first.to_string(),
+    }
+}
+
+/// Permission policy for one tool call. Deny (operator
+/// `deny_tools`) wins over everything. Read-only tools are
+/// allowed. Writes need run approval, an `allow_tools` entry,
+/// or a session grant. Shell needs `allow_shell` or a
+/// metachar-safe prefix grant — run approval alone never
+/// grants shell.
+/// (Note: `stat_file` and the planned `update_plan` fall in the
+/// read-only default arm.)
+fn permission_decision(
+    cfg: &Config,
+    call: &crate::provider::ToolCall,
+    run_approved: bool,
+    grants: &SessionGrants,
+) -> Permission {
+    let name = call.name.as_str();
+    if cfg.deny_tools.iter().any(|t| t == name) {
+        return Permission::Deny(format!(
+            "{name} denied by operator policy (deny_tools); not executed"
+        ));
+    }
+    match name {
+        "write_file" | "append_file" | "edit_file" => {
+            if run_approved
+                || cfg.allow_tools.iter().any(|t| t == name)
+                || grants.tools.iter().any(|t| t == name)
+            {
+                Permission::Allow
+            } else {
+                Permission::Ask(format!("{name} modifies files and needs approval"))
+            }
+        }
+        "run_shell" => {
+            if cfg.allow_shell {
+                return Permission::Allow;
+            }
+            let command = arg_string(&call.arguments, "command").unwrap_or_default();
+            let granted = cfg
+                .allow_shell_prefixes
+                .iter()
+                .chain(grants.shell_prefixes.iter())
+                .any(|p| shell_prefix_matches(p, &command));
+            if granted {
+                Permission::Allow
+            } else {
+                Permission::Ask("run_shell needs shell approval".to_string())
+            }
+        }
+        _ => Permission::Allow,
+    }
+}
+
 impl<'a> Agent<'a> {
     pub fn new(cfg: &'a Config) -> Self {
         Self {
@@ -165,6 +284,7 @@ impl<'a> Agent<'a> {
             usage_totals: (0, 0, 0, 0, 0.0),
             usage_turns: 0,
             cancel_token: None,
+            session_grants: std::cell::RefCell::new(SessionGrants::default()),
         }
     }
 
@@ -183,6 +303,7 @@ impl<'a> Agent<'a> {
             usage_totals: (0, 0, 0, 0, 0.0),
             usage_turns: 0,
             cancel_token: None,
+            session_grants: std::cell::RefCell::new(SessionGrants::default()),
         }
     }
 
@@ -195,6 +316,8 @@ impl<'a> Agent<'a> {
         self.seeded_dropped_unanswered = 0;
         self.seeded_dropped_orphans = 0;
         self.undo_stack.clear();
+        self.session_grants.borrow_mut().tools.clear();
+        self.session_grants.borrow_mut().shell_prefixes.clear();
         self.usage_totals = (0, 0, 0, 0, 0.0);
         self.usage_turns = 0;
         // Fresh conversation, fresh reasoning (cycle 589):
@@ -401,7 +524,7 @@ impl<'a> Agent<'a> {
     }
 
     pub fn run(&mut self, prompt: &str, approved: bool) -> TurnResult {
-        self.run_cancellable(prompt, approved, &crate::provider::CancelToken::new(), &mut |_| {})
+        self.run_cancellable(prompt, approved, &crate::provider::CancelToken::new(), &mut |_| {}, None)
     }
 
     /// `run` with cooperative cancellation and a streaming
@@ -416,6 +539,7 @@ impl<'a> Agent<'a> {
         approved: bool,
         token: &crate::provider::CancelToken,
         on_text: &mut dyn FnMut(&str),
+        approver: Option<&mut dyn FnMut(&str) -> ApprovalAnswer>,
     ) -> TurnResult {
         let started = Instant::now();
         let ws: &Path = &self.cfg.workspace;
@@ -2740,7 +2864,7 @@ impl<'a> Agent<'a> {
             // General task: model-driven loop.
             direct_path = false;
             let (final_text, output, calls, u) =
-                self.run_llm_loop(prompt, approved_eff, &mut plan, token, on_text);
+                self.run_llm_loop(prompt, approved_eff, &mut plan, token, on_text, approver);
             tool_calls = calls;
             usage = u;
             (final_text, output)
@@ -2894,6 +3018,7 @@ impl<'a> Agent<'a> {
         plan: &mut Vec<String>,
         token: &crate::provider::CancelToken,
         on_text: &mut dyn FnMut(&str),
+        mut approver: Option<&mut dyn FnMut(&str) -> ApprovalAnswer>,
     ) -> (String, Option<String>, usize, (u64, u64, f64, u64, u64)) {
         self.cancel_token = Some(token.clone());
         let run_started = Instant::now();
@@ -3842,9 +3967,81 @@ impl<'a> Agent<'a> {
                      a hypothesis. More reading will not be executed until you edit."
                         .to_string()
                 } else {
-                    let r = self.execute_tool(call, approved, &mut cache);
-                    if readonly {
-                        explore_readonly += 1;
+                    let decision = {
+                        let grants = self.session_grants.borrow();
+                        permission_decision(&self.cfg, call, approved, &grants)
+                    };
+                    let mut temp_grant: Option<String> = None;
+                    // Policy Allow (incl. session/allow_tools grants)
+                    // counts as approval for the tool's own gate.
+                    let mut eff_approved = approved || decision == Permission::Allow;
+                    let mut declined: Option<String> = None;
+                    if let Permission::Ask(reason) = &decision {
+                        match approver.as_deref_mut() {
+                            Some(appr) => {
+                                let brief = format!(
+                                    "{reason}: {} {}",
+                                    call.name,
+                                    truncate(&call_brief(call), 160)
+                                );
+                                match appr(&brief) {
+                                    ApprovalAnswer::Never => {
+                                        declined = Some(format!(
+                                            "ERROR: operator declined {brief}; not executed. Do not retry the identical call; choose a different approach or finish with a summary naming the blocker."
+                                        ));
+                                    }
+                                    ApprovalAnswer::Once => {
+                                        eff_approved = true;
+                                        if call.name == "run_shell" {
+                                            let cmd = arg_string(&call.arguments, "command")
+                                                .unwrap_or_default();
+                                            let prefix = shell_grant_prefix(&cmd);
+                                            let mut grants = self.session_grants.borrow_mut();
+                                            if !grants.shell_prefixes.contains(&prefix) {
+                                                grants.shell_prefixes.push(prefix.clone());
+                                                temp_grant = Some(prefix);
+                                            }
+                                        }
+                                    }
+                                    ApprovalAnswer::Always => {
+                                        eff_approved = true;
+                                        let mut grants = self.session_grants.borrow_mut();
+                                        if call.name == "run_shell" {
+                                            let cmd = arg_string(&call.arguments, "command")
+                                                .unwrap_or_default();
+                                            let prefix = shell_grant_prefix(&cmd);
+                                            if !prefix.is_empty()
+                                                && !grants.shell_prefixes.contains(&prefix)
+                                            {
+                                                grants.shell_prefixes.push(prefix);
+                                            }
+                                        } else if !grants.tools.contains(&call.name) {
+                                            grants.tools.push(call.name.clone());
+                                        }
+                                    }
+                                }
+                            }
+                            None => {
+                                // No approver (headless): execute_tool
+                                // reproduces the deny-with-remedy errors.
+                            }
+                        }
+                    }
+                    let r = match declined {
+                        Some(d) => d,
+                        None => {
+                            let r = self.execute_tool(call, eff_approved, &mut cache);
+                            if readonly {
+                                explore_readonly += 1;
+                            }
+                            r
+                        }
+                    };
+                    if let Some(prefix) = temp_grant {
+                        self.session_grants
+                            .borrow_mut()
+                            .shell_prefixes
+                            .retain(|p| p != &prefix);
                     }
                     r
                 };
@@ -4082,6 +4279,17 @@ impl<'a> Agent<'a> {
         approved: bool,
         cache: &mut HashMap<String, String>,
     ) -> String {
+        // Operator deny policy is enforced here too, so direct
+        // execute_tool callers cannot bypass it (the loop layers
+        // the live approver on top for Ask decisions).
+        {
+            let grants = self.session_grants.borrow();
+            if let Permission::Deny(reason) =
+                permission_decision(self.cfg, call, approved, &grants)
+            {
+                return format!("ERROR: {reason}");
+            }
+        }
         let ws = &self.cfg.workspace;
         let args = &call.arguments;
         let result: Result<String, String> = (|| {
@@ -5120,11 +5328,19 @@ impl<'a> Agent<'a> {
                         self.cfg.shell_timeout,
                     );
                     let shell_token = self.cancel_token.clone();
+                    let shell_allowed = self.cfg.allow_shell || {
+                        let grants = self.session_grants.borrow();
+                        self.cfg
+                            .allow_shell_prefixes
+                            .iter()
+                            .chain(grants.shell_prefixes.iter())
+                            .any(|p| shell_prefix_matches(p, &command))
+                    };
                     let out = tools::run_shell_in_cancellable(
                         ws,
                         &cwd,
                         &command,
-                        self.cfg.allow_shell,
+                        shell_allowed,
                         timeout,
                         shell_token.as_ref(),
                     )
@@ -23424,7 +23640,7 @@ mod tests {
         let mut agent = Agent::with_provider(Box::new(stub), &cfg);
         let tok = crate::provider::CancelToken::new();
         tok.cancel();
-        let r = agent.run_cancellable("do the thing please", false, &tok, &mut |_| {});
+        let r = agent.run_cancellable("do the thing please", false, &tok, &mut |_| {}, None);
         assert!(r.summary.contains("Cancelled"), "summary: {}", r.summary);
         let calls = unsafe { &*calls_ptr }.load(std::sync::atomic::Ordering::Relaxed);
         assert_eq!(calls, 0, "provider chat must not run when precancelled");
@@ -23449,7 +23665,7 @@ mod tests {
         cfg2.provider = "mock".to_string();
         let mut agent2 = Agent::new(&cfg2);
         let mut seen = String::new();
-        let r = agent2.run_cancellable("design a queue please", false, &crate::provider::CancelToken::new(), &mut |d| seen.push_str(d));
+        let r = agent2.run_cancellable("design a queue please", false, &crate::provider::CancelToken::new(), &mut |d| seen.push_str(d), None);
         assert!(r.summary.contains("Local provider"), "{}", r.summary);
         assert!(seen.contains("Draft plan"), "sink must receive streamed text: {seen}");
         let _ = std::fs::remove_dir_all(&dir);
@@ -23520,4 +23736,217 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
     }
 
+    fn perm_call(name: &str, arguments: &str) -> crate::provider::ToolCall {
+        crate::provider::ToolCall {
+            id: "c1".into(),
+            name: name.into(),
+            arguments: arguments.into(),
+        }
+    }
+
+    #[test]
+    fn permission_decision_matrix() {
+        let cfg = Config::default();
+        let grants = SessionGrants::default();
+        let write = perm_call("write_file", r#"{"path":"a.txt","content":"x"}"#);
+        // Reads always allowed; writes ask without approval.
+        assert_eq!(
+            permission_decision(&cfg, &perm_call("read_file", r#"{"path":"a.txt"}"#), false, &grants),
+            Permission::Allow
+        );
+        assert!(matches!(
+            permission_decision(&cfg, &write, false, &grants),
+            Permission::Ask(_)
+        ));
+        assert_eq!(permission_decision(&cfg, &write, true, &grants), Permission::Allow);
+        // Deny beats approval.
+        let mut cfg2 = Config::default();
+        cfg2.deny_tools = vec!["write_file".into()];
+        match permission_decision(&cfg2, &write, true, &grants) {
+            Permission::Deny(r) => assert!(r.contains("deny_tools"), "{r}"),
+            other => panic!("expected Deny, got {other:?}"),
+        }
+        // allow_tools grants a gated tool without run approval.
+        let mut cfg3 = Config::default();
+        cfg3.allow_tools = vec!["write_file".into()];
+        assert_eq!(permission_decision(&cfg3, &write, false, &grants), Permission::Allow);
+        // Session grant likewise.
+        let mut g2 = SessionGrants::default();
+        g2.tools.push("write_file".into());
+        assert_eq!(permission_decision(&cfg, &write, false, &g2), Permission::Allow);
+        // Shell: asks by default; run approval does NOT grant shell.
+        let shell = perm_call("run_shell", r#"{"command":"cargo test"}"#);
+        assert!(matches!(permission_decision(&cfg, &shell, false, &grants), Permission::Ask(_)));
+        assert!(matches!(permission_decision(&cfg, &shell, true, &grants), Permission::Ask(_)));
+        let mut cfg4 = Config::default();
+        cfg4.allow_shell = true;
+        assert_eq!(permission_decision(&cfg4, &shell, true, &grants), Permission::Allow);
+        // Prefix grant: exact command and trailing args allowed...
+        let mut cfg5 = Config::default();
+        cfg5.allow_shell_prefixes = vec!["cargo test".into()];
+        let shell_args = perm_call("run_shell", r#"{"command":"cargo test foo::bar -- --nocapture"}"#);
+        assert_eq!(permission_decision(&cfg5, &shell_args, false, &grants), Permission::Allow);
+        // ...but metacharacters in the remainder kill the match...
+        let shell_evil = perm_call("run_shell", r#"{"command":"cargo test; rm -rf x"}"#);
+        assert!(matches!(permission_decision(&cfg5, &shell_evil, false, &grants), Permission::Ask(_)));
+        let shell_pipe = perm_call("run_shell", r#"{"command":"cargo test | tee log"}"#);
+        assert!(matches!(permission_decision(&cfg5, &shell_pipe, false, &grants), Permission::Ask(_)));
+        // ...and prefix must end at a word boundary.
+        let shell_bound = perm_call("run_shell", r#"{"command":"cargo testfoo"}"#);
+        assert!(matches!(permission_decision(&cfg5, &shell_bound, false, &grants), Permission::Ask(_)));
+        // A prefix containing metachars itself never matches.
+        let mut cfg6 = Config::default();
+        cfg6.allow_shell_prefixes = vec!["cargo test; rm".into()];
+        assert!(matches!(permission_decision(&cfg6, &shell_evil, false, &grants), Permission::Ask(_)));
+    }
+
+    #[test]
+    fn execute_tool_honors_deny_tools_even_when_approved() {
+        let dir = std::env::temp_dir().join(format!("ab-permdeny-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.deny_tools = vec!["write_file".into()];
+        let agent = Agent::new(&cfg);
+        let mut cache = HashMap::new();
+        let call = perm_call("write_file", r#"{"path":"a.txt","content":"x"}"#);
+        let out = agent.execute_tool(&call, true, &mut cache);
+        assert!(out.starts_with("ERROR"), "out: {out}");
+        assert!(out.contains("denied by operator policy"), "out: {out}");
+        assert!(!dir.join("a.txt").exists(), "denied write must not happen");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn execute_tool_shell_prefix_allows_without_global_shell() {
+        let dir = std::env::temp_dir().join(format!("ab-permprefix-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.allow_shell = false;
+        cfg.allow_shell_prefixes = vec!["printf".into()];
+        let agent = Agent::new(&cfg);
+        let mut cache = HashMap::new();
+        let ok = perm_call("run_shell", r#"{"command":"printf prefix-ok"}"#);
+        let out = agent.execute_tool(&ok, false, &mut cache);
+        assert!(out.contains("prefix-ok"), "prefix grant must run: {out}");
+        let evil = perm_call("run_shell", r#"{"command":"printf x; echo injected"}"#);
+        let out = agent.execute_tool(&evil, false, &mut cache);
+        assert!(out.contains("shell is disabled"), "metachar must not ride prefix: {out}");
+        assert!(!out.contains("injected"), "injected command ran: {out}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    struct PhaseWriteStub {
+        calls: std::sync::atomic::AtomicUsize,
+    }
+    impl crate::provider::Provider for PhaseWriteStub {
+        fn name(&self) -> &str { "stub" }
+        fn chat(&self, _m: &[crate::provider::Message], _t: &[crate::provider::ToolDef])
+            -> Result<crate::provider::AssistantReply, String>
+        {
+            let n = self.calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n % 2 == 0 {
+                let mut r = crate::provider::AssistantReply::text("");
+                r.tool_calls = vec![crate::provider::ToolCall {
+                    id: format!("c{n}"),
+                    name: "write_file".into(),
+                    arguments: format!(r#"{{"path":"w{}.txt","content":"x"}}"#, n),
+                }];
+                Ok(r)
+            } else {
+                Ok(crate::provider::AssistantReply::text("done"))
+            }
+        }
+    }
+
+    #[test]
+    fn approver_once_never_and_always_grants_scope() {
+        use std::cell::Cell;
+        use std::rc::Rc;
+        let base = std::env::temp_dir().join(format!("ab-approver-{}", std::process::id()));
+        let tok = crate::provider::CancelToken::new();
+        // Never: asked once, no file.
+        {
+            let dir = base.join("never");
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            cfg.max_turns = 6;
+            let mut agent = Agent::with_provider(
+                Box::new(PhaseWriteStub { calls: std::sync::atomic::AtomicUsize::new(0) }),
+                &cfg,
+            );
+            let count = Rc::new(Cell::new(0usize));
+            let cc = count.clone();
+            let mut appr = move |_brief: &str| {
+                cc.set(cc.get() + 1);
+                ApprovalAnswer::Never
+            };
+            let _ = agent.run_cancellable("write something please", false, &tok, &mut |_| {}, Some(&mut appr));
+            assert_eq!(count.get(), 1, "approver asked once");
+            assert!(!dir.join("w0.txt").exists(), "declined write must not happen");
+        }
+        // Once: file written; second run asks again (no persistence).
+        {
+            let dir = base.join("once");
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            cfg.max_turns = 6;
+            let mut agent = Agent::with_provider(
+                Box::new(PhaseWriteStub { calls: std::sync::atomic::AtomicUsize::new(0) }),
+                &cfg,
+            );
+            let count = Rc::new(Cell::new(0usize));
+            let cc = count.clone();
+            let mut appr = move |_brief: &str| {
+                cc.set(cc.get() + 1);
+                ApprovalAnswer::Once
+            };
+            let _ = agent.run_cancellable("write something please", false, &tok, &mut |_| {}, Some(&mut appr));
+            assert!(dir.join("w0.txt").exists(), "once-approved write must happen");
+            assert_eq!(count.get(), 1);
+            let cc = count.clone();
+            let mut appr2 = move |_brief: &str| {
+                cc.set(cc.get() + 1);
+                ApprovalAnswer::Once
+            };
+            let _ = agent.run_cancellable("write more please", false, &tok, &mut |_| {}, Some(&mut appr2));
+            assert_eq!(count.get(), 2, "Once must not persist into the next run");
+            assert!(dir.join("w2.txt").exists(), "second once-approved write must happen");
+        }
+        // Always: asked on first run only; second run reuses the
+        // grant even though the approver would now deny.
+        {
+            let dir = base.join("always");
+            std::fs::create_dir_all(&dir).unwrap();
+            let mut cfg = Config::default();
+            cfg.workspace = dir.clone();
+            cfg.max_turns = 6;
+            let mut agent = Agent::with_provider(
+                Box::new(PhaseWriteStub { calls: std::sync::atomic::AtomicUsize::new(0) }),
+                &cfg,
+            );
+            let count = Rc::new(Cell::new(0usize));
+            let cc = count.clone();
+            let mut appr = move |_brief: &str| {
+                cc.set(cc.get() + 1);
+                ApprovalAnswer::Always
+            };
+            let _ = agent.run_cancellable("write something please", false, &tok, &mut |_| {}, Some(&mut appr));
+            assert!(dir.join("w0.txt").exists());
+            assert_eq!(count.get(), 1);
+            let count2 = Rc::new(Cell::new(0usize));
+            let cc2 = count2.clone();
+            let mut appr2 = move |_brief: &str| {
+                cc2.set(cc2.get() + 1);
+                ApprovalAnswer::Never
+            };
+            let _ = agent.run_cancellable("write more please", false, &tok, &mut |_| {}, Some(&mut appr2));
+            assert_eq!(count2.get(), 0, "session grant must prevent re-asking");
+            assert!(dir.join("w2.txt").exists(), "granted write must happen without asking");
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
 }

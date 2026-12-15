@@ -157,10 +157,26 @@ pub fn interactive_tui(cfg: &Config) {
 }
 
 fn run_session(cfg: &Config, tui_mode: bool) {
+    use std::io::IsTerminal as _;
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
     let mut out = std::io::stdout().lock();
-    run_session_io(&mut input, &mut out, cfg, tui_mode);
+    // Live approval prompts only on a real terminal: piped
+    // stdin must never have its lines eaten as answers.
+    run_session_io_inner(&mut input, &mut out, cfg, tui_mode, stdin.is_terminal());
+}
+
+/// Parse one live-approval answer line: y/yes/empty = once,
+/// a/always = always this session, anything else (incl. EOF
+/// handled by the caller) = never.
+fn parse_approval_answer(line: &str) -> crate::agent::ApprovalAnswer {
+    let t = line.trim().to_ascii_lowercase();
+    match t.as_str() {
+        "a" | "always" => crate::agent::ApprovalAnswer::Always,
+        "y" | "yes" | "" => crate::agent::ApprovalAnswer::Once,
+        _ if t.starts_with('n') => crate::agent::ApprovalAnswer::Never,
+        _ => crate::agent::ApprovalAnswer::Never,
+    }
 }
 
 /// Closest known slash command within edit distance 2 of the
@@ -259,6 +275,16 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
     out: &mut W,
     cfg: &Config,
     tui_mode: bool,
+) {
+    run_session_io_inner(input_reader, out, cfg, tui_mode, false);
+}
+
+fn run_session_io_inner<R: std::io::BufRead, W: Write>(
+    input_reader: &mut R,
+    out: &mut W,
+    cfg: &Config,
+    tui_mode: bool,
+    live_approval: bool,
 ) {
     if write!(out, "{}", theme::splash()).is_err() {
         return;
@@ -616,7 +642,36 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
             _ => {
                 let (clean, yes_token) = strip_yes_token(input);
                 let approved = yes_token || cfg.auto_approve;
-                let result = agent.run(&clean, approved);
+                let tok = crate::provider::CancelToken::new();
+                let mut approver_closure =
+                    |brief: &str| -> crate::agent::ApprovalAnswer {
+                        let _ = writeln!(out, "  Approval needed: {brief}");
+                        let _ = write!(out, "  [y]es once / [a]lways this session / [n]o: ");
+                        let _ = out.flush();
+                        match crate::mcp::read_bounded_line(
+                            &mut *input_reader,
+                            crate::mcp::MAX_LINE_BYTES,
+                        ) {
+                            Ok(crate::mcp::LineRead::Line(ans)) => {
+                                parse_approval_answer(&ans)
+                            }
+                            _ => crate::agent::ApprovalAnswer::Never,
+                        }
+                    };
+                let approver: Option<
+                    &mut dyn FnMut(&str) -> crate::agent::ApprovalAnswer,
+                > = if live_approval {
+                    Some(&mut approver_closure)
+                } else {
+                    None
+                };
+                let result = agent.run_cancellable(
+                    &clean,
+                    approved,
+                    &tok,
+                    &mut |_| {},
+                    approver,
+                );
                 let persist_err = store
                     .append("user", &clean)
                     .and_then(|()| store.append("assistant", &result.summary))
@@ -956,6 +1011,26 @@ fn endpoint_display_for(endpoint: &str, dialed: bool) -> String {
     }
 }
 
+/// Doctor segment for operator permission policy (only when
+/// any list is non-empty; empty policy renders nothing).
+fn permission_policy_suffix(cfg: &Config) -> String {
+    let mut parts: Vec<String> = Vec::new();
+    if !cfg.deny_tools.is_empty() {
+        parts.push(format!("deny:{}", cfg.deny_tools.join(",")));
+    }
+    if !cfg.allow_tools.is_empty() {
+        parts.push(format!("allow:{}", cfg.allow_tools.join(",")));
+    }
+    if !cfg.allow_shell_prefixes.is_empty() {
+        parts.push(format!("shellpfx:{}", cfg.allow_shell_prefixes.join(",")));
+    }
+    if parts.is_empty() {
+        String::new()
+    } else {
+        format!(" policy={}", parts.join(" "))
+    }
+}
+
 pub fn doctor(cfg: &Config) -> String {
     doctor_with_usage(cfg, None, false)
 }
@@ -1147,6 +1222,7 @@ fn doctor_with_usage(
         " context={}tok max_out={}tok temp={}",
         prof.context_window_tokens, prof.max_output_tokens, cfg.temperature
     );
+    let policy_suffix = permission_policy_suffix(cfg);
     let budget_suffix = if cfg.max_wall_seconds > 0 || cfg.max_total_tokens > 0 || cfg.max_cost_usd > 0.0 {
         format!(
             " budgets=wall:{}s tok:{} cost:${:.2}",
@@ -1156,7 +1232,7 @@ fn doctor_with_usage(
         String::new()
     };
     format!(
-        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}{profile_suffix}{budget_suffix}",
+        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}{profile_suffix}{budget_suffix}{policy_suffix}",
         workspace_display_for(&cfg.workspace),
         provider,
         model_display_for(&cfg.model),
@@ -3290,6 +3366,7 @@ mod tests {
                 " context={}tok max_out={}tok temp={}",
                 prof.context_window_tokens, prof.max_output_tokens, cfg.temperature
             );
+            let policy_suffix = permission_policy_suffix(cfg);
             let budget_suffix = if cfg.max_wall_seconds > 0 || cfg.max_total_tokens > 0 || cfg.max_cost_usd > 0.0 {
                 format!(
                     " budgets=wall:{}s tok:{} cost:${:.2}",
@@ -3299,7 +3376,7 @@ mod tests {
                 String::new()
             };
             format!(
-                "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}{profile_suffix}{budget_suffix}",
+                "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}{profile_suffix}{budget_suffix}{policy_suffix}",
                 workspace_display_for(&cfg.workspace),
                 provider,
                 model_display_for(&cfg.model),
@@ -4641,6 +4718,29 @@ mod tests {
             );
         }
     }
+    #[test]
+    fn parse_approval_answer_table() {
+        use crate::agent::ApprovalAnswer;
+        assert_eq!(parse_approval_answer("y"), ApprovalAnswer::Once);
+        assert_eq!(parse_approval_answer(" YES "), ApprovalAnswer::Once);
+        assert_eq!(parse_approval_answer(""), ApprovalAnswer::Once);
+        assert_eq!(parse_approval_answer("a"), ApprovalAnswer::Always);
+        assert_eq!(parse_approval_answer("Always"), ApprovalAnswer::Always);
+        assert_eq!(parse_approval_answer("n"), ApprovalAnswer::Never);
+        assert_eq!(parse_approval_answer("no way"), ApprovalAnswer::Never);
+    }
+
+    #[test]
+    fn doctor_shows_permission_policy_when_set() {
+        let mut cfg = Config::default();
+        assert!(!doctor(&cfg).contains("policy="), "empty policy must render nothing");
+        cfg.deny_tools = vec!["run_shell".into()];
+        cfg.allow_shell_prefixes = vec!["cargo test".into()];
+        let line = doctor(&cfg);
+        assert!(line.contains("policy=deny:run_shell"), "{line}");
+        assert!(line.contains("shellpfx:cargo test"), "{line}");
+    }
+
 }
 
 pub fn help_text() -> &'static str {

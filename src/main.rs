@@ -1106,6 +1106,15 @@ fn apply_parsed_overrides(cfg: &mut Config, parsed: &ParsedArgs) {
         cfg.set("lessons_file", v);
         cfg.lessons_trusted = true;
     }
+    if let Some(v) = &parsed.deny_tools {
+        cfg.set("deny_tools", v);
+    }
+    if let Some(v) = &parsed.allow_tools {
+        cfg.set("allow_tools", v);
+    }
+    if let Some(v) = &parsed.allow_shell_prefixes {
+        cfg.set("allow_shell_prefixes", v);
+    }
 }
 
 fn version_to<W: std::io::Write + ?Sized>(out: &mut W) -> ExitCode {
