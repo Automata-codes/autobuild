@@ -3059,6 +3059,14 @@ impl<'a> Agent<'a> {
         let mut final_nudged = false;
         let mut last_mutation_turn: Option<usize> = None;
         let mut finish_nudged = false;
+        // Context-overflow compact-and-retry budget (2): a
+        // deterministic overflow 400 is recoverable by
+        // shrinking context, unlike other provider errors.
+        let mut overflow_retries = 0usize;
+        // Length-truncated (non-empty) replies get a bounded
+        // number of continuation prompts instead of being
+        // accepted as complete final answers.
+        let mut length_continuations = 0usize;
 
         for turn_idx in 0..self.cfg.max_turns {
             // Mechanical budget: advice in the prompt is not enforcement.
@@ -3161,9 +3169,70 @@ impl<'a> Agent<'a> {
                 }
                 push_edited_survivor(&mut messages, &self.cfg.workspace);
             }
+            // Token-budget compaction: when the estimated
+            // prompt nears the model's context window
+            // (minus its output reserve), compact before the
+            // provider can reject the request outright.
+            {
+                let prof = self.cfg.model_profile();
+                let budget = prof
+                    .context_window_tokens
+                    .saturating_sub(prof.max_output_tokens);
+                let threshold = budget.saturating_mul(4) / 5;
+                if budget > 0
+                    && crate::provider::estimate_messages_tokens(&messages) > threshold
+                {
+                    let reads = recent_reads_block(&messages, 240);
+                    if compact_for_token_budget(&mut messages, threshold) {
+                        if let Some(block) = reads {
+                            replace_recent_reads_survivor(&mut messages, block);
+                        }
+                        push_edited_survivor(&mut messages, &self.cfg.workspace);
+                        push_handoff(&mut messages);
+                        let handoff = messages
+                            .iter()
+                            .rev()
+                            .find(|m| m.role == "system" && m.content.starts_with(HANDOFF_PREFIX))
+                            .map(|m| m.content.clone())
+                            .unwrap_or_default();
+                        write_handoff_notes(&self.cfg.workspace, &handoff);
+                        plan.push("Token budget: compacted context before provider call".to_string());
+                    }
+                }
+            }
             let reply = match self.provider.chat(&messages, &tools) {
                 Ok(r) => r,
                 Err(e) => {
+                    // Context overflow is the one provider
+                    // error compaction can fix: shrink the
+                    // context (deep compaction + survivors +
+                    // handoff, persisted to NOTES.md) and
+                    // retry instead of aborting mid-task.
+                    // Bounded at 2 retries per run.
+                    if crate::provider::is_context_overflow_error(&e) && overflow_retries < 2 {
+                        overflow_retries += 1;
+                        let reads = recent_reads_block(&messages, 160);
+                        deep_compact(&mut messages);
+                        if let Some(block) = reads {
+                            replace_recent_reads_survivor(&mut messages, block);
+                        }
+                        push_edited_survivor(&mut messages, &self.cfg.workspace);
+                        push_handoff(&mut messages);
+                        let handoff = messages
+                            .iter()
+                            .rev()
+                            .find(|m| m.role == "system" && m.content.starts_with(HANDOFF_PREFIX))
+                            .map(|m| m.content.clone())
+                            .unwrap_or_default();
+                        write_handoff_notes(&self.cfg.workspace, &handoff);
+                        messages.push(Message::system(
+                            "Your previous request exceeded the model context window and was rejected. Context has been compacted (see the handoff note); continue the task from current on-disk state instead of repeating the rejected request.",
+                        ));
+                        plan.push(format!(
+                            "Context overflow: compacted and retrying ({overflow_retries}/2)"
+                        ));
+                        continue;
+                    }
                     append_lesson(
                         &self.cfg.workspace,
                         &self.cfg.lessons_file,
@@ -3210,6 +3279,26 @@ impl<'a> Agent<'a> {
                 aborted_filtered = true;
                 plan.push("Content filter: aborting run (finish_reason=content_filter)".to_string());
                 break;
+            }
+            // Length-truncated non-empty text is NOT a
+            // complete final answer: the model ran out of
+            // output budget mid-sentence. Continue it (bounded)
+            // instead of accepting a partial summary as done.
+            if reply.finish_reason.as_deref() == Some("length")
+                && !reply.content.trim().is_empty()
+                && reply.tool_calls.is_empty()
+                && length_continuations < 4
+                && turn_idx + 1 < self.cfg.max_turns
+            {
+                length_continuations += 1;
+                let mut partial = Message::assistant(reply.content.clone());
+                partial.content_parts = Vec::new();
+                messages.push(partial);
+                messages.push(Message::system(
+                    "Your previous reply was truncated by the output-token limit (finish_reason=length). Continue exactly where you left off without repeating text already sent; complete the answer or make the next tool call.",
+                ));
+                plan.push("truncated reply (length): continuation requested".to_string());
+                continue;
             }
             if reply.tool_calls.is_empty() {
                 // Empty glitch replies happen (live-found: 239 completion
@@ -3455,6 +3544,11 @@ impl<'a> Agent<'a> {
                 if filtered {
                     summary.push_str(
                         "\n[provider stopped: content_filter — answer may be incomplete]",
+                    );
+                }
+                if reply.finish_reason.as_deref() == Some("length") && !filtered {
+                    summary.push_str(
+                        "\n[provider stopped: length — answer may be truncated]",
                     );
                 }
                 append_lesson(
@@ -5458,6 +5552,122 @@ fn compact_messages(messages: &mut Vec<Message>) -> bool {
         messages[i].content = cand;
     }
     true
+}
+
+
+/// Prefix of the auto-generated compaction handoff message.
+/// Replaced (never stacked) on each compaction.
+const HANDOFF_PREFIX: &str =
+    "Context handoff after compaction (accurate state; earlier detail elided):";
+
+/// Structured mechanical handoff summarizing what compaction
+/// is about to elide: the task, files touched (read vs
+/// edited, from tool calls), and recent tool errors. This is
+/// the deterministic stand-in for an LLM summary: it costs no
+/// provider call, cannot hallucinate, and preserves the
+/// facts a resumed model most often loses.
+fn compaction_handoff(messages: &[Message]) -> String {
+    let mut edited: Vec<String> = Vec::new();
+    let mut read: Vec<String> = Vec::new();
+    for m in messages {
+        for call in &m.tool_calls {
+            if let Some(path) = arg_string(&call.arguments, "path") {
+                let path = normalize_cache_path(&path).to_string();
+                if path.is_empty() || !matches!(call.name.as_str(), "read_file" | "edit_file" | "write_file" | "append_file") {
+                    continue;
+                }
+                match call.name.as_str() {
+                    "read_file" => {
+                        if !read.contains(&path) { read.push(path); }
+                    }
+                    _ => {
+                        if !edited.contains(&path) { edited.push(path); }
+                    }
+                }
+            }
+        }
+    }
+    let mut errors: Vec<String> = Vec::new();
+    for m in messages.iter().rev() {
+        if errors.len() >= 5 { break; }
+        if m.role == "tool" && m.content.starts_with("ERROR") {
+            errors.push(truncate(&first_line(&m.content), 160));
+        }
+    }
+    errors.reverse();
+    let task = messages
+        .iter()
+        .rev()
+        .find(|m| m.role == "user" && m.content.contains("\n\nTask:"))
+        .map(|m| {
+            let tail = m.content.rsplit("\n\nTask:").next().unwrap_or("");
+            truncate(tail.trim(), 300)
+        })
+        .unwrap_or_default();
+    let tool_count = messages.iter().filter(|m| m.role == "tool").count();
+    let short = |v: &Vec<String>| -> String {
+        if v.is_empty() { "(none)".to_string() } else { v.iter().take(12).cloned().collect::<Vec<_>>().join(", ") }
+    };
+    let mut out = format!(
+        "{HANDOFF_PREFIX}\nTask: {task}\nTool results so far: {tool_count}. Edited files: {}. Read files: {}.",
+        short(&edited),
+        short(&read)
+    );
+    if !errors.is_empty() {
+        out.push_str(&format!("\nRecent tool errors: {}", errors.join(" | ")));
+    }
+    out.push_str("\nRe-read any file before editing it; verify current on-disk state instead of trusting elided detail.");
+    compact_head_tail(&out, 2_000)
+}
+
+/// Append a compaction handoff to NOTES.md so the next
+/// session resumes from accurate state even when the model
+/// never updates its own notes. Append-only and bounded
+/// (handoff is already capped); failures are silent by
+/// design (compaction must not fail the run).
+fn write_handoff_notes(ws: &Path, handoff: &str) {
+    use std::io::Write as _;
+    let path = ws.join("NOTES.md");
+    if let Ok(existing) = std::fs::read_to_string(&path) {
+        // Never stack the identical handoff twice in a row.
+        if existing.trim_end().ends_with(handoff.trim()) {
+            return;
+        }
+    }
+    if let Ok(mut f) = std::fs::OpenOptions::new().create(true).append(true).open(&path) {
+        let _ = writeln!(f, "\n\n## Handoff (auto-compaction)\n{handoff}");
+    }
+}
+
+/// Compact until the estimated prompt size fits
+/// `budget_tokens` (deep compaction passes, bounded).
+/// Returns whether anything changed.
+fn compact_for_token_budget(messages: &mut Vec<Message>, budget_tokens: usize) -> bool {
+    let mut changed = false;
+    for _ in 0..3 {
+        let est = crate::provider::estimate_messages_tokens(messages);
+        if est <= budget_tokens {
+            break;
+        }
+        deep_compact(messages);
+        changed = true;
+        let after = crate::provider::estimate_messages_tokens(messages);
+        if after >= est {
+            aggressive_compact(messages);
+            if crate::provider::estimate_messages_tokens(messages) >= after {
+                break;
+            }
+        }
+    }
+    changed
+}
+
+/// Insert (replacing any previous) the compaction handoff
+/// as a system message at the end of context.
+fn push_handoff(messages: &mut Vec<Message>) {
+    messages.retain(|m| !(m.role == "system" && m.content.starts_with(HANDOFF_PREFIX)));
+    let handoff = compaction_handoff(messages);
+    messages.push(Message::system(handoff));
 }
 
 /// Identifier-like tokens worth grepping for: snake_case, CamelCase,
@@ -9091,6 +9301,7 @@ mod tests {
             tool_call_id: None,
             tool_name: None,
             tool_calls: Vec::new(),
+            content_parts: Vec::new(),
         };
 
         assert!(!has_recent_reads_survivor(&[]));
@@ -22868,4 +23079,99 @@ mod tests {
         let j = "{\"path\" \u{a0}: \"c.txt\"}";
         assert_eq!(arg_string(j, "path").unwrap(), "c.txt");
     }
+    struct OverflowStub {
+        calls: std::sync::atomic::AtomicUsize,
+    }
+    impl crate::provider::Provider for OverflowStub {
+        fn name(&self) -> &str { "stub" }
+        fn chat(&self, _m: &[crate::provider::Message], _t: &[crate::provider::ToolDef])
+            -> Result<crate::provider::AssistantReply, String>
+        {
+            let n = self.calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n == 0 {
+                Err("status 400: context_length_exceeded - maximum context length is 8192 tokens".into())
+            } else {
+                Ok(crate::provider::AssistantReply::text("recovered after compaction"))
+            }
+        }
+    }
+
+    #[test]
+    fn context_overflow_compacts_and_retries() {
+        let dir = std::env::temp_dir().join(format!("ab-overflow-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 5;
+        let agent_provider = Box::new(OverflowStub { calls: std::sync::atomic::AtomicUsize::new(0) });
+        let mut agent = Agent::with_provider(agent_provider, &cfg);
+        let r = agent.run("recover from overflow please", false);
+        assert!(r.summary.contains("recovered after compaction"), "summary: {}", r.summary);
+        assert!(r.plan.iter().any(|p| p.contains("overflow")), "plan: {:?}", r.plan);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    struct LengthStub {
+        calls: std::sync::atomic::AtomicUsize,
+    }
+    impl crate::provider::Provider for LengthStub {
+        fn name(&self) -> &str { "stub" }
+        fn chat(&self, _m: &[crate::provider::Message], _t: &[crate::provider::ToolDef])
+            -> Result<crate::provider::AssistantReply, String>
+        {
+            let n = self.calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            if n == 0 {
+                let mut r = crate::provider::AssistantReply::text("partial answer ");
+                r.finish_reason = Some("length".into());
+                Ok(r)
+            } else {
+                Ok(crate::provider::AssistantReply::text("continued and done"))
+            }
+        }
+    }
+
+    #[test]
+    fn length_truncated_reply_continues() {
+        let dir = std::env::temp_dir().join(format!("ab-length-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 5;
+        let mut agent = Agent::with_provider(
+            Box::new(LengthStub { calls: std::sync::atomic::AtomicUsize::new(0) }),
+            &cfg,
+        );
+        let r = agent.run("continue please", false);
+        assert!(r.summary.contains("continued and done"), "summary: {}", r.summary);
+        assert!(r.plan.iter().any(|p| p.contains("truncated")), "plan: {:?}", r.plan);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn token_budget_compaction_and_handoff() {
+        let mut msgs = vec![
+            Message::system("sys"),
+            Message::user("task\n\nTask: fix it"),
+        ];
+        for i in 0..10 {
+            let mut a = Message::assistant("");
+            a.tool_calls = vec![ToolCall {
+                id: format!("c{i}"),
+                name: if i == 3 { "edit_file".into() } else { "read_file".into() },
+                arguments: format!(r#"{{"path":"f{i}.rs"}}"#),
+            }];
+            msgs.push(a);
+            msgs.push(Message::tool("y".repeat(2_000), &format!("c{i}"), "read_file"));
+        }
+        msgs.push(Message::tool("ERROR: boom happened", "cx", "edit_file"));
+        let handoff = compaction_handoff(&msgs);
+        assert!(handoff.contains("f3.rs"), "handoff must name edited file: {handoff}");
+        assert!(handoff.contains("boom"), "handoff must keep error: {handoff}");
+        let before = crate::provider::estimate_messages_tokens(&msgs);
+        let changed = compact_for_token_budget(&mut msgs, 50);
+        assert!(changed, "over-budget context must compact");
+        let after = crate::provider::estimate_messages_tokens(&msgs);
+        assert!(after < before, "compaction must shrink estimate {before} -> {after}");
+    }
+
 }

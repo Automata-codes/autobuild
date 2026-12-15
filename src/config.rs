@@ -19,6 +19,17 @@ pub struct Config {
     pub lessons_file: String,
     pub lessons_trusted: bool,
     pub shell_timeout: u64,
+    /// Context-window cap in tokens; 0 = per-model profile default.
+    pub context_window_tokens: usize,
+    /// Output-token cap sent to the provider; 0 = profile default.
+    pub max_output_tokens: usize,
+    /// Sampling temperature sent on hosted requests (clamped 0..=2).
+    pub temperature: f64,
+    /// Optional fallback model tried once when the primary
+    /// provider errors. Empty = no fallback.
+    pub fallback_model: String,
+    /// Endpoint for `fallback_model`; empty = primary endpoint.
+    pub fallback_endpoint: String,
     /// Keys present in repo-supplied config but refused under the
     /// trust policy (verify_command, lessons_file, provider,
     /// endpoint, enabling privilege grants). Surfaced by doctor
@@ -42,6 +53,11 @@ impl Default for Config {
             lessons_file: String::new(),
             lessons_trusted: false,
             shell_timeout: 180,
+            context_window_tokens: 0,
+            max_output_tokens: 0,
+            temperature: 0.2,
+            fallback_model: String::new(),
+            fallback_endpoint: String::new(),
             ignored_untrusted: Vec::new(),
             values: BTreeMap::new(),
         }
@@ -165,6 +181,11 @@ impl Config {
             ("AUTOBUILD_VERIFY", "verify_command"),
             ("AUTOBUILD_LESSONS", "lessons_file"),
             ("AUTOBUILD_SHELL_TIMEOUT", "shell_timeout"),
+            ("AUTOBUILD_CONTEXT_WINDOW", "context_window_tokens"),
+            ("AUTOBUILD_MAX_OUTPUT_TOKENS", "max_output_tokens"),
+            ("AUTOBUILD_TEMPERATURE", "temperature"),
+            ("AUTOBUILD_FALLBACK_MODEL", "fallback_model"),
+            ("AUTOBUILD_FALLBACK_ENDPOINT", "fallback_endpoint"),
         ] {
             if let Some(v) = get(env) {
                 if key == "verify_command" {
@@ -206,13 +227,13 @@ impl Config {
         let value = if matches!(
             key,
             "model" | "provider" | "endpoint" | "verify_command" | "verify" | "lessons_file"
-                | "lessons"
+                | "lessons" | "fallback_model" | "fallback_endpoint"
         ) {
             value.trim()
         } else {
             value
         };
-        if matches!(key, "model" | "provider" | "endpoint") && value.is_empty() {
+        if matches!(key, "model" | "provider" | "endpoint" | "fallback_model") && value.is_empty() {
             return;
         }
         self.values.insert(key.to_string(), value.to_string());
@@ -238,14 +259,91 @@ impl Config {
             "shell_timeout" => {
                 self.shell_timeout = value.trim().parse().unwrap_or(self.shell_timeout).max(1).min(600);
             }
+            "context_window_tokens" | "context_window" => {
+                if let Ok(v) = value.trim().parse::<usize>() {
+                    self.context_window_tokens = v;
+                }
+            }
+            "max_output_tokens" | "max_tokens" => {
+                if let Ok(v) = value.trim().parse::<usize>() {
+                    self.max_output_tokens = v;
+                }
+            }
+            "temperature" => {
+                if let Ok(v) = value.trim().parse::<f64>() {
+                    if v.is_finite() {
+                        self.temperature = v.clamp(0.0, 2.0);
+                    }
+                }
+            }
+            "fallback_model" => {
+                self.fallback_model = value.to_string();
+            }
+            "fallback_endpoint" => {
+                self.fallback_endpoint = value.to_string();
+            }
             _ => {}
         }
+    }
+
+    /// Resolved per-model budget profile: built-in defaults for
+    /// the configured model, overridden by explicit operator
+    /// context/output caps when set (> 0).
+    pub fn model_profile(&self) -> ModelProfile {
+        let mut prof = profile_for_model(&self.model);
+        if self.context_window_tokens > 0 {
+            prof.context_window_tokens = self.context_window_tokens;
+        }
+        if self.max_output_tokens > 0 {
+            prof.max_output_tokens = self.max_output_tokens;
+        }
+        prof
     }
 
     /// Environment variable holding the provider key, if any. The key
     /// itself is read at call time and never persisted by Autobuild.
     pub fn api_key(&self) -> Option<String> {
         std::env::var("AUTOBUILD_API_KEY").ok().and_then(clean_api_key)
+    }
+}
+
+/// Per-model generation/context budgets. Built-in knowledge is
+/// deliberately coarse (family-level): unknown models get a
+/// conservative 128k window / 8k output, and operators can
+/// override either cap in config/env/CLI values.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ModelProfile {
+    pub context_window_tokens: usize,
+    pub max_output_tokens: usize,
+    /// Reasoning effort to request: "max" for models known to
+    /// accept (and use) it, "default" (provider default) else.
+    pub reasoning_effort: &'static str,
+}
+
+/// Built-in budget profile for a model id (family matching on
+/// the lowercased id / path segments).
+pub fn profile_for_model(model: &str) -> ModelProfile {
+    let lower = model.to_ascii_lowercase();
+    let segments: Vec<&str> = lower
+        .split(|c: char| !c.is_alphanumeric())
+        .filter(|s| !s.is_empty())
+        .collect();
+    let has = |seg: &str| segments.iter().any(|s| *s == seg);
+    if lower.contains("muse-ember") {
+        ModelProfile { context_window_tokens: 128_000, max_output_tokens: 16_384, reasoning_effort: "max" }
+    } else if lower.contains("claude") {
+        ModelProfile { context_window_tokens: 200_000, max_output_tokens: 8_192, reasoning_effort: "default" }
+    } else if lower.contains("gemini") {
+        ModelProfile { context_window_tokens: 1_000_000, max_output_tokens: 8_192, reasoning_effort: "default" }
+    } else if has("gpt") && (has("5") || lower.contains("gpt-5")) {
+        ModelProfile { context_window_tokens: 400_000, max_output_tokens: 16_384, reasoning_effort: "default" }
+    } else if has("o1") || has("o3") || has("o4") {
+        ModelProfile { context_window_tokens: 200_000, max_output_tokens: 16_384, reasoning_effort: "default" }
+    } else if lower.contains("gpt-4") || lower.contains("gpt-5") {
+        ModelProfile { context_window_tokens: 128_000, max_output_tokens: 16_384, reasoning_effort: "default" }
+    } else {
+        // llama/qwen/deepseek/mistral/codestral/unknown hosted ids.
+        ModelProfile { context_window_tokens: 128_000, max_output_tokens: 8_192, reasoning_effort: "default" }
     }
 }
 
@@ -1175,4 +1273,29 @@ mod tests {
         assert!(!c2.verify_trusted && !c2.lessons_trusted);
         let _ = std::fs::remove_dir_all(&base);
     }
+    #[test]
+    fn model_profile_defaults_and_overrides() {
+        let mut cfg = Config::default();
+        cfg.model = "unknown/model-x".into();
+        let prof = cfg.model_profile();
+        assert_eq!(prof.context_window_tokens, 128_000);
+        assert_eq!(prof.max_output_tokens, 8_192);
+        let mut muse = Config::default();
+        muse.model = "meta/muse-ember-1.1:free".into();
+        let mp = muse.model_profile();
+        assert_eq!(mp.reasoning_effort, "max");
+        assert!(mp.max_output_tokens >= 16_384, "{mp:?}");
+        let mut custom = Config::default();
+        custom.context_window_tokens = 1_000;
+        custom.max_output_tokens = 123;
+        assert_eq!(custom.model_profile().context_window_tokens, 1_000);
+        assert_eq!(custom.model_profile().max_output_tokens, 123);
+        custom.set("temperature", "0.7");
+        assert!((custom.temperature - 0.7).abs() < 1e-9);
+        custom.set("temperature", "99");
+        assert!((custom.temperature - 2.0).abs() < 1e-9, "temperature clamps to 2.0");
+        custom.set("context_window_tokens", "2048");
+        assert_eq!(custom.context_window_tokens, 2048);
+    }
+
 }

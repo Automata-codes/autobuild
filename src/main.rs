@@ -148,6 +148,8 @@ mod tests {
                 model: "meta/muse-ember-1.1:free".to_string(),
                 api_key: "k".to_string(),
                 drop_reasoning: std::sync::atomic::AtomicBool::new(true),
+                max_output_tokens: 0,
+                temperature: 0.0,
             }),
             &cfg,
         );

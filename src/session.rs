@@ -1142,8 +1142,13 @@ fn doctor_with_usage(
     } else {
         String::new()
     };
+    let prof = cfg.model_profile();
+    let profile_suffix = format!(
+        " context={}tok max_out={}tok temp={}",
+        prof.context_window_tokens, prof.max_output_tokens, cfg.temperature
+    );
     format!(
-        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}",
+        "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}{profile_suffix}",
         workspace_display_for(&cfg.workspace),
         provider,
         model_display_for(&cfg.model),
@@ -3272,8 +3277,13 @@ mod tests {
             } else {
                 String::new()
             };
+            let prof = cfg.model_profile();
+            let profile_suffix = format!(
+                " context={}tok max_out={}tok temp={}",
+                prof.context_window_tokens, prof.max_output_tokens, cfg.temperature
+            );
             format!(
-                "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}",
+                "workspace={} provider={} model={} endpoint={} max_turns={} auto_approve={} shell={} {key} | effort={} verify={} lessons={} tools={} http_feature={} shell_timeout={}s{config_suffix}{notes_suffix}{sessions_suffix}{undo_suffix}{usage_suffix}{reasoning_suffix}{profile_suffix}",
                 workspace_display_for(&cfg.workspace),
                 provider,
                 model_display_for(&cfg.model),

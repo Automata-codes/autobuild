@@ -20,6 +20,27 @@ pub struct ToolCall {
     pub arguments: String,
 }
 
+/// One content part of a (possibly multimodal) message.
+/// Outbound images travel as parts; plain-text messages keep
+/// the historical single-string payload untouched.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ContentPart {
+    Text(String),
+    ImageUrl { url: String, detail: Option<String> },
+    ImageBase64 { media_type: String, data: String },
+}
+
+impl ContentPart {
+    /// Plain-text view: text parts verbatim, images as a
+    /// visible placeholder (never silently dropped).
+    pub fn as_text(&self) -> String {
+        match self {
+            ContentPart::Text(t) => t.clone(),
+            ContentPart::ImageUrl { .. } | ContentPart::ImageBase64 { .. } => "[image]".to_string(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct AssistantReply {
     pub content: String,
@@ -60,6 +81,9 @@ pub struct Message {
     pub tool_call_id: Option<String>,
     pub tool_name: Option<String>,
     pub tool_calls: Vec<ToolCall>,
+    /// Multimodal parts (images). Empty for every plain-text
+    /// message; when non-empty, serialization sends parts.
+    pub content_parts: Vec<ContentPart>,
 }
 
 impl Message {
@@ -79,6 +103,7 @@ impl Message {
             tool_call_id: Some(call_id.to_string()),
             tool_name: Some(name.to_string()),
             tool_calls: vec![],
+            content_parts: vec![],
         }
     }
     fn new(role: &str, content: impl Into<String>) -> Self {
@@ -88,6 +113,33 @@ impl Message {
             tool_call_id: None,
             tool_name: None,
             tool_calls: vec![],
+            content_parts: vec![],
+        }
+    }
+
+    /// User message carrying multimodal parts alongside its
+    /// plain-text rendering in `content`.
+    pub fn user_with_parts(content: impl Into<String>, parts: Vec<ContentPart>) -> Self {
+        let mut m = Self::user(content);
+        m.content_parts = parts;
+        m
+    }
+
+    /// Text used for token estimation: explicit content plus
+    /// any part text (parts include their own text entries).
+    pub fn estimated_text(&self) -> String {
+        if self.content_parts.is_empty() {
+            self.content.clone()
+        } else {
+            let mut out = self.content.clone();
+            for part in &self.content_parts {
+                if let ContentPart::Text(t) = part {
+                    if !out.contains(t.as_str()) {
+                        out.push_str(t);
+                    }
+                }
+            }
+            out
         }
     }
 }
@@ -243,6 +295,82 @@ pub fn sanitize_tool_arguments(args: &str) -> String {
     #[cfg(not(feature = "http"))]
     {
         t.to_string()
+    }
+}
+
+/// Rough token estimate (~4 chars/token, byte-based).
+/// Deliberately tokenizer-free: good enough for budget
+/// triggers and compaction decisions, never for billing.
+pub fn estimate_tokens(text: &str) -> usize {
+    if text.is_empty() {
+        0
+    } else {
+        text.len().div_ceil(4)
+    }
+}
+
+/// Estimated prompt tokens for a whole message list,
+/// including tool-call payloads and per-message overhead.
+pub fn estimate_messages_tokens(messages: &[Message]) -> usize {
+    messages
+        .iter()
+        .map(|m| {
+            let mut n = estimate_tokens(&m.estimated_text()) + 4;
+            for call in &m.tool_calls {
+                n += estimate_tokens(&call.name) + estimate_tokens(&call.arguments) + 8;
+            }
+            n
+        })
+        .sum()
+}
+
+/// Whether a provider error string is a context-window
+/// overflow (the one deterministic 400 that a smaller
+/// context can actually fix). Conservative: needs a context
+/// cue plus a size/limit cue, so ordinary bad-request
+/// errors are never misclassified into a compaction retry.
+pub fn is_context_overflow_error(e: &str) -> bool {
+    let l = e.to_ascii_lowercase();
+    if l.contains("context_length_exceeded") || l.contains("context length exceeded") {
+        return true;
+    }
+    let context_cue = l.contains("context")
+        && (l.contains("length") || l.contains("window") || l.contains("limit")
+            || l.contains("maximum") || l.contains("max"));
+    let tokens_cue = l.contains("tokens")
+        && (l.contains("too long") || l.contains("exceed") || l.contains("maximum")
+            || l.contains(">"));
+    let prompt_cue = l.contains("prompt is too long") || l.contains("input exceeds");
+    context_cue || tokens_cue || prompt_cue
+}
+
+/// JSON `content` value for one message on the wire: plain
+/// string for text-only messages (historical payload), parts
+/// array when multimodal parts are attached.
+#[cfg(feature = "http")]
+fn content_value(m: &Message) -> serde_json::Value {
+    if m.content_parts.is_empty() {
+        serde_json::json!(m.content)
+    } else {
+        let parts: Vec<serde_json::Value> = m
+            .content_parts
+            .iter()
+            .map(|part| match part {
+                ContentPart::Text(t) => serde_json::json!({"type": "text", "text": t}),
+                ContentPart::ImageUrl { url, detail } => {
+                    let mut iu = serde_json::json!({"url": url});
+                    if let Some(d) = detail {
+                        iu.as_object_mut().unwrap().insert("detail".into(), serde_json::json!(d));
+                    }
+                    serde_json::json!({"type": "image_url", "image_url": iu})
+                }
+                ContentPart::ImageBase64 { media_type, data } => serde_json::json!({
+                    "type": "image_url",
+                    "image_url": {"url": format!("data:{media_type};base64,{data}")}
+                }),
+            })
+            .collect();
+        serde_json::json!(parts)
     }
 }
 
@@ -441,6 +569,24 @@ pub struct HttpProvider {
     /// turns on this provider omit the reasoning request
     /// instead of re-burning the completion budget.
     pub drop_reasoning: std::sync::atomic::AtomicBool,
+    /// Output-token cap; 0 = per-model profile default.
+    pub max_output_tokens: usize,
+    /// Temperature; 0.0 = historical 0.2 default.
+    pub temperature: f64,
+}
+
+#[allow(dead_code)]
+impl HttpProvider {
+    fn resolved_max_output(&self) -> usize {
+        if self.max_output_tokens > 0 {
+            self.max_output_tokens
+        } else {
+            crate::config::profile_for_model(&self.model).max_output_tokens
+        }
+    }
+    fn resolved_temperature(&self) -> f64 {
+        if self.temperature > 0.0 { self.temperature } else { 0.2 }
+    }
 }
 
 impl Provider for HttpProvider {
@@ -588,11 +734,32 @@ fn parse_chat_response(text: &str) -> Result<AssistantReply, String> {
             .iter()
             .filter_map(|p| match p {
                 serde_json::Value::String(s) => Some(s.clone()),
-                _ => p
-                    .get("text")
-                    .and_then(|t| t.as_str())
-                    .or_else(|| p.get("refusal").and_then(|t| t.as_str()))
-                    .map(|s| s.to_string()),
+                _ => {
+                    let ty = p.get("type").and_then(|t| t.as_str()).unwrap_or("");
+                    if matches!(ty, "image_url" | "image" | "input_image") {
+                        // Never silently drop a part the model
+                        // produced: surface it as a placeholder
+                        // so downstream logic sees *something*
+                        // arrived (multimodal replies have no
+                        // text channel on this seam yet).
+                        return Some("[image]".to_string());
+                    }
+                    if matches!(ty, "reasoning" | "thinking") || ty.ends_with("reasoning") {
+                        // Reasoning text is preserved verbatim
+                        // (marked) instead of discarded: some
+                        // providers expect it echoed/recognized
+                        // next turn, and empty-content detection
+                        // must not mistake thinking for silence.
+                        return p
+                            .get("text")
+                            .and_then(|t| t.as_str())
+                            .map(|s| format!("[reasoning: {s}]"));
+                    }
+                    p.get("text")
+                        .and_then(|t| t.as_str())
+                        .or_else(|| p.get("refusal").and_then(|t| t.as_str()))
+                        .map(|s| s.to_string())
+                }
             })
             .collect::<Vec<_>>()
             .join(""),
@@ -1010,7 +1177,7 @@ fn http_chat(
     let mut synthetic_n = 0usize;
     let mut msgs: Vec<serde_json::Value> = Vec::new();
     for m in messages {
-        let mut obj = serde_json::json!({"role": m.role, "content": m.content});
+        let mut obj = serde_json::json!({"role": m.role, "content": content_value(m)});
         if m.role == "tool" {
             let tid = match &m.tool_call_id {
                 Some(id) if !id.is_empty() => id.clone(),
@@ -1106,7 +1273,7 @@ fn http_chat(
         if include_temperature {
             body.as_object_mut()
                 .unwrap()
-                .insert("temperature".into(), serde_json::json!(0.2));
+                .insert("temperature".into(), serde_json::json!(p.resolved_temperature()));
         }
         if let Some(sid) = openrouter_session_id(&p.endpoint) {
             body.as_object_mut()
@@ -1120,7 +1287,7 @@ fn http_chat(
         };
         body.as_object_mut().unwrap().insert(
             limit_field.into(),
-            serde_json::json!(if effort_max { 16384 } else { 4096 }),
+            serde_json::json!(p.resolved_max_output().max(if effort_max { 16384 } else { 0 })),
         );
         if with_reasoning && effort_max {
             body.as_object_mut()
@@ -1376,6 +1543,41 @@ fn http_chat(
     })
 }
 
+/// Primary provider with one fallback attempt: on any
+/// primary error, the fallback gets exactly one chat call
+/// (no recursion). The combined error keeps both causes so
+/// upstream classification (e.g. context overflow) still
+/// sees the primary's wording.
+pub struct FallbackProvider {
+    pub primary: Box<dyn Provider>,
+    pub fallback: Box<dyn Provider>,
+}
+
+impl Provider for FallbackProvider {
+    fn name(&self) -> &str {
+        self.primary.name()
+    }
+    fn chat(
+        &self,
+        messages: &[Message],
+        tools: &[ToolDef],
+    ) -> Result<AssistantReply, String> {
+        match self.primary.chat(messages, tools) {
+            Ok(r) => Ok(r),
+            Err(e) => match self.fallback.chat(messages, tools) {
+                Ok(r) => Ok(r),
+                Err(fe) => Err(format!("{e} (fallback {} also failed: {fe})", self.fallback.name())),
+            },
+        }
+    }
+    fn reasoning_dropped(&self) -> bool {
+        self.primary.reasoning_dropped()
+    }
+    fn reset_reasoning_drop(&self) {
+        self.primary.reset_reasoning_drop()
+    }
+}
+
 /// Mock unless a hosted provider is configured *and* a key exists.
 /// Provider for unrecognized provider names: every chat fails
 /// with the configuration error instead of silently guessing
@@ -1421,12 +1623,36 @@ pub fn provider_from_config(cfg: &Config) -> Box<dyn Provider> {
                       or pass --provider mock / AUTOBUILD_PROVIDER=mock for the offline mock"
                 .to_string(),
         }),
-        ("http" | "", Some(key)) => Box::new(HttpProvider {
-            endpoint: cfg.endpoint.clone(),
-            model: cfg.model.clone(),
-            api_key: key,
-            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
-        }),
+        ("http" | "", Some(key)) => {
+            let prof = cfg.model_profile();
+            let primary: Box<dyn Provider> = Box::new(HttpProvider {
+                endpoint: cfg.endpoint.clone(),
+                model: cfg.model.clone(),
+                api_key: key.clone(),
+                drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                max_output_tokens: prof.max_output_tokens,
+                temperature: cfg.temperature,
+            });
+            if cfg.fallback_model.trim().is_empty() || cfg.fallback_model == cfg.model {
+                primary
+            } else {
+                Box::new(FallbackProvider {
+                    primary,
+                    fallback: Box::new(HttpProvider {
+                        endpoint: if cfg.fallback_endpoint.trim().is_empty() {
+                            cfg.endpoint.clone()
+                        } else {
+                            cfg.fallback_endpoint.clone()
+                        },
+                        model: cfg.fallback_model.clone(),
+                        api_key: key,
+                        drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                        max_output_tokens: prof.max_output_tokens,
+                        temperature: cfg.temperature,
+                    }),
+                })
+            }
+        }
         _ => Box::new(ErrorProvider {
             message: format!(
                 "unknown provider: {} (expected 'http' or 'mock'; check AUTOBUILD_PROVIDER / --provider)",
@@ -2433,6 +2659,8 @@ mod tests {
                 model: model.to_string(),
                 api_key: "test-key".to_string(),
                 drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                max_output_tokens: 0,
+                temperature: 0.0,
             };
             provider
                 .chat(&[Message::user("hi")], &[])
@@ -2450,7 +2678,7 @@ mod tests {
             muse["max_tokens"]
         );
         let other = capture_body("stealth/tinsel-alpha");
-        assert_eq!(other["max_tokens"], 4096, "non-reasoning model payload changed");
+        assert_eq!(other["max_tokens"], 8192, "non-reasoning model payload changed");
         assert!(other.get("reasoning").is_none());
         // Localhost capture endpoint is not OpenRouter: no
         // session_id may leak into its payload (cycle 508).
@@ -2536,6 +2764,8 @@ mod tests {
             model: "vendor/o3".to_string(),
             api_key: "test-key".to_string(),
             drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
         };
         let reply = provider
             .chat(&[Message::user("hi")], &[])
@@ -2547,9 +2777,9 @@ mod tests {
         let second_body = rx
             .recv_timeout(std::time::Duration::from_secs(10))
             .expect("adapted request body must be captured");
-        assert_eq!(first_body["max_tokens"], 4096);
+        assert_eq!(first_body["max_tokens"], 16384);
         assert!(first_body.get("max_completion_tokens").is_none());
-        assert_eq!(second_body["max_completion_tokens"], 4096);
+        assert_eq!(second_body["max_completion_tokens"], 16384);
         assert!(
             second_body.get("max_tokens").is_none(),
             "adapted body must drop deprecated field: {second_body}"
@@ -2637,6 +2867,8 @@ mod tests {
             model: "vendor/alpha".to_string(),
             api_key: "test-key".to_string(),
             drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
         };
         let reply = provider
             .chat(&[Message::user("hi")], &[])
@@ -2653,7 +2885,7 @@ mod tests {
             second_body.get("temperature").is_none(),
             "adapted body must drop temperature: {second_body}"
         );
-        assert_eq!(second_body["max_tokens"], 4096, "other fields must survive adaptation");
+        assert_eq!(second_body["max_tokens"], 8192, "other fields must survive adaptation");
         assert!(
             rx.recv_timeout(std::time::Duration::from_millis(300)).is_err(),
             "adaptation must send exactly one extra request"
@@ -2874,6 +3106,8 @@ mod tests {
             model: "meta/muse-ember-1.1:free".to_string(),
             api_key: "test-key".to_string(),
             drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
         };
         let reply = provider
             .chat(&[Message::user("hi")], &[])
@@ -2897,6 +3131,8 @@ mod tests {
             model: "stealth/tinsel-alpha".to_string(),
             api_key: "test-key".to_string(),
             drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
         };
         let reply = provider
             .chat(&[Message::user("hi")], &[])
@@ -2995,6 +3231,8 @@ mod tests {
             model: muse.clone(),
             api_key: "test-key".to_string(),
             drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
         };
         let r1 = provider.chat(&[Message::user("hi")], &[]).expect("turn 1 answers");
         assert_eq!(r1.content, "", "turn 1 stays empty (observed behavior)");
@@ -3027,6 +3265,8 @@ mod tests {
             model: muse,
             api_key: "test-key".to_string(),
             drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
         };
         let r1 = provider.chat(&[Message::user("hi")], &[]).expect("turn 1 answers");
         assert_eq!(r1.content, "", "silent stop returned as-is");
@@ -3055,6 +3295,8 @@ mod tests {
                 model: "m".into(),
                 api_key: "test-key".into(),
                 drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                max_output_tokens: 0,
+                temperature: 0.0,
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -3080,6 +3322,8 @@ mod tests {
                     model: "  ".into(),
                     api_key: "test-key".into(),
                     drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                    max_output_tokens: 0,
+                    temperature: 0.0,
                 },
                 "empty model",
             ),
@@ -3089,6 +3333,8 @@ mod tests {
                     model: "some-model".into(),
                     api_key: " ".into(),
                     drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                    max_output_tokens: 0,
+                    temperature: 0.0,
                 },
                 "empty api key",
             ),
@@ -3117,6 +3363,8 @@ mod tests {
                 model: "some-model".into(),
                 api_key: "test-key".into(),
                 drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                max_output_tokens: 0,
+                temperature: 0.0,
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -3141,6 +3389,8 @@ mod tests {
                 model: "some-model".into(),
                 api_key: "test-key".into(),
                 drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                max_output_tokens: 0,
+                temperature: 0.0,
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -3165,6 +3415,8 @@ mod tests {
                 model: "some-model".into(),
                 api_key: "test-key".into(),
                 drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                max_output_tokens: 0,
+                temperature: 0.0,
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -3188,6 +3440,8 @@ mod tests {
                 model: model.to_string(),
                 api_key: "test-key".into(),
                 drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                max_output_tokens: 0,
+                temperature: 0.0,
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -3212,6 +3466,8 @@ mod tests {
                 model: "some-model".into(),
                 api_key: key.to_string(),
                 drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                max_output_tokens: 0,
+                temperature: 0.0,
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -3236,6 +3492,8 @@ mod tests {
                 model: "some-model".into(),
                 api_key: "test-key".into(),
                 drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                max_output_tokens: 0,
+                temperature: 0.0,
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -3253,6 +3511,8 @@ mod tests {
             model: "some-model".into(),
             api_key: "test-key".into(),
             drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
         };
         let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
         assert!(!err.contains("malformed endpoint"), "valid IPv6 endpoint refused: {err}");
@@ -3273,6 +3533,8 @@ mod tests {
                 model: "some-model".into(),
                 api_key: "test-key".into(),
                 drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                max_output_tokens: 0,
+                temperature: 0.0,
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -3290,6 +3552,8 @@ mod tests {
             model: "some-model".into(),
             api_key: "test-key".into(),
             drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
         };
         let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
         assert!(!err.contains("malformed endpoint"), "valid numeric port refused: {err}");
@@ -3306,6 +3570,8 @@ mod tests {
                 model: "some-model".into(),
                 api_key: "test-key".into(),
                 drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                max_output_tokens: 0,
+                temperature: 0.0,
             };
             let started = std::time::Instant::now();
             let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
@@ -3322,6 +3588,8 @@ mod tests {
             model: "some-model".into(),
             api_key: "test-key".into(),
             drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
         };
         let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
         assert!(!err.contains("malformed endpoint"), "valid max port refused: {err}");
@@ -3340,6 +3608,8 @@ mod tests {
                     model: "some-model".into(),
                     api_key: "test-key".into(),
                     drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                    max_output_tokens: 0,
+                    temperature: 0.0,
                 },
                 "malformed endpoint",
             ),
@@ -3349,6 +3619,8 @@ mod tests {
                     model: "mo\u{2}del".into(),
                     api_key: "test-key".into(),
                     drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                    max_output_tokens: 0,
+                    temperature: 0.0,
                 },
                 "malformed model",
             ),
@@ -3358,6 +3630,8 @@ mod tests {
                     model: "some-model".into(),
                     api_key: "te\u{7}st".into(),
                     drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+                    max_output_tokens: 0,
+                    temperature: 0.0,
                 },
                 "malformed api key",
             ),
@@ -3650,6 +3924,8 @@ mod tests {
             model: "test-model".to_string(),
             api_key: "test-key".to_string(),
             drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
         };
         let started = std::time::Instant::now();
         let err = provider
@@ -3697,6 +3973,8 @@ mod tests {
             model: "test-model".to_string(),
             api_key: "test-key".to_string(),
             drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
         };
         let err = provider
             .chat(&[Message::user("hi")], &[])
@@ -3742,6 +4020,8 @@ mod tests {
             model: "test-model".to_string(),
             api_key: "test-key".to_string(),
             drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
         };
         let err = provider
             .chat(&[Message::user("hi")], &[])
@@ -3825,6 +4105,8 @@ mod tests {
             model: "test-model".to_string(),
             api_key: "test-key".to_string(),
             drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
         };
         let err = provider
             .chat(&[Message::user("hi")], &[])
@@ -4673,7 +4955,7 @@ mod tests {
         })
         .to_string();
         let r = parse_chat_response(&body).unwrap();
-        assert_eq!(r.content, "Hello worldstandalone");
+        assert_eq!(r.content, "Hello world[image]standalone");
     }
 
     #[test]
@@ -4787,8 +5069,105 @@ mod tests {
             model: "x".into(),
             api_key: "k".into(),
             drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+            max_output_tokens: 0,
+            temperature: 0.0,
         };
         let err = p.complete("hi", &[]).unwrap_err();
         assert!(err.contains("--features http"), "err: {err}");
     }
+    #[test]
+    fn token_estimator_scales_with_text() {
+        assert_eq!(estimate_tokens(""), 0);
+        assert_eq!(estimate_tokens("abcd"), 1);
+        assert_eq!(estimate_tokens("abcdefgh"), 2);
+        let long = "x".repeat(400);
+        assert_eq!(estimate_tokens(&long), 100);
+        let msgs = vec![
+            Message::user("abcd"),
+            Message::tool("abcdefgh", "c1", "read_file"),
+        ];
+        // 1 + 2 content tokens + per-message overhead.
+        assert!(estimate_messages_tokens(&msgs) >= 3);
+    }
+
+    #[test]
+    fn context_overflow_errors_are_classified() {
+        for e in [
+            "status 400: context_length_exceeded - maximum context length is 8192 tokens",
+            "This model's maximum context length is 32768 tokens. However, your messages resulted in 34000 tokens",
+            "prompt is too long: 9000 tokens > 8000 maximum",
+            "input exceeds the context window size",
+        ] {
+            assert!(is_context_overflow_error(e), "must classify: {e}");
+        }
+        for e in ["401 unauthorized", "provider timeout", "max_tokens is not supported"] {
+            assert!(!is_context_overflow_error(e), "must not classify: {e}");
+        }
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn message_content_parts_serialize_as_parts() {
+        let mut m = Message::user("look");
+        m.content_parts = vec![
+            ContentPart::Text("look".into()),
+            ContentPart::ImageUrl { url: "data:image/png;base64,AAA".into(), detail: Some("high".into()) },
+        ];
+        let v = content_value(&m);
+        let arr = v.as_array().expect("parts must serialize as array");
+        assert_eq!(arr.len(), 2);
+        assert_eq!(arr[0]["type"], "text");
+        assert_eq!(arr[1]["type"], "image_url");
+        assert_eq!(arr[1]["image_url"]["url"], "data:image/png;base64,AAA");
+        // Plain messages keep the historical string payload.
+        assert_eq!(content_value(&Message::user("hi")), serde_json::json!("hi"));
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn parse_preserves_image_part_placeholder() {
+        let body = serde_json::json!({
+            "choices": [{"message": {"content": [
+                {"type": "text", "text": "see "},
+                {"type": "image_url", "image_url": {"url": "x"}},
+                {"type": "reasoning", "text": "thinking"},
+                "end"
+            ], "tool_calls": []}}]
+        }).to_string();
+        let r = parse_chat_response(&body).unwrap();
+        assert!(r.content.contains("[image]"), "image part must not vanish: {}", r.content);
+        assert!(r.content.contains("thinking"), "reasoning part must not vanish: {}", r.content);
+    }
+
+    #[test]
+    fn fallback_provider_retries_once_on_primary_error() {
+        struct Stub {
+            err: Option<String>,
+            calls: std::sync::atomic::AtomicUsize,
+        }
+        impl Provider for Stub {
+            fn name(&self) -> &str { "stub" }
+            fn chat(&self, _m: &[Message], _t: &[ToolDef]) -> Result<AssistantReply, String> {
+                self.calls.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                match &self.err {
+                    Some(e) => Err(e.clone()),
+                    None => Ok(AssistantReply::text("ok")),
+                }
+            }
+        }
+        let fb = FallbackProvider {
+            primary: Box::new(Stub { err: Some("primary down".into()), calls: std::sync::atomic::AtomicUsize::new(0) }),
+            fallback: Box::new(Stub { err: None, calls: std::sync::atomic::AtomicUsize::new(0) }),
+        };
+        let r = fb.chat(&[Message::user("hi")], &[]).unwrap();
+        assert_eq!(r.content, "ok", "fallback must serve after primary error");
+        let both = FallbackProvider {
+            primary: Box::new(Stub { err: Some("context_length_exceeded".into()), calls: std::sync::atomic::AtomicUsize::new(0) }),
+            fallback: Box::new(Stub { err: Some("also down".into()), calls: std::sync::atomic::AtomicUsize::new(0) }),
+        };
+        let e = both.chat(&[Message::user("hi")], &[]).unwrap_err();
+        assert!(e.contains("context_length_exceeded"), "primary cause preserved: {e}");
+        assert!(is_context_overflow_error(&e), "combined error still classifies: {e}");
+    }
+
 }
