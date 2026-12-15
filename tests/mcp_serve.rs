@@ -125,6 +125,34 @@ fn mcp_serve_parse_and_oversize_errors_process_surface() {
 }
 
 #[test]
+fn mcp_serve_call_and_dispatch_errors_process_surface() {
+    // Dispatch arms at the process level (cycle 825): a
+    // tools/call for the list tool executes against the
+    // spawn workspace, an unknown method earns -32601, a
+    // batch payload earns -32600, and an unknown tool
+    // earns -32602 - all through the real binary.
+    // In-process pins live at cycles 692/779; the stdio
+    // wiring for these arms was unpinned (happy-path
+    // session pinned at cycle 781).
+    let input = concat!(
+        "{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"tools/call\",\"params\":{\"name\":\"autobuild_list\",\"arguments\":{}}}\n",
+        "{\"jsonrpc\":\"2.0\",\"id\":2,\"method\":\"bogus/method\",\"params\":{}}\n",
+        "[{\"jsonrpc\":\"2.0\",\"id\":3,\"method\":\"ping\"}]\n",
+        "{\"jsonrpc\":\"2.0\",\"id\":4,\"method\":\"tools/call\",\"params\":{\"name\":\"autobuild_nope\",\"arguments\":{}}}\n",
+    );
+    let (stdout, _stderr, ok) = run_serve(input.as_bytes(), false);
+    assert!(ok, "exit status not success");
+    let lines: Vec<&str> = stdout.lines().collect();
+    assert_eq!(lines.len(), 4, "stdout: {stdout}");
+    assert!(lines[0].contains("\"id\":1"), "{}", lines[0]);
+    assert!(lines[0].contains("\"result\""), "{}", lines[0]);
+    assert!(lines[1].contains("\"code\":-32601"), "{}", lines[1]);
+    assert!(lines[2].contains("\"code\":-32600"), "{}", lines[2]);
+    assert!(lines[3].contains("\"code\":-32602"), "{}", lines[3]);
+    assert!(lines[3].contains("unknown tool"), "{}", lines[3]);
+}
+
+#[test]
 fn mcp_serve_trace_env_adds_stderr_only() {
     let (stdout, stderr, ok) = run_serve(SESSION.as_bytes(), true);
     assert!(ok, "exit status not success");
