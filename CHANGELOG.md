@@ -22741,6 +22741,33 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/919 projects.
+- Color gating wrapper gains direct pin
+  tests (test-only, no production change):
+  use_color had zero direct test references
+  and paint (the gated colorizer behind
+  splash/session rendering) only composed
+  coverage. New test pins the
+  deterministic branch: non-empty NO_COLOR
+  forces color off regardless of tty/TERM,
+  use_color reads false, and paint passes
+  text through verbatim for valid and
+  invalid hex alike. Env is saved/restored
+  following the shell-env net precedent.
+  Result: clean — pin agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-918
+  precedent). Suites: 872 default / 915
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 919 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/920 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

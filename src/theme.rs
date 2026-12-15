@@ -334,6 +334,27 @@ mod tests {
     }
 
     #[test]
+    fn use_color_and_paint_no_color_pins() {
+        // Direct pins (cycle 919): use_color (the env/tty
+        // wrapper) had no direct tests and paint (the gated
+        // colorizer behind splash/session rendering) only
+        // composed coverage. Deterministic branch: a
+        // non-empty NO_COLOR forces color off regardless of
+        // tty/TERM, so paint passes text through verbatim
+        // and use_color reads false. Save/restore env like
+        // the shell-env net precedent.
+        let old = std::env::var_os("NO_COLOR");
+        std::env::set_var("NO_COLOR", "1");
+        assert!(!use_color());
+        assert_eq!(paint("#46a866", "hello"), "hello");
+        assert_eq!(paint("#nothex", "hello"), "hello");
+        match old {
+            Some(v) => std::env::set_var("NO_COLOR", v),
+            None => std::env::remove_var("NO_COLOR"),
+        }
+    }
+
+    #[test]
     fn color_enabled_matrix() {
         fn nc(v: Option<&'static str>) -> Option<&'static std::ffi::OsStr> {
             v.map(std::ffi::OsStr::new)
