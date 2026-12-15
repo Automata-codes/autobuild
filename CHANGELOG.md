@@ -23349,6 +23349,40 @@
   be re-run once a valid key is restored
   to /tmp/opencode/or_key.
   Scorecard: 591/939 projects.
+- Malformed JSON 200 exhaustion gains a
+  process-level pin test (test-only, no
+  production change; http feature only): a
+  200 whose body is not JSON takes the
+  parse-error retry path - embedded checks
+  run on the raw text, the billing
+  classifier declines, backoff retries to
+  the attempt budget - then surfaces the
+  named parse error. Embedded non-billing
+  errors (probed manually the same day:
+  three requests then rendered error)
+  share the retry path. New subprocess
+  test serves always-malformed 200 bodies
+  from an in-process loopback stub,
+  asserts the rendered not-JSON error,
+  and counts exactly the attempt-budget
+  requests. Behavior verified manually
+  first for both variants (3 requests
+  each, about 5s). Result: clean — pin
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-938 precedent).
+  Suites: 877 default / 935 http green
+  (incl. 1 new http-gated cli_subcommands
+  test), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 939 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/940 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

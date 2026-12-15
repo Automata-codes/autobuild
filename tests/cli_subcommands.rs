@@ -2344,6 +2344,95 @@ fn embedded_billing_200_fast_fail_process_surface() {
 }
 
 #[test]
+#[cfg(feature = "http")]
+fn malformed_json_200_retry_exhaustion_process_surface() {
+    // Malformed JSON 200 exhaustion (cycle 939): a 200
+    // whose body is not JSON at all takes the parse-error
+    // retry path (embedded checks run on the raw text,
+    // billing classifier declines, backoff retries), then
+    // surfaces the named parse error after the attempt
+    // budget. Verified manually first (3 requests, attempt-3
+    // "provider response not JSON" rendered, ~5s).
+    use std::io::{Read as _, Write as _};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    let requests = std::sync::Arc::new(AtomicUsize::new(0));
+    let counter = requests.clone();
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind stub");
+    let port = listener.local_addr().expect("stub addr").port();
+    std::thread::spawn(move || {
+        loop {
+            let Ok((mut sock, _)) = listener.accept() else {
+                return;
+            };
+            let mut data: Vec<u8> = Vec::new();
+            let mut buf = [0u8; 8192];
+            while !data.windows(4).any(|w| w == b"\r\n\r\n") {
+                match sock.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => data.extend_from_slice(&buf[..n]),
+                    Err(_) => break,
+                }
+                if data.len() > 1_048_576 {
+                    break;
+                }
+            }
+            let head_end = data
+                .windows(4)
+                .position(|w| w == b"\r\n\r\n")
+                .map(|p| p + 4)
+                .unwrap_or(data.len());
+            let head = String::from_utf8_lossy(&data[..head_end]).to_ascii_lowercase();
+            let mut clen = 0usize;
+            for line in head.lines() {
+                if let Some(v) = line.strip_prefix("content-length:") {
+                    clen = v.trim().parse().unwrap_or(0);
+                }
+            }
+            while data.len() < head_end + clen {
+                match sock.read(&mut buf) {
+                    Ok(0) => break,
+                    Ok(n) => data.extend_from_slice(&buf[..n]),
+                    Err(_) => break,
+                }
+            }
+            counter.fetch_add(1, Ordering::SeqCst);
+            let body = "not json {{{";
+            let resp = format!(
+                "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{}",
+                body.len(),
+                body
+            );
+            let _ = sock.write_all(resp.as_bytes());
+            let _ = sock.flush();
+        }
+    });
+
+    let dir = temp_workspace("badjson");
+    let endpoint = format!("http://127.0.0.1:{port}/chat");
+    let (code, stdout, stderr) = run_bin_env(
+        &[
+            "--provider",
+            "http",
+            "--endpoint",
+            &endpoint,
+            "--unattended",
+            "hi there",
+        ],
+        &dir,
+        &[("AUTOBUILD_API_KEY", "test-key")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("Provider error (http /"), "{stdout}");
+    assert!(stdout.contains("provider response not JSON"), "{stdout}");
+    assert_eq!(
+        requests.load(Ordering::SeqCst),
+        3,
+        "malformed bodies retry to the attempt budget"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
