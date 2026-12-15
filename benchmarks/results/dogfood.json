@@ -12978,6 +12978,21 @@
       "cost_usd": 0,
       "commit": "38e2a4a",
       "features": "Salient-token extraction gains direct pin tests (test-only, no production change): token rules had one composed plain-identifier test. Pinned: backticked tokens win order and need only 4 bytes (multibyte counts by byte length), all-digit/dot tokens refuse, plain pass needs len 5+ alphabetic start outside the stoplist (case-insensitive), camel needs initial+later uppercase, underscore/dotted forms need a non-empty final segment, dedupe is exact-case, and output caps at 12. Suites green: 843 default / 887 http (incl. 1 new lib test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 890,
+      "date": "2026-12-15",
+      "project": "Calkin-Wilf denominator-sum CLI calkin.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt with exact Fraction arithmetic (denominator sums 1 at K=0, 2 at K=1, 26 at K=10, 792 at K=100, 29056 at K=1000)",
+      "result": "fail",
+      "perf_ms": 66,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "08e8401",
+      "features": "Grep patterns-arg parser and pattern-file loader gain direct pin tests (test-only, no production change): both had zero test references despite feeding grep patterns. Pinned: absent key is None, valid arrays decode strict JSON escapes incl. surrogate pairs, malformed shapes give the one actionable error (trailing comma pinned lenient as-is), pattern files split on LF with CR stripped and final empty segment dropped while interior/trailing-blank semantics hold, and empty/invalid-UTF-8/over-1MiB/missing/escaping paths refuse as documented. Suites green: 845 default / 888 http (incl. 1 new lib test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

@@ -21930,6 +21930,35 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/890 projects.
+- Grep patterns-arg parser and pattern-
+  file loader gain direct pin tests
+  (test-only, no production change): both
+  had zero test references despite feeding
+  grep patterns. Pinned: absent key is
+  None, valid arrays decode strict JSON
+  escapes incl. surrogate pairs, malformed
+  shapes give the one actionable error
+  (trailing comma pinned lenient as-is),
+  pattern files split on LF with CR
+  stripped and final empty segment dropped
+  while interior/trailing-blank semantics
+  hold, and empty/invalid-UTF-8/over-1MiB/
+  missing/escaping paths refuse as
+  documented. Result: clean — all pins
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-889 precedent).
+  Suites: 845 default / 888 http green
+  (incl. 1 new lib test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 890
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/891 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

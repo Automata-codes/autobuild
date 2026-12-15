@@ -22359,6 +22359,102 @@ mod tests {
     }
 
     #[test]
+    fn string_list_arg_and_pattern_file_pins() {
+        // Direct pins (cycle 890): the grep patterns-arg
+        // parser and pattern-file loader had no direct tests.
+        // string_list_arg: absent key is None; valid arrays
+        // decode strict JSON escapes incl. surrogate pairs;
+        // anything else is the one actionable error (trailing
+        // comma leniently accepted, pinned as-is).
+        let call = |args: &str| string_list_arg(args, "grep", "patterns", "[\"foo\"]");
+        assert_eq!(call("{\"other\": []}"), Ok(None));
+        assert_eq!(call("{\"patterns\": []}"), Ok(Some(Vec::new())));
+        assert_eq!(
+            call("{\"patterns\": [\"a\", \"b c\"]}"),
+            Ok(Some(vec!["a".to_string(), "b c".to_string()]))
+        );
+        assert_eq!(
+            call("{ \"patterns\" : [ \"x\\n\\t\\\"q\\\" \\u00e9 \\ud83d\\ude00\" ] }"),
+            Ok(Some(vec!["x\n\t\"q\" \u{e9} \u{1f600}".to_string()]))
+        );
+        assert_eq!(
+            call("{\"patterns\": [\"a\",]}"),
+            Ok(Some(vec!["a".to_string()]))
+        );
+        let want_err = "invalid arg: patterns (grep patterns must be an array of strings; e.g. [\"foo\"])";
+        for bad in [
+            "{\"patterns\": \"a\"}",
+            "{\"patterns\": [1]}",
+            "{\"patterns\": ['a']}",
+            "{\"patterns\": [\"a\" \"b\"]}",
+            "{\"patterns\": [\"a\\xb\"]}",
+            "{\"patterns\": [\"a\\u00zz\"]}",
+            "{\"patterns\": [\"\\ud83d\"]}",
+            "{\"patterns\": [\"\\ud83d\\u0041\"]}",
+            "{\"patterns\": [\"unterminated]}",
+            "{\"patterns\": [\"a\",}",
+        ] {
+            assert_eq!(call(bad), Err(want_err.to_string()), "{bad}");
+        }
+
+        // load_pattern_file: jailed 1MiB probe read, strict
+        // truncation and invalid-UTF-8 refusal, LF split with
+        // CR stripped, final empty segment after a trailing
+        // newline dropped, interior blanks kept.
+        let ws = std::env::temp_dir().join(format!(
+            "ab-patfile890-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&ws);
+        std::fs::create_dir_all(&ws).unwrap();
+        let write = |name: &str, bytes: &[u8]| {
+            std::fs::write(ws.join(name), bytes).unwrap();
+        };
+        write("empty.txt", b"");
+        write("lines.txt", b"alpha\nbeta\n");
+        write("noeol.txt", b"alpha\nbeta");
+        write("crlf.txt", b"alpha\r\nbeta\r\n");
+        write("blanks.txt", b"alpha\n\nbeta\n");
+        write("trailblank.txt", b"alpha\n\n");
+        write("justnl.txt", b"\n");
+        write("badutf8.txt", &[0xff, 0xfe, b'a', b'\n']);
+        write("big.txt", &vec![b'x'; 1_048_577]);
+
+        let load = |name: &str| load_pattern_file(&ws, name);
+        assert_eq!(load("empty.txt"), Ok(Vec::new()));
+        assert_eq!(
+            load("lines.txt"),
+            Ok(vec!["alpha".to_string(), "beta".to_string()])
+        );
+        assert_eq!(load("noeol.txt"), load("lines.txt"));
+        assert_eq!(load("crlf.txt"), load("lines.txt"));
+        assert_eq!(
+            load("blanks.txt"),
+            Ok(vec![
+                "alpha".to_string(),
+                "".to_string(),
+                "beta".to_string()
+            ])
+        );
+        assert_eq!(
+            load("trailblank.txt"),
+            Ok(vec!["alpha".to_string(), "".to_string()])
+        );
+        assert_eq!(load("justnl.txt"), Ok(vec!["".to_string()]));
+        assert!(load("badutf8.txt")
+            .unwrap_err()
+            .contains("is not valid UTF-8"));
+        assert!(load("big.txt")
+            .unwrap_err()
+            .contains("exceeds 1MiB"));
+        assert!(load("missing.txt")
+            .unwrap_err()
+            .contains("grep refused: pattern file \"missing.txt\":"));
+        assert!(load_pattern_file(&ws, "../outside.txt").is_err());
+        let _ = std::fs::remove_dir_all(&ws);
+    }
+
+    #[test]
     fn salient_tokens_pins() {
         // Direct pins (cycle 889): token extraction rules had
         // one composed plain-identifier test. Pinned:
