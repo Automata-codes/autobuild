@@ -17901,6 +17901,41 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/755 projects.
+- recompute_summary/key_of/canonical
+  edges gain pin tests (benchmarks
+  test-only, no production change):
+  earlier direct pins covered None
+  coercion, last-wins dedupe, trial>1
+  exclusion and round-half-even seconds;
+  the three-field token sum with real
+  values, trial=0 inclusion, default-
+  trial dedupe interplay, missing-field
+  records, multi-agent separation, the
+  exact note string and nonzero 6dp cost
+  rounding were unpinned, and a slip
+  here silently corrupts the published
+  headline comparison. Pinned: tokens
+  sum prompt+completion+total reported
+  with missing/None as 0; trial=0 counted
+  (only trial>1 excluded) while a missing
+  trial dedupes against explicit trial=1
+  last-wins; a bare agent/instance record
+  counts with zeroed metrics; empty input
+  gives an empty summary; two agents stay
+  independent, status error is not
+  infra_fail, 2.26s rounds to 2.3 and
+  cost 1.23456789 rounds to 1.234568;
+  key_of defaults and canonical key-order
+  insensitivity pinned directly. Bench
+  suites: 275 tests OK across six modules
+  (was 270); mock oracles OK then 0/2.
+  Dogfood cycle 755 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/756 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

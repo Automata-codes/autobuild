@@ -363,6 +363,89 @@ class MergeMainFlowTests(unittest.TestCase):
         self.assertEqual(s["cost_usd"], 0.0)  # 4e-7 rounds to 0.0 at 6dp
 
 
+class RecomputeSummaryEdgePinTests(unittest.TestCase):
+    """recompute_summary/key_of/canonical edge pins (cycle
+    755 supplement): test_recompute_summary_direct_pins
+    covers None coercion, last-wins, trial>1 exclusion and
+    round-half-even. Edges pinned here: the three-field
+    token sum with real values, trial=0 inclusion (only
+    trial>1 is excluded), default-trial dedupe interplay,
+    missing-field records, multi-agent separation, the
+    exact note string, nonzero 6dp cost rounding, and
+    key_of/canonical direct semantics."""
+
+    def test_tokens_three_field_sum(self):
+        records = [
+            {"agent": "a", "instance_id": "i1", "prompt_tokens": 10,
+             "completion_tokens": 5, "total_tokens_reported": 3},
+            {"agent": "a", "instance_id": "i2", "prompt_tokens": 7},
+            {"agent": "a", "instance_id": "i3", "completion_tokens": None,
+             "total_tokens_reported": None},
+        ]
+        s = merge_official.recompute_summary(records)["a"]
+        self.assertEqual(s["tokens"], 18 + 7)
+
+    def test_trial_zero_included_and_default_dedupes(self):
+        records = [
+            {"agent": "a", "instance_id": "i", "trial": 0, "resolved": True},
+            {"agent": "a", "instance_id": "j", "trial": 2, "resolved": True},
+            {"agent": "a", "instance_id": "k"},  # trial defaults to 1
+            {"agent": "a", "instance_id": "k", "trial": 1, "resolved": True},
+        ]
+        s = merge_official.recompute_summary(records)["a"]
+        # i (trial 0) and k (default then explicit trial 1,
+        # last wins) counted; j (trial 2) excluded entirely.
+        self.assertEqual(s["instances"], 2)
+        self.assertEqual(s["resolved"], 2)
+
+    def test_missing_fields_and_empty(self):
+        self.assertEqual(merge_official.recompute_summary([]), {})
+        s = merge_official.recompute_summary(
+            [{"agent": "a", "instance_id": "i"}])["a"]
+        self.assertEqual(s["instances"], 1)
+        self.assertEqual(s["resolved"], 0)
+        self.assertEqual(s["infra_fail"], 0)
+        self.assertEqual(s["agent_seconds"], 0.0)
+        self.assertEqual(s["tokens"], 0)
+        self.assertEqual(s["cost_usd"], 0.0)
+
+    def test_multi_agent_and_note_and_rounding(self):
+        records = [
+            {"agent": "a", "instance_id": "i", "agent_seconds": 2.26,
+             "cost_usd": 1.23456789, "status": "error"},
+            {"agent": "b", "instance_id": "i", "resolved": True},
+        ]
+        summary = merge_official.recompute_summary(records)
+        self.assertEqual(summary["a"]["instances"], 1)
+        self.assertEqual(summary["b"]["instances"], 1)
+        self.assertEqual(summary["b"]["resolved"], 1)
+        # status "error" is not an infra failure.
+        self.assertEqual(summary["a"]["infra_fail"], 0)
+        self.assertEqual(summary["a"]["agent_seconds"], 2.3)
+        self.assertEqual(summary["a"]["cost_usd"], 1.234568)
+        self.assertEqual(
+            summary["a"]["note"],
+            "trial-1 records only; repeat trials stored separately in records[]",
+        )
+
+    def test_key_of_and_canonical_direct(self):
+        self.assertEqual(
+            merge_official.key_of({"agent": "a", "instance_id": "i"}),
+            ("a", "i", 1),
+        )
+        self.assertEqual(merge_official.key_of({}), (None, None, 1))
+        self.assertEqual(
+            merge_official.key_of(
+                {"agent": "a", "instance_id": "i", "trial": 3}),
+            ("a", "i", 3),
+        )
+        # canonical is key-order insensitive, recursively.
+        self.assertEqual(
+            merge_official.canonical({"b": 1, "a": {"y": 2, "x": 3}}),
+            merge_official.canonical({"a": {"x": 3, "y": 2}, "b": 1}),
+        )
+
+
 class LoadDocPinTests(unittest.TestCase):
     """merge_official.load_doc pins (cycle 738): missing
     file loads empty; bare-list documents wrap unvalidated
