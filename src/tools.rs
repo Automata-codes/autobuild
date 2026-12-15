@@ -1381,6 +1381,55 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn bounded_line_window_and_markers_pins() {
+        // Direct pins (cycle 864): the grep excerpt window
+        // and its accounting helpers had only composed
+        // coverage. Window counts chars (not bytes), centers
+        // 150 chars before the match clamped to the tail,
+        // and always quantifies the elided remainder.
+        assert_eq!(bounded_line_window("abc", None), "abc");
+        let exact = "x".repeat(500);
+        assert_eq!(bounded_line_window(&exact, Some(10)), exact);
+        let over = "x".repeat(501);
+        assert_eq!(
+            bounded_line_window(&over, None),
+            format!("{}… (+1 chars)", "x".repeat(500))
+        );
+
+        let line: String = (0..1000).map(|i| char::from_digit(i % 10, 10).unwrap()).collect();
+        let at400 = bounded_line_window(&line, Some(400));
+        let expect400: String = line.chars().skip(250).take(500).collect();
+        assert_eq!(at400, format!("…{expect400}… (+500 chars)"));
+        let at_end = bounded_line_window(&line, Some(999));
+        let expect_end: String = line.chars().skip(500).take(500).collect();
+        assert_eq!(at_end, format!("…{expect_end}… (+500 chars)"));
+        assert!(!bounded_line_window(&line, Some(0)).starts_with('…'));
+
+        // Multibyte counted in chars: 600 e-acute chars elide 100.
+        let uni = "\u{e9}".repeat(600);
+        let got = bounded_line_window(&uni, Some(600));
+        assert_eq!(got, format!("…{}… (+100 chars)", "\u{e9}".repeat(500)));
+
+        // Accounting helpers.
+        assert_eq!(
+            cap_marker(10, 5, "lines"),
+            "[truncated: showing first 5 of at least 10 lines; narrow the search or page through results]"
+        );
+        let hits: Vec<String> = [
+            "path:1: real",
+            "[skipped 2 binary file(s)]",
+            "[hint: looks like a pattern]",
+            "[skippedness counts]",
+            "path:2: also real",
+        ]
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+        assert_eq!(real_hit_count(&hits), 3);
+        assert_eq!(real_hit_count(&[]), 0);
+    }
+
+    #[test]
     fn resolve_dir_in_workspace_pins() {
         // Direct pins (cycle 863): the scoped-directory
         // resolver behind list/grep roots had only composed

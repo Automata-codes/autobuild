@@ -21247,6 +21247,33 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/864 projects.
+- Grep excerpt window and accounting
+  markers gain direct pin tests (test-only,
+  no production change): the window and
+  its helpers had only composed coverage.
+  Pinned: char-counted (not byte)
+  windowing with the 150-char lookbehind
+  clamped to the tail, always-quantified
+  elision suffix, prefix ellipsis only
+  when the window starts mid-line, exact
+  cap-marker text, and hit counting that
+  excludes skipped/hint marker lines (a
+  bare skippedness line still counts).
+  Result: clean — all pins agreed on first
+  run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-863 precedent). Suites: 822 default
+  / 864 http green (incl. 1 new lib test
+  in both), zero warnings; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 864 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/865 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
