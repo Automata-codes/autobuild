@@ -1252,6 +1252,52 @@ mod tests {
     }
 
     #[test]
+    fn strip_and_redact_pins() {
+        // Direct pins (cycle 874): terminal-control stripping
+        // and URL credential redaction had composed coverage
+        // through display/doctor paths. Semantics: C0/C1/DEL
+        // controls drop except tab/newline; userinfo password
+        // and secret query values mask to *** with keys and
+        // fragments preserved.
+        assert_eq!(strip_terminal_controls("a\u{1b}[31mb\u{7}c"), "a[31mbc");
+        assert_eq!(strip_terminal_controls("x\u{7f}y\u{85}z"), "xyz");
+        assert_eq!(strip_terminal_controls("tab\tnewline\nkept"), "tab\tnewline\nkept");
+        assert_eq!(strip_terminal_controls(""), "");
+        assert_eq!(strip_terminal_controls("plain"), "plain");
+
+        assert_eq!(
+            redact_url_credentials("https://user:s3cret@example.com/path?x=1"),
+            "https://user:***@example.com/path?x=1"
+        );
+        assert_eq!(
+            redact_url_credentials("https://user@example.com/"),
+            "https://user@example.com/"
+        );
+        assert_eq!(
+            redact_url_credentials("https://user:@example.com/"),
+            "https://user:***@example.com/"
+        );
+        assert_eq!(
+            redact_url_credentials("https://a:b@c@d.example/"),
+            "https://a:***@d.example/"
+        );
+        assert_eq!(
+            redact_url_credentials("https://example.com/?api_key=zzz&ok=1&Token=abc#frag"),
+            "https://example.com/?api_key=***&ok=1&Token=***#frag"
+        );
+        assert_eq!(
+            redact_url_credentials("https://example.com/?password"),
+            "https://example.com/?password"
+        );
+        assert_eq!(
+            redact_url_credentials("http://host/p?secret=1&secret=2"),
+            "http://host/p?secret=***&secret=***"
+        );
+        assert_eq!(redact_url_credentials("no-query"), "no-query");
+        assert_eq!(redact_url_credentials(""), "");
+    }
+
+    #[test]
     fn display_line_helpers_pins() {
         // Direct pins (cycle 873): clip/bound display helpers
         // had composed display-net coverage. Semantics:
