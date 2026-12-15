@@ -1252,6 +1252,61 @@ mod tests {
     }
 
     #[test]
+    fn repl_loop_turn_usage_tui_help_pins() {
+        // Turn-render/usage/help pins (cycle 748): a plain
+        // mock turn renders its plan/summary, persists, and
+        // /usage afterwards reports the accumulated turn
+        // count; tui_mode frames the turn with a usage
+        // status bar; /help lists the slash surface.
+        fn run_input_tui(
+            workspace: &std::path::Path,
+            input: &[u8],
+            tui: bool,
+        ) -> String {
+            let mut cfg = Config::default();
+            cfg.workspace = workspace.to_path_buf();
+            cfg.provider = "mock".to_string();
+            cfg.model = "test-model".to_string();
+            let mut cursor = std::io::Cursor::new(input.to_vec());
+            let mut out: Vec<u8> = Vec::new();
+            run_session_io(&mut cursor, &mut out, &cfg, tui);
+            String::from_utf8_lossy(&out).into_owned()
+        }
+        let base = std::env::temp_dir().join(format!("ab-replturn-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        // One mock turn, then /usage and /doctor.
+        let text = run_input_tui(&base, b"hello there\n/usage\n/doctor\n/exit\n", false);
+        assert!(text.contains("Draft plan"), "{text}");
+        assert!(
+            text.contains("usage: 1 turn(s) · tok 0+0 · cached 0 (0% of prompt) · reasoning 0 · $0.0000"),
+            "{text}");
+        assert!(text.contains("provider=mock"), "{text}");
+        // Mock turns report zero tokens, so /usage after two
+        // turns still reads tok 0+0 but counts both turns.
+        let text = run_input_tui(&base, b"one\ntwo\n/usage\n/exit\n", false);
+        assert!(text.contains("usage: 2 turn(s)"), "{text}");
+        // TUI mode: turn renders inside a frame whose status
+        // bar carries provider, model and usage after a turn.
+        let text = run_input_tui(&base, b"hello there\n/exit\n", true);
+        assert!(text.contains("AUTOBUILD"), "{text}");
+        assert!(text.contains("mock"), "{text}");
+        assert!(text.contains("test-model"), "{text}");
+        // /help lists the slash surface.
+        let mut cfg = Config::default();
+        cfg.workspace = base.to_path_buf();
+        cfg.provider = "mock".to_string();
+        let mut cursor = std::io::Cursor::new(b"/help\n/exit\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut cursor, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        for needle in ["/help", "/doctor", "/model", "/usage", "/undo", "/traces", "/clear", "/theme", "/tools", "/exit"] {
+            assert!(text.contains(needle), "help missing {needle}: {text}");
+        }
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
     fn repl_loop_counted_undo_theme_tui_pins() {
         // Counted-undo/theme/TUI pins (cycle 747): /undo N
         // pops up to N frames aggregating skipped names,

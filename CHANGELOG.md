@@ -17645,6 +17645,41 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/748 projects.
+- REPL turn rendering/usage/help flows
+  gain pin tests (test-only, no
+  production change): cycles 745-747
+  pinned prompt/exit/usage/refusals,
+  undo counting, traces, persistence,
+  theme and the TUI splash frame; what a
+  plain turn renders, what /usage
+  reports after turns, the TUI turn
+  frame and the /help listing were
+  unpinned end-to-end. Pinned through
+  run_session_io with a mock provider: a
+  plain turn renders its draft summary;
+  /usage afterwards reports the
+  accumulated turn count in the exact
+  line format (mock turns move the count
+  only); /doctor after a turn shows the
+  mock provider line; two mock turns
+  count as 2 with zero tokens; tui_mode
+  frames the turn with provider/model in
+  the status bar; /help lists every
+  slash command. One test-compile fix
+  in the new net (temp_dir path typo).
+  Result: clean — all pins agreed. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-747 precedent). Suites: 745
+  default / 782 http green; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 748 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/749 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
