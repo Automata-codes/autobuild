@@ -19642,6 +19642,41 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/808 projects.
+- Blocked-state and usage doctor suffixes
+  gain process-level pin tests (test-only,
+  no production change): the presence-only
+  suffix segments were pinned in-process
+  at cycles 664/689/762/807, but the
+  blocked renderings through the real
+  binary (non-regular session store renders
+  sessions=blocked instead of a misleading
+  zero, a directory in place of the undo
+  journal renders the blocked undo segment,
+  invalid-UTF-8 HOME config named in
+  config_files) and the REPL usage suffix
+  after a completed turn were unpinned at
+  the process level. Pinned by spawning
+  doctor in a workspace with a FIFO session
+  store, a directory undo journal and an
+  invalid-UTF-8 home config (all three
+  named segments present), and by driving
+  one mock REPL turn then /doctor
+  (usage=1 turn(s) appears). Result: clean
+  — all pins agreed on first run in both
+  feature sets. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-807 precedent).
+  Suites: 776 default / 813 http green
+  (incl. 2 new process tests in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 808
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/809 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

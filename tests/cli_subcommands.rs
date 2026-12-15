@@ -442,6 +442,67 @@ fn doctor_suffixes_process_surface() {
 }
 
 #[test]
+fn doctor_blocked_suffixes_process_surface() {
+    // Blocked-state doctor suffixes at the process level
+    // (cycle 808): a non-regular session store renders
+    // sessions=blocked (resume disabled) instead of a
+    // misleading zero, a directory in place of the undo
+    // journal renders the blocked undo segment, and an
+    // invalid-UTF-8 HOME config is named in config_files
+    // alongside any workspace note. In-process pins live
+    // at cycles 664/689/762; the assembled line through
+    // the binary was unpinned.
+    let dir = temp_workspace("docblocked");
+    let home = dir.join("home");
+    let ws = dir.join("ws");
+    std::fs::create_dir_all(home.join(".autocodes")).unwrap();
+    std::fs::create_dir_all(ws.join(".autobuild").join("sessions")).unwrap();
+    std::fs::write(home.join(".autocodes").join("config"), b"model=\xff\n").unwrap();
+    // FIFO session store -> blocked().
+    let fifo = ws.join(".autobuild").join("sessions").join("session.jsonl");
+    let st = std::process::Command::new("mkfifo")
+        .arg(&fifo)
+        .status()
+        .expect("mkfifo available");
+    assert!(st.success(), "mkfifo failed");
+    // Directory in place of the undo journal -> blocked.
+    std::fs::create_dir_all(ws.join(".autobuild").join("undo.jsonl")).unwrap();
+    let home_str = home.to_string_lossy().into_owned();
+    let (code, stdout, stderr) = run_bin_env(
+        &["doctor"],
+        &ws,
+        &[("HOME", &home_str), ("AUTOBUILD_PROVIDER", "mock")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("sessions=blocked (resume disabled)"), "{stdout}");
+    assert!(stdout.contains("undo: blocked (journal unavailable) (/undo)"), "{stdout}");
+    assert!(
+        stdout.contains("config_files: home config: invalid UTF-8 (ignored)"),
+        "{stdout}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn interactive_doctor_usage_process_surface() {
+    // REPL /doctor usage suffix at the process level
+    // (cycle 808): after one mock turn, /doctor in the
+    // same session carries usage=1 turn(s) (the segment
+    // is presence-only and absent before the first turn,
+    // pinned in-process at cycle 748; this pins the
+    // assembled REPL dispatch through the binary).
+    let dir = temp_workspace("docusage");
+    let (code, stdout, stderr) = run_bin_stdin(
+        &["--provider", "mock"],
+        &dir,
+        b"hello there\n/doctor\n/exit\n",
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("usage=1 turn(s)"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;
