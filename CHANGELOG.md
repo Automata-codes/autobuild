@@ -19430,6 +19430,28 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/801 projects.
+- Regrade-out write failure gains pin
+  tests (benchmarks test-only, no
+  production change): the regrade branch
+  converts a write_atomic OSError into a
+  named SystemExit - the success path is
+  pinned but the refusal arm was not, so a
+  regression would surface as a raw
+  traceback or a silently unwritten publish
+  file. Pinned: regrade-out into a missing
+  directory refuses by name with the full
+  output path in the message, creates
+  neither the output file nor its temp
+  sibling, and leaves the source results
+  file untouched. Bench suites: 361 tests
+  OK across six modules (was 360); mock
+  oracles OK then 0/2. Dogfood cycle 801
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/802 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

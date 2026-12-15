@@ -762,6 +762,26 @@ class RegradeTests(unittest.TestCase):
             ],
         )
 
+    def test_regrade_out_unwritable_refused_by_name(self):
+        # Regrade-out write failure pin (cycle 801): the
+        # regrade branch converts write_atomic OSError into
+        # a named SystemExit ("cannot write {path}: ...")
+        # instead of a traceback, and creates nothing.
+        from unittest import mock
+
+        results_path = self.write_results([
+            {"task": "demo", "pass": True, "workspace": str(self.ws_ok)},
+        ])
+        out_path = self.tmp / "missing-dir" / "regraded.json"
+        argv = ["run_bench.py", "--regrade", str(results_path),
+                "--regrade-out", str(out_path)]
+        with mock.patch.object(run_bench.sys, "argv", argv):
+            with self.assertRaises(SystemExit) as cm:
+                run_bench.main()
+        self.assertIn(f"cannot write {out_path}", str(cm.exception))
+        self.assertFalse(out_path.exists())
+        self.assertFalse(out_path.with_name(out_path.name + ".tmp").exists())
+
     def test_regrade_out_writes_compare_consumable_results(self):
         # Regrade outcomes must be publishable: --regrade-out
         # writes a results-shaped file (task/pass/seconds/
