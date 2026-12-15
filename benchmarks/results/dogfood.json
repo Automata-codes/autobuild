@@ -12108,6 +12108,21 @@
       "cost_usd": 0,
       "commit": "b2b9352",
       "features": "Reasoning-token reader gains direct pin tests (test-only, no production change): reasoning_tokens_from_usage had no direct tests while its cached-tokens sibling did, leaving the spelling precedence unpinned. Pinned: completion-details wins over output-details wins over top-level; an unusable higher-precedence value (fractional float) falls through to the next spelling; string and integral-float encodings count; missing/null/non-object shapes read as zero. Suites green: 792 default / 832 http (incl. 1 new http-gated test); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 832,
+      "date": "2026-12-12",
+      "project": "Harshad counting CLI harshad.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (Harshad numbers below 80 listed independently: 1..10, 12, 18, 20, 21, 24, 27, 30; counts 10 at 10, 33 at 100, 213 at 1000)",
+      "result": "fail",
+      "perf_ms": 81,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "9e01b13",
+      "features": "Session quote locator gains direct pin tests (test-only, no production change): top_level_string_quote (the depth-aware locator behind extract_string) had no direct tests, only decoder-level coverage. Pinned the returned byte index over hand cases: depth-1 keys, nested keys skipped, key-as-value skipped (falls through to the real key), escaped quotes, whitespace around the colon, non-string values refused immediately, braceless input refused, case sensitivity, and unterminated values still returning the opening-quote index (decoding fails downstream). Two test-oracle corrections during development (first-occurrence-is-the-key and unterminated-value semantics). Suites green: 793 default / 833 http (incl. 1 new lib test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }

@@ -20370,6 +20370,38 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/832 projects.
+- Session quote locator gains direct pin
+  tests (test-only, no production change):
+  the depth-aware locator behind the
+  session decoder had no direct tests,
+  only decoder-level coverage. Pinned the
+  returned byte index over hand cases:
+  depth-one keys, nested keys skipped,
+  key-as-value skipped (falls through to
+  the real key), escaped quotes,
+  whitespace around the colon, non-string
+  values refused immediately, braceless
+  input refused, case sensitivity, and
+  unterminated values still returning the
+  opening-quote index (decoding fails
+  downstream). Two test-oracle corrections
+  during development (first-occurrence-is-
+  the-key and unterminated-value
+  semantics). Result: green on rerun.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-831
+  precedent). Suites: 793 default / 833
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 832 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/833 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

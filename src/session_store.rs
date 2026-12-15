@@ -1744,6 +1744,45 @@ mod tests {
     }
 
     #[test]
+    fn top_level_string_quote_pins() {
+        // Direct pins (cycle 832): the quote locator behind
+        // extract_string had no direct tests (only exercised
+        // through the decoder nets). It returns the byte
+        // index of the value's opening quote for a depth-1
+        // key, skips nested/key-as-value strings, and
+        // refuses immediately when the matched value is not
+        // a string.
+        assert_eq!(top_level_string_quote(r#"{"role":"user"}"#, "role"), Some(8));
+        assert_eq!(top_level_string_quote(r#"{"role": "user"}"#, "role"), Some(9));
+        assert_eq!(top_level_string_quote(r#"{"role" :"user"}"#, "role"), Some(9));
+        assert_eq!(
+            top_level_string_quote(r#"{"a":{"role":"x"},"role":"user"}"#, "role"),
+            Some(25)
+        );
+        assert_eq!(
+            top_level_string_quote(r#"{"a":"b\"c","role":"user"}"#, "role"),
+            Some(19)
+        );
+        assert_eq!(
+            top_level_string_quote(r#"{"role":"user","role":"admin"}"#, "role"),
+            Some(8)
+        );
+        assert_eq!(
+            top_level_string_quote(r#"{"x":"role","role":"user"}"#, "role"),
+            Some(19)
+        );
+        assert_eq!(top_level_string_quote(r#"{"role":5}"#, "role"), None);
+        assert_eq!(top_level_string_quote(r#"{"role":null}"#, "role"), None);
+        assert_eq!(top_level_string_quote(r#""role":"user""#, "role"), None);
+        assert_eq!(top_level_string_quote(r#"{"Role":"user"}"#, "role"), None);
+        // Unterminated value: the locator returns the opening
+        // quote regardless (extract_string fails downstream).
+        assert_eq!(top_level_string_quote(r#"{"role":"user}"#, "role"), Some(8));
+        assert_eq!(top_level_string_quote("", "role"), None);
+        assert_eq!(top_level_string_quote(r#"{}"#, "role"), None);
+    }
+
+    #[test]
     fn load_tolerates_whitespace_after_colon() {
         // JSON written by other tools uses spaces ({"role": "user"});
         // resume must not silently drop those entries.
