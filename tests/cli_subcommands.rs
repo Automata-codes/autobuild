@@ -388,6 +388,60 @@ fn doctor_verify_lessons_trust_process_surface() {
 }
 
 #[test]
+fn doctor_suffixes_process_surface() {
+    // Doctor suffix segments at the process level (cycle
+    // 807): config-file notes, NOTES.md resume state,
+    // session-store count and undo-journal depth are
+    // presence-only segments pinned in-process at cycles
+    // 664/689/762; this pins the assembled suffixes
+    // through the real binary (invalid-UTF-8 workspace
+    // config named, notes unchecked count + next item,
+    // exact session count, undo depth).
+    let dir = temp_workspace("docsuffix");
+    let home = dir.join("home");
+    let ws = dir.join("ws");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(ws.join(".autobuild").join("sessions")).unwrap();
+    std::fs::write(ws.join("NOTES.md"), "- [ ] first task\n- [x] done\n").unwrap();
+    std::fs::write(
+        ws.join(".autobuild").join("sessions").join("session.jsonl"),
+        "{\"role\":\"user\",\"content\":\"earlier turn\"}\n{\"role\":\"assistant\",\"content\":\"earlier reply\"}\n",
+    )
+    .unwrap();
+    // One undo frame: b64("old-a\n") = b2xkLWEK.
+    std::fs::write(
+        ws.join(".autobuild").join("undo.jsonl"),
+        "{\"path\":\"a.txt\",\"exists\":true,\"data_b64\":\"b2xkLWEK\"}\n{\"frame\":true}\n",
+    )
+    .unwrap();
+    let home_str = home.to_string_lossy().into_owned();
+    let (code, stdout, stderr) = run_bin_env(
+        &["doctor"],
+        &ws,
+        &[("HOME", &home_str), ("AUTOBUILD_PROVIDER", "mock")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("1 unchecked"), "{stdout}");
+    assert!(stdout.contains("next: first task"), "{stdout}");
+    assert!(stdout.contains("sessions=2 entr(ies) on disk"), "{stdout}");
+    assert!(stdout.contains("undo=1 turn(s) undoable (/undo)"), "{stdout}");
+    assert!(!stdout.contains("config_files:"), "{stdout}");
+    // Invalid-UTF-8 workspace config is named, not silent.
+    std::fs::write(ws.join(".autobuild").join("config"), b"model=\xff\n").unwrap();
+    let (code, stdout, stderr) = run_bin_env(
+        &["doctor"],
+        &ws,
+        &[("HOME", &home_str), ("AUTOBUILD_PROVIDER", "mock")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("config_files: workspace config: invalid UTF-8 (ignored)"),
+        "{stdout}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;

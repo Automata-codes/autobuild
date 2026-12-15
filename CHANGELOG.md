@@ -19607,6 +19607,41 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/807 projects.
+- Doctor presence-only suffixes gain
+  process-level pin tests (test-only, no
+  production change): the suffix segments
+  (config-file notes for silently-ignored
+  config files, NOTES.md resume state with
+  unchecked count and next item, session-
+  store entry count, undo-journal depth)
+  were pinned in-process at cycles
+  664/689/762, but the assembled doctor
+  line through the real binary was
+  unpinned. Pinned by spawning doctor in a
+  workspace with a seeded session pair, one
+  undo frame and an unchecked NOTES item:
+  the line carries the unchecked count with
+  next item, the exact session count, and
+  the undo depth, with no config_files
+  segment when configs are absent or valid;
+  a second spawn with an invalid-UTF-8
+  workspace config names it in the
+  config_files segment. Result: clean —
+  all pins agreed on first run in both
+  feature sets. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-806 precedent).
+  Suites: 774 default / 811 http green
+  (incl. 1 new process test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 807
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/808 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
