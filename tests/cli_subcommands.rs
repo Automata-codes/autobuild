@@ -269,6 +269,57 @@ fn doctor_trust_layers_process_surface() {
 }
 
 #[test]
+fn env_and_flag_precedence_process_surface() {
+    // Env/flag precedence at the process level (cycle
+    // 805): Config::load layers home -> workspace -> env,
+    // then main() applies CLI flags on top. In-process
+    // pins live at cycles 750/751/777; this pins the
+    // assembled chain through the real binary: env beats
+    // workspace, flag beats env, and an empty HOME is
+    // treated as absent (no home layer, no crash).
+    let dir = temp_workspace("precedence");
+    let home = dir.join("home");
+    let ws = dir.join("ws");
+    std::fs::create_dir_all(home.join(".autocodes")).unwrap();
+    std::fs::create_dir_all(ws.join(".autobuild")).unwrap();
+    std::fs::write(
+        home.join(".autocodes").join("config"),
+        "model=home/model\n",
+    )
+    .unwrap();
+    std::fs::write(
+        ws.join(".autobuild").join("config"),
+        "model=ws/model\n",
+    )
+    .unwrap();
+    let home_str = home.to_string_lossy().into_owned();
+    // Env beats workspace (and home).
+    let (code, stdout, stderr) = run_bin_env(
+        &["doctor"],
+        &ws,
+        &[("HOME", &home_str), ("AUTOBUILD_MODEL", "env/model")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("env/model"), "{stdout}");
+    assert!(!stdout.contains("ws/model"), "{stdout}");
+    assert!(!stdout.contains("home/model"), "{stdout}");
+    // Flag beats env.
+    let (code, stdout, stderr) = run_bin_env(
+        &["doctor", "--model", "flag/model"],
+        &ws,
+        &[("HOME", &home_str), ("AUTOBUILD_MODEL", "env/model")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("flag/model"), "{stdout}");
+    assert!(!stdout.contains("env/model"), "{stdout}");
+    // Empty HOME: home layer skipped, workspace applies.
+    let (code, stdout, stderr) = run_bin_env(&["doctor"], &ws, &[("HOME", "")]);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("ws/model"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;

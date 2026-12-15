@@ -19539,6 +19539,38 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/805 projects.
+- Env and flag precedence gains a process-
+  level pin test (test-only, no production
+  change): Config::load layers home then
+  workspace then env, then main applies CLI
+  flags on top - each layer was pinned in-
+  process (cycles 750 env mapping, 751
+  load_from composition, 777 flag
+  application), but the assembled precedence
+  chain through the real binary (env beats
+  workspace and home, flag beats env, empty
+  HOME treated as absent) was unpinned.
+  Pinned by spawning doctor with temp
+  HOME/workspace configs: env model wins
+  over both files, the model flag wins over
+  env, and empty HOME skips the home layer
+  cleanly with the workspace model applying.
+  Result: clean — all pins agreed on first
+  run in both feature sets. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-804
+  precedent). Suites: 772 default / 809
+  http green (incl. 1 new process test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 805 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/806 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
