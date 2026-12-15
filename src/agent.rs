@@ -12951,6 +12951,40 @@ mod tests {
     }
 
     #[test]
+    fn dedup_lesson_lines_pins() {
+        // Direct pins (cycle 883): folding semantics had
+        // composed differential coverage. Duplicates fold to
+        // the LAST occurrence with a (×N) marker; untouched
+        // inputs pass through byte-identically (trailing
+        // newline included); non-lesson lines never fold.
+        assert_eq!(dedup_lesson_lines(""), "");
+        assert_eq!(
+            dedup_lesson_lines("- [1] a\n- [2] b\n"),
+            "- [1] a\n- [2] b\n"
+        );
+        assert_eq!(
+            dedup_lesson_lines("- [1] a\n- [2] a\n"),
+            "- [2] a (×2)"
+        );
+        assert_eq!(
+            dedup_lesson_lines("header\n- [1] a\nmiddle\n- [2] a\nfooter\n"),
+            "header\nmiddle\n- [2] a (×2)\nfooter"
+        );
+        assert_eq!(
+            dedup_lesson_lines("- [1] a\n- [9] a\n- [3] a\n"),
+            "- [3] a (×3)"
+        );
+        assert_eq!(
+            dedup_lesson_lines("- [1] a\n- [1] b\n- [2] a\n- [2] b\n"),
+            "- [2] a (×2)\n- [2] b (×2)"
+        );
+        assert_eq!(
+            dedup_lesson_lines("same freeform\nsame freeform\n"),
+            "same freeform\nsame freeform\n"
+        );
+    }
+
+    #[test]
     fn lesson_key_pins() {
         // Direct pins (cycle 882) over the extracted key
         // parser: only "- [<ascii-digits>] <rest>" lines key,

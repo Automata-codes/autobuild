@@ -21754,6 +21754,33 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/883 projects.
+- Lesson dedupe folding gains direct pin
+  tests (test-only, no production change):
+  composed differential coverage existed
+  for the excerpt path. Pinned: untouched
+  input passes through byte-identically
+  (trailing newline included), duplicates
+  fold to the last occurrence with a
+  count marker in place, interleaved
+  freeform lines keep relative order,
+  triple repeats count three, distinct
+  keys fold independently, and unstamped
+  identical freeform lines never fold.
+  Result: clean — all pins agreed on first
+  run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-882 precedent). Suites: 839 default
+  / 883 http green (incl. 1 new lib test
+  in both), zero warnings; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 883 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/884 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
