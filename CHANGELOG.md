@@ -18352,6 +18352,44 @@
   dogfood must be re-run once a valid key
   is restored to /tmp/opencode/or_key.
   Scorecard: 591/768 projects.
+- Provider factory normalization edges
+  gain pin tests (test-only, no
+  production change): cycle-97 factory
+  tests pin case-insensitive selection
+  and unknown-name errors, but
+  normalize_provider_name semantics
+  (ASCII-only lowering after Unicode
+  trim) and the blank-name arm were
+  unpinned, and the unknown-provider
+  message embedding the original
+  untrimmed spelling was only substring-
+  checked. Pinned: trim plus ASCII-
+  lowercase behavior including tab and
+  newline padding, empty string, and a
+  non-ASCII uppercase letter (Greek Rho)
+  keeping its case; a whitespace-only
+  provider resolves through the empty-
+  name arm and never yields the error
+  provider; the unknown-provider error
+  embeds the exact original spelling with
+  its surrounding spaces inside the full
+  expected message; clean_api_key
+  remaining edges (empty and whitespace-
+  only count as no key, interior tab
+  preserved verbatim, padded single token
+  trimmed). Result: clean — all pins
+  agreed on first run. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/765/
+  766/767 precedent). Suites: 753 default
+  / 790 http green; release http build ok;
+  mock oracles OK then 0/2. Dogfood cycle
+  768 recorded as FAIL on infrastructure
+  again (expired key, 401 before any tool
+  call): net lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/769 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

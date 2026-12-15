@@ -1415,6 +1415,55 @@ mod tests {
     }
 
     #[test]
+    fn provider_factory_edges_pin_net() {
+        // Factory/normalize edge pins (cycle 768): the
+        // cycle-97 factory tests pin case-insensitive
+        // selection and unknown-name errors; pinned here
+        // additionally: normalize is ASCII-only lowering
+        // after Unicode trim (non-ASCII letters keep their
+        // case), a whitespace-only provider name resolves
+        // through the empty-name arm (never an error),
+        // the unknown-provider message embeds the user's
+        // original untrimmed spelling, mock wins regardless
+        // of key presence, and clean_api_key remaining
+        // edges (empty/interior-whitespace forms).
+        assert_eq!(normalize_provider_name(" HTTP "), "http");
+        assert_eq!(normalize_provider_name("\tMock\n"), "mock");
+        assert_eq!(normalize_provider_name(""), "");
+        assert_eq!(normalize_provider_name("HtPt"), "htpt");
+        assert_eq!(normalize_provider_name("HTT\u{3a1}"), "htt\u{3a1}");
+        assert_eq!(normalize_provider_name("\u{a0}http\u{a0}"), "http");
+        // Whitespace-only name -> empty arm (mock/http by
+        // key presence), never the error provider.
+        let mut cfg = Config::default();
+        cfg.provider = "   ".to_string();
+        assert_ne!(provider_from_config(&cfg).name(), "error");
+        // Unknown message keeps the original spelling.
+        cfg.provider = " HtPt ".to_string();
+        let p = provider_from_config(&cfg);
+        assert_eq!(p.name(), "error");
+        let err = p.chat(&[Message::user("hi")], &[]).unwrap_err();
+        assert!(
+            err.contains(
+                "unknown provider:  HtPt  (expected 'http' or 'mock'; \
+                 check AUTOBUILD_PROVIDER / --provider)"
+            ),
+            "{err}"
+        );
+        // clean_api_key remaining edges.
+        assert_eq!(crate::config::clean_api_key("".to_string()), None);
+        assert_eq!(crate::config::clean_api_key("\t\n".to_string()), None);
+        assert_eq!(
+            crate::config::clean_api_key("a\tb".to_string()),
+            Some("a\tb".to_string())
+        );
+        assert_eq!(
+            crate::config::clean_api_key(" k ".to_string()),
+            Some("k".to_string())
+        );
+    }
+
+    #[test]
     fn factory_provider_name_is_case_insensitive() {
         // Cycle 97 made unknown providers error, but matching was
         // exact-case: "HTTP"/"Mock" (previously working spellings
