@@ -20818,6 +20818,37 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/848 projects.
+- Undo skipped-restore reporting gains
+  sabotage pin tests (test-only, no
+  production change): the read-only-target
+  skip was already pinned; here both
+  directory-target shapes are pinned - a
+  byte restore landing on a directory
+  reports skipped, a creation-removal
+  landing on a directory reports skipped,
+  the frame is popped either way, and both
+  pops persist in the journal. Development
+  caught a real test-infra hazard: the new
+  test initially reused the existing
+  skipped-restore test temp dir name, so
+  parallel runs collided intermittently
+  (one failure); renamed to a unique dir
+  and verified stable over repeated
+  parallel runs. Result: green. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-847
+  precedent). Suites: 810 default / 850
+  http green (incl. 1 new lib test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 848 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/849 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

@@ -8706,6 +8706,58 @@ mod tests {
     }
 
     #[test]
+    fn undo_report_skip_directory_targets_pins() {
+        // Skipped-restore pins (cycle 848): undo reports
+        // restored vs skipped paths so callers warn instead
+        // restored vs skipped paths so callers warn instead
+        // of silently dropping failures. A restore landing
+        // on a directory (bytes) or a removal landing on a
+        // directory (absence marker) both report skipped,
+        // the frame is still popped, and the pop persists
+        // in the journal.
+        let dir = std::env::temp_dir().join(format!("ab-undoskipdir-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = SequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from([
+                edit_reply("hello", "world"),
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        agent.run("change a.txt", true);
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "world\n");
+
+        // Sabotage: the target path is now a directory.
+        std::fs::remove_file(dir.join("a.txt")).unwrap();
+        std::fs::create_dir(dir.join("a.txt")).unwrap();
+        let (restored, skipped) = agent.undo_last_turn_report().expect("frame must exist");
+        assert_eq!(restored, Vec::<String>::new());
+        assert_eq!(skipped, vec!["a.txt".to_string()]);
+        assert!(dir.join("a.txt").is_dir());
+        assert!(agent.undo_last_turn_report().is_none(), "skipped frame still popped");
+
+        // Creation-removal lands on a directory: also skipped.
+        let mut agent = Agent::new(&cfg);
+        let r = agent.run("write doomed.txt: fresh", true);
+        assert!(r.summary.contains("Wrote"), "{}", r.summary);
+        std::fs::remove_file(dir.join("doomed.txt")).unwrap();
+        std::fs::create_dir(dir.join("doomed.txt")).unwrap();
+        let (restored, skipped) = agent.undo_last_turn_report().expect("frame must exist");
+        assert_eq!(restored, Vec::<String>::new());
+        assert_eq!(skipped, vec!["doomed.txt".to_string()]);
+
+        // Both pops persisted: a fresh load sees no frames.
+        assert!(load_undo_frames(&dir).is_empty());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn undo_restores_last_turn_edits() {
         // Checkpoint parity: every prompt turn records the
         // before-state of files its edit tools touch, so the
