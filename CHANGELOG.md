@@ -19677,6 +19677,42 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/809 projects.
+- Capped and oversize doctor segments gain
+  process-level pin tests (test-only, no
+  production change): the sessions capped
+  suffix with its plus marker (a segment
+  over the 16MiB counting cap followed by
+  more data, where a final over-cap segment
+  ending the file correctly does NOT cap
+  per count_capped semantics pinned at
+  cycle 754) and the config_files truncated-
+  at-256KiB note for an oversize workspace
+  config were pinned in-process at cycles
+  664/696/752 but not through the assembled
+  doctor line in the real binary. Pinned by
+  spawning doctor with a sparse over-cap
+  session store (segment plus following
+  line) and a 300KiB comment-only workspace
+  config: the capped sessions segment
+  renders with the plus marker and the
+  first-16MiB disclosure, and the oversize
+  config is named truncated at 256KiB.
+  Result: clean — all pins agreed on first
+  run in both feature sets. Kept as
+  regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-808
+  precedent). Suites: 777 default / 814
+  http green (incl. 1 new process test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 809 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/810 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

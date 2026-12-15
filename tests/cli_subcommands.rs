@@ -503,6 +503,55 @@ fn interactive_doctor_usage_process_surface() {
 }
 
 #[test]
+fn doctor_capped_and_oversize_process_surface() {
+    // Capped/oversize doctor segments at the process
+    // level (cycle 809): a session store past the 16MiB
+    // counting cap renders the "+" capped form (a final
+    // over-cap segment ending the file is NOT capped,
+    // per count_capped semantics), and an oversize
+    // workspace config is named truncated at 256KiB in
+    // config_files. In-process pins live at cycles
+    // 664/689/696/752; the assembled line through the
+    // binary was unpinned.
+    use std::io::{Seek, SeekFrom, Write as _};
+    let dir = temp_workspace("doccapped");
+    let home = dir.join("home");
+    let ws = dir.join("ws");
+    std::fs::create_dir_all(&home).unwrap();
+    std::fs::create_dir_all(ws.join(".autobuild").join("sessions")).unwrap();
+    // Sparse store: >16MiB first segment, then a further
+    // line so counting caps instead of ending at the file.
+    let store_path = ws.join(".autobuild").join("sessions").join("session.jsonl");
+    {
+        let mut f = std::fs::File::create(&store_path).unwrap();
+        f.seek(SeekFrom::Start(16 * 1024 * 1024 + 8)).unwrap();
+        f.write_all(b"\nx\n").unwrap();
+    }
+    // Oversize workspace config (comment lines only).
+    let mut big = String::from("# filler\n");
+    while big.len() < 300 * 1024 {
+        big.push_str("# filler filler filler\n");
+    }
+    std::fs::write(ws.join(".autobuild").join("config"), big).unwrap();
+    let home_str = home.to_string_lossy().into_owned();
+    let (code, stdout, stderr) = run_bin_env(
+        &["doctor"],
+        &ws,
+        &[("HOME", &home_str), ("AUTOBUILD_PROVIDER", "mock")],
+    );
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("sessions=0+ entr(ies) on disk (first 16MiB counted)"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("workspace config: truncated at 256KiB"),
+        "{stdout}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;
