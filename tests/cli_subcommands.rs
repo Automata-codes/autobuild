@@ -611,6 +611,29 @@ fn once_keyless_http_falls_back_to_mock_process() {
 }
 
 #[test]
+fn interactive_eof_process_surface() {
+    // Interactive EOF semantics at the process level
+    // (cycle 817): immediate EOF (empty stdin) exits 0
+    // after the splash with no turn rendered; EOF after
+    // one completed turn (no /exit) also exits 0 with the
+    // turn rendered. In-process loop pins live at cycles
+    // 745-748; the stdin-lock EOF wiring through the real
+    // binary was unpinned.
+    let dir = temp_workspace("eof");
+    let (code, stdout, stderr) =
+        run_bin_stdin(&["--provider", "mock"], &dir, b"");
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("AUTOBUILD"), "{stdout}");
+    assert!(!stdout.contains("perf "), "{stdout}");
+    let (code, stdout, stderr) =
+        run_bin_stdin(&["--provider", "mock"], &dir, b"hello there\n");
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("hello there"), "{stdout}");
+    assert!(stdout.contains("Draft plan"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;
