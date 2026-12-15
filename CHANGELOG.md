@@ -22297,6 +22297,34 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/903 projects.
+- Help/version early-return precedence
+  gains process-level pin tests (test-
+  only, no production change): the parser
+  returns the moment it encounters --help/
+  -h or --version/-V, so later tokens are
+  never seen. New subprocess test pins
+  help winning over incompatible flags,
+  subcommand words and even unknown flags
+  after it; version winning over extra
+  words; and errors before the flag
+  (unknown flag, missing --model value)
+  still firing with exit 2. Verified
+  manually against the release binary
+  first. Result: clean — pin agreed on
+  first run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-902 precedent). Suites: 856 default
+  / 899 http green (incl. 1 new
+  cli_subcommands test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 903
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/904 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

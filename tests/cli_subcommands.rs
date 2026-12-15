@@ -219,6 +219,46 @@ fn mcp_serve_flag_guard_process_surface() {
 }
 
 #[test]
+fn help_version_precedence_process_surface() {
+    // Help/version early-return precedence (cycle 903): the
+    // parser returns the moment it encounters --help/-h or
+    // --version/-V, so later tokens (incompatible flags,
+    // subcommand words, even unknown flags) are never seen,
+    // while errors before the flag still fire. Verified
+    // manually against the release binary first.
+    let dir = temp_workspace("helpver");
+    for args in [
+        &["--help", "--provider", "mock"][..],
+        &["--provider", "mock", "--help"][..],
+        &["doctor", "--help"][..],
+        &["--help", "--bogus-flag"][..],
+    ] {
+        let (code, stdout, stderr) = run_bin(args, &dir);
+        assert_eq!(code, 0, "{args:?} stderr: {stderr}");
+        assert!(stdout.contains("USAGE"), "{args:?} stdout: {stdout}");
+        assert!(!stdout.contains("workspace="), "{args:?} stdout: {stdout}");
+        assert!(stderr.is_empty(), "{args:?} stderr: {stderr}");
+    }
+    for args in [&["--version", "extra"][..], &["-V", "extra"][..]] {
+        let (code, stdout, stderr) = run_bin(args, &dir);
+        assert_eq!(code, 0, "{args:?} stderr: {stderr}");
+        assert!(stdout.contains("autobuild 0.3.0"), "{args:?} stdout: {stdout}");
+        assert!(!stdout.contains("USAGE"), "{args:?} stdout: {stdout}");
+        assert!(stderr.is_empty(), "{args:?} stderr: {stderr}");
+    }
+    for (args, want) in [
+        (&["--bogus-flag", "--help"][..], "unknown flag: --bogus-flag"),
+        (&["--model", "--help"][..], "--model needs a value"),
+    ] {
+        let (code, stdout, stderr) = run_bin(args, &dir);
+        assert_eq!(code, 2, "{args:?} stdout: {stdout} stderr: {stderr}");
+        assert!(stdout.is_empty(), "{args:?} stdout: {stdout}");
+        assert!(stderr.contains(want), "{args:?} stderr: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn doctor_and_init_process_surface() {
     let dir = temp_workspace("docinit");
     let (code, stdout, stderr) = run_bin(&["doctor"], &dir);
