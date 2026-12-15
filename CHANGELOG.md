@@ -21041,6 +21041,30 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/856 projects.
+- Pre-open regular-file gate gains direct
+  pin tests (test-only, no production
+  change): the gate behind every text read
+  had only composed coverage. Pinned:
+  regular files open and read; missing
+  paths surface as Io; directories refuse
+  by name; FIFOs refuse by metadata before
+  any open that could block; symlinks
+  refuse even when the target is a regular
+  file. Result: clean — all pins agreed on
+  first run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-855 precedent). Suites: 814 default
+  / 856 http green (incl. 1 new lib test
+  in both), zero warnings; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 856 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/857 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

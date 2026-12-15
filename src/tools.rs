@@ -1381,6 +1381,62 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn open_regular_file_pins() {
+        // Direct pins (cycle 856): the pre-open regular-file
+        // gate behind every text read had only composed
+        // coverage. Regular files open; directories, FIFOs
+        // and symlinks (even to regular files) refuse by
+        // name before any open that could block; missing
+        // paths surface as Io.
+        let dir = std::env::temp_dir().join(format!("ab-openreg-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("f.txt");
+        std::fs::write(&file, "data").unwrap();
+
+        let mut f = open_regular_file(&file).expect("regular file opens");
+        use std::io::Read as _;
+        let mut body = String::new();
+        f.read_to_string(&mut body).unwrap();
+        assert_eq!(body, "data");
+
+        match open_regular_file(&dir.join("missing.txt")) {
+            Err(ToolError::Io(_)) => {}
+            other => panic!("missing must be Io, got {other:?}"),
+        }
+        match open_regular_file(&dir) {
+            Err(ToolError::Denied(m)) => {
+                assert!(m.starts_with("not a regular file: "), "{m}");
+            }
+            other => panic!("directory must be Denied, got {other:?}"),
+        }
+
+        #[cfg(unix)]
+        {
+            // FIFO refused by metadata - never reaches open().
+            let fifo = dir.join("pipe");
+            let st = std::process::Command::new("mkfifo")
+                .arg(&fifo)
+                .status()
+                .expect("mkfifo available");
+            assert!(st.success());
+            match open_regular_file(&fifo) {
+                Err(ToolError::Denied(_)) => {}
+                other => panic!("fifo must be Denied, got {other:?}"),
+            }
+
+            // Symlink to a regular file refused too.
+            let link = dir.join("link.txt");
+            std::os::unix::fs::symlink(&file, &link).unwrap();
+            match open_regular_file(&link) {
+                Err(ToolError::Denied(_)) => {}
+                other => panic!("symlink must be Denied, got {other:?}"),
+            }
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn restore_bytes_pins() {
         // Direct pins (cycle 847): the undo restore writer
         // had only composed coverage. It must round-trip
