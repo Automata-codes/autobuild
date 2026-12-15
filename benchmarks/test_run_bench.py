@@ -900,6 +900,53 @@ class MockRunSubprocessPinTests(unittest.TestCase):
         self.assertIn("cannot write", proc.stderr)
 
 
+    def test_regrade_missing_task_and_no_checker_subprocess(self):
+        # Missing-task refusal + no-checker skip (cycle
+        # 964): a record without a valid task string refuses
+        # by name at exit 1 before any checker runs; a record
+        # whose task has no checker in this layout skips by
+        # name at exit 0. Verified manually first in a temp
+        # layout.
+        import subprocess
+        import tempfile
+
+        tmp = Path(tempfile.mkdtemp(prefix="runbench-regrade6-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bench, binary = self._layout(tmp)
+        base = [
+            sys.executable, str(bench / "run_bench.py"),
+            "--provider", "mock",
+            "--binary", str(binary),
+        ]
+        ghost_ws = tmp / "ws-ghost"
+        ghost_ws.mkdir()
+
+        bad_task = tmp / "ghost1.json"
+        bad_task.write_text(json.dumps(
+            {"results": [{"pass": True, "workspace": str(ghost_ws)}]}),
+            encoding="utf-8")
+        proc = subprocess.run(
+            base + ["--regrade", str(bad_task)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 1, (proc.stdout, proc.stderr))
+        self.assertIn("result record missing/invalid task", proc.stderr)
+
+        ghost = tmp / "ghost2.json"
+        ghost.write_text(json.dumps(
+            {"results": [{"task": "ghost", "pass": True,
+                          "workspace": str(ghost_ws)}]}),
+            encoding="utf-8")
+        proc = subprocess.run(
+            base + ["--regrade", str(ghost)],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        self.assertIn("ghost: skipped (no checker for task)", proc.stdout)
+        self.assertIn("regraded 1 record(s): 0 pass, 0 fail, 1 skipped",
+                      proc.stdout)
+
+
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
     (cycle 769): run_bench.parse_perf and

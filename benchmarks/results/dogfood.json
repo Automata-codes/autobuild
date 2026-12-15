@@ -14088,6 +14088,21 @@
       "cost_usd": 0,
       "commit": "6c08253",
       "features": "Malformed regrade inputs and unwritable regrade-out gain process-level pin tests (test-only, no production change): regrade_results refuses malformed/shape-wrong results files by name at exit 1 before any checker runs (bounded read, shape-checked like compare.load), and an unwritable --regrade-out surfaces the named write failure after the summary prints. Cycles 955-962 pinned the assembled mock run, oracle verification/refusal, retained re-check, pass-flip, strict exit, skipped-only persistence, and combination guards through the real interpreter; the malformed-input and write-failure refusals assembled were unpinned. New subprocess test pins both shapes in a copied layout, probed manually first (invalid results file and expected-object refusals at exit 1; unwritable out named after the summary). Bench suites green: 397 tests across six modules (incl. 1 new malformed/unwritable subprocess test); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 964,
+      "date": "2026-12-15",
+      "project": "Star-numbers sum CLI starsum.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (star numbers begin 1, 1, 13, 37, 73, 121; partial sums from n=0: 1 at 0, 2 at 1, 246 at 5, 1991 at 10, 15981 at 20, 1999901 at 100)",
+      "result": "fail",
+      "perf_ms": 61,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "83b4693",
+      "features": "Regrade missing-task and no-checker shapes gain process-level pin tests (test-only, no production change): a record without a valid task string refuses by name at exit 1 before any checker runs, and a record whose task has no checker in this layout skips by name at exit 0 with counts. Cycles 955-963 pinned the assembled mock run, oracle verification/refusal, retained re-check, pass-flip, strict exit, skipped-only persistence, combination guards, and malformed/wrong-shape refusals through the real interpreter; the missing-task refusal and no-checker skip assembled were unpinned. New subprocess test pins both shapes in a copied layout, probed manually first (missing task: exit 1 named refusal; ghost task with existing workspace: skipped (no checker for task), 0/0/1 summary). Bench suites green: 398 tests across six modules (incl. 1 new missing-task/no-checker subprocess test); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
