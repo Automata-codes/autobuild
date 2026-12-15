@@ -291,6 +291,69 @@ class SweepEndToEndTests(unittest.TestCase):
         self.assertIn("edge.bin", out)
 
 
+class SweepHitListPinTests(unittest.TestCase):
+    """Sweep hit-list completeness pins (cycle 787
+    supplement): the unreadable list truncates at 20 with
+    an overflow suffix, but the hits list has no cap.
+    Pinned: exactly 21 unreadable entries overflow by the
+    singular '(+1 more)', 25 hit files all print their hit
+    lines with no overflow suffix, and a unicode filename
+    is reported verbatim (only Cc controls are stripped
+    by _disp, per the cycle-713 hostile-name net)."""
+
+    def setUp(self):
+        self.tmp = Path(tempfile.mkdtemp(prefix="sweep-hits-"))
+        self.root = self.tmp / "tree"
+        self.root.mkdir()
+
+    def tearDown(self):
+        import shutil
+
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def run_sweep(self):
+        proc = subprocess.run(
+            [sys.executable, str(SWEEP), str(self.root)],
+            capture_output=True, text=True, timeout=120,
+        )
+        return proc.returncode, proc.stdout + proc.stderr
+
+    def write(self, rel, data):
+        p = self.root / rel
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(data, encoding="utf-8")
+        return p
+
+    def test_twentyone_unreadable_overflow_singular(self):
+        for i in range(21):
+            proc = subprocess.run(["mkfifo", str(self.root / f"f{i:02d}")],
+                                  capture_output=True, timeout=30)
+            if proc.returncode != 0:
+                self.skipTest("mkfifo unavailable")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP INCOMPLETE", out)
+        self.assertIn("f19", out)
+        self.assertIn("(+1 more)", out)
+        self.assertNotIn("\nf20", out)
+
+    def test_hits_list_is_not_truncated(self):
+        for i in range(25):
+            self.write(f"hit{i:02d}.txt", "codex term inside\n")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("SWEEP FAILED", out)
+        for i in range(25):
+            self.assertIn(f"hit{i:02d}.txt: contains", out)
+        self.assertNotIn("more)", out)
+
+    def test_unicode_filename_reported_verbatim(self):
+        self.write("café.rs", "codex term inside\n")
+        rc, out = self.run_sweep()
+        self.assertEqual(rc, 1, out)
+        self.assertIn("café.rs: contains", out)
+
+
 class SweepMessageExactnessPinTests(unittest.TestCase):
     """Sweep message exactness pins (cycle 786 supplement):
     earlier nets assert substrings; pinned exactly here:
