@@ -22382,6 +22382,37 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/906 projects.
+- Env bool parsing gains process-level
+  pin tests (test-only, no production
+  change): config_bool_enabled truth
+  values are pinned in-process, but
+  through the env layer garbage/empty/off
+  explicitly set false rather than being
+  ignored, visible on the doctor line.
+  New subprocess test drives doctor under
+  nine env shapes for AUTOBUILD_ALLOW_SHELL
+  and AUTOBUILD_UNATTENDED (the env name
+  for auto_approve; an initial
+  AUTOBUILD_AUTO_APPROVE probe was a no-op
+  and was corrected from the config
+  mapping table), verified manually first.
+  Result: clean — pin agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-905
+  precedent). Suites: 859 default / 902
+  http green on final rerun (one transient
+  billing_429 flake failed the first http
+  run, passed targeted and full reruns;
+  disclosed), zero warnings; release http
+  build ok; mock oracles OK then 0/2.
+  Dogfood cycle 906 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/907 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

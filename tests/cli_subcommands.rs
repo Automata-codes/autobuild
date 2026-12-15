@@ -430,6 +430,34 @@ fn env_numeric_clamp_process_surface() {
 }
 
 #[test]
+fn env_bool_process_surface() {
+    // Env bool parsing at the process level (cycle 906):
+    // config_bool_enabled truth values are pinned in-process;
+    // through the env layer they explicitly set true/false
+    // (garbage/empty/off are false, not ignored) - visible
+    // on the doctor line. Note the env name for auto_approve
+    // is AUTOBUILD_UNATTENDED. Verified manually first.
+    let dir = temp_workspace("envbool");
+    for (envs, want) in [
+        (&[("AUTOBUILD_ALLOW_SHELL", "yes")][..], "shell=allowed"),
+        (&[("AUTOBUILD_ALLOW_SHELL", "TRUE")][..], "shell=allowed"),
+        (&[("AUTOBUILD_ALLOW_SHELL", "garbage")][..], "shell=disabled"),
+        (&[("AUTOBUILD_ALLOW_SHELL", "off")][..], "shell=disabled"),
+        (&[("AUTOBUILD_ALLOW_SHELL", "")][..], "shell=disabled"),
+        (&[("AUTOBUILD_UNATTENDED", "true")][..], "auto_approve=true"),
+        (&[("AUTOBUILD_UNATTENDED", "1")][..], "auto_approve=true"),
+        (&[("AUTOBUILD_UNATTENDED", "garbage")][..], "auto_approve=false"),
+        (&[("AUTOBUILD_UNATTENDED", "")][..], "auto_approve=false"),
+    ] {
+        let (code, stdout, stderr) = run_bin_env(&["doctor"], &dir, envs);
+        assert_eq!(code, 0, "{envs:?} stderr: {stderr}");
+        assert!(stdout.contains(want), "{envs:?} stdout: {stdout}");
+        assert!(stderr.is_empty(), "{envs:?} stderr: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
