@@ -838,6 +838,89 @@ class MainRenderPinTests(unittest.TestCase):
         self.assertEqual(sidecar, {"rows": [], "detail": {}})
 
 
+class CompareAggregatorEdgePinTests(unittest.TestCase):
+    """compare aggregator edge pins (cycle 757 supplement):
+    basics exist (counts/infra, repeat exclusion, supersede
+    dupes, missing-trial default, consistency all/any,
+    aggregate empty/absent/nonempty). Edges pinned here:
+    trial=0 as a distinct dedupe key (double-counts one
+    instance against trial=1), KeyError on missing
+    agent/instance (but trial>1 records skip before
+    indexing), reasoning_dropped truthiness, single-trial
+    agents absent from consistency stats, aggregate
+    rounding/truthiness/missing-number defaults, and
+    explicit results=None taking the summary fallback."""
+
+    def test_trial_zero_is_distinct_key(self):
+        by_agent, dupes = compare.trial1_by_agent([
+            {"agent": "a", "instance_id": "i", "trial": 0, "resolved": True},
+            {"agent": "a", "instance_id": "i", "trial": 1, "resolved": False},
+        ])
+        self.assertEqual(by_agent["a"], [1, 2, 0, 0])
+        self.assertEqual(dupes, 0)
+
+    def test_missing_key_fields_raise(self):
+        with self.assertRaises(KeyError):
+            compare.trial1_by_agent([{"instance_id": "i"}])
+        with self.assertRaises(KeyError):
+            compare.trial1_by_agent([{"agent": "a"}])
+        with self.assertRaises(KeyError):
+            compare.repeat_consistency_by_agent([{"instance_id": "i"}])
+        # trial>1 records are skipped before key indexing.
+        by_agent, dupes = compare.trial1_by_agent([{"trial": 2}])
+        self.assertEqual(by_agent, {})
+        self.assertEqual(dupes, 0)
+
+    def test_reasoning_dropped_truthiness(self):
+        by_agent, _dupes = compare.trial1_by_agent([
+            {"agent": "a", "instance_id": "i1", "reasoning_dropped": True},
+            {"agent": "a", "instance_id": "i2", "reasoning_dropped": 1},
+            {"agent": "a", "instance_id": "i3", "reasoning_dropped": ""},
+            {"agent": "a", "instance_id": "i4"},
+        ])
+        self.assertEqual(by_agent["a"], [0, 4, 0, 2])
+
+    def test_repeat_consistency_absence_and_trial_zero(self):
+        stats = compare.repeat_consistency_by_agent([
+            {"agent": "solo", "instance_id": "i", "resolved": True},
+            {"agent": "zero", "instance_id": "j", "trial": 0,
+             "resolved": True},
+            {"agent": "zero", "instance_id": "j", "trial": 1,
+             "resolved": False},
+        ])
+        # Single-trial agents get no stats entry at all.
+        self.assertNotIn("solo", stats)
+        # trial 0 + trial 1 are two distinct trials: mixed.
+        self.assertEqual(stats["zero"], [1, 0, 1])
+
+    def test_aggregate_none_results_falls_back(self):
+        agg = compare.aggregate_results(
+            {"results": None, "passed": 3, "total": 4, "pass_rate": 0.75})
+        self.assertEqual(agg["passed"], 3)
+        self.assertEqual(agg["total"], 4)
+        self.assertEqual(agg["pass_rate"], 0.75)
+
+    def test_aggregate_rounding_truthiness_missing(self):
+        agg = compare.aggregate_results({"results": [
+            {"pass": 1, "seconds": 2.25, "tool_calls": 1, "tool_errors": 2},
+            {"pass": 0, "seconds": 0.0, "tool_calls": 2},
+            {"pass": "", "seconds": 0.0, "tool_calls": 2},
+        ]})
+        # Only truthy pass values count (1 yes; 0 and "" no).
+        self.assertEqual(agg["passed"], 1)
+        self.assertEqual(agg["total"], 3)
+        self.assertEqual(agg["pass_rate"], 0.333)
+        self.assertEqual(agg["mean_seconds"], 0.8)  # round(0.75, 1)
+        self.assertEqual(agg["mean_tool_calls"], round(5 / 3, 1))
+        self.assertEqual(agg["total_tool_errors"], 2)
+        agg = compare.aggregate_results({"results": [
+            {"pass": True}, {"pass": True}, {"pass": False}]})
+        self.assertEqual(agg["pass_rate"], 0.667)
+        self.assertEqual(agg["mean_seconds"], 0.0)
+        self.assertEqual(agg["mean_tool_calls"], 0.0)
+        self.assertEqual(agg["total_tool_errors"], 0)
+
+
 class WilsonPinTests(unittest.TestCase):
     """wilson() pins (cycle 756): the interval behind every
     published headline had no direct test reference. Pinned
