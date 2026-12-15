@@ -1786,6 +1786,39 @@ class OfficialMainGuardTests(unittest.TestCase):
              "--binary", str(self.binary), "--out", str(self.out),
              "--work-root", str(blocker / "work")])
 
+    def test_cohort_write_failure_propagates_oserror(self):
+        # Cohort write-failure pin (cycle 803): record()'s
+        # incremental write_atomic is unwrapped in the
+        # official runner too - with a read-only output
+        # dir the PermissionError propagates raw out of
+        # main() after the first instance completes (the
+        # startup mkdir probe passes because the dir
+        # exists; only the write fails). Mirrors the local
+        # runner pin at cycle 802.
+        import os
+
+        readonly = self.tmp / "readonly"
+        readonly.mkdir()
+        os.chmod(readonly, 0o555)
+        out_path = readonly / "official.json"
+
+        def fake(inst, args):
+            return {
+                "instance_id": inst["instance_id"],
+                "agent": args.agent, "trial": args.trial,
+                "status": "resolved", "resolved": True,
+                "agent_seconds": 0.0, "tool_calls": 1,
+                "prompt_tokens": 1, "completion_tokens": 1,
+                "cost_usd": 0.0,
+            }
+
+        try:
+            with self.assertRaises(PermissionError):
+                self.run_main(self.argv(out=out_path), fake=fake)
+        finally:
+            os.chmod(readonly, 0o755)
+        self.assertFalse(out_path.exists())
+
     def test_keyboard_interrupt_keeps_completed_records(self):
         # Incremental persistence pin (cycle 794): record()
         # write_atomically persists the summary after EVERY
