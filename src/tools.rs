@@ -1381,6 +1381,34 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn entry_mode_pins() {
+        // Direct pins (cycle 862): the mode accessor behind
+        // mode filters masks to the low 12 bits (including
+        // setuid/setgid/sticky) and reports 0 for missing
+        // paths - distinct from the inode MAX sentinel.
+        let dir = std::env::temp_dir().join(format!("ab-entrymode2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join("f.txt");
+        std::fs::write(&file, "x").unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::{MetadataExt, PermissionsExt};
+            for mode in [0o000u32, 0o400, 0o644, 0o755, 0o777, 0o4755, 0o2755, 0o1755, 0o7777] {
+                std::fs::set_permissions(&file, std::fs::Permissions::from_mode(mode)).unwrap();
+                assert_eq!(entry_mode(&file), mode, "mode {mode:o}");
+            }
+            // Symlink reports its own mode bits.
+            let link = dir.join("link.txt");
+            std::os::unix::fs::symlink(&file, &link).unwrap();
+            let lmd = std::fs::symlink_metadata(&link).unwrap();
+            assert_eq!(entry_mode(&link), lmd.mode() & 0o7777);
+        }
+        assert_eq!(entry_mode(&dir.join("missing")), 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn entry_predicate_pins() {
         // Direct pins (cycle 861): the entry predicates
         // behind empty/mode/symlink list filters had only
