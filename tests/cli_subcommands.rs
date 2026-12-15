@@ -865,6 +865,30 @@ fn env_api_key_trim_process_surface() {
 }
 
 #[test]
+fn piped_output_never_paints_process_surface() {
+    // Piped stdout never paints (cycle 920): the color
+    // matrix is unit-pinned (cycle 767-era) and the
+    // NO_COLOR branch at cycle 919, but the assembled
+    // binary writing zero ESC bytes to a pipe - with and
+    // without NO_COLOR - was unpinned at process level.
+    // A regression here corrupts every captured log.
+    let dir = temp_workspace("nocolorpipe");
+    for envs in [&[][..], &[("NO_COLOR", "1")][..]] {
+        let (code, stdout, stderr) = run_bin_inner(
+            &["--provider", "mock"],
+            &dir,
+            Some(b"hi\n/exit\n"),
+            envs,
+        );
+        assert_eq!(code, 0, "{envs:?} stderr: {stderr}");
+        assert!(stdout.contains("AUTOBUILD"), "{envs:?} stdout: {stdout}");
+        assert!(!stdout.contains('\u{1b}'), "{envs:?} stdout: {stdout}");
+        assert!(stderr.is_empty(), "{envs:?} stderr: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock
