@@ -9261,6 +9261,69 @@ mod tests {
     }
 
     #[test]
+    fn undo_journal_blocked_matrix_pins() {
+        // Direct pins (cycle 852): the blocked predicate had
+        // only the symlinked-file append case (cycle 842).
+        // Matrix: missing/readable regular journal is open;
+        // symlinked .autobuild dir, symlinked journal,
+        // non-regular journal (directory), and unreadable
+        // regular journal are all blocked - and blocked
+        // workspaces load empty and append nothing.
+        let dir = std::env::temp_dir().join(format!("ab-jrnblocked-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join(".autobuild")).unwrap();
+        let journal = undo_journal_path(&dir);
+
+        // Missing, then readable regular: open.
+        assert!(!undo_journal_blocked(&dir));
+        std::fs::write(&journal, "{{\"frame\":true}}\n").unwrap();
+        assert!(!undo_journal_blocked(&dir));
+
+        // Non-regular journal (a directory): blocked, loads empty.
+        std::fs::remove_file(&journal).unwrap();
+        std::fs::create_dir(&journal).unwrap();
+        assert!(undo_journal_blocked(&dir));
+        assert!(load_undo_frames(&dir).is_empty());
+        std::fs::remove_dir(&journal).unwrap();
+
+        // Unreadable regular journal: blocked via the open probe.
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            std::fs::write(&journal, "x\n").unwrap();
+            std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o000)).unwrap();
+            assert!(undo_journal_blocked(&dir));
+            std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o644)).unwrap();
+            assert!(!undo_journal_blocked(&dir));
+        }
+
+        // Symlinked journal file: blocked.
+        #[cfg(unix)]
+        {
+            let target = dir.join("target.jsonl");
+            std::fs::write(&target, "keep\n").unwrap();
+            std::fs::remove_file(&journal).unwrap();
+            std::os::unix::fs::symlink(&target, &journal).unwrap();
+            assert!(undo_journal_blocked(&dir));
+            assert!(load_undo_frames(&dir).is_empty());
+            append_undo_journal_line(&dir, "nope");
+            assert_eq!(std::fs::read_to_string(&target).unwrap(), "keep\n");
+            std::fs::remove_file(&journal).unwrap();
+        }
+
+        // Symlinked .autobuild directory: blocked.
+        #[cfg(unix)]
+        {
+            let realdir = dir.join("real-dot-autobuild");
+            std::fs::rename(dir.join(".autobuild"), &realdir).unwrap();
+            std::os::unix::fs::symlink(&realdir, dir.join(".autobuild")).unwrap();
+            assert!(undo_journal_blocked(&dir));
+            assert!(load_undo_frames(&dir).is_empty());
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn compact_undo_journal_direct_pins() {
         // Direct pins (cycle 845): compaction had only the
         // composed over-cap test. Pinned: missing journal

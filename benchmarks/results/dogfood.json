@@ -12408,6 +12408,21 @@
       "cost_usd": 0,
       "commit": "8052e23",
       "features": "Temp-dir uniqueness guard extended to tag-helper call sites (test-only, no production change): the cycle-850 guard scanned only format literals, missing the tag-parameterized helpers (tmpdir in tests/codebase.rs, tmpws in tests/agent_loop.rs, temp_workspace in tests/cli_subcommands.rs) whose pid-suffixed dirs collide identically when a tag repeats within a file. The guard now also collects those literal call-site tags per file (file-scoped keys, so same-named helpers in different binaries stay legal). Audit confirmed all current tags distinct. Suites green: 811 default / 851 http (guard test extended, counts unchanged); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): guard extension lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 852,
+      "date": "2026-12-12",
+      "project": "Evil-number counting CLI evil.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (evil numbers below 40 listed independently: 3, 5, 6, 9, 10, 12, 15, 17, 18, 20; counts 5 at 10, 49 at 100, 500 at 1000 - the last matching the adjacent-pair parity invariant)",
+      "result": "fail",
+      "perf_ms": 62,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "b540133",
+      "features": "Undo journal blocked predicate gains matrix pin tests (test-only, no production change): only the symlinked-file append case was pinned. Pinned: missing and readable-regular journals are open; a directory journal, an unreadable (mode 000) regular journal, a symlinked journal file, and a symlinked .autobuild directory are all blocked, load empty, and append nothing. Suites green: 812 default / 852 http (incl. 1 new lib test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
