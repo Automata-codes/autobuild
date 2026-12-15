@@ -1252,6 +1252,35 @@ mod tests {
     }
 
     #[test]
+    fn provider_and_model_display_pins() {
+        // Direct pins (cycle 876): provider/model display
+        // segments had composed doctor/model coverage.
+        // Empty provider renders (default), empty model
+        // renders (empty), values pass through clipped at
+        // 120 chars with controls stripped.
+        assert_eq!(provider_display_for(""), "(default)");
+        assert_eq!(provider_display_for("   "), "(default)");
+        assert_eq!(provider_display_for("mock"), "mock");
+        assert_eq!(provider_display_for("HtTp-X"), "HtTp-X");
+        assert_eq!(provider_display_for("mo\u{1b}ck"), "mock");
+        let long_p = "p".repeat(150);
+        assert_eq!(
+            provider_display_for(&long_p),
+            format!("{}… (+30 chars)", "p".repeat(120))
+        );
+
+        assert_eq!(model_display_for(""), "(empty)");
+        assert_eq!(model_display_for("  "), "(empty)");
+        assert_eq!(model_display_for("gpt-x"), "gpt-x");
+        assert_eq!(model_display_for("a\u{7}b"), "ab");
+        let long_m = "m".repeat(130);
+        assert_eq!(
+            model_display_for(&long_m),
+            format!("{}… (+10 chars)", "m".repeat(120))
+        );
+    }
+
+    #[test]
     fn endpoint_and_workspace_display_pins() {
         // Direct pins (cycle 875): doctor/model display
         // segments had composed coverage. Endpoint: undialed
