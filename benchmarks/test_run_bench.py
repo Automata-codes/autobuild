@@ -842,6 +842,44 @@ class RegradeTests(unittest.TestCase):
         self.assertIn("--tasks", str(cm.exception))
         self.assertIn("--regrade", str(cm.exception))
 
+    def test_regrade_refusal_precedence(self):
+        # Precedence pins (cycle 775 supplement): when
+        # several incoherent combinations apply at once,
+        # the first check in main() wins - regrade-out
+        # without regrade, then verify-oracles, then tasks -
+        # and nothing is written before the refusal.
+        from unittest import mock
+
+        out_path = self.tmp / "regraded.json"
+        argv = ["run_bench.py", "--regrade-out", str(out_path),
+                "--verify-oracles"]
+        with mock.patch.object(run_bench.sys, "argv", argv):
+            with self.assertRaises(SystemExit) as cm:
+                run_bench.main()
+        self.assertIn("--regrade-out requires --regrade",
+                      str(cm.exception))
+        self.assertFalse(out_path.exists())
+
+        results_path = self.write_results([
+            {"task": "demo", "pass": True, "workspace": str(self.ws_ok)},
+        ])
+        argv = ["run_bench.py", "--regrade", str(results_path),
+                "--verify-oracles", "--tasks", "demo"]
+        with mock.patch.object(run_bench.sys, "argv", argv):
+            with self.assertRaises(SystemExit) as cm:
+                run_bench.main()
+        self.assertIn("--verify-oracles cannot combine with --regrade",
+                      str(cm.exception))
+
+        argv = ["run_bench.py", "--regrade", str(results_path),
+                "--regrade-out", str(out_path), "--tasks", "demo"]
+        with mock.patch.object(run_bench.sys, "argv", argv):
+            with self.assertRaises(SystemExit) as cm:
+                run_bench.main()
+        self.assertIn("--tasks cannot combine with --regrade",
+                      str(cm.exception))
+        self.assertFalse(out_path.exists())
+
     def test_regrade_missing_file_refused_by_name(self):
         with self.assertRaises(SystemExit) as cm:
             run_bench.regrade_results(self.tmp / "nope.json")

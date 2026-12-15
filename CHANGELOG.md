@@ -18592,6 +18592,34 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/775 projects.
+- Regrade flag-combination refusal
+  precedence gains pin tests (benchmarks
+  test-only, no production change): the
+  three incoherent-combination refusals
+  in main (regrade-out without regrade,
+  verify-oracles with regrade, tasks with
+  regrade) were pinned individually, but
+  their precedence when several apply at
+  once was unpinned - the first-named
+  refusal is what operators act on, and a
+  reordered check would misdirect them.
+  Pinned: regrade-out refusal precedes
+  verify-oracles when no regrade is
+  present and writes nothing; verify-
+  oracles refusal precedes the tasks
+  refusal when both combine with regrade;
+  with regrade-out satisfied by a real
+  regrade, the tasks refusal fires and the
+  out file is not created. Bench suites:
+  332 tests OK across six modules (was
+  331); mock oracles OK then 0/2. Dogfood
+  cycle 775 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/776 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
