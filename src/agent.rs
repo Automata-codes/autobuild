@@ -5195,7 +5195,7 @@ fn decisive_contains_token_pos(l: &str, tok: &str) -> Option<usize> {
         if before_ok && after_ok {
             return Some(l[..start].chars().count());
         }
-        from = start + 1;
+        from = start + l[start..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
     }
     None
 }
@@ -5246,7 +5246,7 @@ fn decisive_strong_marker_pos(l: &str, tok: &str) -> Option<usize> {
         if before_ok && after_ok {
             return Some(l[..start].chars().count());
         }
-        from = start + 1;
+        from = start + l[start..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
     }
     None
 }
@@ -20455,6 +20455,25 @@ mod tests {
             "filename match should outrank identical content:\n{ctx}"
         );
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn decisive_markers_survive_multibyte_lines() {
+        // Char-boundary pins (cycle 839): the decisive
+        // scanners advanced one byte past a rejected match -
+        // safe only while every marker token stays ASCII.
+        // Hardened to char advances (behavior-identical for
+        // ASCII tokens); pinned here with rejected first
+        // matches after multibyte prefixes, so skipping a
+        // rejected occurrence never lands mid-char and the
+        // reported positions stay char-accurate.
+        assert_eq!(decisive_marker_tier("\u{e9}\u{e9} errorless error"), 3);
+        assert_eq!(decisive_marker_pos("\u{e9}\u{e9} error"), Some(3));
+        assert_eq!(decisive_marker_pos("\u{e9}\u{e9} errorless error"), Some(13));
+        assert_eq!(decisive_marker_tier("caf\u{e9} todo later"), 1);
+        assert_eq!(decisive_marker_pos("caf\u{e9} todo later"), Some(5));
+        assert_eq!(decisive_marker_tier("\u{e9}\u{e9}\u{e9} nothing here"), 0);
+        assert_eq!(decisive_marker_pos("\u{e9}\u{e9}\u{e9} nothing here"), None);
     }
 
     #[test]

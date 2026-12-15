@@ -20570,6 +20570,32 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/839 projects.
+- Byte-advance slice audit follow-up to
+  the retrieval panic fix (production
+  hardening, behavior-identical): sweeping
+  every find-loop advance in src/ found
+  the two decisive-marker scanners still
+  advancing one byte past rejected
+  matches - safe only because their
+  tokens are a fixed ASCII list, fragile
+  by construction. Both now advance one
+  full char like the retrieval sites (the
+  tools occurrence loops already did;
+  test oracles are char-indexed). Pinned
+  with multibyte-prefix rejected-match
+  cases (char-accurate positions after
+  skips); the decisive differential net
+  stays green. Kept as verified hardening.
+  Suites: 800 default / 840 http green
+  (incl. 1 new lib test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 839
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  hardening lands on suite evidence;
+  dogfood must be re-run once a valid key
+  is restored to /tmp/opencode/or_key.
+  Scorecard: 591/840 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

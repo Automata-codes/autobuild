@@ -12213,6 +12213,21 @@
       "cost_usd": 0,
       "commit": "bd219d5",
       "features": "PRODUCTION FIX: retrieval prefetch no longer panics on multibyte-led tokens. token_occurrences and the definition-bonus bounded_before closure advanced their scan offset by one byte after a match; for a token starting with a multibyte char (salient_tokens splits on Unicode alphanumeric, so accented identifiers qualify) the next slice landed mid-char and panicked the agent mid-turn. Reproduced RED through relevant_context (start byte index 1 is not a char boundary), then advanced all three sites (token_occurrences, bounded_after, bounded_before) by one full char instead of one byte. ASCII behavior unchanged (one char is one byte). Suites green: 799 default / 839 http (incl. 1 new regression test in both); zero warnings; release http build ok; mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): fix lands on suite evidence (RED reproduced before the fix); dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 839,
+      "date": "2026-12-12",
+      "project": "Wieferich-prime counting CLI wieferich.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (Wieferich primes below 100000 listed independently via modular pow: 1093, 3511; counts 0 at 1000, 2 at 10000, 2 at 100000)",
+      "result": "fail",
+      "perf_ms": 85,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "9fd422f",
+      "features": "Byte-advance slice audit follow-up to cycle 838 (production hardening, behavior-identical): sweeping every find-loop advance in src/ found the two decisive-marker scanners still advancing one byte past rejected matches - safe only because their tokens are a fixed ASCII list, fragile by construction. Both now advance one full char like the cycle-838 sites (tools.rs occurrence loops already did). Audit verdicts recorded: tools.rs loops char-safe, test oracles char-indexed, decisive sites hardened here. Pinned with multibyte-prefix rejected-match cases (char-accurate positions after skips). Suites green: 800 default / 840 http (incl. 1 new lib test in both); zero warnings; release http build ok; mock oracles OK then 0/2; decisive differential net still green. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): hardening lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
