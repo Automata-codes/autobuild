@@ -19979,6 +19979,37 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/819 projects.
+- REPL line-edge semantics gain process-
+  level pin tests (test-only, no production
+  change): the bounded reader discard arms
+  were pinned in-process at cycles
+  691/745/818, but the remaining LineRead
+  arms through the real binary were
+  unpinned - invalid UTF-8 ends the session
+  immediately (the fallthrough arm breaks
+  the loop and later valid lines are never
+  processed), an over-cap line prints the
+  discard notice naming the byte limit and
+  resyncs to the next line which still runs
+  a turn, and CRLF-terminated lines run a
+  normal turn. Pinned by spawning the
+  binary with piped stdin in all three
+  shapes. Result: clean — all pins agreed
+  on first run in both feature sets. Kept
+  as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-818
+  precedent). Suites: 783 default / 820
+  http green (incl. 1 new process test in
+  both), zero warnings; release http build
+  ok; mock oracles OK then 0/2. Dogfood
+  cycle 819 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/820 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

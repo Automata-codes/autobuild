@@ -655,6 +655,48 @@ fn interactive_oversized_line_process_surface() {
 }
 
 #[test]
+fn interactive_line_edges_process_surface() {
+    // REPL line-edge semantics at the process level
+    // (cycle 819): invalid UTF-8 on stdin ends the
+    // session immediately (the LineRead fallthrough
+    // arm breaks the loop - later valid lines are never
+    // processed), an over-cap line prints the discard
+    // notice naming the byte limit and resyncs to the
+    // next line, and CRLF-terminated lines run a normal
+    // turn. In-process pins live at cycles 691/745; the
+    // stdin-lock wiring through the binary was unpinned
+    // for these arms (oversized discard itself at 818).
+    let dir = temp_workspace("lineedges");
+    // Invalid UTF-8 first line: session ends, no turn.
+    let mut input = vec![0xff, 0xfe, b'\n'];
+    input.extend_from_slice(b"hello there\n/exit\n");
+    let (code, stdout, stderr) =
+        run_bin_stdin(&["--provider", "mock"], &dir, &input);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("AUTOBUILD"), "{stdout}");
+    assert!(!stdout.contains("Draft plan"), "{stdout}");
+    assert!(!stdout.contains("perf "), "{stdout}");
+    // Over-cap line: discard notice with the byte limit,
+    // then the next line still runs a turn.
+    let mut input = vec![b'x'; 16 * 1024 * 1024 + 10];
+    input.extend_from_slice(b"\nhello there\n/exit\n");
+    let (code, stdout, stderr) =
+        run_bin_stdin(&["--provider", "mock"], &dir, &input);
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(
+        stdout.contains("Input line too long (16777216 byte limit) — discarded."),
+        "{stdout}"
+    );
+    assert!(stdout.contains("Draft plan"), "{stdout}");
+    // CRLF lines: normal turn, clean exit.
+    let (code, stdout, stderr) =
+        run_bin_stdin(&["--provider", "mock"], &dir, b"hello there\r\n/exit\r\n");
+    assert_eq!(code, 0, "stderr: {stderr}");
+    assert!(stdout.contains("Draft plan"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn interactive_process_surface_mock_turn() {
     // Interactive session at the process level (cycle
     // 783): piped stdin drives one mock turn and /exit;
