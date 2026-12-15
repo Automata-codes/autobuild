@@ -22359,6 +22359,81 @@ mod tests {
     }
 
     #[test]
+    fn decisive_middle_and_survivor_pins() {
+        // Direct pins (cycle 896): the compaction middle-segment
+        // picker had one composed reference; the reads-survivor
+        // replacer had none direct. Middle semantics: budget
+        // <40 refuses; only lines fully inside [budget/2,
+        // count-(budget/2)] are eligible; strong tiers claim
+        // the cap before weaker ones; an oversized first
+        // decisive line windows around its marker at cap.
+        let seg = |s: &str, budget: usize| {
+            decisive_middle_segment(s, budget, s.chars().count())
+        };
+        assert_eq!(decisive_middle_segment("anything", 39, 8), None);
+
+        let s = format!("{}\nerror: boom\n{}", "x".repeat(60), "y".repeat(60));
+        assert_eq!(seg(&s, 100), Some(("error: boom".to_string(), 11)));
+
+        let s = format!("{}\nTODO fixx\n{}", "x".repeat(60), "y".repeat(60));
+        assert_eq!(seg(&s, 100), Some(("TODO fixx".to_string(), 9)));
+
+        let s = format!("{}\n{}", "x".repeat(60), "y".repeat(60));
+        assert_eq!(seg(&s, 100), None);
+
+        // Tier priority under a tight cap: strong later line
+        // beats weak earlier line (budget 40 => cap 10).
+        let s = format!(
+            "{}\nTODO fixx\nerror xxx\n{}",
+            "h".repeat(25),
+            "t".repeat(30)
+        );
+        assert_eq!(seg(&s, 40), Some(("error xxx".to_string(), 9)));
+
+        // Oversized decisive line: windowed at cap around marker.
+        let big_line = format!("{} error {}", "a".repeat(40), "b".repeat(40));
+        let s = format!("{}\n{}\n{}", "x".repeat(60), big_line, "y".repeat(60));
+        let (window, counted) = seg(&s, 100).unwrap();
+        assert_eq!(counted, 25);
+        assert_eq!(window.chars().count(), 25);
+        assert!(window.contains("error"), "{window}");
+        assert!(window.starts_with('a') && window.ends_with('b'), "{window}");
+
+        // Survivor replacement: drops only prior survivor system
+        // messages, appends the new block last, never stacks.
+        let mut msgs = vec![
+            Message::system("ordinary instructions"),
+            Message::user("hi"),
+            Message::system(format!("{RECENT_READS_SURVIVOR_PREFIX} old")),
+            Message::user(format!("{RECENT_READS_SURVIVOR_PREFIX} not a survivor")),
+            Message::system(format!("{RECENT_READS_SURVIVOR_PREFIX} older")),
+        ];
+        replace_recent_reads_survivor(
+            &mut msgs,
+            format!("{RECENT_READS_SURVIVOR_PREFIX} NEW"),
+        );
+        assert_eq!(msgs.len(), 4);
+        assert_eq!(msgs[0].content, "ordinary instructions");
+        assert_eq!(msgs[1].content, "hi");
+        assert!(msgs[2].content.starts_with(RECENT_READS_SURVIVOR_PREFIX));
+        assert_eq!(msgs[3].role, "system");
+        assert_eq!(
+            msgs[3].content,
+            format!("{RECENT_READS_SURVIVOR_PREFIX} NEW")
+        );
+        replace_recent_reads_survivor(
+            &mut msgs,
+            format!("{RECENT_READS_SURVIVOR_PREFIX} NEWER"),
+        );
+        assert_eq!(msgs.len(), 4);
+        assert_eq!(
+            msgs[3].content,
+            format!("{RECENT_READS_SURVIVOR_PREFIX} NEWER")
+        );
+        assert!(has_recent_reads_survivor(&msgs));
+    }
+
+    #[test]
     fn required_string_arg_pins() {
         // Direct pins (cycle 895): the required-string wrapper
         // (typed_string_arg + missing_arg) had composed

@@ -22099,6 +22099,37 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/896 projects.
+- Compaction middle-segment picker and
+  reads-survivor replacer gain direct pin
+  tests (test-only, no production change):
+  the picker had one composed reference;
+  the replacer none direct. Pinned:
+  budget under 40 refuses, only
+  fully-inside lines are eligible, strong
+  tiers claim the cap before weak ones,
+  an oversized decisive line windows at
+  cap around its marker (two oracle
+  corrections during development:
+  alphabetic-run markers have no token
+  boundary, and production survivor
+  blocks always carry the prefix), and
+  survivor replacement drops only prior
+  prefixed system blocks, appends last,
+  and never stacks. Result: clean after
+  oracle corrections. Kept as regression
+  protection (cycles 600/604/605/610/611/
+  623/626/627/633/634/636/638-761/762/
+  765-768/770-772/775-895 precedent).
+  Suites: 851 default / 894 http green
+  (incl. 1 new lib test in both), zero
+  warnings; release http build ok; mock
+  oracles OK then 0/2. Dogfood cycle 896
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/897 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
