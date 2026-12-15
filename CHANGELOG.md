@@ -22968,6 +22968,37 @@
   be re-run once a valid key is restored
   to /tmp/opencode/or_key.
   Scorecard: 591/927 projects.
+- Reasoning re-trap after /clear gains a
+  process-level pin test (test-only, no
+  production change; http feature only):
+  cycles 925/926 pinned the sticky suffix
+  appearing and clearing against a stub
+  endpoint; a fresh silent-stop after the
+  clear must re-request reasoning (proving
+  the reset) and then drop it again
+  (proving the re-trap), which was unit-
+  pinned only. New subprocess test
+  alternates silent-stop and recovered
+  stub responses across two turns
+  separated by /clear and asserts the
+  suffix renders again. Behavior verified
+  manually with a Python stub first
+  (request pattern reasoning on/off/on/off).
+  Result: clean — pin agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-926
+  precedent). Suites: 877 default / 923
+  http green (incl. 1 new http-gated
+  cli_subcommands test), zero warnings;
+  release http build ok; mock oracles OK
+  then 0/2. Dogfood cycle 927 recorded as
+  FAIL on infrastructure again (expired
+  key, 401 before any tool call): net
+  lands on suite evidence; dogfood must
+  be re-run once a valid key is restored
+  to /tmp/opencode/or_key.
+  Scorecard: 591/928 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
