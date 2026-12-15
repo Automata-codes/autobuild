@@ -23891,6 +23891,36 @@
   must be re-run once a valid key is
   restored to /tmp/opencode/or_key.
   Scorecard: 591/956 projects.
+- Verify-oracles end-to-end subprocess pin
+  added (test-only, no production change):
+  cycle 955 pinned the assembled mock run;
+  the --verify-oracles variant - oracle
+  solutions run in scratch copies and must
+  pass their checkers before agent runs
+  are graded, with oracle OK lines and the
+  pass@1 summary - through the real
+  interpreter in a copied layout was
+  unpinned. New subprocess test adds the
+  flag to the cycle-955 layout setup and
+  asserts both oracle OK lines, the
+  pass@1 0/2 summary, and both starter
+  tasks recorded pass=False. Behavior
+  probed manually first in a temp copy
+  (about 1s, both oracles OK, 0/2).
+  Result: clean — pin agreed on first run.
+  Kept as regression protection (cycles
+  600/604/605/610/611/623/626/627/633/634/
+  636/638-761/762/765-768/770-772/775-955
+  precedent). Suites: bench 389 tests
+  green across six modules (incl. 1 new
+  verify-oracles subprocess test); mock
+  oracles OK then 0/2. Dogfood cycle 956
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/957 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

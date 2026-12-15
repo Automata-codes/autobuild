@@ -469,6 +469,50 @@ class MockRunSubprocessPinTests(unittest.TestCase):
         self.assertEqual(
             results, {"fix-average": False, "add-slugify": False})
 
+    def test_verify_oracles_end_to_end(self):
+        # --verify-oracles variant (cycle 956): oracle
+        # solutions run in scratch copies and must pass
+        # their checkers before the (mock) agent runs are
+        # graded; both starter oracles pass in ~1s total.
+        import shutil
+        import subprocess
+        import tempfile
+
+        binary = (
+            Path(__file__).resolve().parent.parent
+            / "target" / "release" / "autobuild"
+        )
+        if not binary.exists():
+            self.skipTest("release binary not built")
+        tmp = Path(tempfile.mkdtemp(prefix="runbench-oracle-"))
+        self.addCleanup(shutil.rmtree, tmp, ignore_errors=True)
+        bench = tmp / "benchmarks"
+        (bench / "tasks").mkdir(parents=True)
+        src_root = Path(__file__).resolve().parent
+        shutil.copyfile(src_root / "run_bench.py", bench / "run_bench.py")
+        for task in ("fix-average", "add-slugify"):
+            shutil.copytree(src_root / "tasks" / task, bench / "tasks" / task)
+        out = tmp / "out.json"
+        proc = subprocess.run(
+            [
+                sys.executable, str(bench / "run_bench.py"),
+                "--provider", "mock",
+                "--binary", str(binary),
+                "--tasks", "fix-average", "add-slugify",
+                "--verify-oracles",
+                "--out", str(out),
+            ],
+            capture_output=True, text=True, timeout=180, cwd=str(tmp),
+        )
+        self.assertEqual(proc.returncode, 0, proc.stderr[-2000:])
+        self.assertIn("oracle fix-average OK", proc.stdout)
+        self.assertIn("oracle add-slugify OK", proc.stdout)
+        self.assertIn("pass@1 0/2", proc.stdout)
+        data = json.loads(out.read_text(encoding="utf-8"))
+        results = {r["task"]: r["pass"] for r in data["results"]}
+        self.assertEqual(
+            results, {"fix-average": False, "add-slugify": False})
+
 
 class PerfCopyAgreementPinTests(unittest.TestCase):
     """parse_perf / perf_metrics two-copy agreement pins
