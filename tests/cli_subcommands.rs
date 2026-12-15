@@ -458,6 +458,27 @@ fn env_bool_process_surface() {
 }
 
 #[test]
+fn tui_eof_process_surface() {
+    // TUI EOF at the process level (cycle 907): closed stdin
+    // (immediately, or after blank lines) ends the framed
+    // session cleanly with exit 0 - banner/frame on stdout,
+    // no turn runs, empty stderr. Non-TUI EOF is pinned at
+    // cycle 817; the framed path shares the loop but renders
+    // through the TUI surface. Verified manually first.
+    let dir = temp_workspace("tuieof");
+    for input in [&b""[..], &b"\n\n"[..]] {
+        let (code, stdout, stderr) =
+            run_bin_stdin(&["--provider", "mock", "--tui"], &dir, input);
+        assert_eq!(code, 0, "{input:?} stderr: {stderr}");
+        assert!(stdout.contains("AUTOBUILD"), "{input:?} stdout: {stdout}");
+        assert!(!stdout.contains("Draft plan"), "{input:?} stdout: {stdout}");
+        assert!(!stdout.contains("perf "), "{input:?} stdout: {stdout}");
+        assert!(stderr.is_empty(), "{input:?} stderr: {stderr}");
+    }
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
 fn env_provider_process_surface() {
     // Env-layer configuration at the process level (cycle
     // 784): AUTOBUILD_PROVIDER=mock selects the mock

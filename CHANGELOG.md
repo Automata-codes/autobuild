@@ -22413,6 +22413,33 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/907 projects.
+- TUI EOF gains a process-level pin test
+  (test-only, no production change):
+  non-TUI EOF is pinned (cycle 817) and
+  one framed mock turn is pinned (cycle
+  784), but closed stdin on the framed
+  session was unpinned. New subprocess
+  test runs --tui --provider mock with
+  immediate EOF and with blank-lines-then-
+  EOF: exit 0, banner/frame on stdout, no
+  turn runs (no Draft plan, no perf line),
+  empty stderr. Verified manually against
+  the release binary first. Result: clean
+  — pin agreed on first run. Kept as
+  regression protection (cycles 600/604/
+  605/610/611/623/626/627/633/634/636/
+  638-761/762/765-768/770-772/775-906
+  precedent). Suites: 860 default / 903
+  http green (incl. 1 new cli_subcommands
+  test in both), zero warnings; release
+  http build ok; mock oracles OK then 0/2.
+  Dogfood cycle 907 recorded as FAIL on
+  infrastructure again (expired key, 401
+  before any tool call): net lands on
+  suite evidence; dogfood must be re-run
+  once a valid key is restored to
+  /tmp/opencode/or_key.
+  Scorecard: 591/908 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed
