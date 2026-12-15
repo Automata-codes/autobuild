@@ -1381,6 +1381,78 @@ pub fn read_line_tail_capped(
     }
 
     #[test]
+    fn walk_files_depth_pins() {
+        // Direct pins (cycle 857): the shared walker behind
+        // list/retrieval had only composed coverage. Pins:
+        // prune-name accounting, no descent into symlinked
+        // dirs, depth cap semantics (Some(1) = root level
+        // only), exact-cap honesty (pruned-only remainder is
+        // not truncation), and missing-workspace accounting.
+        let dir = std::env::temp_dir().join(format!("ab-walkdepth-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        let ws = dir.clone();
+        std::fs::create_dir_all(ws.join("sub/deep")).unwrap();
+        std::fs::create_dir_all(ws.join("target")).unwrap();
+        std::fs::create_dir_all(ws.join(".git")).unwrap();
+        std::fs::write(ws.join("a.txt"), "a").unwrap();
+        std::fs::write(ws.join("sub/b.txt"), "b").unwrap();
+        std::fs::write(ws.join("sub/deep/c.txt"), "c").unwrap();
+        std::fs::write(ws.join("target/t.txt"), "t").unwrap();
+        std::fs::write(ws.join(".git/g"), "g").unwrap();
+        #[cfg(unix)]
+        std::os::unix::fs::symlink(ws.join("sub"), ws.join("linkdir")).unwrap();
+
+        let (out, truncated, unreadable, pruned) = walk_files_depth(&ws, 1000, None);
+        let rel: Vec<String> = out
+            .iter()
+            .map(|p| p.strip_prefix(&ws).unwrap().to_string_lossy().to_string())
+            .collect();
+        assert!(rel.contains(&"a.txt".to_string()), "{rel:?}");
+        assert!(rel.contains(&"sub/b.txt".to_string()), "{rel:?}");
+        assert!(rel.contains(&"sub/deep/c.txt".to_string()), "{rel:?}");
+        assert!(!rel.iter().any(|r| r.starts_with("target")), "{rel:?}");
+        assert!(!rel.iter().any(|r| r.starts_with(".git")), "{rel:?}");
+        assert_eq!(pruned, 2);
+        assert_eq!(unreadable, 0);
+        assert!(!truncated);
+        #[cfg(unix)]
+        {
+            assert!(rel.contains(&"linkdir".to_string()), "{rel:?}");
+            assert!(!rel.iter().any(|r| r.starts_with("linkdir/")), "{rel:?}");
+        }
+
+        // Depth caps.
+        let (out1, _, _, _) = walk_files_depth(&ws, 1000, Some(1));
+        assert!(out1.iter().any(|p| p.ends_with("a.txt")));
+        assert!(!out1.iter().any(|p| p.ends_with("b.txt")), "{out1:?}");
+        let (out2, _, _, _) = walk_files_depth(&ws, 1000, Some(2));
+        assert!(out2.iter().any(|p| p.ends_with("b.txt")));
+        assert!(!out2.iter().any(|p| p.ends_with("c.txt")), "{out2:?}");
+
+        // Exact-cap honesty: exactly max entries is not truncated.
+        let flat = dir.join("flat");
+        std::fs::create_dir_all(&flat).unwrap();
+        std::fs::write(flat.join("x.txt"), "x").unwrap();
+        std::fs::write(flat.join("y.txt"), "y").unwrap();
+        std::fs::create_dir_all(flat.join("target")).unwrap();
+        let (out, truncated, _, pruned) = walk_files_depth(&flat, 2, None);
+        assert_eq!(out.len(), 2);
+        assert!(!truncated, "pruned-only remainder must not read as truncated");
+        assert_eq!(pruned, 1);
+        let (out, truncated, _, _) = walk_files_depth(&flat, 1, None);
+        assert_eq!(out.len(), 1);
+        assert!(truncated);
+
+        // Missing workspace: one unreadable dir, nothing else.
+        let (out, truncated, unreadable, pruned) =
+            walk_files_depth(&dir.join("no-such-ws"), 10, None);
+        assert!(out.is_empty() && !truncated);
+        assert_eq!(unreadable, 1);
+        assert_eq!(pruned, 0);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn open_regular_file_pins() {
         // Direct pins (cycle 856): the pre-open regular-file
         // gate behind every text read had only composed
