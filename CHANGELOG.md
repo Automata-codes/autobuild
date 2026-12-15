@@ -24395,6 +24395,36 @@
   once a valid key is restored to
   /tmp/opencode/or_key.
   Scorecard: 591/972 projects.
+- compare record-shape refusals gain
+  process-level pin tests (test-only, no
+  production change): load() shape-checks
+  latest.json records before writing any
+  outputs - missing keys, a string pass
+  (truthiness would miscount it as a pass),
+  negative seconds, and a non-object
+  document each refuse by name at exit 1
+  with prior outputs untouched. Cycles
+  951-971 pinned malformed/BOM/empty
+  subprocess shapes across loaders; the
+  record-shape refusals assembled through
+  the real interpreter were unpinned. New
+  subprocess test pins all four shapes in
+  a copied layout, probed manually first
+  (each exit 1 named refusal, no comparison
+  files). Result: clean — pins agreed on
+  first run. Kept as regression protection
+  (cycles 600/604/605/610/611/623/626/627/
+  633/634/636/638-761/762/765-768/770-772/
+  775-971 precedent). Suites: bench 409
+  tests green across six modules (incl. 1
+  new record-shape subprocess test); mock
+  oracles OK then 0/2. Dogfood cycle 972
+  recorded as FAIL on infrastructure again
+  (expired key, 401 before any tool call):
+  net lands on suite evidence; dogfood
+  must be re-run once a valid key is
+  restored to /tmp/opencode/or_key.
+  Scorecard: 591/973 projects.
 - Bounded seeded history: `seed_history` now compacts each
   seeded user/assistant turn head+tail to 2,000 chars — turn
   count was capped at 6 but a single huge pasted prompt resumed

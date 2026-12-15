@@ -1131,6 +1131,36 @@ class CompareSubprocessPinTests(unittest.TestCase):
         self.assertEqual(proc.stdout, "")
         self.assertFalse((self.results / "comparison.md").exists())
 
+    def test_record_shape_refusals_subprocess(self):
+        # Record-shape refusals (cycle 972): load()
+        # shape-checks latest.json records before writing
+        # any outputs - missing keys, a string pass
+        # (truthiness would miscount it), negative seconds,
+        # and a non-object document each refuse by name at
+        # exit 1 with prior outputs untouched. Verified
+        # manually first in a temp layout.
+        cases = [
+            ({"provider": "mock", "model": "m1", "results": [
+                {"task": "fix-average", "seconds": 1.5}]},
+             "result record missing 'pass'"),
+            ({"provider": "mock", "model": "m1", "results": [
+                {"task": "fix-average", "pass": "false", "seconds": 1.5}]},
+             "result pass must be a bool"),
+            ({"provider": "mock", "model": "m1", "results": [
+                {"task": "fix-average", "pass": True, "seconds": -1}]},
+             "result seconds must be a finite number >= 0"),
+            ([1, 2], "expected a JSON object"),
+        ]
+        for data, want in cases:
+            (self.results / "latest.json").write_text(
+                json.dumps(data), encoding="utf-8")
+            proc = self.run_script()
+            self.assertEqual(proc.returncode, 1, (data, proc.stdout, proc.stderr))
+            self.assertIn(want, proc.stderr)
+            self.assertEqual(proc.stdout, "")
+            self.assertFalse((self.results / "comparison.md").exists())
+            self.assertFalse((self.results / "comparison.json").exists())
+
     def test_bom_latest_refuses_subprocess(self):
         # BOM latest.json (cycle 970): compare.load decodes
         # strict utf-8 (unlike merge_official/run_official

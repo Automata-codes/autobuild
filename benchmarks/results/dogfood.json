@@ -14208,6 +14208,21 @@
       "cost_usd": 0,
       "commit": "a8aa2e4",
       "features": "Remaining strict-utf8 loaders gain process-level pin tests (test-only, no production change): run_bench regrade_results decodes strict utf-8 so a BOM results file refuses as invalid at exit 1 before any checker runs, and record_dogfood load() decodes strict utf-8 so a BOM store refuses as invalid JSON and non-UTF8 bytes refuse as invalid UTF-8, both exit 1 with no writes. Cycle 970 pinned compare (strict) vs merge (utf-8-sig); cycles 969-970 pinned run_official. New subprocess tests pin both remaining loaders, probed manually first (regrade BOM: exit 1 Unexpected UTF-8 BOM; recorder BOM: exit 1 invalid JSON, bad bytes: exit 1 invalid UTF-8). Bench suites green: 408 tests across six modules (incl. 2 new BOM/UTF8 subprocess tests); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 972,
+      "date": "2026-12-15",
+      "project": "Centered-square sum CLI centsqsum.py (attempted)",
+      "checker": "not run: dogfood agent received provider 401 API key expired with 0 tool calls (key still unrestored); workspace verified empty, hidden checker had nothing to check. Anchors brute-force verified before the attempt (centered square numbers begin 1, 5, 13, 25, 41, 61; partial sums from n=1: 1 at 1, 85 at 5, 670 at 10, 5340 at 20, 666700 at 100)",
+      "result": "fail",
+      "perf_ms": 109,
+      "tools": 0,
+      "tool_errors": 0,
+      "prompt_tokens": 0,
+      "completion_tokens": 0,
+      "cost_usd": 0,
+      "commit": "d66d8a6",
+      "features": "compare record-shape refusals gain process-level pin tests (test-only, no production change): load() shape-checks latest.json records before writing any outputs - missing keys, a string pass (truthiness would miscount it as a pass), negative seconds, and a non-object document each refuse by name at exit 1 with prior outputs untouched. Cycles 951-971 pinned malformed/BOM/empty subprocess shapes across loaders; the record-shape refusals assembled through the real interpreter were unpinned. New subprocess test pins all four shapes in a copied layout, probed manually first (each exit 1 named refusal, no comparison files). Bench suites green: 409 tests across six modules (incl. 1 new record-shape subprocess test); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
     }
   ]
 }
