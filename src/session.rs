@@ -100,8 +100,12 @@ fn render_turn_body_to<W: std::io::Write + ?Sized>(
     writer: &mut W,
     result: &crate::agent::TurnResult,
     streamed_answer: bool,
+    quiet: bool,
 ) -> std::io::Result<()> {
-    for (i, step) in result.plan.iter().enumerate() {
+    // /quiet focus (Claude Code `/focus` analog): hide plan,
+    // diff-preview and tool-output chatter; the final answer
+    // and perf line below always render in full.
+    for (i, step) in result.plan.iter().enumerate().filter(|_| !quiet) {
         writeln!(
             writer,
             "  {} {}",
@@ -109,7 +113,7 @@ fn render_turn_body_to<W: std::io::Write + ?Sized>(
             clip_display_line(&strip_terminal_controls(step), 200)
         )?;
     }
-    if let Some(preview) = &result.preview {
+    if let Some(preview) = result.preview.as_ref().filter(|_| !quiet) {
         writeln!(writer, "  {}", theme::paint(theme::ACCENT, "diff preview:"))?;
         for line in bounded_display_lines(preview, 40) {
             let cleaned = strip_terminal_controls(&line);
@@ -124,7 +128,7 @@ fn render_turn_body_to<W: std::io::Write + ?Sized>(
             writeln!(writer, "    {}", theme::paint(hex, line))?;
         }
     }
-    if let Some(out) = &result.tool_output {
+    if let Some(out) = result.tool_output.as_ref().filter(|_| !quiet) {
         for line in bounded_display_lines(out, 40) {
             writeln!(writer, "    {}", strip_terminal_controls(&line))?;
         }
@@ -189,7 +193,7 @@ pub fn render_turn_to<W: std::io::Write + ?Sized>(
     result: &crate::agent::TurnResult,
 ) -> std::io::Result<()> {
     render_prompt_line_to(writer, prompt)?;
-    render_turn_body_to(writer, result, false)
+    render_turn_body_to(writer, result, false, false)
 }
 
 pub fn render_turn(prompt: &str, result: &crate::agent::TurnResult) {
@@ -480,6 +484,22 @@ fn terminal_width() -> usize {
         }
     }
     72
+}
+
+/// UTC clock time (`HH:MM:SS`) from a Unix timestamp, for the
+/// `/full` header. Date is left to the transcript ordering;
+/// time-of-day is what a user scans for in scrollback.
+fn utc_hms(unix_secs: u64) -> String {
+    let s = unix_secs % 86_400;
+    format!("{:02}:{:02}:{:02}", s / 3600, (s % 3600) / 60, s % 60)
+}
+
+fn now_utc_hms() -> String {
+    let secs = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    utc_hms(secs)
 }
 
 /// Standard base64 encoding (for the OSC 52 clipboard write in
@@ -1099,7 +1119,7 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                         let _ = out.flush();
                         if writeln!(
                             out,
-                            "  copy: last response ({} chars) sent to clipboard via OSC 52",
+                            "  copy: last response ({} chars) sent to clipboard via OSC 52 (if unchanged, /open writes a file)",
                             clean.chars().count()
                         )
                         .is_err()
@@ -1339,10 +1359,12 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                 // Remember the full response for /full, /copy, /open.
                 last_summary = Some(result.summary.clone());
                 last_turn_label = format!(
-                    "{} · {} · turn {}",
+                    "{} · {} · turn {} · {} UTC · {}ms",
                     agent.provider_name(),
                     cfg.model,
-                    agent.session_turns()
+                    agent.session_turns(),
+                    now_utc_hms(),
+                    result.elapsed_ms
                 );
                 // T9: bell after a long turn so the user knows it
                 // finished while they were away.
@@ -1362,7 +1384,7 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                         }
                     }
                 }
-                if render_turn_body_to(out, &result, streamed_any).is_err() {
+                if render_turn_body_to(out, &result, streamed_any, quiet_mode).is_err() {
                     return;
                 }
                 if live_approval {
@@ -4762,6 +4784,9 @@ mod tests {
         assert_eq!(base64_encode(b"fo"), "Zm8=");
         assert_eq!(base64_encode(b"foo"), "Zm9v");
         assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
+        assert_eq!(utc_hms(0), "00:00:00");
+        assert_eq!(utc_hms(86_399), "23:59:59");
+        assert_eq!(utc_hms(90_061), "01:01:01");
         let _ = std::fs::remove_dir_all(&dir);
     }
 
@@ -5689,14 +5714,21 @@ mod tests {
             cost_usd: 0.0,
         };
         let mut streamed: Vec<u8> = Vec::new();
-        render_turn_body_to(&mut streamed, &result, true).unwrap();
+        render_turn_body_to(&mut streamed, &result, true, false).unwrap();
         let streamed = String::from_utf8(streamed).unwrap();
         assert!(!streamed.contains("ANSWER_BODY"), "duplicate answer: {streamed}");
         assert!(streamed.contains("Verified: `cargo test` passed."), "{streamed}");
         assert!(streamed.contains("step one"), "{streamed}");
         assert!(streamed.contains("perf 5ms"), "{streamed}");
         let mut full: Vec<u8> = Vec::new();
-        render_turn_body_to(&mut full, &result, false).unwrap();
+        render_turn_body_to(&mut full, &result, false, false).unwrap();
+        // /quiet: plan/preview/tool chatter hidden, answer kept.
+        let mut quiet: Vec<u8> = Vec::new();
+        render_turn_body_to(&mut quiet, &result, false, true).unwrap();
+        let quiet = String::from_utf8(quiet).unwrap();
+        assert!(!quiet.contains("step one"), "quiet leaked plan: {quiet}");
+        assert!(quiet.contains("ANSWER_BODY"), "quiet hid answer: {quiet}");
+        assert!(quiet.contains("perf 5ms"), "quiet hid perf: {quiet}");
         let full = String::from_utf8(full).unwrap();
         assert!(full.contains("ANSWER_BODY"), "{full}");
         assert!(full.contains("Verified: `cargo test` passed."), "{full}");

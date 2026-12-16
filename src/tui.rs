@@ -92,103 +92,130 @@ fn display_width(s: &str) -> usize {
     s.chars().map(char_width).sum()
 }
 
-/// Word-wrap one logical line to `inner` display cells. Leading
-/// indentation is preserved on continuation lines; a single word
-/// wider than the line is hard-broken by cells (never dropped).
-/// Control chars are dropped (CWE-150, as in `fit`); tab renders
-/// as one space. Every non-whitespace char of the input appears
-/// in exactly one output segment, in order.
+/// Wrap one logical line to `inner` display cells, preserving
+/// formatting: a line that already fits is returned verbatim
+/// (code alignment, table columns and double-spacing survive);
+/// an overflowing line breaks at the last space that fits
+/// (hard-breaking a single over-wide word by cells), preserving
+/// internal spacing within each segment. Continuation lines get
+/// a hanging indent matched to a list marker (`- `, `1. `, `> `)
+/// when present, else the line's own indentation. Control chars
+/// are dropped (CWE-150, as in `fit`); tabs expand to the next
+/// multiple-of-4 column. Every non-whitespace char of the input
+/// appears in exactly one output segment, in order.
 fn wrap_segments(line: &str, inner: usize) -> Vec<String> {
     if inner == 0 {
         return vec![String::new()];
     }
-    let clean: String = line
-        .chars()
-        .map(|c| if c == '\t' { ' ' } else { c })
-        .filter(|c| !c.is_control())
-        .collect();
-    let indent_len = clean.len() - clean.trim_start_matches(' ').len();
-    let indent_w = indent_len.min(inner.saturating_sub(1));
-    let indent = " ".repeat(indent_w);
-    let avail = inner.saturating_sub(indent_w).max(1);
-    let mut segments: Vec<String> = Vec::new();
-    let mut cur = indent.clone();
-    let mut cur_w = indent_w;
-    let mut cur_has_word = false;
-    let push_cur = |cur: &mut String, cur_w: &mut usize, segments: &mut Vec<String>| {
-        segments.push(cur.trim_end().to_string());
-        *cur = indent.clone();
-        *cur_w = indent_w;
-    };
-    for word in clean.split_whitespace() {
-        let word_w = display_width(word);
-        if cur_has_word && cur_w + 1 + word_w > inner {
-            push_cur(&mut cur, &mut cur_w, &mut segments);
-        }
-        if word_w <= inner.saturating_sub(cur_w + if cur_has_word { 1 } else { 0 }) {
-            if cur_has_word {
-                cur.push(' ');
-                cur_w += 1;
+    // Clean: drop controls, expand tabs to 4-col tab stops.
+    let mut clean = String::with_capacity(line.len());
+    let mut col = 0usize;
+    for c in line.chars() {
+        if c == '\t' {
+            let n = 4 - (col % 4);
+            for _ in 0..n {
+                clean.push(' ');
             }
-            cur.push_str(word);
-            cur_w += word_w;
-            cur_has_word = true;
-            continue;
-        }
-        // Word longer than a fresh line's available width:
-        // hard-break it into cell-sized chunks.
-        let mut rest = word;
-        loop {
-            let room = inner.saturating_sub(cur_w + if cur_has_word { 1 } else { 0 });
-            if room == 0 {
-                push_cur(&mut cur, &mut cur_w, &mut segments);
-                continue;
-            }
-            if display_width(rest) <= room {
-                if cur_has_word {
-                    cur.push(' ');
-                    cur_w += 1;
-                }
-                cur.push_str(rest);
-                cur_w += display_width(rest);
-                cur_has_word = true;
-                break;
-            }
-            let take_room = if cur_has_word { room } else { avail.max(room) };
-            let mut take = String::new();
-            let mut take_w = 0usize;
-            let mut consumed = 0usize;
-            for c in rest.chars() {
-                let cw = char_width(c);
-                if take_w + cw > take_room && !take.is_empty() {
-                    break;
-                }
-                take.push(c);
-                take_w += cw;
-                consumed += c.len_utf8();
-            }
-            if consumed == 0 {
-                // Single char wider than the room (degenerate
-                // widths): emit it anyway rather than dropping.
-                let c = rest.chars().next().unwrap();
-                take.push(c);
-                consumed = c.len_utf8();
-            }
-            if cur_has_word {
-                cur.push(' ');
-            }
-            cur.push_str(&take);
-            segments.push(cur.trim_end().to_string());
-            cur = indent.clone();
-            cur_w = indent_w;
-            cur_has_word = false;
-            rest = &rest[consumed..];
-            if rest.is_empty() {
-                break;
-            }
+            col += n;
+        } else if !c.is_control() {
+            clean.push(c);
+            col += char_width(c);
         }
     }
+    if display_width(&clean) <= inner {
+        return vec![clean.trim_end().to_string()];
+    }
+    let indent_w = (clean.len() - clean.trim_start_matches(' ').len()).min(inner.saturating_sub(1));
+    // Hanging indent: list/quote markers align continuations
+    // under the text, not under the marker.
+    let rest = &clean[indent_w.min(clean.len())..];
+    let marker_w = {
+        let b = rest.as_bytes();
+        if b.len() >= 2
+            && (b[0] == b'-' || b[0] == b'*' || b[0] == b'+' || b[0] == b'>')
+            && b[1] == b' '
+        {
+            if b.len() >= 3 && b[2] == b' ' {
+                3
+            } else {
+                2
+            }
+        } else {
+            let digits = b.iter().take_while(|c| c.is_ascii_digit()).count();
+            if digits > 0
+                && digits < 6
+                && b.get(digits)
+                    .map(|c| *c == b'.' || *c == b')')
+                    .unwrap_or(false)
+                && b.get(digits + 1) == Some(&b' ')
+            {
+                digits + 2
+            } else {
+                0
+            }
+        }
+    };
+    let hang_w = (indent_w + marker_w).min(inner.saturating_sub(1));
+    let hang = " ".repeat(hang_w);
+    let mut segments: Vec<String> = Vec::new();
+    let mut cur = String::new();
+    let mut cur_w = 0usize;
+    // Byte index in `cur` just past the last space we could
+    // break at (and cur's width there), for overflow handling.
+    let mut last_break: Option<(usize, usize)> = None;
+    for c in clean.chars() {
+        let cw = char_width(c);
+        if cur_w + cw > inner && cur_w > 0 {
+            match last_break {
+                Some((at, _))
+                    if at > hang_w
+                        && hang_w + display_width(cur[at..].trim_start_matches(' ')) <= inner =>
+                {
+                    let tail: String = cur[at..].trim_start_matches(' ').to_string();
+                    segments.push(cur[..at].trim_end().to_string());
+                    cur = format!("{hang}{tail}");
+                    cur_w = display_width(&cur);
+                    last_break = None;
+                }
+                _ => {
+                    segments.push(cur.trim_end().to_string());
+                    cur = hang.clone();
+                    cur_w = hang_w;
+                    last_break = None;
+                }
+            }
+        }
+        // The break above can leave a full line (hang+tail at
+        // exactly `inner`); the pending char must not push it
+        // over — flush and start a fresh continuation instead.
+        if cur_w + cw > inner && cur_w > 0 {
+            segments.push(cur.trim_end().to_string());
+            cur = hang.clone();
+            cur_w = hang_w;
+            last_break = None;
+            // Degenerate indent (e.g. 15 spaces at inner=16) plus
+            // a wide char still overflows: shrink this segment's
+            // indent so the char fits rather than clipping it.
+            if cur_w + cw > inner {
+                cur_w = inner.saturating_sub(cw);
+                cur = " ".repeat(cur_w);
+            }
+        }
+        if c == ' ' {
+            last_break = Some((cur.len() + 1, cur_w + 1));
+        }
+        cur.push(c);
+        cur_w += cw;
+    }
     segments.push(cur.trim_end().to_string());
+    debug_assert!(
+        segments.iter().all(|s| display_width(s) <= inner),
+        "wrap segment over inner={inner}: {:?} from {line:?}",
+        segments
+            .iter()
+            .filter(|s| display_width(s) > inner)
+            .collect::<Vec<_>>()
+    );
     segments
 }
 
@@ -760,6 +787,38 @@ mod tests {
         let w = wrap_plain(&"y".repeat(50), 20);
         assert_eq!(w.matches('y').count(), 50, "{w}");
         assert_eq!(wrap_plain("", 72), "");
+    }
+
+    #[test]
+    fn wrap_preserves_formatting_when_line_fits() {
+        // Code alignment / table columns / double spaces must
+        // survive verbatim when the line fits (T10): the old
+        // word-reflow collapsed every run of spaces to one.
+        let code = "    x =  1  +  22";
+        assert_eq!(wrap_plain(code, 72), code);
+        let table = "| name |  value |";
+        assert_eq!(wrap_plain(table, 72), table);
+        // Tabs expand to 4-col stops, not one space.
+        assert_eq!(wrap_plain("a\tb", 72), "a   b");
+        assert_eq!(wrap_plain("ab\tc", 72), "ab  c");
+    }
+
+    #[test]
+    fn wrap_overflowing_list_uses_hanging_indent() {
+        let w = wrap_plain("- alpha beta gamma delta epsilon", 20);
+        let lines: Vec<&str> = w.lines().collect();
+        assert!(lines.len() >= 2, "{w}");
+        assert!(lines[0].starts_with("- alpha"), "{w}");
+        assert!(
+            lines[1].starts_with("  "),
+            "continuation not indented: {w:?}"
+        );
+        for word in ["alpha", "beta", "gamma", "delta", "epsilon"] {
+            assert!(w.contains(word), "{w}");
+        }
+        // Overflowing code keeps internal double-spacing per segment.
+        let w = wrap_plain("    x =  1  +  22  +  333  +  4444", 20);
+        assert!(w.contains("x =  1"), "spacing collapsed:\n{w}");
     }
 
     #[test]

@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased — display polish (T10)
+
+- **Formatting-preserving wrap**: lines that fit render verbatim
+  (code alignment, table columns, double-spacing survive);
+  overflowing lines break at the last fitting space with a
+  hanging indent for list/quote markers; tabs expand to 4-col
+  stops. The previous word-reflow collapsed internal spacing.
+- **`/quiet` now also hides plan steps, diff preview and tool
+  output** in the rendered turn (previously only live streaming
+  deltas); final answer + perf always shown.
+- **`/full` header carries provenance**: provider · model ·
+  turn N · UTC time · elapsed ms.
+- **`/copy`** hints at the `/open` file fallback when a
+  terminal blocks OSC 52.
+
 ## Unreleased — full-message display (T1–T9)
 
 - **T1/T2 wrap, never truncate**: the TUI frame word-wraps body
