@@ -1,5 +1,35 @@
 # Changelog
 
+## Unreleased — full-message display (T1–T9)
+
+- **T1/T2 wrap, never truncate**: the TUI frame word-wraps body
+  lines to the frame width instead of clipping them with
+  `…(+N)`; message text is fully displayed (a 1,000-line safety
+  cap with a quantified marker remains only for pathological
+  output). Only title/status chrome still clips. Frame width now
+  comes from the real terminal (winsize ioctl, then `COLUMNS`,
+  else 72; clamped 40–300) instead of a hardcoded 72.
+- **T3 `/full`**: labeled scrollback reprint of the last full
+  response (`autobuild: provider · model · turn N` header, body
+  wrapped at terminal width) — browser scroll/find friendly.
+- **T5 `/open`**: writes the last response to
+  `.autobuild/last-response.md` and opens `$VISUAL`/`$EDITOR`
+  in interactive terminals.
+- **T6 `/copy`**: OSC 52 clipboard write of the last raw
+  response (works via ttyd/xterm.js and SSH terminals that
+  allow it).
+- **T7 `/find <text>`**: searches the persisted session
+  transcript, prints role-labeled matches.
+- **T8 `/quiet`**: focus toggle — hides live tool chatter while
+  streaming; final answers always render in full.
+- **T9 bell + OSC 133**: terminal bell on approval prompts and
+  after ≥5s turns; OSC 133 prompt/end markers in interactive
+  terminals (jump-to-prompt support), never in pipes.
+- Web TUI: ttyd `fontSize=15`, `scrollback=100000`.
+- Deferred honestly: alternate-screen fullscreen TUI with mouse
+  (would break native scrollback/search — Claude Code's `[`
+  scrollback dump would be required from day one), diff panel.
+
 ## Unreleased — deep research (`/deep`)
 
 - **D1 `web_search` tool** (17th tool, loop-only like `web_fetch`):

@@ -361,9 +361,10 @@ fn parse_approval_answer(line: &str) -> crate::agent::ApprovalAnswer {
 /// (already lowercased) first token, for "Did you mean …?"
 /// recovery on typos. Bounded: tokens over 32 chars never
 /// suggest (a pasted blob starting with '/' must stay cheap).
-const SLASH_COMMANDS: [&str; 15] = [
+const SLASH_COMMANDS: [&str; 20] = [
     "/help", "/model", "/tools", "/doctor", "/traces", "/undo", "/usage", "/theme", "/clear",
-    "/sessions", "/session", "/deep", "/exit", "/quit", "/q",
+    "/sessions", "/session", "/deep", "/full", "/copy", "/find", "/quiet", "/open",
+    "/exit", "/quit", "/q",
 ];
 
 fn edit_distance(a: &str, b: &str) -> usize {
@@ -455,6 +456,46 @@ fn tools_syntax_line() -> String {
         .map(|d| syntax(&d.name))
         .collect::<Vec<_>>()
         .join(" · ")
+}
+
+/// Real terminal width for the TUI frame (T2): winsize ioctl on
+/// stdout/stdin (unix), then `COLUMNS`, else the historical 72.
+/// Clamped so a bogus size cannot mean unbounded allocation or
+/// an unreadable slit. In pipes (tests/scripts) this is 72.
+fn terminal_width() -> usize {
+    #[cfg(unix)]
+    unsafe {
+        for fd in [1i32, 0i32] {
+            let mut ws: libc::winsize = std::mem::zeroed();
+            if libc::ioctl(fd, libc::TIOCGWINSZ, &mut ws) == 0 && ws.ws_col > 0 {
+                return (ws.ws_col as usize).clamp(40, 300);
+            }
+        }
+    }
+    if let Ok(c) = std::env::var("COLUMNS") {
+        if let Ok(n) = c.trim().parse::<usize>() {
+            if n > 0 {
+                return n.clamp(40, 300);
+            }
+        }
+    }
+    72
+}
+
+/// Standard base64 encoding (for the OSC 52 clipboard write in
+/// `/copy`); no dependency, input is the sanitized response text.
+fn base64_encode(data: &[u8]) -> String {
+    const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity((data.len() + 2) / 3 * 4);
+    for chunk in data.chunks(3) {
+        let b = [chunk[0], *chunk.get(1).unwrap_or(&0), *chunk.get(2).unwrap_or(&0)];
+        let n = ((b[0] as u32) << 16) | ((b[1] as u32) << 8) | b[2] as u32;
+        out.push(ALPHABET[(n >> 18) as usize & 63] as char);
+        out.push(ALPHABET[(n >> 12) as usize & 63] as char);
+        out.push(if chunk.len() > 1 { ALPHABET[(n >> 6) as usize & 63] as char } else { '=' });
+        out.push(if chunk.len() > 2 { ALPHABET[n as usize & 63] as char } else { '=' });
+    }
+    out
 }
 
 #[cfg(test)]
@@ -567,6 +608,11 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
     }
     let mut agent = Agent::new(cfg);
     let mut persist_warned = false;
+    // Display state (T3/T6/T8): last completed turn's full summary
+    // for /full + /copy + /open, and the /quiet focus toggle.
+    let mut last_summary: Option<String> = None;
+    let mut last_turn_label = String::new();
+    let mut quiet_mode = false;
     // Resume: turns persisted by earlier processes re-enter history
     // (bounded to the last 6) instead of starting with amnesia.
     let resumed = seed_from_store(&mut agent, &store);
@@ -585,7 +631,7 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
     }
 
     if tui_mode {
-        let width = 72;
+        let width = terminal_width();
         if writeln!(
             out,
             "{}",
@@ -999,6 +1045,193 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                     }
                 }
             }
+            "/full" => {
+                // T3: labeled scrollback reprint of the last full
+                // response (Claude Code's `[` dump analog): the
+                // header label makes browser find jump turn to
+                // turn; wrapping at the real terminal width keeps
+                // it readable without a box.
+                match &last_summary {
+                    None => {
+                        if writeln!(out, "  full: no completed turn yet").is_err() {
+                            return;
+                        }
+                    }
+                    Some(text) => {
+                        let header = format!(
+                            "autobuild:{}",
+                            if last_turn_label.is_empty() {
+                                String::new()
+                            } else {
+                                format!(" {last_turn_label}")
+                            }
+                        );
+                        if writeln!(out, "  {header}").is_err() {
+                            return;
+                        }
+                        let wrapped = tui::wrap_plain(
+                            &strip_terminal_controls(text),
+                            terminal_width(),
+                        );
+                        for line in wrapped.lines() {
+                            if writeln!(out, "  {line}").is_err() {
+                                return;
+                            }
+                        }
+                    }
+                }
+            }
+            "/copy" => {
+                // T6: OSC 52 clipboard write of the last full
+                // (raw, unwrapped) response. Works through
+                // ttyd/xterm.js and SSH in terminals that allow
+                // it; elsewhere it's a harmless no-op sequence.
+                match &last_summary {
+                    None => {
+                        if writeln!(out, "  copy: no completed turn yet").is_err() {
+                            return;
+                        }
+                    }
+                    Some(text) => {
+                        let clean = strip_terminal_controls(text);
+                        let seq = format!("\x1b]52;c;{}\x07", base64_encode(clean.as_bytes()));
+                        let _ = write!(out, "{seq}");
+                        let _ = out.flush();
+                        if writeln!(
+                            out,
+                            "  copy: last response ({} chars) sent to clipboard via OSC 52",
+                            clean.chars().count()
+                        )
+                        .is_err()
+                        {
+                            return;
+                        }
+                    }
+                }
+            }
+            "/quiet" => {
+                quiet_mode = !quiet_mode;
+                let msg = if quiet_mode {
+                    "quiet: on — live tool chatter hidden, final answers still shown in full"
+                } else {
+                    "quiet: off — live tool chatter shown"
+                };
+                if writeln!(out, "  {msg}").is_err() {
+                    return;
+                }
+            }
+            "/open" => {
+                // T5: editor handoff (Claude Code's `v` analog):
+                // persist the last response where an editor (or
+                // the user) can reach it; spawn $VISUAL/$EDITOR
+                // only in a genuinely interactive terminal.
+                match &last_summary {
+                    None => {
+                        if writeln!(out, "  open: no completed turn yet").is_err() {
+                            return;
+                        }
+                    }
+                    Some(text) => {
+                        let clean = strip_terminal_controls(text);
+                        let dir = cfg.workspace.join(".autobuild");
+                        let path = dir.join("last-response.md");
+                        let written = std::fs::create_dir_all(&dir)
+                            .and_then(|()| std::fs::write(&path, &clean));
+                        match written {
+                            Err(e) => {
+                                if writeln!(out, "  open: cannot write {}: {e}", path.display())
+                                    .is_err()
+                                {
+                                    return;
+                                }
+                            }
+                            Ok(()) => {
+                                if writeln!(
+                                    out,
+                                    "  open: wrote {} chars to {}",
+                                    clean.chars().count(),
+                                    strip_terminal_controls(&path.display().to_string())
+                                )
+                                .is_err()
+                                {
+                                    return;
+                                }
+                                if live_approval {
+                                    if let Ok(editor) =
+                                        std::env::var("VISUAL").or_else(|_| std::env::var("EDITOR"))
+                                    {
+                                        let mut parts = editor.split_whitespace();
+                                        if let Some(prog) = parts.next() {
+                                            let mut cmd = std::process::Command::new(prog);
+                                            for a in parts {
+                                                cmd.arg(a);
+                                            }
+                                            cmd.arg(&path);
+                                            match cmd.status() {
+                                                Ok(st) => {
+                                                    let _ = writeln!(
+                                                        out,
+                                                        "  open: editor exited {st}"
+                                                    );
+                                                }
+                                                Err(e) => {
+                                                    let _ = writeln!(
+                                                        out,
+                                                        "  open: editor failed: {e}"
+                                                    );
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            "/find" => {
+                if writeln!(out, "  find: usage: /find <text>").is_err() {
+                    return;
+                }
+            }
+            _ if command_key.starts_with("/find ") => {
+                // T7: search the persisted transcript. Role labels
+                // (`user:`/`assistant:`) prefix matches so browser
+                // find and this agree on turn boundaries.
+                let needle_raw = input[5..].trim();
+                let needle = needle_raw.to_ascii_lowercase();
+                if needle.is_empty() {
+                    if writeln!(out, "  find: usage: /find <text>").is_err() {
+                        return;
+                    }
+                    continue;
+                }
+                let mut matches = 0usize;
+                for (role, content) in store.load_recent(100) {
+                    for line in content.lines() {
+                        if line.to_ascii_lowercase().contains(&needle) {
+                            matches += 1;
+                            if matches <= 50 {
+                                let shown = clip_display_line(
+                                    &strip_terminal_controls(line),
+                                    200,
+                                );
+                                if writeln!(out, "  {role}: {shown}").is_err() {
+                                    return;
+                                }
+                            }
+                        }
+                    }
+                }
+                let msg = if matches == 0 {
+                    format!("  find: no matches for {needle_raw:?} in this session")
+                } else {
+                    format!("  find: {matches} match(es) for {needle_raw:?}")
+                };
+                if writeln!(out, "{}", strip_terminal_controls(&msg)).is_err() {
+                    return;
+                }
+            }
             _ if input.starts_with('/') => {
                 // A known command with trailing words: name the
                 // stray arguments instead of suggesting the very
@@ -1025,6 +1258,15 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                     sigint::reset();
                 }
                 let tok = sigint_token.clone();
+                let turn_started = std::time::Instant::now();
+                // OSC 133 prompt markers (T9): terminals with
+                // jump-to-prompt support (iTerm2, VS Code, Kitty,
+                // Ghostty) can hop turn to turn. Interactive
+                // terminals only — never into pipes/test buffers.
+                if live_approval {
+                    let _ = write!(out, "\x1b]133;A\x07");
+                    let _ = out.flush();
+                }
                 // Prompt line renders up front so streamed answer
                 // deltas appear beneath it as they arrive.
                 if render_prompt_line_to(out, &clean).is_err() {
@@ -1038,6 +1280,9 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                         |brief: &str| -> crate::agent::ApprovalAnswer {
                             {
                                 let mut o = out_cell.borrow_mut();
+                                // T9: ring the terminal bell so a
+                                // waiting approval is noticed.
+                                let _ = write!(o, "\x07");
                                 let _ = writeln!(o, "  Approval needed: {brief}");
                                 let _ = write!(
                                     o,
@@ -1069,7 +1314,9 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                     // across chunks, so model text cannot inject
                     // terminal sequences (CWE-150).
                     let mut sink = |delta: &str| {
-                        if tui_mode || delta.is_empty() {
+                        // T8 /quiet focus: suppress live chatter;
+                        // the final full answer still renders.
+                        if tui_mode || quiet_mode || delta.is_empty() {
                             return;
                         }
                         let clean_delta = strip_terminal_controls(delta);
@@ -1089,6 +1336,20 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                 if streamed_any && !at_line_start && writeln!(out).is_err() {
                     return;
                 }
+                // Remember the full response for /full, /copy, /open.
+                last_summary = Some(result.summary.clone());
+                last_turn_label = format!(
+                    "{} · {} · turn {}",
+                    agent.provider_name(),
+                    cfg.model,
+                    agent.session_turns()
+                );
+                // T9: bell after a long turn so the user knows it
+                // finished while they were away.
+                if live_approval && turn_started.elapsed().as_secs() >= 5 {
+                    let _ = write!(out, "\x07");
+                    let _ = out.flush();
+                }
                 let persist_err = store
                     .append("user", &clean)
                     .and_then(|()| store.append("assistant", &result.summary))
@@ -1103,6 +1364,10 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                 }
                 if render_turn_body_to(out, &result, streamed_any).is_err() {
                     return;
+                }
+                if live_approval {
+                    let _ = write!(out, "\x1b]133;D;0\x07");
+                    let _ = out.flush();
                 }
                 if let Some(kb_rel) = &deep_kb {
                     // FACT-lite citation check (D2): every URL in
@@ -1157,7 +1422,7 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                                 usage,
                                 agent.provider_reasoning_dropped(),
                             ),
-                            72,
+                            terminal_width(),
                         )
                     )
                     .is_err()
@@ -4459,6 +4724,48 @@ mod tests {
     }
 
     #[test]
+    fn display_commands_full_copy_find_quiet_open() {
+        // T1-T9 display surface: /full reprints the last response
+        // labeled, /copy emits an OSC 52 clipboard sequence,
+        // /find searches the transcript, /quiet toggles focus,
+        // /open persists the response (no editor: not a live tty).
+        let dir =
+            std::env::temp_dir().join(format!("ab-dispcmd-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "needleline\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        let mut input = std::io::Cursor::new(
+            b"/full\nread a.txt\n/full\n/copy\n/find read a.txt\n/quiet\n/quiet\n/open\n/exit\n"
+                .to_vec(),
+        );
+        let mut out: Vec<u8> = Vec::new();
+        run_session_io(&mut input, &mut out, &cfg, false);
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("full: no completed turn yet"), "{text}");
+        assert!(text.contains("autobuild:"), "/full label missing:\n{text}");
+        assert!(text.contains("needleline"), "/full body missing:\n{text}");
+        assert!(text.contains("\x1b]52;c;"), "OSC52 missing:\n{text:?}");
+        assert!(text.contains("sent to clipboard via OSC 52"), "{text}");
+        assert!(text.contains("find: 2 match(es)"), "{text}");
+        assert!(text.contains("user: read a.txt"), "find labels:\n{text}");
+        assert!(text.contains("quiet: on"), "{text}");
+        assert!(text.contains("quiet: off"), "{text}");
+        assert!(text.contains("open: wrote"), "{text}");
+        let saved = std::fs::read_to_string(dir.join(".autobuild/last-response.md"))
+            .expect("last-response.md written");
+        assert!(saved.contains("Read a.txt"), "saved response: {saved}");
+        // base64 pin (RFC 4648 vectors).
+        assert_eq!(base64_encode(b""), "");
+        assert_eq!(base64_encode(b"f"), "Zg==");
+        assert_eq!(base64_encode(b"fo"), "Zm8=");
+        assert_eq!(base64_encode(b"foo"), "Zm9v");
+        assert_eq!(base64_encode(b"foobar"), "Zm9vYmFy");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
     fn slash_doctor_shows_session_usage() {
         // Doctor is the status surface operators check first: once
         // the session has spent tokens, its line carries the same
@@ -5446,6 +5753,11 @@ pub fn help_text() -> &'static str {
      /theme   show Automata brand palette\n  \
      /clear   remove this conversation from memory and disk\n  \
      /deep <question> [--effort quick|standard|deep] [--out <dir>]  deep research: plan, search, fetch, cited report under research/<slug>/\n  \
+     /full    reprint the last full response (labeled, for scroll/search)\n  \
+     /copy    copy the last full response to the clipboard (OSC 52)\n  \
+     /find <text>  search this session's transcript\n  \
+     /quiet   toggle focus mode: hide live tool chatter, keep final answers\n  \
+     /open    write the last response to .autobuild/last-response.md (and open $EDITOR when interactive)\n  \
      /exit    quit (aliases /quit, /q)\n\
      Try:  list files  ·  read README.md  ·  grep autobuild\n      \
      write notes.txt: hello --yes  ·  edit notes.txt: hello => hi --yes  ·  append notes.txt: more --yes"
