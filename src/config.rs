@@ -38,6 +38,10 @@ pub struct Config {
     pub fallback_model: String,
     /// Endpoint for `fallback_model`; empty = primary endpoint.
     pub fallback_endpoint: String,
+    /// Model for read-only swarm explore workers (frontier
+    /// model tiering: cheap workers, strong lead). Empty =
+    /// inherit `model`. Operator-supplied only.
+    pub swarm_worker_model: String,
     /// Wall-clock budget per run in seconds; 0 = unlimited.
     pub max_wall_seconds: u64,
     /// Total prompt+completion token budget per run; 0 = unlimited.
@@ -96,6 +100,7 @@ impl Default for Config {
             temperature: 0.2,
             fallback_model: String::new(),
             fallback_endpoint: String::new(),
+            swarm_worker_model: String::new(),
             max_wall_seconds: 0,
             max_total_tokens: 0,
             max_cost_usd: 0.0,
@@ -188,6 +193,7 @@ impl Config {
                     k.as_str(),
                     "endpoint" | "provider" | "verify_command" | "verify" | "verify_commands"
                         | "lessons_file" | "lessons" | "mcp_server" | "mcp_servers"
+                        | "swarm_worker_model"
                 )
             {
                 if !self.ignored_untrusted.iter().any(|x| x == &k) {
@@ -249,6 +255,7 @@ impl Config {
             ("AUTOBUILD_MAX_OUTPUT_TOKENS", "max_output_tokens"),
             ("AUTOBUILD_TEMPERATURE", "temperature"),
             ("AUTOBUILD_FALLBACK_MODEL", "fallback_model"),
+            ("AUTOBUILD_SWARM_WORKER_MODEL", "swarm_worker_model"),
             ("AUTOBUILD_FALLBACK_ENDPOINT", "fallback_endpoint"),
             ("AUTOBUILD_MAX_WALL_SECONDS", "max_wall_seconds"),
             ("AUTOBUILD_MAX_TOTAL_TOKENS", "max_total_tokens"),
@@ -299,12 +306,13 @@ impl Config {
             key,
             "model" | "provider" | "endpoint" | "verify_command" | "verify" | "verify_commands"
                 | "lessons_file" | "lessons" | "fallback_model" | "fallback_endpoint"
+                | "swarm_worker_model"
         ) {
             value.trim()
         } else {
             value
         };
-        if matches!(key, "model" | "provider" | "endpoint" | "fallback_model") && value.is_empty() {
+        if matches!(key, "model" | "provider" | "endpoint" | "fallback_model" | "swarm_worker_model") && value.is_empty() {
             return;
         }
         self.values.insert(key.to_string(), value.to_string());
@@ -358,6 +366,9 @@ impl Config {
             }
             "fallback_endpoint" => {
                 self.fallback_endpoint = value.to_string();
+            }
+            "swarm_worker_model" => {
+                self.swarm_worker_model = value.to_string();
             }
             "max_wall_seconds" | "max_wall" => {
                 if let Ok(v) = value.trim().parse::<u64>() {

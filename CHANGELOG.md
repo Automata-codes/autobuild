@@ -1,5 +1,42 @@
 # Changelog
 
+## Unreleased — swarm frontier (F1–F6)
+
+- **F1 model tiering + path leases**: explore workers use the
+  operator-only `swarm_worker_model` (config/env
+  `AUTOBUILD_SWARM_WORKER_MODEL`, repo config refused like other
+  operator keys) when set; contracts may carry a `paths` lease —
+  file:line refs outside it are flagged `scope:` in BAD-REFS.
+  Doctor shows `swarm_worker=<model|inherit>`.
+- **F2 worktree trials + best-of-N**: `mode="trial"` —
+  implement workers code (writes allowed, shell still denied,
+  tests via detected command) in isolated git worktrees based
+  on HEAD **plus the replayed uncommitted diff, committed as a
+  detached trial base** so trial diffs apply cleanly to the
+  dirty main tree. The host scores each trial (tests pass >
+  no test command > fail, smaller diff breaks ties), applies
+  the winner diff itself, and removes the worktrees.
+- **F3 durable/resumable runs**: `manifest.jsonl` is now an
+  append-only event log (`swarm_started` / `worker_completed`
+  with per-worker tokens + elapsed). `resume_run` re-runs only
+  unfinished workers. `/swarm --resume <run>` and
+  `--mode trial` flags added.
+- **F4 claim queue + follow-up**: workers pull contracts from
+  a shared atomic queue; `followup {worker,message}` re-runs
+  one worker with its previous artifact + notes injected.
+- **F5 context engineering**: `context="fork"` contracts get a
+  bounded sanitized snapshot of the lead's recent history;
+  per-worker `wNN.*.notes.md` structured notes; artifacts are
+  control-stripped and boundary-marked as untrusted reports.
+- **F6 cost recording**: `benchmarks/swarm_eval.py` understands
+  the event manifest, reports token/elapsed totals, and
+  `--record outcomes.jsonl` appends quality-per-1k-tokens rows
+  for topology comparison.
+- Known limits: trial mode needs a git repo; untracked-file
+  replay covers tracked diffs only; no background/TUI-progress
+  mode yet (runs remain synchronous); bandit-style learned
+  role selection is future work — the recorder is the on-ramp.
+
 ## Unreleased — swarm agents (S1–S6)
 
 - **`spawn_swarm` tool + `/swarm` command**: the lead decomposes

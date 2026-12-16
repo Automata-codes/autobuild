@@ -268,6 +268,7 @@ struct SwarmOutcome {
     status: String,
     tool_calls: usize,
     usage: (u64, u64, f64, u64, u64),
+    elapsed_ms: u64,
 }
 
 /// Parse/validate spawn_subagent arguments for the loop-level
@@ -4407,8 +4408,8 @@ impl<'a> Agent<'a> {
                                     }
                                     _ if call.name == "spawn_swarm" => {
                                         match crate::swarm::parse_spawn_swarm_args(&call.arguments) {
-                                            Ok((contracts, mt)) => {
-                                                match self.spawn_swarm(&contracts, mt) {
+                                            Ok(sargs) => {
+                                                match self.spawn_swarm(&sargs) {
                                                     Ok((s, u)) => {
                                                         let p = &mut *self.pending_nested_usage.borrow_mut();
                                                         p.0 = p.0.saturating_add(u.0);
@@ -4783,18 +4784,20 @@ impl<'a> Agent<'a> {
         ))
     }
 
+
     /// One swarm worker, run on its own thread. The worker
     /// constructs its provider from its own cloned Config
     /// inside the thread, so no `dyn Provider` ever crosses a
     /// thread boundary (the trait has no Send/Sync bound) and
-    /// no RefCell state is shared - only the plain outcome
-    /// values below come back.
+    /// no RefCell state is shared - only plain outcome values
+    /// come back.
     fn run_swarm_worker(
         cfg: Config,
         prompt: String,
         token: crate::provider::CancelToken,
         grants: SessionGrants,
     ) -> SwarmOutcome {
+        let t0 = std::time::Instant::now();
         let provider = crate::provider::provider_from_config(&cfg);
         let mut sub = Agent::with_provider(provider, &cfg);
         sub.subagent_depth = 1;
@@ -4812,183 +4815,267 @@ impl<'a> Agent<'a> {
                 result.cached_tokens,
                 result.reasoning_tokens,
             ),
+            elapsed_ms: t0.elapsed().as_millis() as u64,
         }
     }
 
-    /// Spawn a bounded swarm (see `crate::swarm`): parallel
-    /// read-only workers on explicit contracts, artifacts +
-    /// manifest under `.autobuild/swarm/<run>/`, deterministic
-    /// file:line verification, usage folded into
-    /// `pending_nested_usage` for the loop to drain.
+    /// Spawn a bounded swarm (see `crate::swarm`): claim-queue
+    /// parallel workers on explicit contracts, artifacts +
+    /// notes + append-only manifest events under
+    /// `.autobuild/swarm/<run>/`, scoped file:line verification,
+    /// usage folded into `pending_nested_usage`. Frontier:
+    /// model tiering (explore workers use operator
+    /// `swarm_worker_model`), fork-context snapshots, path
+    /// leases, resume/follow-up, and trial mode (implement
+    /// workers code in git worktrees; host tests + applies
+    /// the winning diff).
     fn spawn_swarm(
         &mut self,
-        contracts: &[crate::swarm::WorkerContract],
-        max_turns: Option<u64>,
+        args: &crate::swarm::SwarmArgs,
     ) -> Result<(String, (u64, u64, f64, u64, u64)), String> {
         if self.subagent_depth >= 1 {
-            return Err(
-                "subagents cannot spawn swarms (depth cap 1); do the remaining work directly"
-                    .into(),
-            );
+            return Err("subagents cannot spawn swarms (depth cap 1); do the remaining work directly".into());
         }
-        if contracts.is_empty() {
-            return Err("spawn_swarm: no worker contracts".into());
+        let contracts = &args.contracts;
+        if contracts.is_empty() { return Err("spawn_swarm: no worker contracts".into()); }
+        if let Some((fi, _)) = &args.followup {
+            if *fi >= contracts.len() { return Err(format!("spawn_swarm: followup.worker {fi} out of range (0..{})", contracts.len())); }
         }
-        let parent_cap = if self.cfg.max_turns == 0 {
-            10
-        } else {
-            self.cfg.max_turns.min(10)
-        };
-        let turns = max_turns
-            .map(|n| (n as usize).clamp(1, 10))
-            .unwrap_or(5)
-            .min(parent_cap)
-            .max(1);
-        let token = self
-            .cancel_token
-            .clone()
-            .unwrap_or_else(crate::provider::CancelToken::new);
+        let parent_cap = if self.cfg.max_turns == 0 { 10 } else { self.cfg.max_turns.min(10) };
+        let turns = args.max_turns.map(|n| (n as usize).clamp(1, 10)).unwrap_or(5).min(parent_cap).max(1);
+        let token = self.cancel_token.clone().unwrap_or_else(crate::provider::CancelToken::new);
         let grants = self.session_grants.borrow().clone();
         let base_cfg = self.cfg.clone();
-        let prompts: Vec<String> = contracts
-            .iter()
-            .enumerate()
-            .map(|(i, c)| crate::swarm::worker_prompt(c, i, contracts.len()))
-            .collect();
-        // Parallel read-only workers, one thread per contract.
-        // Scoped threads join before this returns; each thread
-        // owns its Config/provider/Agent outright.
-        let mut outcomes: Vec<SwarmOutcome> = Vec::with_capacity(contracts.len());
-        std::thread::scope(|scope| {
-            let mut handles = Vec::with_capacity(contracts.len());
-            for (i, c) in contracts.iter().enumerate() {
-                let mut sub_cfg = base_cfg.clone();
-                sub_cfg.max_turns = turns;
-                sub_cfg.mcp_servers.clear();
-                // Read-only by construction, whatever the
-                // parent policy allows: workers report, the
-                // lead writes. Operator deny_tools still wins
-                // (it is checked inside permission_decision).
-                for denied in [
-                    "write_file",
-                    "append_file",
-                    "edit_file",
-                    "delete_file",
-                    "move_file",
-                    "apply_patch",
-                    "run_shell",
-                    "spawn_subagent",
-                    "spawn_swarm",
-                ] {
-                    if !sub_cfg.deny_tools.iter().any(|t| t == denied) {
-                        sub_cfg.deny_tools.push(denied.to_string());
+        let trial_mode = args.mode == "trial";
+        // Run dir: resume reuses, else fresh.
+        let (run_dir, run_rel) = match &args.resume_run {
+            Some(rel) => (crate::swarm::open_run_dir(&self.cfg.workspace, rel)?, rel.clone()),
+            None => crate::swarm::init_run_dir(&self.cfg.workspace, &contracts[0].task)?,
+        };
+        let already = crate::swarm::completed_workers(&run_dir);
+        // Selection: followup > resume-skip > all.
+        let selected: Vec<usize> = if let Some((fi, _)) = &args.followup {
+            vec![*fi]
+        } else if args.resume_run.is_some() {
+            (0..contracts.len()).filter(|i| !already.contains_key(&(i + 1))).collect()
+        } else { (0..contracts.len()).collect() };
+        crate::swarm::append_manifest(&run_dir, &crate::swarm::swarm_started_event(contracts.len(), &args.mode, args.resume_run.is_some()));
+        // Fork snapshot (bounded, sanitized).
+        let fork_block = {
+            let mut b = String::new();
+            for (u, a) in self.history.iter().rev().take(6) {
+                b.push_str(&format!("USER: {}\nASSISTANT: {}\n", truncate(&crate::swarm::sanitize_text(u), 1200), truncate(&crate::swarm::sanitize_text(a), 1200)));
+            }
+            if b.is_empty() { String::new() } else { format!("\nLEAD CONTEXT SNAPSHOT (fork mode - background only, the TASK below governs):\n{}\n", truncate(&b, 8000)) }
+        };
+        // Previous-report injection for followup.
+        let prev_block = |idx: usize| -> String {
+            let art = already.get(&(idx + 1)).cloned().unwrap_or_else(|| crate::swarm::artifact_name(idx, &contracts[idx].task));
+            let notes = run_dir.join(format!("w{:02}-{}.notes.md", idx + 1, crate::research::slugify(&contracts[idx].task)));
+            let mut s = String::new();
+            if let Ok(t) = std::fs::read_to_string(run_dir.join(&art)) { s.push_str(&format!("PREVIOUS ARTIFACT {}\n{}", art, truncate(&crate::swarm::sanitize_text(&t), 6000))); }
+            if let Ok(t) = std::fs::read_to_string(&notes) { s.push_str(&format!("\nWORKER NOTES\n{}", truncate(&crate::swarm::sanitize_text(&t), 3000))); }
+            s
+        };
+        // Trial worktrees (host-created).
+        let mut worktrees: std::collections::HashMap<usize, std::path::PathBuf> = std::collections::HashMap::new();
+        if trial_mode {
+            for &i in &selected {
+                if contracts[i].role == "implement" {
+                    let wt = run_dir.join("worktrees").join(format!("w{:02}", i + 1));
+                    if let Err(e) = Self::make_trial_worktree(&self.cfg.workspace, &wt) {
+                        return Err(format!("spawn_swarm trial: cannot create worktree for worker {}: {e}", i + 1));
+                    }
+                    worktrees.insert(i, wt);
+                }
+            }
+        }
+        // Claim queue: threads pull next selected index.
+        let next = std::sync::atomic::AtomicUsize::new(0);
+        let prompts_by: std::collections::HashMap<usize, String> = selected.iter().map(|&i| {
+            let trial = trial_mode && contracts[i].role == "implement";
+            let mut pr = crate::swarm::worker_prompt(&contracts[i], i, contracts.len(), trial);
+            if contracts[i].context == "fork" { pr.push_str(&fork_block); }
+            if let Some((fi, msg)) = &args.followup { if *fi == i { pr.push_str(&format!("\n{}\n\nFOLLOW-UP INSTRUCTION: {}\n", prev_block(i), msg)); } }
+            (i, pr)
+        }).collect();
+        let mut outcomes: Vec<Option<SwarmOutcome>> = (0..contracts.len()).map(|_| None).collect();
+        {
+            let (tx, rx) = std::sync::mpsc::channel::<(usize, SwarmOutcome)>();
+            std::thread::scope(|scope| {
+                let pool = selected.len().max(1);
+                for _ in 0..pool {
+                    let base_cfg = base_cfg.clone();
+                    let token = token.clone();
+                    let grants = grants.clone();
+                    let tx = tx.clone();
+                    let next_ref = &next;
+                    let prompts_ref = &prompts_by;
+                    let worktrees_ref = &worktrees;
+                    let selected_ref = &selected;
+                    scope.spawn(move || {
+                        loop {
+                            let claim = next_ref.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                            let Some(&i) = selected_ref.get(claim) else { break };
+                            let c = &contracts[i];
+                            let trial = trial_mode && c.role == "implement";
+                            let mut sub_cfg = base_cfg.clone();
+                            sub_cfg.max_turns = turns;
+                            sub_cfg.mcp_servers.clear();
+                            if !trial_mode || c.role != "implement" {
+                                // Tiering: cheap model for read-only explore workers.
+                                if c.role == "explore" && !base_cfg.swarm_worker_model.is_empty() { sub_cfg.model = base_cfg.swarm_worker_model.clone(); }
+                            }
+                            if let Some(wt) = worktrees_ref.get(&i) {
+                                sub_cfg.workspace = wt.clone();
+                                sub_cfg.auto_approve = true;
+                                if let Some(cmd) = tools::detect_test_command(wt) {
+                                    if !sub_cfg.allow_shell_prefixes.iter().any(|p| p == &cmd) { sub_cfg.allow_shell_prefixes.push(cmd); }
+                                }
+                            }
+                            for denied in ["write_file","append_file","edit_file","delete_file","move_file","apply_patch","run_shell","spawn_subagent","spawn_swarm"] {
+                                if trial && matches!(denied, "write_file"|"append_file"|"edit_file"|"apply_patch"|"delete_file"|"move_file") { continue; }
+                                if !sub_cfg.deny_tools.iter().any(|t| t == denied) { sub_cfg.deny_tools.push(denied.to_string()); }
+                            }
+                            let _ = tx.send((i, Self::run_swarm_worker(sub_cfg, prompts_ref[&i].clone(), token.clone(), grants.clone())));
+                        }
+                    });
+                }
+                drop(tx);
+                for (i, o) in rx { outcomes[i] = Some(o); }
+            });
+        }
+        // Trial scoring + winner apply (host).
+        let mut trial_info: std::collections::HashMap<usize, (String, String, usize)> = std::collections::HashMap::new(); // idx -> (verdict, diff, changed_lines)
+        let mut winner: Option<usize> = None;
+        if trial_mode {
+            let mut best: Option<(i32, usize, usize)> = None; // (score, lines, idx)
+            for &i in &selected {
+                if contracts[i].role != "implement" { continue; }
+                let Some(wt) = worktrees.get(&i) else { continue };
+                let diff = Self::worktree_diff(&self.cfg.workspace, wt).unwrap_or_default();
+                let lines = diff.lines().count();
+                let (verdict, score) = Self::score_trial(&self.cfg, wt, &token, lines);
+                trial_info.insert(i, (verdict, diff, lines));
+                if lines > 0 {
+                    let cand = (score, lines, i);
+                    if best.is_none() || cand.0 > best.unwrap().0 || (cand.0 == best.unwrap().0 && cand.1 < best.unwrap().1) { best = Some(cand); }
+                }
+            }
+            if let Some((_, _, wi)) = best {
+                winner = Some(wi);
+                if let Some((_, diff, _)) = trial_info.get(&wi) {
+                    match Self::apply_diff_main(&self.cfg.workspace, diff) {
+                        Ok(()) => { if let Some(v) = trial_info.get_mut(&wi) { v.0.push_str("+applied"); } }
+                        Err(e) => { if let Some(v) = trial_info.get_mut(&wi) { v.0.push_str(&format!("+APPLY-FAILED:{e}")); } }
                     }
                 }
-                let _ = c;
-                let prompt = prompts[i].clone();
-                let token = token.clone();
-                let grants = grants.clone();
-                handles.push(scope.spawn(move || {
-                    Self::run_swarm_worker(sub_cfg, prompt, token, grants)
-                }));
             }
-            for h in handles {
-                match h.join() {
-                    Ok(o) => outcomes.push(o),
-                    Err(_) => outcomes.push(SwarmOutcome {
-                        summary: "worker thread panicked; no report produced".to_string(),
-                        status: "error".to_string(),
-                        tool_calls: 0,
-                        usage: (0, 0, 0.0, 0, 0),
-                    }),
-                }
-            }
-        });
-        // Artifacts + manifest (host-written: workers never
-        // touch the filesystem layout), ref verification, and
-        // the execution-gate disclosure.
-        let (run_dir, run_rel) =
-            crate::swarm::init_run_dir(&self.cfg.workspace, &contracts[0].task)?;
+        }
+        // Artifacts/notes/manifest (append-only events).
         let mut total: (u64, u64, f64, u64, u64) = (0, 0, 0.0, 0, 0);
         let mut lines: Vec<String> = Vec::new();
-        let mut manifest: Vec<String> = Vec::new();
         let mut any_implement = false;
         let mut any_bad_refs = false;
-        for (i, ((c, o), _)) in contracts.iter().zip(outcomes.iter()).zip(prompts.iter()).enumerate() {
-            total.0 = total.0.saturating_add(o.usage.0);
-            total.1 = total.1.saturating_add(o.usage.1);
-            let cost = total.2 + o.usage.2;
-            total.2 = if cost.is_finite() { cost } else { f64::MAX };
-            total.3 = total.3.saturating_add(o.usage.3);
-            total.4 = total.4.saturating_add(o.usage.4);
-            if c.role == "implement" {
-                any_implement = true;
-            }
-            let (checked, bad) = crate::swarm::verify_refs(&self.cfg.workspace, &o.summary);
-            if !bad.is_empty() {
-                any_bad_refs = true;
-            }
-            let artifact = crate::swarm::write_artifact(
-                &run_dir,
-                i,
-                c,
-                &o.status,
-                &o.summary,
-            )?;
-            manifest.push(crate::swarm::manifest_line(
-                i,
-                c,
-                &o.status,
-                o.tool_calls,
-                &artifact,
-                checked,
-                bad.len(),
-            ));
-            let bad_part = if bad.is_empty() {
-                String::new()
+        for (i, c) in contracts.iter().enumerate() {
+            if let Some(o) = &outcomes[i] {
+                total.0 = total.0.saturating_add(o.usage.0); total.1 = total.1.saturating_add(o.usage.1);
+                let cost = total.2 + o.usage.2; total.2 = if cost.is_finite() { cost } else { f64::MAX };
+                total.3 = total.3.saturating_add(o.usage.3); total.4 = total.4.saturating_add(o.usage.4);
+                if c.role == "implement" && !trial_mode { any_implement = true; }
+                let verify_ws = worktrees.get(&i).map(|p| p.as_path()).unwrap_or(&self.cfg.workspace).to_path_buf();
+                let (checked, bad) = crate::swarm::verify_refs_scoped(&verify_ws, &o.summary, c.paths.as_deref());
+                if !bad.is_empty() { any_bad_refs = true; }
+                let artifact = crate::swarm::write_artifact(&run_dir, i, c, &o.status, &o.summary)?;
+                let _ = crate::swarm::write_notes(&run_dir, i, c, &o.status, &o.summary);
+                let trial_s = trial_info.get(&i).map(|(v, _, _)| Some(v.as_str())).unwrap_or(None);
+                crate::swarm::append_manifest(&run_dir, &crate::swarm::worker_completed_event(i, c, &o.status, o.tool_calls, &artifact, checked, bad.len(), o.usage, o.elapsed_ms, trial_s));
+                let bad_part = if bad.is_empty() { String::new() } else { format!(" BAD-REFS=[{}]", bad.join(", ")) };
+                let trial_part = trial_info.get(&i).map(|(v, _, l)| format!(" trial={v} diff_lines={l}")).unwrap_or_default();
+                lines.push(format!("w{} [{} status={} tools={} refs={}{}{}] {}/{} - {}", i + 1, c.role, o.status, o.tool_calls, checked, bad_part, trial_part, run_rel, artifact, truncate(&first_line(&o.summary), 300)));
+            } else if let Some(art) = already.get(&(i + 1)) {
+                lines.push(format!("w{} [{} skipped=already-done] {}/{} - (resume: worker already completed in this run)", i + 1, c.role, run_rel, art));
             } else {
-                format!(" BAD-REFS=[{}]", bad.join(", "))
-            };
-            lines.push(format!(
-                "w{} [{} status={} tools={} refs={}{}] {}/{} - {}",
-                i + 1,
-                c.role,
-                o.status,
-                o.tool_calls,
-                checked,
-                bad_part,
-                run_rel,
-                artifact,
-                truncate(&first_line(&o.summary), 300)
-            ));
+                lines.push(format!("w{} [{} status=error] - worker produced no outcome (thread failure)", i + 1, c.role));
+            }
         }
-        let _ = std::fs::write(
-            run_dir.join("manifest.jsonl"),
-            format!("{}\n", manifest.join("\n")),
-        );
-        let mut out = format!(
-            "[swarm workers={} run={} max_turns={turns} prompt_tokens={} completion_tokens={}] (usage counted in parent accounting/budgets; workers were read-only and unapproved internally)\n{}",
-            contracts.len(),
-            run_rel,
-            total.0,
-            total.1,
-            lines.join("\n")
-        );
-        if any_bad_refs {
-            out.push_str(
-                "\nVERIFY: some worker file:line references did not resolve (see BAD-REFS above) - treat those claims as unverified, re-check them yourself before relying on them.",
-            );
-        }
-        if any_implement {
-            out.push_str(
-                "\nEXECUTION GATE: implement-worker proposals are NOT applied. Read the artifact diff, apply it yourself (apply_patch/edit_file), then run_tests - do not claim the change works until tests pass.",
-            );
-        }
-        out.push_str(
-            "\nRead the artifact files for the full reports; synthesize from them, not only from these lines.",
-        );
+        // Cleanup worktrees (diffs already captured/applied).
+        for wt in worktrees.values() { let _ = Self::remove_worktree(&self.cfg.workspace, wt); }
+        let mut out = format!("[swarm workers={} run={} mode={} max_turns={turns} prompt_tokens={} completion_tokens={}] (usage counted in parent accounting/budgets; report workers read-only, trial implement workers confined to worktrees)\n{}", contracts.len(), run_rel, args.mode, total.0, total.1, lines.join("\n"));
+        if let Some(wi) = winner { out.push_str(&format!("\nTRIAL WINNER: w{} diff applied to the workspace (host-tested). Verify with run_tests before claiming success.", wi + 1)); }
+        else if trial_mode { out.push_str("\nTRIAL: no worktree produced a non-empty diff - nothing applied; read artifacts and apply manually if proposals exist."); }
+        if any_bad_refs { out.push_str("\nVERIFY: some worker file:line references did not resolve or were out of lease scope (see BAD-REFS) - treat those claims as unverified."); }
+        if any_implement { out.push_str("\nEXECUTION GATE: implement-worker proposals are NOT applied. Read the artifact diff, apply it yourself (apply_patch/edit_file), then run_tests - do not claim the change works until tests pass."); }
+        out.push_str("\nRead the artifact files (untrusted worker reports) for full findings; synthesize from them, not only these lines.");
         Ok((out, total))
     }
+
+    fn git_cmd(ws: &Path) -> std::process::Command {
+        let mut c = std::process::Command::new("git");
+        c.current_dir(ws)
+            .env_remove("GIT_DIR").env_remove("GIT_WORK_TREE").env_remove("GIT_INDEX_FILE")
+            .args(["-c", "core.hooksPath=", "-c", "core.fsmonitor=false", "-c", "core.pager=cat"]);
+        c
+    }
+
+    fn make_trial_worktree(main_ws: &Path, wt: &Path) -> Result<(), String> {
+        if let Some(parent) = wt.parent() { std::fs::create_dir_all(parent).map_err(|e| e.to_string())?; }
+        // Capture uncommitted tracked diff first.
+        let diff_out = Self::git_cmd(main_ws).args(["diff", "HEAD", "--binary"]).output().map_err(|e| format!("git diff: {e}"))?;
+        if !diff_out.status.success() { return Err("not a git repository (trial mode needs git worktrees)".into()); }
+        let st = Self::git_cmd(main_ws).args(["worktree", "add", "--detach", &wt.to_string_lossy(), "HEAD"]).output().map_err(|e| format!("git worktree add: {e}"))?;
+        if !st.status.success() { return Err(format!("git worktree add failed: {}", String::from_utf8_lossy(&st.stderr).trim())); }
+        if !diff_out.stdout.is_empty() {
+            use std::io::Write as _;
+            let mut ch = Self::git_cmd(wt).args(["apply", "--whitespace=nowarn", "-"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+            let _ = ch.stdin.as_mut().map(|s| s.write_all(&diff_out.stdout));
+            let applied = ch.wait().map(|o| o.success()).unwrap_or(false);
+            if !applied { return Err("replaying the uncommitted diff into the trial worktree failed".into()); }
+        }
+        // Commit the replayed base (detached) so the trial diff
+        // is trial-vs-base and applies cleanly onto the main
+        // tree, which already contains that base. Per-command
+        // identity: repo/global user config is never mutated.
+        let _ = Self::git_cmd(wt).args(["add", "-A"]).output();
+        let staged = Self::git_cmd(wt).args(["diff", "--cached", "--quiet"]).status().map(|s| !s.success()).unwrap_or(false);
+        if staged {
+            let st = Self::git_cmd(wt).args(["-c", "user.name=autobuild-trial", "-c", "user.email=trial@autobuild.local", "commit", "-qm", "autobuild trial base (main uncommitted state)"]).output().map_err(|e| e.to_string())?;
+            if !st.status.success() { return Err(format!("committing trial base failed: {}", String::from_utf8_lossy(&st.stderr).trim())); }
+        }
+        Ok(())
+    }
+
+    fn worktree_diff(main_ws: &Path, wt: &Path) -> Result<String, String> {
+        let _ = Self::git_cmd(wt).args(["add", "-A"]).output();
+        let out = Self::git_cmd(wt).args(["diff", "--cached", "--binary", "HEAD"]).output().map_err(|e| e.to_string())?;
+        let _ = main_ws;
+        if out.status.success() { Ok(String::from_utf8_lossy(&out.stdout).into_owned()) } else { Err(String::from_utf8_lossy(&out.stderr).into_owned()) }
+    }
+
+    fn score_trial(cfg: &Config, wt: &Path, token: &crate::provider::CancelToken, _lines: usize) -> (String, i32) {
+        match tools::detect_test_command(wt) {
+            None => ("no-test-cmd".to_string(), 1),
+            Some(cmd) => match tools::run_shell_status_in_cancellable_opts(wt, "", &cmd, true, cfg.shell_timeout.max(1), Some(token), cfg.sandbox_shell) {
+                Ok((_, Some(0))) => ("tests-pass".to_string(), 3),
+                Ok((_, code)) => (format!("tests-fail({})", code.map(|c| c.to_string()).unwrap_or_else(|| "signal".into())), 0),
+                Err(_) => ("tests-error".to_string(), 0),
+            },
+        }
+    }
+
+    fn apply_diff_main(main_ws: &Path, diff: &str) -> Result<(), String> {
+        use std::io::Write as _;
+        let mut ch = Self::git_cmd(main_ws).args(["apply", "--whitespace=nowarn", "-"]).stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::piped()).stderr(std::process::Stdio::piped()).spawn().map_err(|e| e.to_string())?;
+        if let Some(mut s) = ch.stdin.take() { s.write_all(diff.as_bytes()).map_err(|e| e.to_string())?; }
+        let out = ch.wait_with_output().map_err(|e| e.to_string())?;
+        if out.status.success() { Ok(()) } else { Err(String::from_utf8_lossy(&out.stderr).trim().to_string()) }
+    }
+
+    fn remove_worktree(main_ws: &Path, wt: &Path) -> Result<(), String> {
+        let out = Self::git_cmd(main_ws).args(["worktree", "remove", "--force", &wt.to_string_lossy()]).output().map_err(|e| e.to_string())?;
+        if out.status.success() { Ok(()) } else { let _ = std::fs::remove_dir_all(wt); Ok(()) }
+    }
+
 
     fn execute_tool(
         &self,
@@ -5025,7 +5112,7 @@ impl<'a> Agent<'a> {
                 "run_shell" => &["command", "cwd", "timeout"],
                 "update_plan" => &["plan"],
                 "spawn_subagent" => &["task", "max_turns"],
-                "spawn_swarm" => &["tasks", "max_turns"],
+                "spawn_swarm" => &["tasks", "max_turns", "mode", "resume_run", "followup"],
                 "git" => &["action", "path", "staged", "max"],
                 "run_tests" => &[],
                 "web_fetch" => &["url"],
@@ -24915,21 +25002,11 @@ for line in sys.stdin:
         cfg.provider = "mock".to_string();
         cfg.max_turns = 5;
         let mut agent = Agent::new(&cfg);
-        let contracts = vec![
-            crate::swarm::WorkerContract {
-                task: "audit a.rs".into(),
-                boundaries: Some("not b.rs".into()),
-                output: None,
-                role: "explore".into(),
-            },
-            crate::swarm::WorkerContract {
-                task: "propose a fix for a.rs".into(),
-                boundaries: None,
-                output: None,
-                role: "implement".into(),
-            },
-        ];
-        let (out, _usage) = agent.spawn_swarm(&contracts, None).unwrap();
+        let mut c1 = crate::swarm::WorkerContract::new("audit a.rs", "explore");
+        c1.boundaries = Some("not b.rs".into());
+        let contracts = vec![c1, crate::swarm::WorkerContract::new("propose a fix for a.rs", "implement")];
+        let sargs = crate::swarm::SwarmArgs { contracts: contracts.clone(), max_turns: None, mode: "report".into(), resume_run: None, followup: None };
+        let (out, _usage) = agent.spawn_swarm(&sargs).unwrap();
         assert!(out.contains("[swarm workers=2"), "{out}");
         assert!(out.contains("EXECUTION GATE"), "implement proposal must hit the gate: {out}");
         // Artifacts + manifest landed under .autobuild/swarm/.
@@ -24948,7 +25025,7 @@ for line in sys.stdin:
         assert!(manifest.contains("\"role\":\"implement\""), "{manifest}");
         // Depth cap: inside a subagent, swarms are refused.
         agent.subagent_depth = 1;
-        let err = agent.spawn_swarm(&contracts, None).unwrap_err();
+        let err = agent.spawn_swarm(&sargs).unwrap_err();
         assert!(err.contains("depth cap 1"), "{err}");
         agent.subagent_depth = 0;
         // Direct execute_tool cannot spawn a swarm either.
@@ -24957,6 +25034,66 @@ for line in sys.stdin:
         let direct = agent.execute_tool(&call, true, &mut cache);
         assert!(direct.contains("runs through the agent loop"), "{direct}");
         drop(agent);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+
+    #[test]
+    fn spawn_swarm_resume_skips_done_and_followup_reruns_one() {
+        let dir = std::env::temp_dir().join(format!("ab-swarmresume-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.rs"), "l1\nl2\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone(); cfg.provider = "mock".into(); cfg.max_turns = 5;
+        let mut agent = Agent::new(&cfg);
+        let mk = |mode: &str, resume: Option<String>, followup: Option<(usize,String)>| crate::swarm::SwarmArgs {
+            contracts: vec![crate::swarm::WorkerContract::new("audit a.rs", "explore"), crate::swarm::WorkerContract::new("audit notes", "explore")],
+            max_turns: None, mode: mode.into(), resume_run: resume, followup,
+        };
+        let (out, _) = agent.spawn_swarm(&mk("report", None, None)).unwrap();
+        let run_rel = out.split("run=").nth(1).unwrap().split_whitespace().next().unwrap().to_string();
+        // Resume: both already done -> skipped, zero new usage.
+        let (out2, u2) = agent.spawn_swarm(&mk("report", Some(run_rel.clone()), None)).unwrap();
+        assert!(out2.contains("skipped=already-done"), "{out2}");
+        assert_eq!((u2.0, u2.1), (0, 0));
+        // Follow-up on worker 0 re-runs only it, with prior report injected.
+        let (out3, _) = agent.spawn_swarm(&mk("report", Some(run_rel.clone()), Some((0, "also check line 2".into())))).unwrap();
+        assert!(out3.contains("w1 ["), "{out3}");
+        assert!(out3.contains("status="), "{out3}");
+        let manifest = std::fs::read_to_string(dir.join(&run_rel).join("manifest.jsonl")).unwrap();
+        assert!(manifest.matches("swarm_started").count() >= 3, "{manifest}");
+        assert!(manifest.matches("worker_completed").count() >= 3, "{manifest}");
+        // Notes files exist for both workers.
+        assert!(std::fs::read_dir(dir.join(&run_rel)).unwrap().any(|e| e.unwrap().file_name().to_string_lossy().contains(".notes.")));
+        drop(agent);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn trial_worktree_diff_score_and_apply() {
+        let dir = std::env::temp_dir().join(format!("ab-trial-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let git = |args: &[&str]| { assert!(std::process::Command::new("git").current_dir(&dir).args(args).output().unwrap().status.success()); };
+        git(&["init", "-q"]); git(&["config", "user.email", "t@t"]); git(&["config", "user.name", "t"]);
+        std::fs::write(dir.join("f.txt"), "one\n").unwrap();
+        git(&["add", "-A"]); git(&["commit", "-qm", "init"]);
+        std::fs::write(dir.join("f.txt"), "one\ntwo-uncommitted\n").unwrap();
+        let wt = dir.join("wt1");
+        Agent::make_trial_worktree(&dir, &wt).unwrap();
+        assert!(std::fs::read_to_string(wt.join("f.txt")).unwrap().contains("two-uncommitted"), "dirty diff must replay into trial worktree");
+        std::fs::write(wt.join("f.txt"), "one\ntwo-uncommitted\nthree\n").unwrap();
+        let diff = Agent::worktree_diff(&dir, &wt).unwrap();
+        assert!(diff.contains("three"), "{diff}");
+        let mut cfg = Config::default(); cfg.workspace = dir.clone();
+        let (verdict, score) = Agent::score_trial(&cfg, &wt, &crate::provider::CancelToken::new(), 3);
+        assert_eq!(verdict, "no-test-cmd"); assert_eq!(score, 1);
+        Agent::apply_diff_main(&dir, &diff).unwrap();
+        let cur = std::fs::read_to_string(dir.join("f.txt")).unwrap();
+        assert!(cur.contains("two-uncommitted") && cur.contains("three"), "{cur}");
+        Agent::remove_worktree(&dir, &wt).unwrap();
+        assert!(!wt.exists());
         let _ = std::fs::remove_dir_all(&dir);
     }
 

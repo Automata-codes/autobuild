@@ -56,6 +56,7 @@ def evaluate(run_dir: Path, workspace: Path):
     workers = 0
     checked_refs = 0
     bad_refs = 0
+    totals = {"prompt_tokens": 0, "completion_tokens": 0, "elapsed_ms": 0}
     for ln, line in enumerate(manifest.read_text(encoding="utf-8").splitlines(), 1):
         line = line.strip()
         if not line:
@@ -65,7 +66,16 @@ def evaluate(run_dir: Path, workspace: Path):
         except json.JSONDecodeError as exc:
             problems.append(f"manifest line {ln}: invalid JSON ({exc})")
             continue
-        workers += 1
+        if row.get("event") == "swarm_started":
+            continue
+        if row.get("event") == "worker_completed":
+            for k in totals:
+                totals[k] += int(row.get(k) or 0)
+            workers += 1
+        elif "worker" in row:
+            workers += 1
+        else:
+            continue
         if row.get("status") not in STATUSES:
             problems.append(f"worker {row.get('worker')}: bad status {row.get('status')!r}")
         art = run_dir / str(row.get("artifact", ""))
@@ -81,6 +91,7 @@ def evaluate(run_dir: Path, workspace: Path):
             if not target.is_file() or line_count(target) < lineno:
                 bad_refs += 1
                 problems.append(f"worker {row.get('worker')}: bad ref {path}:{lineno}")
+    evaluate.totals = totals  # F6: cost accounting for topology comparison
     return problems, workers, checked_refs
 
 
@@ -91,7 +102,7 @@ def self_test() -> int:
         run = ws / ".autobuild" / "swarm" / "run-1"
         run.mkdir(parents=True)
         (run / "manifest.jsonl").write_text(
-            json.dumps({"worker": 1, "role": "explore", "status": "ok",
+            json.dumps({"event": "worker_completed", "worker": 1, "role": "explore", "status": "ok", "prompt_tokens": 10, "completion_tokens": 5, "elapsed_ms": 7,
                         "tool_calls": 2, "artifact": "w01-a.md",
                         "refs_checked": 1, "refs_bad": 0}) + "\n",
             encoding="utf-8")
@@ -126,6 +137,8 @@ def main(argv) -> int:
         elif a.startswith("--workspace="):
             workspace = Path(a.split("=", 1)[1])
             i += 1
+        elif a == "--record":
+            i += 2  # consumed again below via argv lookup
         elif a.startswith("--"):
             print(f"swarm_eval: unknown flag {a}")
             return 2
@@ -140,8 +153,21 @@ def main(argv) -> int:
         print(f"swarm_eval: run dir not found: {run_dir}")
         return 2
     problems, workers, refs = evaluate(run_dir, workspace)
+    totals = getattr(evaluate, "totals", {})
     print(f"swarm run {run_dir}: workers={workers} refs_checked={refs} "
-          f"problems={len(problems)}")
+          f"problems={len(problems)} tokens={totals.get('prompt_tokens',0)+totals.get('completion_tokens',0)} "
+          f"elapsed_ms={totals.get('elapsed_ms',0)}")
+    if "--record" in argv:
+        i = argv.index("--record")
+        if i + 1 >= len(argv):
+            print("swarm_eval: --record needs an outcomes.jsonl path")
+            return 2
+        rec = {"run": str(run_dir), "workers": workers, "refs_checked": refs,
+               "problems": len(problems), **totals,
+               "quality_per_1k_tokens": (round(max(0, refs - len(problems)) * 1000 / max(1, totals.get('prompt_tokens',0)+totals.get('completion_tokens',0)), 4))}
+        with open(argv[i+1], "a", encoding="utf-8") as fh:
+            fh.write(json.dumps(rec) + "\n")
+        print(f"recorded: {rec}")
     for p in problems[:50]:
         print(f"  FAIL {p}")
     if problems:

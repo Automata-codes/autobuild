@@ -768,11 +768,11 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                         }
                         continue;
                     }
-                    Ok((task, workers)) => {
-                        if writeln!(out, "  swarm: parallel read-only workers -> .autobuild/swarm/<run>/").is_err() {
+                    Ok((task, workers, mode, resume)) => {
+                        if writeln!(out, "  swarm: parallel workers -> .autobuild/swarm/<run>/").is_err() {
                             return;
                         }
-                        input_owned = crate::swarm::swarm_prompt(&task, workers);
+                        input_owned = crate::swarm::swarm_prompt_v2(&task, workers, &mode, resume.as_deref());
                     }
                 }
             }
@@ -1999,8 +1999,9 @@ fn doctor_with_usage(
     };
     let prof = cfg.model_profile();
     let profile_suffix = format!(
-        " context={}tok max_out={}tok temp={}",
-        prof.context_window_tokens, prof.max_output_tokens, cfg.temperature
+        " context={}tok max_out={}tok temp={} swarm_worker={}",
+        prof.context_window_tokens, prof.max_output_tokens, cfg.temperature,
+        if cfg.swarm_worker_model.is_empty() { "inherit" } else { cfg.swarm_worker_model.as_str() }
     );
     let policy_suffix = permission_policy_suffix(cfg);
     let mcp_suffix = mcp_servers_suffix(cfg);
@@ -4164,8 +4165,9 @@ mod tests {
             };
             let prof = cfg.model_profile();
             let profile_suffix = format!(
-                " context={}tok max_out={}tok temp={}",
-                prof.context_window_tokens, prof.max_output_tokens, cfg.temperature
+                " context={}tok max_out={}tok temp={} swarm_worker={}",
+                prof.context_window_tokens, prof.max_output_tokens, cfg.temperature,
+        if cfg.swarm_worker_model.is_empty() { "inherit" } else { cfg.swarm_worker_model.as_str() }
             );
             let policy_suffix = permission_policy_suffix(cfg);
             let mcp_suffix = mcp_servers_suffix(cfg);
@@ -5810,7 +5812,7 @@ pub fn help_text() -> &'static str {
      /theme   show Automata brand palette\n  \
      /clear   remove this conversation from memory and disk\n  \
      /deep <question> [--effort quick|standard|deep] [--out <dir>]  deep research: plan, search, fetch, cited report under research/<slug>/\n  \
-     /swarm <task> [--workers N] [--effort quick|standard|deep]  parallel read-only worker swarm; artifacts under .autobuild/swarm/<run>/\n  \
+     /swarm <task> [--workers N] [--effort quick|standard|deep] [--mode report|trial] [--resume .autobuild/swarm/<id>]  parallel worker swarm; artifacts under .autobuild/swarm/<run>/\n  \
      /full    reprint the last full response (labeled, for scroll/search)\n  \
      /copy    copy the last full response to the clipboard (OSC 52)\n  \
      /find <text>  search this session's transcript\n  \
