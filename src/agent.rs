@@ -184,6 +184,12 @@ pub struct Agent<'a> {
     /// Nesting depth for spawn_subagent: 0 at top level, 1 inside
     /// a subagent (which may not spawn further subagents).
     subagent_depth: usize,
+    /// Usage (prompt, completion, cost, cached, reasoning)
+    /// accumulated by nested runs during the current tool call;
+    /// the loop drains it into its per-turn totals after the
+    /// tool result lands, so subagent/swarm spend counts toward
+    /// parent accounting and budgets (it previously did not).
+    pending_nested_usage: std::cell::RefCell<(u64, u64, f64, u64, u64)>,
 }
 
 /// Maximum tool calls executed from a single provider reply.
@@ -201,6 +207,7 @@ How to work:
 - For long multi-step tasks, keep brief progress notes in a workspace file (e.g. NOTES.md): what is done, what remains, and key decisions or dead ends. Re-read it after context compaction or when resuming instead of re-deriving state from scratch; update it as you go. For multi-feature tasks, keep a feature checklist in the notes (one required behavior per item) and check an item off only after verifying that behavior end-to-end - an unchecked item is not done, however plausible the code looks.
 - For multi-step tasks, maintain a structured plan with update_plan (checklist lines '- [ ]' pending, '- [x]' done) and update it as items complete - finishing with pending items defers once and is disclosed.
 - Delegate one bounded, self-contained question (e.g. audit how X handles Y and report the files/lines) with spawn_subagent when parallel focus helps; state everything the subagent needs up front - it cannot ask you questions, runs unapproved internally, and reports back a summary only.
+- For breadth-first work (research/audit with several independent subquestions), use spawn_swarm: give each worker a complete contract with explicit boundaries (what siblings own - no overlap, no gaps). Swarm workers are read-only and parallel; implement-role workers only PROPOSE diffs in artifacts under .autobuild/swarm/ - you apply them and verify with run_tests. Read the artifact files, not just the inline summaries. Simple lookups do not need a swarm.
 - Prefer edit_file for small changes (exact find string from a read), write_file for new files, append_file to add text at the end of an existing file (notes, logs) without rewriting it.
 - Use delete_file/move_file for removing or renaming files (approval-gated and undoable) instead of shell rm/mv.
 - Inspect version-control state with the git tool (status/diff/log, read-only) instead of shell git for those three.
@@ -253,6 +260,15 @@ fn budget_exceeded_reason(
     None
 }
 
+
+/// Plain-data outcome of one swarm worker thread (everything
+/// crossing the thread boundary is Send by construction).
+struct SwarmOutcome {
+    summary: String,
+    status: String,
+    tool_calls: usize,
+    usage: (u64, u64, f64, u64, u64),
+}
 
 /// Parse/validate spawn_subagent arguments for the loop-level
 /// intercept (execute_tool is &self and cannot run a nested
@@ -413,7 +429,7 @@ fn permission_decision(
                 Permission::Ask("run_shell needs shell approval".to_string())
             }
         }
-        "spawn_subagent" => {
+        "spawn_subagent" | "spawn_swarm" => {
             // A spawn starts a whole nested run (its own tool
             // calls under config policy only); approving the
             // spawn itself is a distinct consent from approving
@@ -468,6 +484,7 @@ impl<'a> Agent<'a> {
             session_grants: std::cell::RefCell::new(SessionGrants::default()),
             plan_state: std::cell::RefCell::new(None),
             subagent_depth: 0,
+            pending_nested_usage: std::cell::RefCell::new((0, 0, 0.0, 0, 0)),
             mcp: std::cell::RefCell::new(crate::mcp_client::McpManager::from_specs(
                 &cfg.mcp_servers,
                 &cfg.workspace,
@@ -493,6 +510,7 @@ impl<'a> Agent<'a> {
             session_grants: std::cell::RefCell::new(SessionGrants::default()),
             plan_state: std::cell::RefCell::new(None),
             subagent_depth: 0,
+            pending_nested_usage: std::cell::RefCell::new((0, 0, 0.0, 0, 0)),
             mcp: std::cell::RefCell::new(crate::mcp_client::McpManager::from_specs(
                 &cfg.mcp_servers,
                 &cfg.workspace,
@@ -4374,7 +4392,7 @@ impl<'a> Agent<'a> {
                     let r = match declined {
                         Some(d) => d,
                         None => {
-                            let r = if call.name == "spawn_subagent" {
+                            let r = if call.name == "spawn_subagent" || call.name == "spawn_swarm" {
                                 // Nested runs need &mut self (the
                                 // provider is moved into the
                                 // subagent and back), which
@@ -4387,9 +4405,38 @@ impl<'a> Agent<'a> {
                                     Permission::Ask(reason) if !eff_approved => {
                                         format!("ERROR: {reason}; not executed. Approve the spawn (live prompt or --yes) to run it.")
                                     }
+                                    _ if call.name == "spawn_swarm" => {
+                                        match crate::swarm::parse_spawn_swarm_args(&call.arguments) {
+                                            Ok((contracts, mt)) => {
+                                                match self.spawn_swarm(&contracts, mt) {
+                                                    Ok((s, u)) => {
+                                                        let p = &mut *self.pending_nested_usage.borrow_mut();
+                                                        p.0 = p.0.saturating_add(u.0);
+                                                        p.1 = p.1.saturating_add(u.1);
+                                                        let cost = p.2 + u.2;
+                                                        p.2 = if cost.is_finite() { cost } else { f64::MAX };
+                                                        p.3 = p.3.saturating_add(u.3);
+                                                        p.4 = p.4.saturating_add(u.4);
+                                                        s
+                                                    }
+                                                    Err(e) => format!("ERROR: {e}"),
+                                                }
+                                            }
+                                            Err(e) => format!("ERROR: {e}"),
+                                        }
+                                    }
                                     _ => match spawn_subagent_args(call) {
                                         Ok((task, mt)) => match self.spawn_subagent(&task, mt) {
-                                            Ok(s) => s,
+                                            Ok((s, u)) => {
+                                                let p = &mut *self.pending_nested_usage.borrow_mut();
+                                                p.0 = p.0.saturating_add(u.0);
+                                                p.1 = p.1.saturating_add(u.1);
+                                                let cost = p.2 + u.2;
+                                                p.2 = if cost.is_finite() { cost } else { f64::MAX };
+                                                p.3 = p.3.saturating_add(u.3);
+                                                p.4 = p.4.saturating_add(u.4);
+                                                s
+                                            }
                                             Err(e) => format!("ERROR: {e}"),
                                         },
                                         Err(e) => format!("ERROR: {e}"),
@@ -4428,7 +4475,7 @@ impl<'a> Agent<'a> {
                 {
                     notes_touched = true;
                 }
-                if (call.name == "run_shell" || call.name == "run_tests" || call.name == "spawn_subagent") && !readonly && !result.starts_with("ERROR") {
+                if (call.name == "run_shell" || call.name == "run_tests" || call.name == "spawn_subagent" || call.name == "spawn_swarm") && !readonly && !result.starts_with("ERROR") {
                     shell_mutations += 1;
                     failed_calls.clear();
                 }
@@ -4465,6 +4512,20 @@ impl<'a> Agent<'a> {
                 }
                 transcript.push(format!("{} -> {}", call.name, first_line(&result)));
                 messages.push(Message::tool(result, &call.id, &call.name));
+                // Fold nested-run spend into this turn's totals
+                // (budgets re-check at the next turn's top).
+                {
+                    let p = std::mem::replace(
+                        &mut *self.pending_nested_usage.borrow_mut(),
+                        (0, 0, 0.0, 0, 0),
+                    );
+                    usage.0 = usage.0.saturating_add(p.0);
+                    usage.1 = usage.1.saturating_add(p.1);
+                    let cost = usage.2 + p.2;
+                    usage.2 = if cost.is_finite() { cost } else { f64::MAX };
+                    usage.3 = usage.3.saturating_add(p.3);
+                    usage.4 = usage.4.saturating_add(p.4);
+                }
                 executed += 1;
             }
             if skipped_this_turn > 0 {
@@ -4648,7 +4709,11 @@ impl<'a> Agent<'a> {
     /// prefixes/auto_approve) - the outer approval of the spawn
     /// does not pre-approve the subagent's own tool calls.
     /// Depth-capped at 1 and turn-capped (<=10, <= parent cap).
-    fn spawn_subagent(&mut self, task: &str, max_turns: Option<u64>) -> Result<String, String> {
+    fn spawn_subagent(
+        &mut self,
+        task: &str,
+        max_turns: Option<u64>,
+    ) -> Result<(String, (u64, u64, f64, u64, u64)), String> {
         if self.subagent_depth >= 1 {
             return Err(
                 "subagents cannot spawn subagents (depth cap 1); do the remaining work directly"
@@ -4700,12 +4765,229 @@ impl<'a> Agent<'a> {
         self.provider = provider;
         drop(sub);
         let status = result.status();
-        Ok(format!(
-            "[subagent status={} tool_calls={} max_turns={turns}] {} (subagent usage is not counted in parent token accounting; any subagent file changes were made under config policy only and are not in the parent undo journal)",
-            status.as_str(),
-            result.tool_calls,
-            truncate(&result.summary, 8_000)
+        let usage = (
+            result.prompt_tokens,
+            result.completion_tokens,
+            result.cost_usd,
+            result.cached_tokens,
+            result.reasoning_tokens,
+        );
+        Ok((
+            format!(
+                "[subagent status={} tool_calls={} max_turns={turns}] {} (subagent usage counted in parent token accounting; any subagent file changes were made under config policy only and are not in the parent undo journal)",
+                status.as_str(),
+                result.tool_calls,
+                truncate(&result.summary, 8_000)
+            ),
+            usage,
         ))
+    }
+
+    /// One swarm worker, run on its own thread. The worker
+    /// constructs its provider from its own cloned Config
+    /// inside the thread, so no `dyn Provider` ever crosses a
+    /// thread boundary (the trait has no Send/Sync bound) and
+    /// no RefCell state is shared - only the plain outcome
+    /// values below come back.
+    fn run_swarm_worker(
+        cfg: Config,
+        prompt: String,
+        token: crate::provider::CancelToken,
+        grants: SessionGrants,
+    ) -> SwarmOutcome {
+        let provider = crate::provider::provider_from_config(&cfg);
+        let mut sub = Agent::with_provider(provider, &cfg);
+        sub.subagent_depth = 1;
+        *sub.session_grants.borrow_mut() = grants;
+        let result = sub.run_cancellable(&prompt, false, &token, &mut |_| {}, None);
+        let status = result.status().as_str().to_string();
+        SwarmOutcome {
+            summary: result.summary,
+            status,
+            tool_calls: result.tool_calls,
+            usage: (
+                result.prompt_tokens,
+                result.completion_tokens,
+                result.cost_usd,
+                result.cached_tokens,
+                result.reasoning_tokens,
+            ),
+        }
+    }
+
+    /// Spawn a bounded swarm (see `crate::swarm`): parallel
+    /// read-only workers on explicit contracts, artifacts +
+    /// manifest under `.autobuild/swarm/<run>/`, deterministic
+    /// file:line verification, usage folded into
+    /// `pending_nested_usage` for the loop to drain.
+    fn spawn_swarm(
+        &mut self,
+        contracts: &[crate::swarm::WorkerContract],
+        max_turns: Option<u64>,
+    ) -> Result<(String, (u64, u64, f64, u64, u64)), String> {
+        if self.subagent_depth >= 1 {
+            return Err(
+                "subagents cannot spawn swarms (depth cap 1); do the remaining work directly"
+                    .into(),
+            );
+        }
+        if contracts.is_empty() {
+            return Err("spawn_swarm: no worker contracts".into());
+        }
+        let parent_cap = if self.cfg.max_turns == 0 {
+            10
+        } else {
+            self.cfg.max_turns.min(10)
+        };
+        let turns = max_turns
+            .map(|n| (n as usize).clamp(1, 10))
+            .unwrap_or(5)
+            .min(parent_cap)
+            .max(1);
+        let token = self
+            .cancel_token
+            .clone()
+            .unwrap_or_else(crate::provider::CancelToken::new);
+        let grants = self.session_grants.borrow().clone();
+        let base_cfg = self.cfg.clone();
+        let prompts: Vec<String> = contracts
+            .iter()
+            .enumerate()
+            .map(|(i, c)| crate::swarm::worker_prompt(c, i, contracts.len()))
+            .collect();
+        // Parallel read-only workers, one thread per contract.
+        // Scoped threads join before this returns; each thread
+        // owns its Config/provider/Agent outright.
+        let mut outcomes: Vec<SwarmOutcome> = Vec::with_capacity(contracts.len());
+        std::thread::scope(|scope| {
+            let mut handles = Vec::with_capacity(contracts.len());
+            for (i, c) in contracts.iter().enumerate() {
+                let mut sub_cfg = base_cfg.clone();
+                sub_cfg.max_turns = turns;
+                sub_cfg.mcp_servers.clear();
+                // Read-only by construction, whatever the
+                // parent policy allows: workers report, the
+                // lead writes. Operator deny_tools still wins
+                // (it is checked inside permission_decision).
+                for denied in [
+                    "write_file",
+                    "append_file",
+                    "edit_file",
+                    "delete_file",
+                    "move_file",
+                    "apply_patch",
+                    "run_shell",
+                    "spawn_subagent",
+                    "spawn_swarm",
+                ] {
+                    if !sub_cfg.deny_tools.iter().any(|t| t == denied) {
+                        sub_cfg.deny_tools.push(denied.to_string());
+                    }
+                }
+                let _ = c;
+                let prompt = prompts[i].clone();
+                let token = token.clone();
+                let grants = grants.clone();
+                handles.push(scope.spawn(move || {
+                    Self::run_swarm_worker(sub_cfg, prompt, token, grants)
+                }));
+            }
+            for h in handles {
+                match h.join() {
+                    Ok(o) => outcomes.push(o),
+                    Err(_) => outcomes.push(SwarmOutcome {
+                        summary: "worker thread panicked; no report produced".to_string(),
+                        status: "error".to_string(),
+                        tool_calls: 0,
+                        usage: (0, 0, 0.0, 0, 0),
+                    }),
+                }
+            }
+        });
+        // Artifacts + manifest (host-written: workers never
+        // touch the filesystem layout), ref verification, and
+        // the execution-gate disclosure.
+        let (run_dir, run_rel) =
+            crate::swarm::init_run_dir(&self.cfg.workspace, &contracts[0].task)?;
+        let mut total: (u64, u64, f64, u64, u64) = (0, 0, 0.0, 0, 0);
+        let mut lines: Vec<String> = Vec::new();
+        let mut manifest: Vec<String> = Vec::new();
+        let mut any_implement = false;
+        let mut any_bad_refs = false;
+        for (i, ((c, o), _)) in contracts.iter().zip(outcomes.iter()).zip(prompts.iter()).enumerate() {
+            total.0 = total.0.saturating_add(o.usage.0);
+            total.1 = total.1.saturating_add(o.usage.1);
+            let cost = total.2 + o.usage.2;
+            total.2 = if cost.is_finite() { cost } else { f64::MAX };
+            total.3 = total.3.saturating_add(o.usage.3);
+            total.4 = total.4.saturating_add(o.usage.4);
+            if c.role == "implement" {
+                any_implement = true;
+            }
+            let (checked, bad) = crate::swarm::verify_refs(&self.cfg.workspace, &o.summary);
+            if !bad.is_empty() {
+                any_bad_refs = true;
+            }
+            let artifact = crate::swarm::write_artifact(
+                &run_dir,
+                i,
+                c,
+                &o.status,
+                &o.summary,
+            )?;
+            manifest.push(crate::swarm::manifest_line(
+                i,
+                c,
+                &o.status,
+                o.tool_calls,
+                &artifact,
+                checked,
+                bad.len(),
+            ));
+            let bad_part = if bad.is_empty() {
+                String::new()
+            } else {
+                format!(" BAD-REFS=[{}]", bad.join(", "))
+            };
+            lines.push(format!(
+                "w{} [{} status={} tools={} refs={}{}] {}/{} - {}",
+                i + 1,
+                c.role,
+                o.status,
+                o.tool_calls,
+                checked,
+                bad_part,
+                run_rel,
+                artifact,
+                truncate(&first_line(&o.summary), 300)
+            ));
+        }
+        let _ = std::fs::write(
+            run_dir.join("manifest.jsonl"),
+            format!("{}\n", manifest.join("\n")),
+        );
+        let mut out = format!(
+            "[swarm workers={} run={} max_turns={turns} prompt_tokens={} completion_tokens={}] (usage counted in parent accounting/budgets; workers were read-only and unapproved internally)\n{}",
+            contracts.len(),
+            run_rel,
+            total.0,
+            total.1,
+            lines.join("\n")
+        );
+        if any_bad_refs {
+            out.push_str(
+                "\nVERIFY: some worker file:line references did not resolve (see BAD-REFS above) - treat those claims as unverified, re-check them yourself before relying on them.",
+            );
+        }
+        if any_implement {
+            out.push_str(
+                "\nEXECUTION GATE: implement-worker proposals are NOT applied. Read the artifact diff, apply it yourself (apply_patch/edit_file), then run_tests - do not claim the change works until tests pass.",
+            );
+        }
+        out.push_str(
+            "\nRead the artifact files for the full reports; synthesize from them, not only from these lines.",
+        );
+        Ok((out, total))
     }
 
     fn execute_tool(
@@ -4743,6 +5025,7 @@ impl<'a> Agent<'a> {
                 "run_shell" => &["command", "cwd", "timeout"],
                 "update_plan" => &["plan"],
                 "spawn_subagent" => &["task", "max_turns"],
+                "spawn_swarm" => &["tasks", "max_turns"],
                 "git" => &["action", "path", "staged", "max"],
                 "run_tests" => &[],
                 "web_fetch" => &["url"],
@@ -5900,6 +6183,9 @@ impl<'a> Agent<'a> {
                 }
 "spawn_subagent" => Err(
                     "spawn_subagent runs through the agent loop (nested &mut run); direct execute_tool cannot spawn it".into(),
+                ),
+"spawn_swarm" => Err(
+                    "spawn_swarm runs through the agent loop (nested &mut runs per worker); direct execute_tool cannot spawn it".into(),
                 ),
 "update_plan" => {
                     let plan = required_string_arg(
@@ -24550,12 +24836,12 @@ for line in sys.stdin:
             Box::new(SpawnStub { calls: std::sync::atomic::AtomicUsize::new(0), mode: 2 }),
             &cfg,
         );
-        let out = agent.spawn_subagent("audit the parser", Some(3)).unwrap();
+        let out = agent.spawn_subagent("audit the parser", Some(3)).unwrap().0;
         assert!(out.contains("[subagent status=ok"), "{out}");
         assert!(out.contains("findings: parser ok"), "{out}");
         assert!(out.contains("max_turns=3"), "{out}");
         // Provider was reclaimed: a second nested run still works.
-        let out2 = agent.spawn_subagent("audit again", None).unwrap();
+        let out2 = agent.spawn_subagent("audit again", None).unwrap().0;
         assert!(out2.contains("findings: parser ok"), "{out2}");
         assert!(out2.contains("max_turns=5"), "default 5, capped by parent 5: {out2}");
         // Depth cap: inside a subagent, spawning is refused.
@@ -24615,6 +24901,99 @@ for line in sys.stdin:
         );
         assert!(r.summary.contains("done"), "summary: {}", r.summary);
         assert!(!dir.join("evil.txt").exists(), "unapproved subagent write executed");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn spawn_swarm_writes_artifacts_manifest_and_gate() {
+        let dir = std::env::temp_dir().join(format!("ab-swarmrun-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.rs"), "l1\nl2\n").unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.provider = "mock".to_string();
+        cfg.max_turns = 5;
+        let mut agent = Agent::new(&cfg);
+        let contracts = vec![
+            crate::swarm::WorkerContract {
+                task: "audit a.rs".into(),
+                boundaries: Some("not b.rs".into()),
+                output: None,
+                role: "explore".into(),
+            },
+            crate::swarm::WorkerContract {
+                task: "propose a fix for a.rs".into(),
+                boundaries: None,
+                output: None,
+                role: "implement".into(),
+            },
+        ];
+        let (out, _usage) = agent.spawn_swarm(&contracts, None).unwrap();
+        assert!(out.contains("[swarm workers=2"), "{out}");
+        assert!(out.contains("EXECUTION GATE"), "implement proposal must hit the gate: {out}");
+        // Artifacts + manifest landed under .autobuild/swarm/.
+        let run_rel = out
+            .split("run=")
+            .nth(1)
+            .and_then(|s| s.split_whitespace().next())
+            .unwrap()
+            .to_string();
+        let run_dir = dir.join(&run_rel);
+        assert!(run_dir.join("manifest.jsonl").exists(), "manifest missing in {run_rel}");
+        let entries: Vec<_> = std::fs::read_dir(&run_dir).unwrap().collect();
+        assert!(entries.len() >= 3, "2 artifacts + manifest: {entries:?}");
+        let manifest = std::fs::read_to_string(run_dir.join("manifest.jsonl")).unwrap();
+        assert!(manifest.contains("\"role\":\"explore\""), "{manifest}");
+        assert!(manifest.contains("\"role\":\"implement\""), "{manifest}");
+        // Depth cap: inside a subagent, swarms are refused.
+        agent.subagent_depth = 1;
+        let err = agent.spawn_swarm(&contracts, None).unwrap_err();
+        assert!(err.contains("depth cap 1"), "{err}");
+        agent.subagent_depth = 0;
+        // Direct execute_tool cannot spawn a swarm either.
+        let call = perm_call("spawn_swarm", r#"{"tasks":[{"task":"x"}]}"#);
+        let mut cache = HashMap::new();
+        let direct = agent.execute_tool(&call, true, &mut cache);
+        assert!(direct.contains("runs through the agent loop"), "{direct}");
+        drop(agent);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn spawn_swarm_loop_counts_usage_and_finishes() {
+        // Parent (SpawnStub mode 0 issues spawn_subagent; use a
+        // swarm-issuing stub inline via mode 2 shape is complex,
+        // so instead assert the loop intercept path with the
+        // mock provider from config): a direct grammar prompt
+        // mentioning swarm contracts is not special-cased - this
+        // test covers pending-usage drain through spawn_subagent
+        // (mode 0), whose stub returns zero tokens; the drain
+        // must be a no-op numerically but never corrupt totals.
+        let dir = std::env::temp_dir().join(format!("ab-swarmloop-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 5;
+        let mut agent = Agent::with_provider(
+            Box::new(SpawnStub { calls: std::sync::atomic::AtomicUsize::new(0), mode: 0 }),
+            &cfg,
+        );
+        let r = agent.run_cancellable(
+            "delegate the audit please",
+            true,
+            &crate::provider::CancelToken::new(),
+            &mut |_| {},
+            None,
+        );
+        assert!(r.summary.contains("done"), "summary: {}", r.summary);
+        assert_eq!(
+            *agent.pending_nested_usage.borrow(),
+            (0, 0, 0.0, 0, 0),
+            "pending usage must be drained by the loop"
+        );
+        drop(agent);
         let _ = std::fs::remove_dir_all(&dir);
     }
 

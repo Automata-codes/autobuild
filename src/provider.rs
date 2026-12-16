@@ -302,8 +302,13 @@ pub fn tool_definitions() -> Vec<ToolDef> {
         },
         ToolDef {
             name: "spawn_subagent".to_string(),
-            description: "Spawn a bounded subagent: a fresh nested agent run (same provider, own context, max_turns<=10) on one self-contained subtask, returning its final summary. Use for a well-scoped research/exploration question you can state completely up front - the subagent cannot ask you questions and cannot spawn subagents of its own. Approval required, like other gated tools. Inside the subagent there is no live approver: writes/shell follow only operator config policy (allow_tools, deny_tools, allow_shell and shell prefixes, auto_approve), not this run's approval. Subagent usage is not counted in parent token accounting and its changes are not in the parent undo journal.".to_string(),
+            description: "Spawn a bounded subagent: a fresh nested agent run (same provider, own context, max_turns<=10) on one self-contained subtask, returning its final summary. Use for a well-scoped research/exploration question you can state completely up front - the subagent cannot ask you questions and cannot spawn subagents of its own. Approval required, like other gated tools. Inside the subagent there is no live approver: writes/shell follow only operator config policy (allow_tools, deny_tools, allow_shell and shell prefixes, auto_approve), not this run's approval. Subagent usage IS counted in parent token accounting and budgets; its changes are not in the parent undo journal.".to_string(),
             parameters: r#"{"type":"object","properties":{"task":{"type":"string","description":"Complete subtask statement (goal, files/areas to inspect, expected report)"},"max_turns":{"type":"integer","description":"Subagent loop turn cap (default 5; clamped 1..=10 and to the parent max_turns)"}},"required":["task"],"additionalProperties":false}"#.to_string(),
+        },
+        ToolDef {
+            name: "spawn_swarm".to_string(),
+            description: "Spawn a bounded swarm: up to 8 parallel READ-ONLY workers on explicit contracts, each returning a report saved as an artifact file under .autobuild/swarm/<run>/ (plus a manifest.jsonl). Workers cannot write files or run shell and cannot spawn further agents; 'implement' workers only PROPOSE a diff in their artifact - you must apply it and verify with run_tests yourself. Each contract states task up front plus boundaries (what siblings own) to prevent duplicate/gap coverage. Worker file:line references are checked deterministically and bad ones are flagged in the result. Usage counts toward your token accounting and budgets. Approval required, like spawn_subagent.".to_string(),
+            parameters: r#"{"type":"object","properties":{"tasks":{"type":"array","description":"1..=8 worker contracts","items":{"type":"object","properties":{"task":{"type":"string","description":"Complete subtask statement"},"boundaries":{"type":"string","description":"What this worker must NOT cover (a sibling owns it)"},"output":{"type":"string","description":"Expected output shape"},"role":{"type":"string","enum":["explore","implement"],"description":"explore=read-only report (default); implement=propose a diff for the lead to apply+verify"}},"required":["task"],"additionalProperties":false}},"max_turns":{"type":"integer","description":"Per-worker loop turn cap (default 5; clamped 1..=10)"}},"required":["tasks"],"additionalProperties":false}"#.to_string(),
         },
     ]
 }
@@ -4481,7 +4486,7 @@ mod tests {
         assert!(write.parameters.contains("Full new file content"), "{}", write.parameters);
         let spawn = find("spawn_subagent");
         assert!(spawn.description.contains("cannot spawn subagents"), "{}", spawn.description);
-        assert!(spawn.description.contains("not counted in parent token accounting"), "{}", spawn.description);
+        assert!(spawn.description.contains("IS counted in parent token accounting"), "{}", spawn.description);
         let shell = find("run_shell");
         assert!(shell.description.contains("Output is truncated"), "{}", shell.description);
         assert!(shell.description.contains("timeout"), "{}", shell.description);
@@ -4551,7 +4556,7 @@ mod tests {
         // brace or quote in a hand-written schema fails here
         // instead of at MCP clients or the chat payload.
         let defs = tool_definitions();
-        assert_eq!(defs.len(), 17);
+        assert_eq!(defs.len(), 18);
         for def in &defs {
             let v: serde_json::Value =
                 serde_json::from_str(&def.parameters).unwrap_or_else(|e| {

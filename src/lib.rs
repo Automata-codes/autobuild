@@ -25,6 +25,7 @@ pub mod mcp_client;
 pub mod mcp;
 pub mod provider;
 pub mod research;
+pub mod swarm;
 pub mod sandbox;
 pub mod search;
 pub mod session;

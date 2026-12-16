@@ -365,9 +365,9 @@ fn parse_approval_answer(line: &str) -> crate::agent::ApprovalAnswer {
 /// (already lowercased) first token, for "Did you mean …?"
 /// recovery on typos. Bounded: tokens over 32 chars never
 /// suggest (a pasted blob starting with '/' must stay cheap).
-const SLASH_COMMANDS: [&str; 20] = [
+const SLASH_COMMANDS: [&str; 21] = [
     "/help", "/model", "/tools", "/doctor", "/traces", "/undo", "/usage", "/theme", "/clear",
-    "/sessions", "/session", "/deep", "/full", "/copy", "/find", "/quiet", "/open",
+    "/sessions", "/session", "/deep", "/swarm", "/full", "/copy", "/find", "/quiet", "/open",
     "/exit", "/quit", "/q",
 ];
 
@@ -749,6 +749,30 @@ fn run_session_io_inner<R: std::io::BufRead, W: Write>(
                                 deep_kb = Some(rel);
                             }
                         }
+                    }
+                }
+            }
+        }
+        // `/swarm <task> [--workers N] [--effort t]`: same
+        // prompt-rewrite shape as /deep - the procedure prompt
+        // drives the normal turn, and the spawn_swarm tool
+        // enforces contracts/caps/artifacts deterministically.
+        {
+            let lower = input_owned.to_ascii_lowercase();
+            if lower == "/swarm" || lower.starts_with("/swarm ") || lower.starts_with("/swarm\t") {
+                let rest = input_owned[6..].trim_start();
+                match crate::swarm::parse_swarm_args(rest) {
+                    Err(e) => {
+                        if writeln!(out, "  swarm: {e}").is_err() {
+                            return;
+                        }
+                        continue;
+                    }
+                    Ok((task, workers)) => {
+                        if writeln!(out, "  swarm: parallel read-only workers -> .autobuild/swarm/<run>/").is_err() {
+                            return;
+                        }
+                        input_owned = crate::swarm::swarm_prompt(&task, workers);
                     }
                 }
             }
@@ -2978,7 +3002,7 @@ mod tests {
         for short in ["list", "read", "grep", "edit", "write", "append", "run", "update_plan", "delete", "move", "git", "run_tests", "web_fetch", "web_search", "apply_patch", "spawn_subagent"] {
             assert!(line.contains(short), "missing {short}: {line}");
         }
-        assert_eq!(line.matches(" · ").count(), 16, "{line}");
+        assert_eq!(line.matches(" · ").count(), 17, "{line}");
     }
 
     #[test]
@@ -3010,7 +3034,7 @@ mod tests {
         ] {
             assert!(line.contains(frag), "missing {frag}: {line}");
         }
-        assert_eq!(line.matches(" · ").count(), 16, "{line}");
+        assert_eq!(line.matches(" · ").count(), 17, "{line}");
     }
 
     #[test]
@@ -3746,7 +3770,7 @@ mod tests {
         // definition add/remove/reorder or fragment edit
         // must update this test deliberately), and both
         // lines are recomputed from tool_definitions().
-        let syntax_table: [(&str, &str); 17] = [
+        let syntax_table: [(&str, &str); 18] = [
             ("list_files", "list [path] [depth=<n>] [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [sort=<key>] [reverse] [min_size=<bytes>] [max_size=<bytes>] [files_only] [dirs_only] [min_mtime=<sec>] [max_mtime=<sec>] [empty_only] [executable_only] [min_links=<n>] [mode=<octal>] [mode_any=<octal>] [mode_all=<octal>] [newer_than=<path>] [user=<uid>] [group=<gid>] [inum=<n>] [readable_only] [writable_only] [samefile=<path>] [min_depth=<n>] [lname=<glob>] [symlinks_only] [iname=<glob>] [relpath=<glob>] [ipath=<glob>] [ilname=<glob>] [anewer=<path>] [cnewer=<path>] [min_atime=<sec>] [max_atime=<sec>] [min_ctime=<sec>] [max_ctime=<sec>] [bnewer=<path>] [min_btime=<sec>] [max_btime=<sec>] [min_used_days=<n>] [max_used_days=<n>] [max_links=<n>] (read)"),
             ("read_file", "read <path> [offset=<n>|line=<n>]"),
             ("stat_file", "stat <path> (read)"),
@@ -3764,6 +3788,7 @@ mod tests {
             ("move_file", "move <from> => <to> --yes"),
             ("update_plan", "update_plan"),
             ("spawn_subagent", "spawn_subagent <task> [max_turns=<n>]"),
+            ("spawn_swarm", "spawn_swarm"),
         ];
         let short_table: [(&str, &str); 6] = [
             ("list_files", "list"),
@@ -3774,7 +3799,7 @@ mod tests {
             ("run_shell", "run"),
         ];
         let defs = crate::provider::tool_definitions();
-        assert_eq!(defs.len(), 17, "tool count drifted: {:?}", defs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>());
+        assert_eq!(defs.len(), 18, "tool count drifted: {:?}", defs.iter().map(|d| d.name.as_str()).collect::<Vec<_>>());
         let def_names: Vec<&str> = defs.iter().map(|d| d.name.as_str()).collect();
         let table_names: Vec<&str> = syntax_table.iter().map(|(n, _)| *n).collect();
         assert_eq!(def_names, table_names, "definition order drifted");
@@ -5219,7 +5244,7 @@ mod tests {
         assert!(line.contains("effort=max"), "{line}");
         assert!(line.contains("verify=off"), "{line}");
         assert!(line.contains("lessons=off"), "{line}");
-        assert!(line.contains("tools=17"), "{line}");
+        assert!(line.contains("tools=18"), "{line}");
         assert!(line.contains("shell_timeout=180"), "{line}");
         cfg.verify_command = "cargo test".to_string();
         cfg.lessons_file = ".autobuild/lessons.md".to_string();
@@ -5785,6 +5810,7 @@ pub fn help_text() -> &'static str {
      /theme   show Automata brand palette\n  \
      /clear   remove this conversation from memory and disk\n  \
      /deep <question> [--effort quick|standard|deep] [--out <dir>]  deep research: plan, search, fetch, cited report under research/<slug>/\n  \
+     /swarm <task> [--workers N] [--effort quick|standard|deep]  parallel read-only worker swarm; artifacts under .autobuild/swarm/<run>/\n  \
      /full    reprint the last full response (labeled, for scroll/search)\n  \
      /copy    copy the last full response to the clipboard (OSC 52)\n  \
      /find <text>  search this session's transcript\n  \

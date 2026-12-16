@@ -1,5 +1,39 @@
 # Changelog
 
+## Unreleased — swarm agents (S1–S6)
+
+- **`spawn_swarm` tool + `/swarm` command**: the lead decomposes
+  breadth-first work into explicit worker contracts (task +
+  boundaries + expected output + role) and fans out up to 8
+  **parallel, read-only** workers, each on its own thread with
+  its own provider built from cloned config (the `Provider`
+  trait is untouched). Lead-as-manager with agents-as-tools
+  semantics; no peer messaging, no worker-spawned workers
+  (depth cap 1, as with `spawn_subagent`).
+- **Filesystem-as-memory**: every worker report lands as an
+  artifact under `.autobuild/swarm/<run>/wNN-*.md` with a
+  `manifest.jsonl` (role/status/tool_calls/artifact/ref counts);
+  the lead is instructed to read artifacts, not summaries.
+- **Deterministic verification**: `path:line` references in
+  worker reports are checked against the workspace and bad
+  ones flagged `BAD-REFS` in the tool result (FACT-lite, same
+  discipline as `/deep` citations). Implement-role workers
+  only *propose* diffs — an EXECUTION GATE note requires the
+  lead to apply them and pass `run_tests` (execution-grounded
+  verification, the largest measured multi-agent coding gain).
+- **Honest accounting (breaking disclosure change)**:
+  subagent/swarm usage now counts into parent token totals and
+  budgets (previously excluded with a disclosure). Tool
+  descriptions updated to match.
+- **`benchmarks/swarm_eval.py`**: offline run validator
+  (artifacts present + references resolve; `--self-test`).
+- Known limits: workers are read-only in v1 (no parallel
+  writers, no worktree isolation yet); the 8-worker cap is a
+  code constant (operator config deferred); no mid-run steering
+  or resume of individual workers yet; trained multi-agent
+  model weights (Kimi/Grok) are not reproducible from scaffold
+  alone.
+
 ## Unreleased — display polish (T10)
 
 - **Formatting-preserving wrap**: lines that fit render verbatim
