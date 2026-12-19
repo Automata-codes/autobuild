@@ -27,6 +27,7 @@ main.rs ──► cli::parse_args (pure) ──► Config::load (files → env)
 | `diff` | LCS line diff | `line_diff`, `render_diff` |
 | `provider` | model seam | `Provider` trait, `MockProvider`, `HttpProvider`, `provider_from_config` |
 | `agent` | intents → plan → tools → summary | `Agent::run(prompt, approved)` |
+| `bandit` | UCB1 learned orchestration: swarm outcomes ledger (`.autobuild/swarm/outcomes.jsonl`) → `/swarm` topology suggestions (cold-start safe, deterministic) | `suggest`, `ingest`, `policy_note` |
 | `cli` | pure arg parsing | `parse_args` → `ParsedArgs`/`Action` |
 | `session` | REPL, `/clear`, `/tools`, `--tui` | `interactive`, `interactive_tui`, `doctor` |
 | `session_store` | `.autobuild/sessions/session.jsonl` | `append/load/count/clear` |

@@ -162,12 +162,38 @@ def main(argv) -> int:
         if i + 1 >= len(argv):
             print("swarm_eval: --record needs an outcomes.jsonl path")
             return 2
-        rec = {"run": str(run_dir), "workers": workers, "refs_checked": refs,
-               "problems": len(problems), **totals,
-               "quality_per_1k_tokens": (round(max(0, refs - len(problems)) * 1000 / max(1, totals.get('prompt_tokens',0)+totals.get('completion_tokens',0)), 4))}
-        with open(argv[i+1], "a", encoding="utf-8") as fh:
-            fh.write(json.dumps(rec) + "\n")
-        print(f"recorded: {rec}")
+        out_path = Path(argv[i + 1])
+        # Dedup: the host (src/bandit.rs) lazily ingests finished
+        # runs into the same ledger, so a run id already recorded
+        # must never be appended twice.
+        already = False
+        if out_path.is_file():
+            for line in out_path.read_text(encoding="utf-8").splitlines():
+                try:
+                    if json.loads(line).get("run") == str(run_dir):
+                        already = True
+                        break
+                except json.JSONDecodeError:
+                    continue
+        if already:
+            print(f"record: skipped, run already in the ledger: {run_dir}")
+        else:
+            mode = ""
+            if (run_dir / "manifest.jsonl").is_file():
+                for line in (run_dir / "manifest.jsonl").read_text(encoding="utf-8").splitlines():
+                    try:
+                        row = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    if row.get("event") == "swarm_started" and row.get("mode"):
+                        mode = str(row["mode"])
+            rec = {"run": str(run_dir), "workers": workers, "mode": mode,
+                   "refs_checked": refs,
+                   "problems": len(problems), **totals,
+                   "quality_per_1k_tokens": (round(max(0, refs - len(problems)) * 1000 / max(1, totals.get('prompt_tokens',0)+totals.get('completion_tokens',0)), 4))}
+            with open(argv[i+1], "a", encoding="utf-8") as fh:
+                fh.write(json.dumps(rec) + "\n")
+            print(f"recorded: {rec}")
     for p in problems[:50]:
         print(f"  FAIL {p}")
     if problems:
