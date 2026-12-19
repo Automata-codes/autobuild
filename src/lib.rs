@@ -10,12 +10,14 @@
 //! - `diff`     line diff previews for edits
 //! - `provider` MockProvider (offline) / HttpProvider (`--features http`)
 //! - `agent`    prompt -> plan -> approved tools -> summary
+//! - `bandit`   UCB1 learned orchestration: swarm outcomes ledger -> topology suggestions
 //! - `cli`      pure argument parsing (`parse_args`)
 //! - `session`  interactive REPL + slash commands
 //! - `session_store` local JSONL persistence (`.autobuild/sessions/`)
 //! - `tui`      boxed terminal frames + status bar
 //! - `mcp`      stdio JSON-RPC server (`autobuild mcp-serve`): initialize/ping/tools/list + gated tools/call
 pub mod agent;
+pub mod bandit;
 pub mod cli;
 pub mod config;
 pub mod diff;
