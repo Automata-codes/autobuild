@@ -759,14 +759,52 @@ pub fn swarm_prompt_v2(
     mode: &str,
     resume: Option<&str>,
 ) -> String {
+    // Legacy entry for callers without a workspace at hand (the
+    // REPL): resolve the ledger from the process working
+    // directory. Correct for the default config (workspace is
+    // cwd); with a non-default --workspace the lookup misses and
+    // the policy stays cold - today's behavior, never wrong
+    // data.
+    let cwd = std::env::current_dir().ok();
+    swarm_prompt_v2_ws(task, workers, mode, resume, cwd.as_deref())
+}
+
+const TRIAL_SENTENCE: &str =
+    " Pass mode='trial' so implement workers code in isolated worktrees and the host tests + applies the winner diff. ";
+
+/// `swarm_prompt_v2` with a workspace so the learned orchestration
+/// policy (O1, `src/bandit.rs`) can be consulted. Only unflagged
+/// runs consult it (`--workers`/`--mode`/`--resume` express human
+/// intent and always win); a cold ledger reproduces today's
+/// behavior byte-for-byte, and the suggestion is a note the lead
+/// may ignore - it still writes the contracts.
+pub fn swarm_prompt_v2_ws(
+    task: &str,
+    workers: Option<u64>,
+    mode: &str,
+    resume: Option<&str>,
+    workspace: Option<&Path>,
+) -> String {
     let mut extra = String::new();
     if mode == "trial" {
-        extra.push_str(" Pass mode='trial' so implement workers code in isolated worktrees and the host tests + applies the winner diff. ");
+        extra.push_str(TRIAL_SENTENCE);
     }
     if let Some(r) = resume {
         extra.push_str(&format!(
             " Pass resume_run='{r}' to complete only unfinished workers of that run. "
         ));
+    }
+    if workers.is_none() && resume.is_none() && mode == "report" {
+        if let Some(ws) = workspace {
+            if let Some((arm, info)) = crate::bandit::suggest(ws, task) {
+                extra.push_str(&crate::bandit::policy_note(&arm, &info));
+                let mut prompt = swarm_prompt(task, Some(arm.workers));
+                if arm.mode == "trial" {
+                    prompt.push_str(TRIAL_SENTENCE);
+                }
+                return format!("{prompt}{extra}");
+            }
+        }
     }
     format!("{}{}", swarm_prompt(task, workers), extra)
 }
@@ -884,6 +922,65 @@ mod tests {
         assert!(parse_swarm_args("  ").is_err());
         assert!(parse_swarm_args("x --effort bogus").is_err());
         assert!(swarm_prompt("do x", Some(99)).contains("8 or fewer"));
+    }
+
+    #[test]
+    fn swarm_prompt_v2_ws_policy_paths() {
+        // No workspace / cold ledger: byte-identical to today's
+        // prompt (cold-start safety, zero behavior change).
+        let legacy = swarm_prompt("do x", None);
+        assert_eq!(
+            swarm_prompt_v2_ws("do x", None, "report", None, None),
+            legacy
+        );
+        // Warm a research ledger: every report arm tried, arm 6
+        // clearly best (no .git -> no trial arms).
+        let ws = std::env::temp_dir().join(format!("ab-swarmv2-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&ws);
+        std::fs::create_dir_all(ws.join(".autobuild/swarm")).unwrap();
+        let rows = [(2u64, 0.2f64), (3, 0.3), (4, 0.4), (6, 2.0), (8, 0.5)];
+        let mut text = String::new();
+        for (i, (w, q)) in rows.iter().enumerate() {
+            text.push_str(
+                &crate::json::Value::Object(vec![
+                    (
+                        "run".into(),
+                        crate::json::Value::String(format!(".autobuild/swarm/r{i}")),
+                    ),
+                    ("workers".into(), crate::json::Value::Number(*w as f64)),
+                    (
+                        "mode".into(),
+                        crate::json::Value::String("report".into()),
+                    ),
+                    (
+                        "quality_per_1k_tokens".into(),
+                        crate::json::Value::Number(*q),
+                    ),
+                    (
+                        "profile".into(),
+                        crate::json::Value::String("research".into()),
+                    ),
+                ])
+                .to_compact_string(),
+            );
+            text.push('\n');
+        }
+        std::fs::write(ws.join(".autobuild/swarm/outcomes.jsonl"), &text).unwrap();
+        // Unflagged run: policy consulted, suggestion visible.
+        let p = swarm_prompt_v2_ws("audit the parser", None, "report", None, Some(&ws));
+        assert!(p.contains("HOST POLICY NOTE"), "{p}");
+        assert!(p.contains("up to 6 workers"), "{p}");
+        assert!(p.contains("profile 'research'"), "{p}");
+        // Explicit worker count: no consult, identical to legacy.
+        assert_eq!(
+            swarm_prompt_v2_ws("audit the parser", Some(3), "report", None, Some(&ws)),
+            swarm_prompt("audit the parser", Some(3))
+        );
+        // Explicit trial mode: trial sentence, no policy note.
+        let pt = swarm_prompt_v2_ws("audit the parser", None, "trial", None, Some(&ws));
+        assert!(pt.contains("Pass mode='trial'"));
+        assert!(!pt.contains("HOST POLICY NOTE"));
+        let _ = std::fs::remove_dir_all(&ws);
     }
 
     #[test]
