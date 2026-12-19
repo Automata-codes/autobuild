@@ -26,7 +26,8 @@ FLAGS
   --allow-shell                  allow shell tool for this run (default off)
   --unattended                   pre-approve writes/edits (benchmarks/scripts)
   --model <name>                 override model for this run
-  --provider <name>              http (default; offline mock without a key) or mock
+  --provider <name>              http (default; needs AUTOBUILD_API_KEY) or mock
+  --mock                         explicit offline mock provider (no key; conflicts with --provider)
   --endpoint <url>               provider endpoint (chat-completions API)
   --max-turns <n>                max model-loop turns per task (default 50, max 200, env AUTOBUILD_MAX_TURNS)
   --verify <cmd>                 gate: run <cmd> after changes; finish only if it passes (env AUTOBUILD_VERIFY)
@@ -75,6 +76,16 @@ fn main() -> ExitCode {
 
     let mut cfg = Config::load();
     apply_parsed_overrides(&mut cfg, &parsed);
+
+    // A8: runtime runs must fail loudly when provider credentials are
+    // missing; the legacy keyless mock fallback remains library-only.
+    if matches!(parsed.action, Action::Once(_) | Action::Interactive) {
+        if let Some(msg) = autobuild_lib::provider::missing_provider_error(&cfg) {
+            let mut err = std::io::stderr().lock();
+            out_line(&mut err, &format!("autobuild: provider error: {msg}"));
+            return ExitCode::FAILURE;
+        }
+    }
 
     match parsed.action {
         Action::Help => {
@@ -890,9 +901,9 @@ mod tests {
         // tools' flags like cargo's). Short aliases (-h/-V/-y)
         // are deliberately abbreviated in help; the guard
         // covers the documented long forms.
-        const LONG_FLAGS: [&str; 12] = [
+        const LONG_FLAGS: [&str; 13] = [
             "--help", "--version", "--yes", "--allow-shell", "--unattended", "--tui",
-            "--model", "--provider", "--max-turns", "--endpoint", "--verify", "--lessons",
+            "--mock", "--model", "--provider", "--max-turns", "--endpoint", "--verify", "--lessons",
         ];
         const SUBCOMMANDS: [&str; 6] = ["doctor", "init", "mcp-serve", "traces", "help", "version"];
         for flag in LONG_FLAGS {
@@ -1086,6 +1097,9 @@ fn apply_parsed_overrides(cfg: &mut Config, parsed: &ParsedArgs) {
     }
     if let Some(v) = &parsed.model {
         cfg.set("model", v);
+    }
+    if parsed.mock {
+        cfg.set("provider", "mock");
     }
     if let Some(v) = &parsed.provider {
         cfg.set("provider", v);

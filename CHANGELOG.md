@@ -24781,3 +24781,44 @@
 ## 0.1.0 — vertical slice
 - Splash REPL, plan-first agent loop, list/read/write tools, offline
   provider, Automata branding and gear-robot mark. 8 tests.
+
+## Unreleased — P0 runtime seams (Engineering Plan v1.0)
+- Safety (Workstream A): tier-1 sandbox (`sandbox_exec`, bwrap fails
+  closed when unavailable), permission engine with parsed-argv risk
+  classes and obfuscation refusal (`policy`), secret vault redaction
+  at tool outputs/provider payloads/persistence boundary (`vault`,
+  `events::append_jsonl_safe`, session-store appends), checkpoint
+  store with atomic fsync+rename, mode 0600, FNV-1a checksum,
+  symlink refusal (`checkpoint`), wall-clock/token/cost budgets with
+  graceful exhaustion summary (`budget`), red-team integration suite
+  `tests/red_team.rs` gating CI (A1-A8).
+- A8: keyless http run actions exit FAILURE with an explicit provider
+  error naming `AUTOBUILD_API_KEY`, `--mock`, and `autobuild doctor`;
+  the silent mock fallback is library-only; `--mock` is the explicit
+  offline flag (rejects `--provider`; config-flag rules apply).
+  Obsolete process pin `once_keyless_http_falls_back_to_mock_process`
+  re-pointed to the refusal + doctor hint, with `--mock` offline
+  success and combo-rejection process tests added.
+- Cognition (Workstream B): task contract with checkable criteria and
+  escalation (`contract`), todo ledger + planner/executor/critic with
+  bounded branch budget and stuck-state classifier recovery
+  (`planner`), token-aware context ledger with visible compaction
+  (`context`), verification/evidence gates with workspace fingerprint,
+  stale-evidence invalidation, critic finish gate (`verify`),
+  ledger-survives-compaction round trip (B2).
+- Tools (Workstream C): typed registry with per-task toolset profiles
+  and policy decision in every trace (C1), atomic multi-file
+  `apply_patch` with rollback (C2), argv-only git suite with worktree
+  dogfood end to end (C3), stdio MCP client through the policy engine
+  with reference-server discovery (C4), guarded web fetch with SSRF/
+  robots/allowlist (A2), headless browser load/assert/screenshot (C5).
+- RFCs: `docs/rfc/0001-task-contract.md`, `docs/rfc/0002-event-schema.md`;
+  CI: `.github/workflows/ci.yml` runs default and `--features http`
+  suites.
+- Agent loop hardening (re-added equivalents of lost entries): a
+  `RunObserver` approval/progress seam through the agent loop
+  (`agent.rs`/`session.rs`) with one-line terminal-safe approval
+  summaries for mutating calls, repeat guards that refuse
+  ERROR-loop repeats and no-progress success loops (action repeats
+  after 2 prior successes, reads after 6 once state has moved), and
+  TTY-gated live progress paint that strips control sequences.

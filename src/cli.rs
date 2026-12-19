@@ -20,6 +20,9 @@ pub struct ParsedArgs {
     pub allow_shell: bool,
     pub unattended: bool,
     pub tui: bool,
+    /// Explicit offline mock provider (`--mock`): the only way to run
+    /// without credentials at runtime (cannot combine with --provider).
+    pub mock: bool,
     pub model: Option<String>,
     pub provider: Option<String>,
     pub endpoint: Option<String>,
@@ -36,6 +39,7 @@ impl Default for ParsedArgs {
             allow_shell: false,
             unattended: false,
             tui: false,
+            mock: false,
             model: None,
             provider: None,
             endpoint: None,
@@ -72,6 +76,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             "--allow-shell" => out.allow_shell = true,
             "--unattended" => out.unattended = true,
             "--tui" => out.tui = true,
+            "--mock" => out.mock = true,
             "--model" => {
                 i += 1;
                 let v = args.get(i).cloned().ok_or("--model needs a value")?;
@@ -251,6 +256,8 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
         Some("--endpoint")
     } else if out.max_turns.is_some() {
         Some("--max-turns")
+    } else if out.mock {
+        Some("--mock")
     } else {
         None
     };
@@ -263,6 +270,9 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
                 "{flag} only applies to interactive, one-shot, and doctor runs (drop it here)"
             ));
         }
+    }
+    if out.mock && out.provider.is_some() {
+        return Err("--mock cannot be combined with --provider".into());
     }
     // Gate flags (--allow-shell/--unattended) have consumers in
     // run actions, doctor (displayed cfg), and mcp-serve
@@ -339,6 +349,8 @@ mod tests {
                     out.unattended = true;
                 } else if a == "--tui" {
                     out.tui = true;
+                } else if a == "--mock" {
+                    out.mock = true;
                 } else if a == "--model" || a == "--provider" || a == "--endpoint"
                     || a == "--verify" || a == "--lessons"
                 {
@@ -458,6 +470,8 @@ mod tests {
                 Some("--endpoint")
             } else if out.max_turns.is_some() {
                 Some("--max-turns")
+            } else if out.mock {
+                Some("--mock")
             } else {
                 None
             };
@@ -465,6 +479,9 @@ mod tests {
                 if matches!(out.action, Action::Init | Action::McpServe | Action::Traces | Action::Help | Action::Version) {
                     return Err(format!("{flag} only applies to interactive, one-shot, and doctor runs (drop it here)"));
                 }
+            }
+            if out.mock && out.provider.is_some() {
+                return Err("--mock cannot be combined with --provider".into());
             }
             let gate_flag = if out.allow_shell {
                 Some("--allow-shell")
@@ -489,7 +506,7 @@ mod tests {
         };
         let pool = [
             "--help", "-h", "--version", "-V", "--yes", "-y", "--allow-shell",
-            "--unattended", "--tui", "--model", "--provider", "--endpoint",
+            "--unattended", "--tui", "--mock", "--model", "--provider", "--endpoint",
             "--verify", "--lessons", "--max-turns", "--model=m1", "--model=",
             "--model=--x", "--provider=mock", "--max-turns=5", "--max-turns=abc",
             "--max-turns=", "--endpoint=http://e", "--verify=make test",

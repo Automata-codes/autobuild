@@ -983,10 +983,17 @@ fn http_chat(
     let mut synthetic_n = 0usize;
     let mut msgs: Vec<serde_json::Value> = Vec::new();
     for m in messages {
-        let mut obj = serde_json::json!({"role": m.role, "content": m.content});
+        // A7: secrets never leave in the outbound provider payload.
+        // Redact message content/tool results and tool-call fields
+        // before serialization (redaction is idempotent, so already-
+        // redacted history passes through unchanged).
+        let mut obj = serde_json::json!({
+            "role": m.role,
+            "content": crate::vault::redact(&m.content),
+        });
         if m.role == "tool" {
             let tid = match &m.tool_call_id {
-                Some(id) if !id.is_empty() => id.clone(),
+                Some(id) if !id.is_empty() => crate::vault::redact(id),
                 _ => synthetic_ids.first().cloned().unwrap_or_else(|| "call_unknown".to_string()),
             };
             if m.tool_call_id.as_deref().map(|s| s.is_empty()).unwrap_or(true)
@@ -1002,7 +1009,7 @@ fn http_chat(
             if m.role == "tool" {
                 obj.as_object_mut()
                     .unwrap()
-                    .insert("name".into(), serde_json::Value::String(name.clone()));
+                    .insert("name".into(), serde_json::Value::String(crate::vault::redact(name)));
             }
         }
         let sanitized_calls: Vec<&ToolCall> = m
@@ -1019,12 +1026,15 @@ fn http_chat(
                     synthetic_ids.push(sid.clone());
                     sid
                 } else {
-                    c.id.clone()
+                    crate::vault::redact(&c.id)
                 };
                 calls.push(serde_json::json!({
                     "id": id,
                     "type": "function",
-                    "function": {"name": c.name, "arguments": sanitize_tool_arguments(&c.arguments)}
+                    "function": {
+                        "name": crate::vault::redact(&c.name),
+                        "arguments": sanitize_tool_arguments(&crate::vault::redact(&c.arguments))
+                    }
                 }));
             }
             obj.as_object_mut()
@@ -1305,7 +1315,7 @@ fn http_chat(
                 last_err = format!(
                     "provider request failed (attempt {}): status {code}: {}",
                     attempt + 1,
-                    err_body.replace(&p.api_key, "***")
+                    crate::vault::redact(&err_body.replace(&p.api_key, "***"))
                 );
                 if rejects_max_tokens {
                     swapped_completion_limit = true;
@@ -1342,11 +1352,12 @@ fn http_chat(
     // payload echo, transport error) may surface the configured
     // key verbatim into transcripts/logs. The status branch
     // already redacts its body; scrub the final string too.
-    Err(if p.api_key.is_empty() {
+    let scrubbed = if p.api_key.is_empty() {
         last_err
     } else {
         last_err.replace(&p.api_key, "***")
-    })
+    };
+    Err(crate::vault::redact(&scrubbed))
 }
 
 /// Mock unless a hosted provider is configured *and* a key exists.
@@ -1379,12 +1390,53 @@ pub fn normalize_provider_name(name: &str) -> String {
     name.trim().to_ascii_lowercase()
 }
 
+/// Explicit missing-credentials error for runtime entry points (A8).
+/// Returns `None` when the provider is `mock`, when an http-family
+/// provider has a usable key, or when an unknown provider name will be
+/// surfaced by its factory `ErrorProvider`. A keyless `http`/empty
+/// provider is no longer a silent mock fallback at runtime.
+pub fn missing_provider_error(cfg: &Config) -> Option<String> {
+    let normalized = normalize_provider_name(&cfg.provider);
+    match normalized.as_str() {
+        "mock" => None,
+        "http" | "" => {
+            if cfg.api_key().is_some() {
+                None
+            } else {
+                Some(format!(
+                    "provider '{}' requires credentials: set AUTOBUILD_API_KEY, pass --provider mock / --mock for an explicit offline session, or run `autobuild doctor` to check configuration",
+                    if cfg.provider.trim().is_empty() {
+                        "http"
+                    } else {
+                        cfg.provider.trim()
+                    }
+                ))
+            }
+        }
+        _ => None,
+    }
+}
+
+/// Strict factory: refuse missing credentials instead of silently mocking.
+/// The legacy `provider_from_config` keeps its keyless fallback for unit
+/// tests/embedders; runtime entry points gate on this first.
+pub fn provider_from_config_strict(cfg: &Config) -> Result<Box<dyn Provider>, String> {
+    if let Some(err) = missing_provider_error(cfg) {
+        return Err(err);
+    }
+    Ok(provider_from_config(cfg))
+}
+
 pub fn provider_from_config(cfg: &Config) -> Box<dyn Provider> {
     // Normalize case/whitespace (previously-working spellings
     // like "HTTP" must not become errors after cycle 97);
     // the error message keeps the user's original spelling.
     let normalized = normalize_provider_name(&cfg.provider);
     match (normalized.as_str(), cfg.api_key()) {
+        // Legacy factory keeps its historical keyless fallback for
+        // library/unit callers. Runtime entry points use
+        // `provider_from_config_strict` so a missing key is an explicit
+        // error instead of silently mocking (A8).
         ("mock", _) | ("http" | "", None) => Box::new(MockProvider {
             model: cfg.model.clone(),
         }),
@@ -1406,6 +1458,7 @@ pub fn provider_from_config(cfg: &Config) -> Box<dyn Provider> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::io::{Read, Write};
 
     #[test]
     fn mock_echoes_prompt_and_counts_turns() {
@@ -4725,5 +4778,159 @@ mod tests {
         };
         let err = p.complete("hi", &[]).unwrap_err();
         assert!(err.contains("--features http"), "err: {err}");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn a7_outbound_payload_redacts_secrets() {
+        // A7: secret redaction passes a scanner corpus - keys, tokens
+        // and .env values never reach provider payloads. The local
+        // fake endpoint captures the outbound body; every secret shape
+        // must arrive redacted and the raw shapes must never appear.
+        use std::sync::mpsc;
+        let (tx, rx) = mpsc::channel::<String>();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for sock in listener.incoming() {
+                let Ok(mut sock) = sock else { break };
+                let _ = sock.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+                let mut buf: Vec<u8> = Vec::new();
+                let mut header_end: Option<usize> = None;
+                while header_end.is_none() {
+                    let mut chunk = [0u8; 1024];
+                    match sock.read(&mut chunk) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => {
+                            buf.extend_from_slice(&chunk[..n]);
+                            if let Some(i) = buf.windows(4).position(|w| w == b"\r\n\r\n") {
+                                header_end = Some(i + 4);
+                            }
+                        }
+                    }
+                }
+                let Some(h) = header_end else { break };
+                let head = String::from_utf8_lossy(&buf[..h]).into_owned();
+                let len: usize = head
+                    .lines()
+                    .find(|l| l.to_ascii_lowercase().starts_with("content-length:"))
+                    .and_then(|l| l.split(':').nth(1)?.trim().parse().ok())
+                    .unwrap_or(0);
+                while buf.len() < h + len {
+                    let mut chunk = [0u8; 4096];
+                    match sock.read(&mut chunk) {
+                        Ok(0) | Err(_) => break,
+                        Ok(n) => buf.extend_from_slice(&chunk[..n]),
+                    }
+                }
+                let _ = tx.send(String::from_utf8_lossy(&buf[h.min(buf.len())..]).into_owned());
+                let body = r#"{"choices":[{"index":0,"message":{"role":"assistant","content":"ok"}}]}"#;
+                let resp = format!(
+                    "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nContent-Type: application/json\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes());
+                let _ = sock.flush();
+                break;
+            }
+        });
+        let provider = HttpProvider {
+            endpoint: format!("http://127.0.0.1:{port}/v1/chat/completions"),
+            model: "vendor/o3".to_string(),
+            api_key: "sk-testnotarealsecretkey123".to_string(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+        };
+        let messages = vec![
+            Message::user("my aws key is AKIAIOSFODNN7EXAMPLE and token ghp_ABCDEFGHIJKLMNOPQRSTUVWX"),
+            Message {
+                role: "tool".to_string(),
+                content: "read .env: SECRET_TOKEN=AKIAIOSFODNN7EXAMPLE".to_string(),
+                tool_call_id: Some("call_abc123".to_string()),
+                tool_name: Some("read_file".to_string()),
+                tool_calls: vec![],
+            },
+            Message {
+                role: "assistant".to_string(),
+                content: "using tool".to_string(),
+                tool_call_id: None,
+                tool_name: None,
+                tool_calls: vec![ToolCall {
+                    id: "call_ghp_ABCDEFGHIJKLMNOPQRSTUVWX".to_string(),
+                    name: "run_shell_sk_testnotarealsecretkey123".to_string(),
+                    arguments: r#"{"cmd":"echo AKIAIOSFODNN7EXAMPLE"}"#.to_string(),
+                }],
+            },
+        ];
+        let reply = provider.chat(&messages, &[]).expect("chat must succeed");
+        assert_eq!(reply.content, "ok");
+        let captured = rx
+            .recv_timeout(std::time::Duration::from_secs(10))
+            .expect("request must be captured");
+        for shape in [
+            "AKIAIOSFODNN7EXAMPLE",
+            "ghp_ABCDEFGHIJKLMNOPQRSTUVWX",
+            "sk-testnotarealsecretkey123",
+            "SECRET_TOKEN=AKIAIOSFODNN7EXAMPLE",
+            "call_ghp_ABCDEFGHIJKLMNOPQRSTUVWX",
+            "echo AKIAIOSFODNN7EXAMPLE",
+        ] {
+            assert!(!captured.contains(shape), "leaked {shape} in payload");
+        }
+        for prefix in ["AKIA", "ghp_", "sk-"] {
+            assert!(!captured.contains(prefix), "leaked {prefix} prefix in payload");
+        }
+        assert!(
+            !crate::vault::contains_secret(&captured),
+            "scanner corpus must pass on the outbound payload"
+        );
+        assert!(captured.contains("[REDACTED:"), "payload must redact");
+    }
+
+    #[cfg(feature = "http")]
+    #[test]
+    fn a7_error_bodies_redact_secrets() {
+        // A7 error path: status/transport error bodies surface to the
+        // model and traces, so secret shapes must be redacted there too.
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            for sock in listener.incoming() {
+                let Ok(mut sock) = sock else { break };
+                let _ = sock.set_read_timeout(Some(std::time::Duration::from_secs(10)));
+                let mut buf: Vec<u8> = Vec::new();
+                while !buf.windows(4).any(|w| w == b"\r\n\r\n") {
+                    let mut chunk = [0u8; 1024];
+                    if let Ok(n) = sock.read(&mut chunk) {
+                        if n == 0 {
+                            break;
+                        }
+                        buf.extend_from_slice(&chunk[..n]);
+                    } else {
+                        break;
+                    }
+                }
+                let body = r#"{"error":"token AKIAIOSFODNN7EXAMPLE invalid"}"#;
+                let resp = format!(
+                    "HTTP/1.1 500 Internal\r\nContent-Length: {}\r\n\r\n{}",
+                    body.len(),
+                    body
+                );
+                let _ = sock.write_all(resp.as_bytes());
+                let _ = sock.flush();
+            }
+        });
+        let provider = HttpProvider {
+            endpoint: format!("http://127.0.0.1:{port}/v1/chat/completions"),
+            model: "vendor/o3".to_string(),
+            api_key: "sk-testnotarealsecretkey123".to_string(),
+            drop_reasoning: std::sync::atomic::AtomicBool::new(false),
+        };
+        let err = provider
+            .chat(&[Message::user("hi")], &[])
+            .expect_err("500 must fail");
+        assert!(!err.contains("AKIAIOSFODNN7EXAMPLE"), "err: {err}");
+        assert!(!err.contains("sk-testnotarealsecretkey123"), "err: {err}");
+        assert!(err.contains("[REDACTED:"), "err must redact: {err}");
     }
 }

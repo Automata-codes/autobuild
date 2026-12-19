@@ -16,14 +16,30 @@
 //! - `tui`      boxed terminal frames + status bar
 //! - `mcp`      stdio JSON-RPC server (`autobuild mcp-serve`): initialize/ping/tools/list + gated tools/call
 pub mod agent;
+pub mod browser;
+pub mod budget;
+pub mod checkpoint;
 pub mod cli;
 pub mod config;
+pub mod context;
+pub mod contract;
 pub mod diff;
+pub mod events;
+pub mod git;
+pub mod json;
 pub mod mcp;
+pub mod mcp_client;
+pub mod planner;
+pub mod policy;
 pub mod provider;
+pub mod registry;
 pub mod sandbox;
+pub mod sandbox_exec;
 pub mod session;
 pub mod session_store;
 pub mod theme;
 pub mod tools;
 pub mod tui;
+pub mod vault;
+pub mod web;
+pub mod verify;

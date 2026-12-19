@@ -2,8 +2,9 @@
 //! session persistence. `/clear` removes the conversation from memory
 //! *and* deletes the on-disk JSONL — local-first, no telemetry.
 
-use crate::agent::Agent;
+use crate::agent::{Agent, RunObserver};
 use crate::config::Config;
+use crate::provider::ToolCall;
 use crate::session_store::SessionStore;
 use crate::theme;
 use crate::tui;
@@ -157,10 +158,24 @@ pub fn interactive_tui(cfg: &Config) {
 }
 
 fn run_session(cfg: &Config, tui_mode: bool) {
+    use std::io::IsTerminal as _;
     let stdin = std::io::stdin();
     let mut input = stdin.lock();
     let mut out = std::io::stdout().lock();
-    run_session_io(&mut input, &mut out, cfg, tui_mode);
+    // Live progress and approval prompts are for real terminals only;
+    // scripted tests and piped stdin/stdout keep the deterministic
+    // transcript and the normal approval-gate error.
+    let show_progress = std::io::stdout().is_terminal();
+    let interactive_approvals =
+        std::io::stdin().is_terminal() && std::io::stdout().is_terminal();
+    run_session_io_with_progress(
+        &mut input,
+        &mut out,
+        cfg,
+        tui_mode,
+        show_progress,
+        interactive_approvals,
+    );
 }
 
 /// Closest known slash command within edit distance 2 of the
@@ -254,11 +269,86 @@ fn tools_syntax_line() -> String {
         .join(" · ")
 }
 
+/// Live interactive seam for one model turn: renders progress lines
+/// (when attached to a terminal) and asks the operator to approve
+/// model-proposed file mutations instead of dead-ending on the
+/// approval gate. `a` approves all remaining mutations for this turn.
+struct InteractiveObserver<'a, R: std::io::BufRead, W: Write> {
+    input: &'a mut R,
+    out: &'a mut W,
+    show_progress: bool,
+    allow_prompt: bool,
+    approve_all: bool,
+}
+
+impl<R: std::io::BufRead, W: Write> RunObserver for InteractiveObserver<'_, R, W> {
+    fn approve(&mut self, call: &ToolCall) -> Option<bool> {
+        if !self.allow_prompt {
+            return None;
+        }
+        if self.approve_all {
+            return Some(true);
+        }
+        let summary = clip_display_line(&crate::agent::approval_summary(call), 160);
+        let prompt = format!(
+            "  {} {}  [y]es / [n]o / [a]lways: ",
+            theme::paint(theme::WARN, "approve"),
+            summary
+        );
+        if self.out.write_all(prompt.as_bytes()).is_err() || self.out.flush().is_err() {
+            return Some(false);
+        }
+        let line = match read_repl_line(self.input) {
+            Ok(crate::mcp::LineRead::Line(l)) => l,
+            Ok(crate::mcp::LineRead::TooLong) => {
+                let _ = writeln!(self.out, "  (input too long; denied)");
+                return Some(false);
+            }
+            _ => {
+                let _ = writeln!(self.out);
+                return Some(false);
+            }
+        };
+        let choice = line.trim().to_ascii_lowercase();
+        if matches!(choice.as_str(), "a" | "always") {
+            self.approve_all = true;
+            return Some(true);
+        }
+        let ok = matches!(choice.as_str(), "y" | "yes");
+        if !ok {
+            let _ = writeln!(self.out, "  {}", theme::paint(theme::TEXT_DIM, "denied"));
+        }
+        Some(ok)
+    }
+
+    fn progress(&mut self, event: &str) {
+        if !self.show_progress {
+            return;
+        }
+        let line = format!("  · {}\n", clip_display_line(event, 160));
+        if self.out.write_all(theme::paint(theme::TEXT_FAINT, &line).as_bytes()).is_ok() {
+            let _ = self.out.flush();
+        }
+    }
+}
+
+#[cfg(test)]
 fn run_session_io<R: std::io::BufRead, W: Write>(
     input_reader: &mut R,
     out: &mut W,
     cfg: &Config,
     tui_mode: bool,
+) {
+    run_session_io_with_progress(input_reader, out, cfg, tui_mode, false, false);
+}
+
+fn run_session_io_with_progress<R: std::io::BufRead, W: Write>(
+    input_reader: &mut R,
+    out: &mut W,
+    cfg: &Config,
+    tui_mode: bool,
+    show_progress: bool,
+    interactive_approvals: bool,
 ) {
     if write!(out, "{}", theme::splash()).is_err() {
         return;
@@ -615,7 +705,16 @@ fn run_session_io<R: std::io::BufRead, W: Write>(
             _ => {
                 let (clean, yes_token) = strip_yes_token(input);
                 let approved = yes_token || cfg.auto_approve;
-                let result = agent.run(&clean, approved);
+                let result = {
+                    let mut observer = InteractiveObserver {
+                        input: input_reader,
+                        out,
+                        show_progress,
+                        allow_prompt: interactive_approvals,
+                        approve_all: false,
+                    };
+                    agent.run_with_observer(&clean, approved, Some(&mut observer))
+                };
                 let _ = store.append("user", &clean);
                 let _ = store.append("assistant", &result.summary);
                 if render_turn_to(out, &clean, &result).is_err() {
@@ -4572,6 +4671,110 @@ mod tests {
             endpoint_display_for("https://user@example.invalid/v1", true),
             "https://user@example.invalid/v1"
         );
+    }
+
+    #[test]
+    fn interactive_observer_approval_and_progress_gating() {
+        // Interactive approval seam: y approves one call, n denies with
+        // feedback, a approves the rest of the turn without re-prompting,
+        // and EOF denies safely. Live progress is TTY-gated and strips
+        // terminal controls before writing.
+        let call = ToolCall {
+            id: "c1".to_string(),
+            name: "edit_file".to_string(),
+            arguments: r#"{"path":"a.txt","find":"old","replace":"new"}"#.to_string(),
+        };
+
+        let mut input = std::io::Cursor::new(b"y\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        let mut obs = InteractiveObserver {
+            input: &mut input,
+            out: &mut out,
+            show_progress: false,
+            allow_prompt: true,
+            approve_all: false,
+        };
+        assert_eq!(obs.approve(&call), Some(true));
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("approve") && text.contains("edit_file a.txt"), "{text}");
+
+        let mut input = std::io::Cursor::new(b"n\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        let mut obs = InteractiveObserver {
+            input: &mut input,
+            out: &mut out,
+            show_progress: false,
+            allow_prompt: true,
+            approve_all: false,
+        };
+        assert_eq!(obs.approve(&call), Some(false));
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("denied"), "{text}");
+
+        let mut input = std::io::Cursor::new(b"a\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        let mut obs = InteractiveObserver {
+            input: &mut input,
+            out: &mut out,
+            show_progress: false,
+            allow_prompt: true,
+            approve_all: false,
+        };
+        assert_eq!(obs.approve(&call), Some(true));
+        // approve_all: subsequent calls in the same turn need no input.
+        assert_eq!(obs.approve(&call), Some(true));
+
+        // Non-interactive sessions keep the approval-gate error: no
+        // prompt output and no input consumed.
+        let mut input = std::io::Cursor::new(b"y\n".to_vec());
+        let mut out: Vec<u8> = Vec::new();
+        let mut obs = InteractiveObserver {
+            input: &mut input,
+            out: &mut out,
+            show_progress: false,
+            allow_prompt: false,
+            approve_all: false,
+        };
+        assert_eq!(obs.approve(&call), None);
+        assert!(out.is_empty(), "non-interactive session prompted");
+        assert_eq!(input.position(), 0, "non-interactive session consumed input");
+
+        let mut input = std::io::Cursor::new(Vec::new());
+        let mut out: Vec<u8> = Vec::new();
+        let mut obs = InteractiveObserver {
+            input: &mut input,
+            out: &mut out,
+            show_progress: false,
+            allow_prompt: true,
+            approve_all: false,
+        };
+        assert_eq!(obs.approve(&call), Some(false));
+
+        // Progress: hidden unless attached to a terminal; controls stripped.
+        let mut input = std::io::Cursor::new(Vec::new());
+        let mut out: Vec<u8> = Vec::new();
+        let mut obs = InteractiveObserver {
+            input: &mut input,
+            out: &mut out,
+            show_progress: false,
+            allow_prompt: true,
+            approve_all: false,
+        };
+        obs.progress("thinking");
+        assert!(out.is_empty(), "progress leaked when disabled");
+        let mut input = std::io::Cursor::new(Vec::new());
+        let mut out: Vec<u8> = Vec::new();
+        let mut obs = InteractiveObserver {
+            input: &mut input,
+            out: &mut out,
+            show_progress: true,
+            allow_prompt: true,
+            approve_all: false,
+        };
+        obs.progress("tool: \u{1b}[2Jread_file");
+        let text = String::from_utf8_lossy(&out).into_owned();
+        assert!(text.contains("read_file"), "{text}");
+        assert!(!text.contains('\u{1b}'), "raw ESC in progress: {text:?}");
     }
 
     #[test]

@@ -18,6 +18,7 @@ use crate::provider::{
     provider_from_config, tool_definitions, Message, Provider, ToolCall,
 };
 use crate::tools;
+use crate::vault;
 use std::collections::HashMap;
 use std::path::Path;
 use std::time::Instant;
@@ -38,6 +39,56 @@ pub struct TurnResult {
     /// (cycles 584/592): surfaced in the perf line when set.
     pub reasoning_dropped: bool,
     pub cost_usd: f64,
+}
+
+/// Optional live observer for one agent run. Interactive sessions use
+/// it for two UI seams without coupling the agent to terminal I/O:
+/// - `approve`: consulted for mutating tool calls when the run was not
+///   pre-approved (`None` = no interactive approval available; keep
+///   the normal approval gate/error).
+/// - `progress`: receives short live status lines (thinking, tool
+///   calls) while a blocking turn is in progress.
+pub trait RunObserver {
+    fn approve(&mut self, _call: &ToolCall) -> Option<bool> {
+        None
+    }
+    fn progress(&mut self, _event: &str) {}
+}
+
+/// One-line, terminal-safe summary of a mutating tool call for an
+/// approval prompt (paths and payloads are clipped, never expanded).
+pub fn approval_summary(call: &ToolCall) -> String {
+    match call.name.as_str() {
+        "write_file" | "append_file" => {
+            let path = arg_string(&call.arguments, "path").unwrap_or_default();
+            let content = arg_string(&call.arguments, "content").unwrap_or_default();
+            let bytes = content.len();
+            let preview = first_line(content.trim());
+            if preview.is_empty() {
+                format!("{} {} ({} bytes)", call.name, path, bytes)
+            } else {
+                format!(
+                    "{} {} ({} bytes: {})",
+                    call.name,
+                    path,
+                    bytes,
+                    truncate(&preview, 60).replace('\n', " ")
+                )
+            }
+        }
+        "edit_file" => {
+            let path = arg_string(&call.arguments, "path").unwrap_or_default();
+            let find = arg_string(&call.arguments, "find").unwrap_or_default();
+            let repl = arg_string(&call.arguments, "replace").unwrap_or_default();
+            format!(
+                "edit_file {}: {:?} => {:?}",
+                path,
+                truncate(&find, 50),
+                truncate(&repl, 50)
+            )
+        }
+        _ => format!("{} {}", call.name, call_brief(call)),
+    }
 }
 
 pub struct Agent<'a> {
@@ -358,6 +409,18 @@ impl<'a> Agent<'a> {
     }
 
     pub fn run(&mut self, prompt: &str, approved: bool) -> TurnResult {
+        self.run_with_observer(prompt, approved, None)
+    }
+
+    /// Run one turn with optional live UI hooks (approval prompts and
+    /// progress lines). `run` delegates here with no observer, so
+    /// existing callers/one-shot/bench rotations are unchanged.
+    pub fn run_with_observer(
+        &mut self,
+        prompt: &str,
+        approved: bool,
+        observer: Option<&mut dyn RunObserver>,
+    ) -> TurnResult {
         let started = Instant::now();
         let ws: &Path = &self.cfg.workspace;
         let provider_name = self.provider.name().to_string();
@@ -2681,7 +2744,7 @@ impl<'a> Agent<'a> {
             // General task: model-driven loop.
             direct_path = false;
             let (final_text, output, calls, u) =
-                self.run_llm_loop(prompt, approved_eff, &mut plan);
+                self.run_llm_loop(prompt, approved_eff, &mut plan, observer);
             tool_calls = calls;
             usage = u;
             (final_text, output)
@@ -2809,6 +2872,10 @@ impl<'a> Agent<'a> {
         let cost = self.usage_totals.4 + usage.2;
         self.usage_totals.4 = if cost.is_finite() { cost } else { f64::MAX };
         self.usage_turns += 1;
+        // A7 boundary: direct-grammar tool output redacts secret
+        // shapes before the turn result (and any echo of it) leaves
+        // the loop.
+        let tool_output = tool_output.map(|t| vault::redact(&t));
         TurnResult {
             plan,
             summary,
@@ -2833,6 +2900,7 @@ impl<'a> Agent<'a> {
         prompt: &str,
         approved: bool,
         plan: &mut Vec<String>,
+        mut observer: Option<&mut dyn RunObserver>,
     ) -> (String, Option<String>, usize, (u64, u64, f64, u64, u64)) {
         let ws = self.cfg.workspace.clone();
         let system = SYSTEM_PROMPT_TEMPLATE.replace("{workspace}", &ws.display().to_string());
@@ -3044,6 +3112,19 @@ impl<'a> Agent<'a> {
         // refusal - a success with the same signature (state
         // changed in between) clears the count.
         let mut failed_calls: HashMap<String, usize> = HashMap::new();
+        // No-progress repeat guards for SUCCESSFUL calls: the failure
+        // guard above misses loops where every repeat succeeds with the
+        // same arguments/output (e.g. re-running the identical test
+        // command with no edit, or re-writing the same content). Keep
+        // action signatures (mutations + non-exploratory shell) and
+        // read signatures separate:
+        // - action repeats refuse after 2 prior successes with no
+        //   different mutation in between;
+        // - read repeats refuse after 6 prior successes once state has
+        //   changed (pre-mutation exploration is already capped at 8).
+        let mut action_success_calls: HashMap<String, usize> = HashMap::new();
+        let mut read_success_calls: HashMap<String, usize> = HashMap::new();
+        let mut last_action_sig: Option<String> = None;
         let mut explore_readonly = 0usize;
         let mut empty_streak = 0usize;
         // Empty-reply abort caps (cycle 236 live failure: the loop
@@ -3160,6 +3241,15 @@ impl<'a> Agent<'a> {
                     replace_recent_reads_survivor(&mut messages, block);
                 }
                 push_edited_survivor(&mut messages, &self.cfg.workspace);
+            }
+            if let Some(obs) = observer.as_deref_mut() {
+                obs.progress(&format!(
+                    "thinking — turn {}/{} · {} / {}",
+                    turn_idx + 1,
+                    self.cfg.max_turns,
+                    self.provider.name(),
+                    self.cfg.model
+                ));
             }
             let reply = match self.provider.chat(&messages, &tools) {
                 Ok(r) => r,
@@ -3514,6 +3604,9 @@ impl<'a> Agent<'a> {
                     continue;
                 }
                 plan.push(format!("Tool: {} {}", call.name, call_brief(call)));
+                if let Some(obs) = observer.as_deref_mut() {
+                    obs.progress(&format!("tool: {} {}", call.name, call_brief(call)));
+                }
                 // Hard exploration budget: after 8 read/grep/list calls
                 // with no edit, further read-only calls are refused with
                 // steering instead of execution (live-found failure mode
@@ -3533,6 +3626,21 @@ impl<'a> Agent<'a> {
                 }
                 let sig = format!("{}\u{0}{}", call.name, call.arguments);
                 let repeated_refusal = failed_calls.get(&sig).copied().unwrap_or(0) >= 3;
+                let is_mutating = matches!(
+                    call.name.as_str(),
+                    "edit_file" | "write_file" | "append_file"
+                );
+                let is_shell_non_explore = call.name == "run_shell" && !readonly;
+                let is_read_call = readonly || call.name == "stat_file";
+                let repeated_success_refusal = if is_mutating || is_shell_non_explore {
+                    action_success_calls.get(&sig).copied().unwrap_or(0) >= 2
+                } else if is_read_call {
+                    (mutations > 0 || shell_mutations > 0)
+                        && read_success_calls.get(&sig).copied().unwrap_or(0) >= 6
+                } else {
+                    false
+                };
+                let mut call_approved = approved;
                 let mut result = if repeated_refusal {
                     // Failure-threshold guardrail (cycle 500):
                     // the identical call already failed 3 times;
@@ -3554,35 +3662,95 @@ impl<'a> Agent<'a> {
                      write_file, or append_file from your best hypothesis, or run_shell to test \
                      a hypothesis. More reading will not be executed until you edit."
                         .to_string()
-                } else {
-                    let r = self.execute_tool(call, approved, &mut cache);
-                    if readonly {
-                        explore_readonly += 1;
+                } else if repeated_success_refusal {
+                    if is_read_call {
+                        format!(
+                            "ERROR: identical {} call refused - the same read has already returned the same result 6 times since the last change; not re-executed. Use the content already in context, or change what you are looking for before reading again.",
+                            call.name
+                        )
+                    } else {
+                        format!(
+                            "ERROR: identical {} call refused - the same arguments already succeeded twice with no different change since, so repeating them cannot produce a new result. Change something first (edit_file/write_file/append_file) or use a different command.",
+                            call.name
+                        )
                     }
-                    r
+                } else {
+                    // Interactive approval seam: mutating tool calls in a
+                    // non-pre-approved session ask the observer (the
+                    // operator) before executing. No observer keeps the
+                    // existing approval error; an explicit denial is a
+                    // clear, counted tool error so the model changes plan.
+                    let mut operator_denied = false;
+                    if is_mutating && !approved {
+                        if let Some(obs) = observer.as_deref_mut() {
+                            match obs.approve(call) {
+                                Some(true) => call_approved = true,
+                                Some(false) => operator_denied = true,
+                                None => {}
+                            }
+                        }
+                    }
+                    if operator_denied {
+                        format!(
+                            "ERROR: {} was denied by the operator; not executed. Do not repeat the identical call - explain what you want to do differently or continue with an alternative approach.",
+                            call.name
+                        )
+                    } else {
+                        let r = self.execute_tool(call, call_approved, &mut cache);
+                        if readonly {
+                            explore_readonly += 1;
+                        }
+                        r
+                    }
                 };
-                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file")
-                    && !result.starts_with("ERROR")
-                {
-                    mutations += 1;
-                    // State changed: identical-call failure
-                    // counts are stale (a retry may now succeed).
-                    failed_calls.clear();
+                let succeeded = !result.starts_with("ERROR");
+                let is_action_success = succeeded && (is_mutating || is_shell_non_explore);
+                if is_action_success {
+                    // A different successful action is progress: clear the
+                    // other signatures' counts so normal edit→test→edit
+                    // loops never accumulate against the guard. Repeating
+                    // the SAME action does not reset (that is the loop
+                    // being caught).
+                    if last_action_sig.as_deref() != Some(sig.as_str()) {
+                        action_success_calls.clear();
+                        last_action_sig = Some(sig.clone());
+                    }
+                    let prior = action_success_calls.get(&sig).copied().unwrap_or(0);
+                    if is_mutating {
+                        // Edits change what reads would return.
+                        read_success_calls.clear();
+                        mutations += 1;
+                        // State changed: identical-call failure
+                        // counts are stale (a retry may now succeed).
+                        failed_calls.clear();
+                    } else {
+                        // Only the first run of an unchanged command counts
+                        // as possible state-changing progress. Repeats with
+                        // no change in between do not reset the finish/verify
+                        // clocks (the same command cannot newly fix
+                        // anything); that is what let identical shell retries
+                        // look like progress forever.
+                        if prior == 0 {
+                            shell_mutations += 1;
+                            failed_calls.clear();
+                        }
+                        read_success_calls.clear();
+                    }
+                    *action_success_calls.entry(sig.clone()).or_insert(0) += 1;
                 }
-                if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file")
-                    && !result.starts_with("ERROR")
+                if is_mutating
+                    && succeeded
                     && arg_string(&call.arguments, "path")
                         .map(|p| p.trim_start_matches("./") == "NOTES.md")
                         .unwrap_or(false)
                 {
                     notes_touched = true;
                 }
-                if call.name == "run_shell" && !readonly && !result.starts_with("ERROR") {
-                    shell_mutations += 1;
-                    failed_calls.clear();
+                if is_read_call && succeeded {
+                    *read_success_calls.entry(sig.clone()).or_insert(0) += 1;
                 }
                 if (call.name == "write_file" || call.name == "edit_file" || call.name == "append_file")
-                    && result.starts_with("ERROR")
+                    && !succeeded
                 {
                     // A failed edit (pattern/path not found) must not
                     // deadlock exploration: mutations is still 0, so the
@@ -4852,8 +5020,10 @@ impl<'a> Agent<'a> {
         match result {
             // Tool results are re-sent every turn: cap them hard (perf),
             // but keep head+tail — failure lines live at the end.
-            Ok(text) => compact_head_tail(&text, 6_000),
-            Err(e) => format!("ERROR: {e}"),
+            // A7 boundary: every tool output redacts secret shapes
+            // before it reaches the model, the trace, or persistence.
+            Ok(text) => compact_head_tail(&vault::redact(&text), 6_000),
+            Err(e) => format!("ERROR: {}", vault::redact(&e)),
         }
     }
 }
@@ -22845,5 +23015,311 @@ mod tests {
         assert_eq!(arg_string(j, "path").unwrap(), "b.txt");
         let j = "{\"path\" \u{a0}: \"c.txt\"}";
         assert_eq!(arg_string(j, "path").unwrap(), "c.txt");
+    }
+
+    struct RecordingObserver {
+        decision: Option<bool>,
+        approved: Vec<String>,
+        events: Vec<String>,
+    }
+
+    impl RunObserver for RecordingObserver {
+        fn approve(&mut self, call: &ToolCall) -> Option<bool> {
+            self.approved.push(call.name.clone());
+            self.decision
+        }
+        fn progress(&mut self, event: &str) {
+            self.events.push(event.to_string());
+        }
+    }
+
+    #[test]
+    fn observer_can_approve_mutation_and_denial_blocks_it() {
+        // Interactive approval seam: a non-pre-approved run with an
+        // observer that approves executes the edit (no dead-end
+        // "approval required"), and progress events reach the
+        // observer. A denial leaves the file untouched and feeds a
+        // counted denial error back to the model.
+        let dir = std::env::temp_dir().join(format!("ab-observe-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = LastSeenSequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                edit_reply("hello", "goodbye"),
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 8;
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let mut obs = RecordingObserver {
+            decision: Some(true),
+            approved: vec![],
+            events: vec![],
+        };
+        let r = agent.run_with_observer("change a.txt", false, Some(&mut obs));
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "goodbye\n");
+        assert_eq!(obs.approved, vec!["edit_file".to_string()]);
+        assert!(obs.events.iter().any(|e| e.starts_with("thinking")), "{:?}", obs.events);
+        assert!(obs.events.iter().any(|e| e.contains("tool: edit_file")), "{:?}", obs.events);
+
+        // Denial path: file unchanged, model receives the denial.
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen2 = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider2 = LastSeenSequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                edit_reply("hello", "goodbye"),
+                crate::provider::AssistantReply::text("Denied."),
+            ])),
+            seen: seen2.clone(),
+        };
+        let mut agent2 = Agent::with_provider(Box::new(provider2), &cfg);
+        let mut obs2 = RecordingObserver {
+            decision: Some(false),
+            approved: vec![],
+            events: vec![],
+        };
+        let r2 = agent2.run_with_observer("change a.txt", false, Some(&mut obs2));
+        assert!(r2.summary.contains("Denied."), "{}", r2.summary);
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "hello\n");
+        let msgs = seen2.lock().unwrap();
+        assert!(
+            msgs.iter().any(|m| m.role == "tool" && m.content.contains("denied by the operator")),
+            "denial not fed back: {msgs:?}"
+        );
+
+        // No decision from an observer (default None) keeps the normal
+        // approval gate error intact.
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen3 = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider3 = LastSeenSequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                edit_reply("hello", "goodbye"),
+                crate::provider::AssistantReply::text("Blocked."),
+            ])),
+            seen: seen3.clone(),
+        };
+        let mut agent3 = Agent::with_provider(Box::new(provider3), &cfg);
+        let mut obs3 = RecordingObserver {
+            decision: None,
+            approved: vec![],
+            events: vec![],
+        };
+        agent3.run_with_observer("change a.txt", false, Some(&mut obs3));
+        assert_eq!(std::fs::read_to_string(dir.join("a.txt")).unwrap(), "hello\n");
+        let msgs3 = seen3.lock().unwrap();
+        assert!(
+            msgs3
+                .iter()
+                .any(|m| m.role == "tool" && m.content.contains("requires approval")),
+            "approval gate error lost: {msgs3:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn tool_reply(id: &str, name: &str, arguments: &str) -> crate::provider::AssistantReply {
+        crate::provider::AssistantReply {
+            content: String::new(),
+            tool_calls: vec![crate::provider::ToolCall {
+                id: id.to_string(),
+                name: name.to_string(),
+                arguments: arguments.to_string(),
+            }],
+            prompt_tokens: 0,
+            completion_tokens: 0,
+            cached_tokens: 0,
+            reasoning_tokens: 0,
+            cost_usd: 0.0,
+            finish_reason: None,
+        }
+    }
+
+    #[test]
+    fn repeated_successful_calls_are_refused_until_state_changes() {
+        // Stuck-loop guard for successful calls: the failure guard only
+        // caught ERRORing repeats. Re-running the identical test shell
+        // command forever looked like shell progress every turn; a
+        // different edit must clear the count so normal edit→test loops
+        // still work.
+        let dir = std::env::temp_dir().join(format!("ab-loopsuccess-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("a.txt"), "hello\n").unwrap();
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let shell = |id: &str| tool_reply(id, "run_shell", r#"{"command":"echo hi"}"#);
+        let provider = LastSeenSequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                shell("s1"),
+                shell("s2"),
+                shell("s3"),
+                edit_reply("hello", "goodbye"),
+                shell("s4"),
+                tool_reply("s5", "read_file", r#"{"path":"a.txt"}"#),
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.allow_shell = true;
+        cfg.max_turns = 12;
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("loop", true);
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        let msgs = seen.lock().unwrap();
+        let tools: Vec<&str> = msgs
+            .iter()
+            .filter(|m| m.role == "tool")
+            .map(|m| m.content.as_str())
+            .collect();
+        assert!(tools.iter().filter(|t| **t == "hi\n[exit 0]\n").count() >= 2, "{tools:?}");
+        assert!(
+            tools.iter().any(|t| t.contains("identical run_shell call refused")),
+            "repeated successful shell not refused: {tools:?}"
+        );
+        // The third shell was refused; the post-edit shell and read ran.
+        assert!(
+            tools.iter().any(|t| *t == "goodbye\n"),
+            "read after edit did not run: {tools:?}"
+        );
+        let shell_refusals = tools
+            .iter()
+            .filter(|t| t.contains("identical run_shell call refused"))
+            .count();
+        assert_eq!(shell_refusals, 1, "expected exactly one shell refusal: {tools:?}");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn repeated_successful_write_and_reads_are_refused() {
+        // Repeated identical successful mutations (append always changes
+        // the file) and repeated reads after a change are also stuck
+        // shapes; both get signature-scoped refusals with actionable
+        // steering, not silent replay.
+        let dir = std::env::temp_dir().join(format!("ab-loopwrite-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let append = |id: &str| {
+            tool_reply(
+                id,
+                "append_file",
+                r#"{"path":"b.txt","content":"same\n"}"#,
+            )
+        };
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut replies = vec![append("w1"), append("w2"), append("w3")];
+        replies.push(crate::provider::AssistantReply::text("Done."));
+        let provider = LastSeenSequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies)),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.max_turns = 10;
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let _ = agent.run("append b", true);
+        let msgs = seen.lock().unwrap();
+        let tools: Vec<&str> = msgs
+            .iter()
+            .filter(|m| m.role == "tool")
+            .map(|m| m.content.as_str())
+            .collect();
+        assert_eq!(
+            tools.iter().filter(|t| t.contains("identical append_file call refused")).count(),
+            1,
+            "third identical append must be refused: {tools:?}"
+        );
+        assert_eq!(
+            tools.iter().filter(|t| t.contains("appended")).count(),
+            2,
+            "first two appends must execute: {tools:?}"
+        );
+
+        // Reads after a mutation: 6 execute, 7th+ refused.
+        let dir2 = std::env::temp_dir().join(format!("ab-loopread-{}", std::process::id()));
+        std::fs::create_dir_all(&dir2).unwrap();
+        std::fs::write(dir2.join("a.txt"), "hello\n").unwrap();
+        let seen2 = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let mut replies2 = vec![edit_reply("hello", "goodbye")];
+        for i in 0..8 {
+            replies2.push(read_reply());
+            let _ = i;
+        }
+        replies2.push(crate::provider::AssistantReply::text("Done."));
+        let provider2 = LastSeenSequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(replies2)),
+            seen: seen2.clone(),
+        };
+        let mut cfg2 = Config::default();
+        cfg2.workspace = dir2.clone();
+        cfg2.max_turns = 15;
+        let mut agent2 = Agent::with_provider(Box::new(provider2), &cfg2);
+        let _ = agent2.run("read loop", true);
+        let msgs2 = seen2.lock().unwrap();
+        let tools2: Vec<&str> = msgs2
+            .iter()
+            .filter(|m| m.role == "tool")
+            .map(|m| m.content.as_str())
+            .collect();
+        assert_eq!(
+            tools2.iter().filter(|t| t.contains("identical read_file call refused")).count(),
+            2,
+            "7th and 8th identical reads must be refused: {tools2:?}"
+        );
+        assert_eq!(
+            tools2.iter().filter(|t| **t == "goodbye\n").count(),
+            6,
+            "first six reads must execute: {tools2:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+        let _ = std::fs::remove_dir_all(&dir2);
+    }
+
+    #[test]
+    fn different_successful_action_resets_repeat_guard() {
+        // A different successful command is real progress and must expire
+        // the previous signature's repeat count; otherwise a legitimate
+        // test→build→test workflow would be refused.
+        let dir = std::env::temp_dir().join(format!("ab-loopreset-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let shell = |id: &str, cmd: &str| {
+            tool_reply(id, "run_shell", &format!(r#"{{"command":"{cmd}"}}"#))
+        };
+        let seen = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+        let provider = LastSeenSequencedProvider {
+            replies: std::cell::RefCell::new(std::collections::VecDeque::from(vec![
+                shell("s1", "echo A"),
+                shell("s2", "echo A"),
+                shell("s3", "echo B"),
+                shell("s4", "echo A"),
+                crate::provider::AssistantReply::text("Done."),
+            ])),
+            seen: seen.clone(),
+        };
+        let mut cfg = Config::default();
+        cfg.workspace = dir.clone();
+        cfg.allow_shell = true;
+        cfg.max_turns = 10;
+        let mut agent = Agent::with_provider(Box::new(provider), &cfg);
+        let r = agent.run("alternate commands", true);
+        assert!(r.summary.contains("Done."), "{}", r.summary);
+        let msgs = seen.lock().unwrap();
+        let tools: Vec<&str> = msgs
+            .iter()
+            .filter(|m| m.role == "tool")
+            .map(|m| m.content.as_str())
+            .collect();
+        assert!(
+            !tools.iter().any(|t| t.contains("identical run_shell call refused")),
+            "different action should reset the guard: {tools:?}"
+        );
+        assert_eq!(
+            tools.iter().filter(|t| **t == "A\n[exit 0]\n").count(),
+            3,
+            "third A should execute after B reset the guard: {tools:?}"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

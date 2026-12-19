@@ -3328,20 +3328,51 @@ fn interactive_unknown_provider_process_surface() {
 }
 
 #[test]
-fn once_keyless_http_falls_back_to_mock_process() {
-    // Keyless http falls back to mock at the process level
-    // (cycle 816): with no AUTOBUILD_API_KEY in env (the
-    // runner removes it), --provider http resolves through
-    // the factory's ("http", None) arm to the mock
-    // provider - the one-shot completes offline with a
-    // rendered turn and perf line, no provider error.
+fn once_keyless_http_refuses_with_doctor_hint_process() {
+    // Keyless http refuses loudly at the process level
+    // (re-pointed cycle 816 pin per A8): the silent
+    // keyless mock fallback is library-only now; a run
+    // action with an http-family provider and no
+    // AUTOBUILD_API_KEY exits FAILURE with an explicit
+    // provider error naming the key, --mock, and doctor.
     let dir = temp_workspace("keylesshttp");
     let (code, stdout, stderr) =
         run_bin(&["--provider", "http", "say hello offline"], &dir);
+    assert_eq!(code, 1, "stderr: {stderr}");
+    assert!(!stdout.contains("say hello offline"), "{stdout}");
+    assert!(stderr.contains("provider error"), "{stderr}");
+    assert!(stderr.contains("AUTOBUILD_API_KEY"), "{stderr}");
+    assert!(stderr.contains("--mock"), "{stderr}");
+    assert!(stderr.contains("doctor"), "{stderr}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn once_mock_flag_runs_offline_process() {
+    // --mock is the explicit offline escape hatch (A8):
+    // keyless run actions succeed offline through the mock
+    // provider with a rendered turn and perf line, and the
+    // factory fallback stays reachable only through it.
+    let dir = temp_workspace("mockflag");
+    let (code, stdout, stderr) =
+        run_bin(&["--mock", "say hello offline"], &dir);
     assert_eq!(code, 0, "stderr: {stderr}");
     assert!(stdout.contains("say hello offline"), "{stdout}");
     assert!(stdout.contains("perf "), "{stdout}");
     assert!(!stdout.contains("Provider error"), "{stdout}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn once_mock_flag_rejects_provider_combination_process() {
+    // --mock cannot combine with --provider (A8): the parse
+    // error names the conflict before any run starts.
+    let dir = temp_workspace("mockcombo");
+    let (code, stdout, stderr) =
+        run_bin(&["--mock", "--provider", "http", "say hello"], &dir);
+    assert_eq!(code, 2, "stderr: {stderr}");
+    assert!(stderr.contains("--mock cannot be combined"), "{stderr}");
+    assert!(!stdout.contains("say hello"), "{stdout}");
     let _ = std::fs::remove_dir_all(&dir);
 }
 

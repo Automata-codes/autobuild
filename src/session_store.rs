@@ -161,11 +161,14 @@ impl SessionStore {
         if needs_newline {
             writeln!(f)?;
         }
+        // A7: persisted transcript traces are redacted at the store
+        // boundary so exported sessions/traces never carry secrets.
+        let content = crate::vault::redact(content);
         writeln!(
             f,
             "{{\"role\":\"{}\",\"content\":\"{}\"}}",
             json_escape(role),
-            json_escape(content)
+            json_escape(&content)
         )?;
         // Durability: session appends are per-turn and cheap;
         // sync so an acknowledged turn survives a crash/power
