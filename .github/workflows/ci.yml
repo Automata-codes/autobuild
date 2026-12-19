@@ -11,7 +11,18 @@ jobs:
   test-default:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # actions/checkout inits a SHA1 client repo; this repository uses
+      # the SHA256 object format, so a SHA1 client cannot fetch it
+      # ("mismatched algorithms" / "couldn't find remote ref"). Clone by
+      # hand with an explicit sha256 init, which negotiates correctly.
+      - name: Checkout (sha256 object-format safe)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags origin "${GITHUB_SHA}"
+          git checkout --quiet FETCH_HEAD
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
       - name: Run default test suite
@@ -19,7 +30,15 @@ jobs:
   test-http:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      # Same sha256-safe checkout as test-default (see above).
+      - name: Checkout (sha256 object-format safe)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags origin "${GITHUB_SHA}"
+          git checkout --quiet FETCH_HEAD
       - name: Install Rust toolchain
         uses: dtolnay/rust-toolchain@stable
       - name: Run http-feature test suite
