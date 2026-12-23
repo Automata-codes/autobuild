@@ -149,6 +149,25 @@ pub fn read_repl_line(
     crate::mcp::read_bounded_line(reader, crate::mcp::MAX_LINE_BYTES)
 }
 
+/// Drain an agent's pending typed events into the workspace audit
+/// store (`.autobuild/events.jsonl`, append-only, redacted at the
+/// boundary by `events::append_jsonl_safe`). Returns the drained
+/// events so callers can also render from the same stream.
+/// Best-effort per line: a blocked path drops persistence, never
+/// the turn. Callers gate state creation (one-shot fresh
+/// workspaces must stay pristine — see `main::once_to`).
+pub fn persist_events(
+    agent: &mut crate::agent::Agent,
+    workspace: &std::path::Path,
+) -> Vec<crate::events::Event> {
+    let events = agent.take_events();
+    let path = workspace.join(".autobuild").join("events.jsonl");
+    for ev in &events {
+        let _ = crate::events::append_jsonl_safe(&path, &ev.to_json());
+    }
+    events
+}
+
 pub fn interactive(cfg: &Config) {
     run_session(cfg, false);
 }
@@ -233,6 +252,12 @@ fn splash_tools_line() -> String {
             "edit_file" => "edit".to_string(),
             "grep" => "grep".to_string(),
             "run_shell" => "run".to_string(),
+            "spawn_swarm" => "swarm".to_string(),
+            "web_fetch" => "fetch".to_string(),
+            "web_search" => "search".to_string(),
+            "apply_patch" => "patch".to_string(),
+            "git" => "git".to_string(),
+            "browser" => "browser".to_string(),
             other => other.to_string(),
         }
     };
@@ -259,6 +284,12 @@ fn tools_syntax_line() -> String {
             "edit_file" => "edit <path>: a => b --yes".to_string(),
             "grep" => "grep [-e <pat>]... [-f <file>]... [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [-i] [-w] [-x] [-a] [-q] [-b] [-h] [-v] [-l] [-L] [-c] [-o] [-m<n>] [-B<n>] [-A<n>] [-C<n>] <term> [in <path>]".to_string(),
             "run_shell" => "run <cmd> (shell opt-in)".to_string(),
+            "spawn_swarm" => "swarm contracts[]|task [mode=explore|implement|trial]".to_string(),
+            "web_fetch" => "fetch <url>".to_string(),
+            "web_search" => "search <query>".to_string(),
+            "apply_patch" => "patch <diff>".to_string(),
+            "git" => "git <action>".to_string(),
+            "browser" => "browser <url>".to_string(),
             other => other.to_string(),
         }
     };
@@ -279,6 +310,10 @@ struct InteractiveObserver<'a, R: std::io::BufRead, W: Write> {
     show_progress: bool,
     allow_prompt: bool,
     approve_all: bool,
+    /// TUI mode renders the frontier compact live line (`◆ tool …`)
+    /// instead of the plain REPL bullet; piped output never changes.
+    tui_mode: bool,
+    tool_events: usize,
 }
 
 impl<R: std::io::BufRead, W: Write> RunObserver for InteractiveObserver<'_, R, W> {
@@ -325,7 +360,18 @@ impl<R: std::io::BufRead, W: Write> RunObserver for InteractiveObserver<'_, R, W
         if !self.show_progress {
             return;
         }
-        let line = format!("  · {}\n", clip_display_line(event, 160));
+        if event.starts_with("tool:") {
+            self.tool_events += 1;
+        }
+        let line = if self.tui_mode {
+            format!(
+                "  ◆ {} · {} tools\n",
+                clip_display_line(event, 120),
+                self.tool_events
+            )
+        } else {
+            format!("  · {}\n", clip_display_line(event, 160))
+        };
         if self.out.write_all(theme::paint(theme::TEXT_FAINT, &line).as_bytes()).is_ok() {
             let _ = self.out.flush();
         }
@@ -433,7 +479,7 @@ fn run_session_io_with_progress<R: std::io::BufRead, W: Write>(
     }
 
     if tui_mode {
-        let width = 72;
+        let width = tui::terminal_width();
         if writeln!(
             out,
             "{}",
@@ -712,9 +758,16 @@ fn run_session_io_with_progress<R: std::io::BufRead, W: Write>(
                         show_progress,
                         allow_prompt: interactive_approvals,
                         approve_all: false,
+                        tui_mode,
+                        tool_events: 0,
                     };
                     agent.run_with_observer(&clean, approved, Some(&mut observer))
                 };
+                // P1 spine: drain this turn's typed events into the
+                // append-only audit store, then feed the panel from
+                // the same stream (best-effort: a blocked events path
+                // never blocks the turn).
+                let turn_events = persist_events(&mut agent, &cfg.workspace);
                 let _ = store.append("user", &clean);
                 let _ = store.append("assistant", &result.summary);
                 if render_turn_to(out, &clean, &result).is_err() {
@@ -727,12 +780,41 @@ fn run_session_io_with_progress<R: std::io::BufRead, W: Write>(
                     } else {
                         None
                     };
+                    // Frontier panel body: structured progress state
+                    // from the turn's recorded plan/summary, then the
+                    // summary itself. Absent evidence (verify, diff)
+                    // renders as absent — never invented zeros.
+                    let frame_width = tui::terminal_width();
+                    let mut panel_state = crate::progress_ui::state_from_turn(
+                        &clean,
+                        &result.plan,
+                        &result.summary,
+                        result.elapsed_ms,
+                        result.tool_calls,
+                        p,
+                        c,
+                        cost,
+                        &cfg.provider,
+                        &cfg.model,
+                        agent.session_turns(),
+                        cfg.max_turns,
+                    );
+                    crate::progress_ui::enrich_from_events(&mut panel_state, &turn_events);
+                    let mut panel_body =
+                        crate::progress_ui::render_panel(&panel_state, frame_width);
+                    for line in result.summary.lines().take(6) {
+                        panel_body.push('\n');
+                        panel_body.push_str(&crate::progress_ui::clip_panel_line(
+                            line,
+                            frame_width.saturating_sub(4),
+                        ));
+                    }
                     if writeln!(
                         out,
                         "{}",
                         tui::frame(
                             "AUTOBUILD",
-                            &result.summary,
+                            &panel_body,
                             &tui::status_bar_with_usage(
                                 &cfg.provider,
                                 &cfg.model,
@@ -740,7 +822,7 @@ fn run_session_io_with_progress<R: std::io::BufRead, W: Write>(
                                 usage,
                                 agent.provider_reasoning_dropped(),
                             ),
-                            72,
+                            frame_width,
                         )
                     )
                     .is_err()
@@ -1175,7 +1257,20 @@ fn doctor_with_usage(
     // an operator should see that ~6k chars of workspace notes
     // will enter every run's context. Presence-only segment
     // (absent is the norm, like config_files).
-    let notes_suffix = notes_suffix_for(&cfg.workspace);
+    let notes_suffix = {
+        let mut s = notes_suffix_for(&cfg.workspace);
+        // Repo-map state (init-generated): presence + size only.
+        let map_path = cfg.workspace.join(".autobuild").join("repo-map.md");
+        if let Ok(meta) = std::fs::metadata(&map_path) {
+            if meta.is_file() {
+                s.push_str(&format!(
+                    " repo-map: .autobuild/repo-map.md ({} bytes)",
+                    meta.len()
+                ));
+            }
+        }
+        s
+    };
     // Session-store state (splash parity, cycle 336): absent
     // .autobuild stays silent (the norm); a present store
     // shows its exact capped count, and a blocked store
@@ -2211,10 +2306,10 @@ mod tests {
         // name must appear exactly once.
         let line = splash_tools_line();
         assert!(line.starts_with("tools: "), "{line}");
-        for short in ["list", "read", "grep", "edit", "write", "append", "run"] {
+        for short in ["list", "read", "grep", "edit", "write", "append", "run", "swarm", "fetch", "search", "patch", "git", "browser"] {
             assert!(line.contains(short), "missing {short}: {line}");
         }
-        assert_eq!(line.matches(" · ").count(), 7, "{line}");
+        assert_eq!(line.matches(" · ").count(), 13, "{line}");
     }
 
     #[test]
@@ -2234,10 +2329,16 @@ mod tests {
             "edit <path>: a => b --yes",
             "grep [-e <pat>]... [-f <file>]... [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [-i] [-w] [-x] [-a] [-q] [-b] [-h] [-v] [-l] [-L] [-c] [-o] [-m<n>] [-B<n>] [-A<n>] [-C<n>] <term> [in <path>]",
             "run <cmd> (shell opt-in)",
+            "swarm contracts[]|task [mode=explore|implement|trial]",
+            "fetch <url>",
+            "search <query>",
+            "patch <diff>",
+            "git <action>",
+            "browser <url>",
         ] {
             assert!(line.contains(frag), "missing {frag}: {line}");
         }
-        assert_eq!(line.matches(" · ").count(), 7, "{line}");
+        assert_eq!(line.matches(" · ").count(), 13, "{line}");
     }
 
     #[test]
@@ -2973,7 +3074,7 @@ mod tests {
         // definition add/remove/reorder or fragment edit
         // must update this test deliberately), and both
         // lines are recomputed from tool_definitions().
-        let syntax_table: [(&str, &str); 8] = [
+        let syntax_table: [(&str, &str); 14] = [
             ("list_files", "list [path] [depth=<n>] [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [sort=<key>] [reverse] [min_size=<bytes>] [max_size=<bytes>] [files_only] [dirs_only] [min_mtime=<sec>] [max_mtime=<sec>] [empty_only] [executable_only] [min_links=<n>] [mode=<octal>] [mode_any=<octal>] [mode_all=<octal>] [newer_than=<path>] [user=<uid>] [group=<gid>] [inum=<n>] [readable_only] [writable_only] [samefile=<path>] [min_depth=<n>] [lname=<glob>] [symlinks_only] [iname=<glob>] [relpath=<glob>] [ipath=<glob>] [ilname=<glob>] [anewer=<path>] [cnewer=<path>] [min_atime=<sec>] [max_atime=<sec>] [min_ctime=<sec>] [max_ctime=<sec>] [bnewer=<path>] [min_btime=<sec>] [max_btime=<sec>] [min_used_days=<n>] [max_used_days=<n>] [max_links=<n>] (read)"),
             ("read_file", "read <path> [offset=<n>|line=<n>]"),
             ("stat_file", "stat <path> (read)"),
@@ -2982,17 +3083,29 @@ mod tests {
             ("edit_file", "edit <path>: a => b --yes"),
             ("grep", "grep [-e <pat>]... [-f <file>]... [include=<glob>] [exclude=<glob>] [exclude_dir=<glob>] [-i] [-w] [-x] [-a] [-q] [-b] [-h] [-v] [-l] [-L] [-c] [-o] [-m<n>] [-B<n>] [-A<n>] [-C<n>] <term> [in <path>]"),
             ("run_shell", "run <cmd> (shell opt-in)"),
+            ("spawn_swarm", "swarm contracts[]|task [mode=explore|implement|trial]"),
+            ("web_fetch", "fetch <url>"),
+            ("web_search", "search <query>"),
+            ("apply_patch", "patch <diff>"),
+            ("git", "git <action>"),
+            ("browser", "browser <url>"),
         ];
-        let short_table: [(&str, &str); 6] = [
+        let short_table: [(&str, &str); 12] = [
             ("list_files", "list"),
             ("read_file", "read"),
             ("write_file", "write"),
             ("append_file", "append"),
             ("edit_file", "edit"),
             ("run_shell", "run"),
+            ("spawn_swarm", "swarm"),
+            ("web_fetch", "fetch"),
+            ("web_search", "search"),
+            ("apply_patch", "patch"),
+            ("git", "git"),
+            ("browser", "browser"),
         ];
         let defs = crate::provider::tool_definitions();
-        assert_eq!(defs.len(), 8, "tool count drifted: {:?}", defs.iter().map(|d| d.name).collect::<Vec<_>>());
+        assert_eq!(defs.len(), 14, "tool count drifted: {:?}", defs.iter().map(|d| d.name).collect::<Vec<_>>());
         let def_names: Vec<&str> = defs.iter().map(|d| d.name).collect();
         let table_names: Vec<&str> = syntax_table.iter().map(|(n, _)| *n).collect();
         assert_eq!(def_names, table_names, "definition order drifted");
@@ -4376,7 +4489,7 @@ mod tests {
         assert!(line.contains("effort=max"), "{line}");
         assert!(line.contains("verify=off"), "{line}");
         assert!(line.contains("lessons=off"), "{line}");
-        assert!(line.contains("tools=8"), "{line}");
+        assert!(line.contains("tools=14"), "{line}");
         assert!(line.contains("shell_timeout=180"), "{line}");
         cfg.verify_command = "cargo test".to_string();
         cfg.lessons_file = ".autobuild/lessons.md".to_string();
@@ -4693,6 +4806,8 @@ mod tests {
             show_progress: false,
             allow_prompt: true,
             approve_all: false,
+            tui_mode: false,
+            tool_events: 0,
         };
         assert_eq!(obs.approve(&call), Some(true));
         let text = String::from_utf8_lossy(&out).into_owned();
@@ -4706,6 +4821,8 @@ mod tests {
             show_progress: false,
             allow_prompt: true,
             approve_all: false,
+            tui_mode: false,
+            tool_events: 0,
         };
         assert_eq!(obs.approve(&call), Some(false));
         let text = String::from_utf8_lossy(&out).into_owned();
@@ -4719,6 +4836,8 @@ mod tests {
             show_progress: false,
             allow_prompt: true,
             approve_all: false,
+            tui_mode: false,
+            tool_events: 0,
         };
         assert_eq!(obs.approve(&call), Some(true));
         // approve_all: subsequent calls in the same turn need no input.
@@ -4734,6 +4853,8 @@ mod tests {
             show_progress: false,
             allow_prompt: false,
             approve_all: false,
+            tui_mode: false,
+            tool_events: 0,
         };
         assert_eq!(obs.approve(&call), None);
         assert!(out.is_empty(), "non-interactive session prompted");
@@ -4747,6 +4868,8 @@ mod tests {
             show_progress: false,
             allow_prompt: true,
             approve_all: false,
+            tui_mode: false,
+            tool_events: 0,
         };
         assert_eq!(obs.approve(&call), Some(false));
 
@@ -4759,6 +4882,8 @@ mod tests {
             show_progress: false,
             allow_prompt: true,
             approve_all: false,
+            tui_mode: false,
+            tool_events: 0,
         };
         obs.progress("thinking");
         assert!(out.is_empty(), "progress leaked when disabled");
@@ -4770,6 +4895,8 @@ mod tests {
             show_progress: true,
             allow_prompt: true,
             approve_all: false,
+            tui_mode: false,
+            tool_events: 0,
         };
         obs.progress("tool: \u{1b}[2Jread_file");
         let text = String::from_utf8_lossy(&out).into_owned();

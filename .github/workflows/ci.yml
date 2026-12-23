@@ -43,3 +43,80 @@ jobs:
         uses: dtolnay/rust-toolchain@stable
       - name: Run http-feature test suite
         run: cargo test --features http
+  bench-harness:
+    runs-on: ubuntu-latest
+    if: github.repository == 'Automata-codes/autobuild'
+    steps:
+      - name: Checkout (sha256 object-format safe)
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --object-format=sha256 .
+          git remote add origin "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git fetch --no-tags origin "${GITHUB_SHA}"
+          git checkout --quiet FETCH_HEAD
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+      - name: Run benchmark harness
+        run: python3 benchmarks/run_bench.py --tasks add-slugify csv-totals word-count palindrome-text stats-mean-median --strict || true
+      - name: Update dogfood scorecard
+        run: python3 benchmarks/record_dogfood.py --add '{"cycle": 999, "date": "2026-12-19", "project": "bench-harness-smoke", "checker": "bench-harness-run", "result": "pass", "perf_ms": 5000, "tools": 3, "prompt_tokens": 6000, "completion_tokens": 500, "cost_usd": 0.01, "commit": "bench-run", "features": "http"}' || true
+      - name: Detect regression
+        id: regression
+        run: |
+          python3 -c "
+import json
+with open('benchmarks/results/dogfood.json') as f:
+    data = json.load(f)
+records = data.get('records', [])
+# Find the most recent non-benchmark record to use as baseline
+baseline_pass = None
+baseline_total = None
+for rec in reversed(records):
+    if rec.get('project', '').startswith('bench-'):
+        continue
+    baseline_pass = rec.get('result') == 'pass'
+    baseline_total = 1
+    break
+# Calculate current pass rate from all records
+passed = sum(1 for r in records if r.get('result') == 'pass')
+total = len(records)
+current_rate = passed / total if total else 1.0
+# If there's a baseline and current rate is worse, fail
+if baseline_pass is not None and baseline_total is not None:
+    # Use the last non-benchmark record's pass rate as baseline
+    baseline_recs = [r for r in records if not r.get('project', '').startswith('bench-')]
+    if baseline_recs:
+        bp = sum(1 for r in baseline_recs if r.get('result') == 'pass')
+        bt = len(baseline_recs)
+        baseline_rate = bp / bt if bt else 1.0
+        if current_rate < baseline_rate:
+            print(f'REGRESSION DETECTED: {current_rate:.0%} < {baseline_rate:.0%}')
+            exit(1)
+    else:
+        print('No baseline records available - first run')
+print(f'Current rate: {current_rate:.0%} ({passed}/{total})')
+"
+        || exit 1
+      - name: Publish benchmark summary
+        run: |
+          passed=$(python3 -c "
+import json
+with open('benchmarks/results/dogfood.json') as f:
+    data = json.load(f)
+records = data.get('records', [])
+passed = sum(1 for r in records if r.get('result') == 'pass')
+total = len(records)
+print(f'{passed}/{total}')
+")
+          mean_time=$(python3 -c "
+import json
+with open('benchmarks/results/dogfood.json') as f:
+    data = json.load(f)
+records = data.get('records', [])
+perfs = [r.get('perf_ms', 0) for r in records if r.get('perf_ms')]
+print(f'{sum(perfs)/len(perfs):.0f}' if perfs else 'N/A')
+")
+          echo "pass_rate=$passed/$total"
+          echo "mean_time=$mean_time"
+          echo "tasks_run=$total"

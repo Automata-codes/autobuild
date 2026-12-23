@@ -1,0 +1,1 @@
+Validate that a file exists, is non-empty, and contains only ASCII characters. Output pass/fail.

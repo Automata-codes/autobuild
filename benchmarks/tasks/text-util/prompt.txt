@@ -1,0 +1,1 @@
+Implement a text utility function: compress multiple spaces to single space, trim leading/trailing whitespace. Implement compress_text(text) in textutil.py.

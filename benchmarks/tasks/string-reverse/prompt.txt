@@ -1,0 +1,1 @@
+Reverse a given string. Implement a function reverse(text) in textutil.py.

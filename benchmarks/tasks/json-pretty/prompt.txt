@@ -1,0 +1,1 @@
+Read JSON from input/, pretty-print it with 2-space indentation. Output to stdout.

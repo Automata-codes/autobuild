@@ -332,6 +332,13 @@ impl EventBus {
             .collect()
     }
 
+    /// Drain the in-memory log (persistence hand-off: session/main
+    /// append these to the JSONL store). Sequence numbering keeps
+    /// increasing across drains — the drained seqs are never reused.
+    pub fn take_events(&mut self) -> Vec<Event> {
+        std::mem::take(&mut self.events)
+    }
+
     pub fn len(&self) -> usize {
         self.events.len()
     }
@@ -579,6 +586,19 @@ mod tests {
         assert!(json.contains("\"kind\":\"tool_requested\""), "{json}");
         let parsed = Json::parse(&json).unwrap();
         assert_eq!(parsed.get("data").unwrap().get("path").unwrap().as_str(), Some("a.txt"));
+    }
+
+    #[test]
+    fn take_events_drains_but_sequence_stays_monotonic() {
+        let mut bus = EventBus::new();
+        bus.emit(1, EventKind::TurnStarted, "agent", "a");
+        bus.emit(1, EventKind::TaskCompleted, "agent", "b");
+        let drained = bus.take_events();
+        assert_eq!(drained.len(), 2);
+        assert!(bus.is_empty());
+        let e3 = bus.emit(2, EventKind::TurnStarted, "agent", "c");
+        assert_eq!(e3.seq, 3, "seq must never restart across drains");
+        assert_eq!(bus.take_events().len(), 1);
     }
 
     #[test]

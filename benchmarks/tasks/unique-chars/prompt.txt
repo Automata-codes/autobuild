@@ -1,0 +1,1 @@
+Check if all characters in a string are unique (no repeats). Implement a function all_unique(text) in textutil.py.

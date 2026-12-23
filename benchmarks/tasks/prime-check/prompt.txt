@@ -1,0 +1,1 @@
+Check if a given integer is prime. Implement a function is_prime(n) in textutil.py.

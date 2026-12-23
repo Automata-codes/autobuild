@@ -1,0 +1,1 @@
+Given a list of numbers, compute mean and median. Implement mean_median(numbers) in textutil.py returning (mean, median).

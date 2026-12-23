@@ -26,7 +26,7 @@ fn char_width(c: char) -> usize {
     }
 }
 
-fn fit(s: &str, width: usize) -> String {
+pub(crate) fn fit(s: &str, width: usize) -> String {
     let inner = width.saturating_sub(4); // "| " + " |"
     let mut clipped = String::new();
     let mut used = 0usize;
@@ -120,6 +120,87 @@ pub fn frame(title: &str, body: &str, status: &str, width: usize) -> String {
     out.push(fit(status, width));
     out.push(bar);
     out.join("\n")
+}
+
+/// Width resolution (P1): ioctl cols win, then `$COLUMNS`, else the
+/// historic 72 default (piped/tests stay byte-stable). Clamped to the
+/// same sane band the frame itself enforces for display.
+pub fn width_from(ioctl_cols: Option<usize>, columns_env: Option<&str>) -> usize {
+    let from_ioctl = ioctl_cols.filter(|w| *w >= 20);
+    let from_env = columns_env
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .filter(|w| *w >= 20);
+    from_ioctl.or(from_env).unwrap_or(72).min(240)
+}
+
+#[cfg(unix)]
+fn ioctl_cols() -> Option<usize> {
+    // TIOCGWINSZ on stdout; any failure degrades to env/default.
+    #[repr(C)]
+    struct Winsize {
+        ws_row: libc::c_ushort,
+        ws_col: libc::c_ushort,
+        ws_xpixel: libc::c_ushort,
+        ws_ypixel: libc::c_ushort,
+    }
+    let mut ws = Winsize { ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0 };
+    let rc = unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut ws) };
+    if rc == 0 && ws.ws_col >= 20 {
+        Some(ws.ws_col as usize)
+    } else {
+        None
+    }
+}
+
+#[cfg(not(unix))]
+fn ioctl_cols() -> Option<usize> {
+    None
+}
+
+/// Height resolution, mirroring [`width_from`]: ioctl rows →
+/// `$LINES` → 24, clamped 10..=80.
+pub fn height_from(ioctl_rows: Option<usize>, lines_env: Option<&str>) -> usize {
+    let from_ioctl = ioctl_rows.filter(|h| *h >= 10);
+    let from_env = lines_env
+        .and_then(|s| s.trim().parse::<usize>().ok())
+        .filter(|h| *h >= 10);
+    from_ioctl.or(from_env).unwrap_or(24).min(80)
+}
+
+#[cfg(unix)]
+fn ioctl_rows() -> Option<usize> {
+    #[repr(C)]
+    struct Winsize {
+        ws_row: libc::c_ushort,
+        ws_col: libc::c_ushort,
+        ws_xpixel: libc::c_ushort,
+        ws_ypixel: libc::c_ushort,
+    }
+    let mut ws = Winsize { ws_row: 0, ws_col: 0, ws_xpixel: 0, ws_ypixel: 0 };
+    let rc = unsafe { libc::ioctl(libc::STDOUT_FILENO, libc::TIOCGWINSZ, &mut ws) };
+    if rc == 0 && ws.ws_row >= 10 {
+        Some(ws.ws_row as usize)
+    } else {
+        None
+    }
+}
+
+#[cfg(not(unix))]
+fn ioctl_rows() -> Option<usize> {
+    None
+}
+
+/// Real terminal height for full-screen surfaces.
+pub fn terminal_height() -> usize {
+    height_from(ioctl_rows(), std::env::var("LINES").ok().as_deref())
+}
+
+/// Real terminal width for framed surfaces (was: hardcoded 72).
+pub fn terminal_width() -> usize {
+    width_from(
+        ioctl_cols(),
+        std::env::var("COLUMNS").ok().as_deref(),
+    )
 }
 
 pub fn status_bar(provider: &str, model: &str, turns: usize) -> String {
@@ -526,6 +607,18 @@ mod tests {
         // Normal widths unchanged.
         let f = frame("T", "hello", "ok", 72);
         assert!(f.lines().all(|l| l.chars().count() == 72), "{f}");
+    }
+
+    #[test]
+    fn width_resolution_priority_and_clamps() {
+        assert_eq!(width_from(Some(120), Some("80")), 120, "ioctl wins");
+        assert_eq!(width_from(None, Some("100")), 100, "COLUMNS next");
+        assert_eq!(width_from(None, Some(" 90 ")), 90, "env trimmed");
+        assert_eq!(width_from(None, None), 72, "historic default");
+        assert_eq!(width_from(Some(10), Some("100")), 100, "ioctl <20 ignored");
+        assert_eq!(width_from(None, Some("10")), 72, "env <20 ignored");
+        assert_eq!(width_from(None, Some("bogus")), 72, "env garbage ignored");
+        assert_eq!(width_from(Some(9999), None), 240, "upper clamp");
     }
 
     #[test]

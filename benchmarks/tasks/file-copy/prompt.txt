@@ -1,0 +1,1 @@
+Copy the contents of one file to another. The agent should read from input.txt and write to output.txt.

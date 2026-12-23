@@ -846,11 +846,287 @@ pub fn fetch_url(url: &str, allowlist: &[String]) -> Result<WebResponse, WebErro
     client.fetch(url)
 }
 
+// ---------------------------------------------------------------------------
+// Search + readable text + citation grounding (P3 model tools).
+// Search runs over the same guarded WebClient (SSRF/robots/size caps);
+// the backend is DuckDuckGo's HTML endpoint, parsed defensively — a
+// layout change degrades to "no results parsed", never to fabricated ones.
+// ---------------------------------------------------------------------------
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SearchResult {
+    pub title: String,
+    pub url: String,
+    pub snippet: String,
+}
+
+pub fn urlencode_query(q: &str) -> String {
+    let mut out = String::new();
+    for b in q.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'_' | b'.' | b'~' => {
+                out.push(b as char)
+            }
+            b' ' => out.push('+'),
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+pub fn html_unescape(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut rest = s;
+    while let Some(i) = rest.find('&') {
+        out.push_str(&rest[..i]);
+        let tail = &rest[i..];
+        let (rep, len) = if tail.starts_with("&amp;") {
+            ("&", 5)
+        } else if tail.starts_with("&lt;") {
+            ("<", 4)
+        } else if tail.starts_with("&gt;") {
+            (">", 4)
+        } else if tail.starts_with("&quot;") {
+            ("\"", 6)
+        } else if tail.starts_with("&#39;") || tail.starts_with("&apos;") {
+            ("'", if tail.starts_with("&#39;") { 5 } else { 6 })
+        } else if tail.starts_with("&nbsp;") {
+            (" ", 6)
+        } else {
+            ("&", 1)
+        };
+        out.push_str(rep);
+        rest = &tail[len..];
+    }
+    out.push_str(rest);
+    out
+}
+
+/// Strip tags/script/style into readable plain text (bounded, single pass).
+pub fn html_to_text(html: &str) -> String {
+    let lower = html.to_ascii_lowercase();
+    let mut out = String::with_capacity(html.len());
+    let mut i = 0;
+    let bytes = html.as_bytes();
+    while i < bytes.len() {
+        if bytes[i] == b'<' {
+            // Skip script/style blocks wholesale.
+            let mut skipped = false;
+            for tag in ["script", "style"] {
+                if lower[i..].starts_with(&format!("<{tag}")) {
+                    if let Some(end) = lower[i..].find(&format!("</{tag}>")) {
+                        let adv = end + tag.len() + 3;
+                        i += adv.min(html.len() - i);
+                        out.push(' ');
+                        skipped = true;
+                    }
+                    break;
+                }
+            }
+            if skipped {
+                continue;
+            }
+            match html[i..].find('>') {
+                Some(end) => {
+                    i += end + 1;
+                    out.push(' ');
+                }
+                None => break,
+            }
+        } else {
+            // Push one full UTF-8 char.
+            let ch_len = html[i..].chars().next().map(|c| c.len_utf8()).unwrap_or(1);
+            out.push_str(&html[i..i + ch_len]);
+            i += ch_len;
+        }
+    }
+    let unescaped = html_unescape(&out);
+    // Collapse whitespace runs.
+    let mut collapsed = String::with_capacity(unescaped.len());
+    let mut last_ws = false;
+    for c in unescaped.chars() {
+        if c.is_whitespace() {
+            if !last_ws {
+                collapsed.push(' ');
+            }
+            last_ws = true;
+        } else {
+            collapsed.push(c);
+            last_ws = false;
+        }
+    }
+    collapsed.trim().to_string()
+}
+
+/// Parse DuckDuckGo HTML results (`result__a` anchors + `result__snippet`).
+/// Pure and defensive: malformed markup yields fewer results, never invented ones.
+pub fn parse_search_results(html: &str, max: usize) -> Vec<SearchResult> {
+    let mut out: Vec<SearchResult> = Vec::new();
+    let mut rest = html;
+    while out.len() < max {
+        let Some(a) = rest.find("result__a") else { break };
+        // href may precede or follow the class within the same tag:
+        // search the whole enclosing <a ...> segment.
+        let tag_start = rest[..a].rfind('<').unwrap_or(a);
+        let Some(gt_rel) = rest[tag_start..].find('>') else { break };
+        let gt = tag_start + gt_rel;
+        let tag = &rest[tag_start..gt];
+        let Some(href_at) = tag.find("href=") else {
+            rest = &rest[a + 9..];
+            continue;
+        };
+        let after_href = &tag[href_at + 5..];
+        let quote = after_href.chars().next().unwrap_or('"');
+        if quote != '"' && quote != '\'' {
+            rest = &rest[a + 9..];
+            continue;
+        }
+        let Some(endq) = after_href[1..].find(quote) else { break };
+        let raw_url = &after_href[1..1 + endq];
+        let after_url = &rest[gt + 1..];
+        let Some(lt) = after_url.find('<') else { break };
+        let title = html_to_text(&after_url[..lt]);
+        // Resolve DDG redirect wrapper (?uddg=<url>).
+        let url = resolve_ddg_url(&html_unescape(raw_url));
+        // Snippet: next result__snippet span within the following chunk.
+        let chunk_end = after_url[lt..]
+            .find("result__a")
+            .map(|p| lt + p)
+            .unwrap_or(after_url.len());
+        let chunk = &after_url[..chunk_end.min(after_url.len())];
+        let snippet = match chunk.find("result__snippet") {
+            Some(s) => {
+                let seg = &chunk[s..];
+                match (seg.find('>'), seg.find('<')) {
+                    (Some(g), Some(l)) if l > g => html_to_text(&seg[g + 1..l]),
+                    _ => String::new(),
+                }
+            }
+            None => String::new(),
+        };
+        if !url.is_empty() && (url.starts_with("http://") || url.starts_with("https://")) {
+            out.push(SearchResult { title, url, snippet });
+        }
+        rest = &after_url[lt..];
+    }
+    out
+}
+
+fn resolve_ddg_url(raw: &str) -> String {
+    if let Some(i) = raw.find("uddg=") {
+        let enc = &raw[i + 5..];
+        let enc = enc.split('&').next().unwrap_or(enc);
+        // Percent-decode (best effort).
+        let bytes: Vec<u8> = enc.bytes().collect();
+        let mut decoded: Vec<u8> = Vec::new();
+        let mut j = 0;
+        while j < bytes.len() {
+            if bytes[j] == b'%' && j + 2 < bytes.len() {
+                let hex = std::str::from_utf8(&bytes[j + 1..j + 3]).unwrap_or("");
+                if let Ok(v) = u8::from_str_radix(hex, 16) {
+                    decoded.push(v);
+                    j += 3;
+                    continue;
+                }
+            }
+            decoded.push(if bytes[j] == b'+' { b' ' } else { bytes[j] });
+            j += 1;
+        }
+        return String::from_utf8_lossy(&decoded).into_owned();
+    }
+    raw.to_string()
+}
+
+/// Search via the guarded client. `allowlist` is unioned with the search
+/// backend hosts; the query travels as a path component of an https URL.
+pub fn search(query: &str, allowlist: &[String], max: usize) -> Result<Vec<SearchResult>, WebError> {
+    let mut hosts: Vec<String> = vec![
+        "html.duckduckgo.com".to_string(),
+        "duckduckgo.com".to_string(),
+    ];
+    for h in allowlist {
+        if !hosts.contains(h) {
+            hosts.push(h.clone());
+        }
+    }
+    let url = format!(
+        "https://html.duckduckgo.com/html/?q={}",
+        urlencode_query(query)
+    );
+    let resp = fetch_url(&url, &hosts)?;
+    if resp.status >= 400 {
+        return Err(WebError::Http(format!("search backend status {}", resp.status)));
+    }
+    Ok(parse_search_results(&resp.body, max.max(1).min(10)))
+}
+
+/// Markdown links `[text](url)` in `text` whose URL is not in `fetched`
+/// (exact-trimmed match). The /deep grounding discipline: a cited source
+/// the agent never fetched is reported, never silently trusted.
+pub fn ungrounded_citations(text: &str, fetched: &[String]) -> Vec<String> {
+    let mut bad: Vec<String> = Vec::new();
+    let mut rest = text;
+    while let Some(open) = rest.find("](") {
+        let after = &rest[open + 2..];
+        let Some(close) = after.find(')') else { break };
+        let url = after[..close].trim().trim_matches(|c| c == '<' || c == '>');
+        if (url.starts_with("http://") || url.starts_with("https://"))
+            && !fetched.iter().any(|f| f.trim() == url)
+            && !bad.iter().any(|b| b == url)
+        {
+            bad.push(url.to_string());
+        }
+        rest = &after[close..];
+    }
+    bad
+}
+
+/// Procedure prompt behind `/deep`: multi-search, fetch primary sources,
+/// synthesize with exact-URL citations the grounding checker can verify.
+pub fn deep_research_prompt(task: &str) -> String {
+    format!(
+        "Deep research task. Work in this order:\n\
+         1) DECOMPOSE into 2-5 distinct search queries covering different facets.\n\
+         2) web_search each query (max_results 5); pick primary/authoritative sources, not aggregators.\n\
+         3) web_fetch the pages you will actually rely on (respect their text; note fetch failures as gaps).\n\
+         4) SYNTHESIZE with citations: every borrowed claim carries a Markdown link \
+         [title](exact-url-copied-from-the-fetch-result) to a page YOU fetched. \
+         Never cite a URL from a search-result list you did not fetch, and never invent URLs.\n\
+         5) Separate 'Sourced' claims from your own 'Inference' explicitly. End with a \
+         'Sources' list (only fetched URLs) and a 'Gaps' line naming what you could not verify.\n\nTASK: {task}"
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use std::io::{Read as _, Write as _};
     use std::net::TcpListener;
+
+    #[test]
+    fn search_parse_html_text_and_citations() {
+        let html = r#"<div class="result"><a class="result__a" href="//duckduckgo.com/l/?uddg=https%3A%2F%2Fexample.com%2Fspec&rut=abc">The &amp; Spec</a><a class="result__snippet">A snippet &lt;here&gt;</a></div>
+        <div class="result"><a href='https://rust-lang.org/book' class="result__a">The Book</a><span class="result__snippet">Learn Rust</span></div>"#;
+        let res = parse_search_results(html, 5);
+        assert_eq!(res.len(), 2, "{res:?}");
+        assert_eq!(res[0].title, "The & Spec");
+        assert_eq!(res[0].url, "https://example.com/spec", "uddg redirect unwrapped");
+        assert!(res[0].snippet.contains("A snippet"), "{}", res[0].snippet);
+        assert_eq!(res[1].url, "https://rust-lang.org/book");
+
+        let text = html_to_text("<style>x{}</style><p>Hello <b>World</b></p><script>evil()</script> <p>Again</p>");
+        assert_eq!(text, "Hello World Again", "{text}");
+
+        assert_eq!(urlencode_query("a b&c/d?e"), "a+b%26c%2Fd%3Fe");
+
+        let fetched = vec!["https://example.com/spec".to_string()];
+        let bad = ungrounded_citations(
+            "See [spec](https://example.com/spec) and [ghost](https://nope.example/x) and again [g2](https://nope.example/x).",
+            &fetched,
+        );
+        assert_eq!(bad, vec!["https://nope.example/x".to_string()], "deduped ungrounded only");
+        assert!(deep_research_prompt("t").contains("TASK: t"));
+    }
 
     #[test]
     fn ssrf_guard_blocks_private_metadata_and_non_http_schemes() {

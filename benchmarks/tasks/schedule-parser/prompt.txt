@@ -1,0 +1,1 @@
+Parse a schedule string like "Mon 9-5, Wed 1-3" and output total hours. Implement parse_schedule(s) in textutil.py.

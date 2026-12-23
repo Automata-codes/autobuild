@@ -26,6 +26,9 @@ cargo build --release          # Rust stable, stdlib-only — nothing to fetch
 cargo build --release --features http   # + hosted provider (HTTPS)
 ./target/release/autobuild     # splash + interactive session
 ./target/release/autobuild --tui        # framed terminal session
+./target/release/autobuild --fullscreen # Codex-style full-screen terminal UI
+./target/release/autobuild web          # local web app on 127.0.0.1:7681
+AUTOBUILD_WEB_TOKEN=secret ./target/release/autobuild web  # require X-Autobuild-Token
 ./target/release/autobuild "list files"
 ./target/release/autobuild "grep TODO"
 ./target/release/autobuild "edit src/main.rs: old => new" --yes
@@ -44,7 +47,8 @@ environment at call time and never written to disk by Autobuild.
 
 | Capability | Behaviour |
 | --- | --- |
-| Interactive + TUI | Automata splash, `autobuild ›` prompt, `--tui` boxed frames & status bar |
+| Interactive + TUI | Automata splash, `autobuild ›` prompt, `--tui` boxed frames, and `--fullscreen` Codex-style streaming TUI (transcript, live plan/tool, diffs, approval/trust/status overlays, slash palette, OSC title) |
+| Web app (`autobuild web`) | Embedded Codex-style light UI: sidebar task history, live 500 ms running state, review cards with real diffs, stats/status/shortcuts/activity modals, mobile drawer, token gate on `/api/*` |
 | `/clear` | Removes the conversation from memory **and** disk — nothing uploaded |
 | Read-only tools | List, bounded read, workspace `grep` (binary-safe, workspace-locked) |
 | Write, append + edit tools | Refuse without approval; show a unified **diff preview**; append without rewriting the whole file; loud failure on absent patterns |
@@ -55,6 +59,8 @@ environment at call time and never written to disk by Autobuild.
 | Episodic memory | `--lessons <path>`: run outcomes injected + appended; `NOTES.md` progress notes resume across sessions |
 | Plan-first output | Numbered steps, diff, then a one-line summary — audit-friendly |
 | Providers | Offline deterministic mock by default; `HttpProvider` with `--features http` |
+| Events + live surfaces | Typed event spine (`.autobuild/events.jsonl`, `progress_ui`, `timeline` diffs/activity) feeds the terminal + web UI; `/deep` research prompt + parallel `spawn_swarm` workers |
+| Extra tools | `apply_patch`, `git`, `browser`, `web_search`/`web_fetch` (when configured), `spawn_swarm`, plus MCP mirrors |
 | MCP server | `autobuild mcp-serve` — stdio `initialize` / `ping` / `tools/list` / gated `tools/call` |
 | `doctor` / `init` | Health check (incl. progress-notes state); per-project config + `NOTES.md` scaffold |
 
@@ -68,6 +74,14 @@ mcp-serve (stdio JSON-RPC) · session_store (local JSONL) · theme (brand)
 
 Lib+bin crate: 12 modules in `autobuild_lib`, thin binary shell.
 Full map, invariants and build matrix: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md).
+Frontier audit, competitor judgement & phased build plan (UI rebuild, swarm,
+deep research, events spine): [`docs/FRONTIER_PLAN.md`](docs/FRONTIER_PLAN.md) ·
+exact UI spec + prototype: [`docs/UI_SPEC.md`](docs/UI_SPEC.md) ·
+[`docs/ui/frontier.html`](docs/ui/frontier.html) · Codex-clone recon ledger
+(observed/inferred/unknown, tokens, geometry, additive `/api/*` contract,
+explicit brand deviations): [`docs/CODEX_CLONE_SPEC.md`](docs/CODEX_CLONE_SPEC.md). The architecture doc above
+predates the P0 cognition modules (`contract`, `planner`, `events`, `swarm`,
+`progress_ui`); FRONTIER_PLAN.md §1/§3 is the current map.
 
 ## Brand
 

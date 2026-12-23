@@ -3,6 +3,7 @@
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
+    Web,
     Interactive,
     Once(String),
     Doctor,
@@ -20,6 +21,8 @@ pub struct ParsedArgs {
     pub allow_shell: bool,
     pub unattended: bool,
     pub tui: bool,
+    /// Full-screen streaming TUI (`--fullscreen`, interactive only).
+    pub fullscreen: bool,
     /// Explicit offline mock provider (`--mock`): the only way to run
     /// without credentials at runtime (cannot combine with --provider).
     pub mock: bool,
@@ -39,6 +42,7 @@ impl Default for ParsedArgs {
             allow_shell: false,
             unattended: false,
             tui: false,
+            fullscreen: false,
             mock: false,
             model: None,
             provider: None,
@@ -76,6 +80,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             "--allow-shell" => out.allow_shell = true,
             "--unattended" => out.unattended = true,
             "--tui" => out.tui = true,
+            "--fullscreen" => out.fullscreen = true,
             "--mock" => out.mock = true,
             "--model" => {
                 i += 1;
@@ -170,6 +175,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
             // here and dispatch post-loop only when sole word,
             // so `help me fix bug` stays a task prompt.
             x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("doctor") => out.action = Action::Doctor,
+            x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("web") => out.action = Action::Web,
             x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("traces") => out.action = Action::Traces,
             x if prompt_parts.is_empty() && x.eq_ignore_ascii_case("init") => out.action = Action::Init,
             x if prompt_parts.is_empty()
@@ -181,7 +187,7 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
         }
         i += 1;
     }
-    if matches!(out.action, Action::Doctor | Action::Init | Action::McpServe | Action::Traces)
+    if matches!(out.action, Action::Doctor | Action::Init | Action::McpServe | Action::Traces | Action::Web)
         && !prompt_parts.is_empty()
     {
         return Err(format!(
@@ -211,13 +217,22 @@ pub fn parse_args(args: &[String]) -> Result<ParsedArgs, String> {
                 .into(),
         );
     }
+    if out.fullscreen && out.action != Action::Interactive {
+        return Err(
+            "--fullscreen is only for interactive sessions (drop it for one-shot and subcommand runs)"
+                .into(),
+        );
+    }
+    if out.fullscreen && out.tui {
+        return Err("--fullscreen cannot be combined with --tui".into());
+    }
     // --yes approves writes/edits for run actions only; on
     // subcommands it was silently dropped (mcp-serve gates on
     // config auto_approve, not this flag).
     if out.approved
         && matches!(
             out.action,
-            Action::Doctor | Action::Init | Action::McpServe | Action::Traces | Action::Help | Action::Version
+            Action::Doctor | Action::Init | Action::McpServe | Action::Traces | Action::Help | Action::Version | Action::Web
         )
     {
         return Err(
@@ -349,6 +364,8 @@ mod tests {
                     out.unattended = true;
                 } else if a == "--tui" {
                     out.tui = true;
+                } else if a == "--fullscreen" {
+                    out.fullscreen = true;
                 } else if a == "--mock" {
                     out.mock = true;
                 } else if a == "--model" || a == "--provider" || a == "--endpoint"
@@ -413,6 +430,8 @@ mod tests {
                     return Err(format!("unknown flag: {a}"));
                 } else if prompt_parts.is_empty() && a.eq_ignore_ascii_case("doctor") {
                     out.action = Action::Doctor;
+                } else if prompt_parts.is_empty() && a.eq_ignore_ascii_case("web") {
+                    out.action = Action::Web;
                 } else if prompt_parts.is_empty() && a.eq_ignore_ascii_case("traces") {
                     out.action = Action::Traces;
                 } else if prompt_parts.is_empty() && a.eq_ignore_ascii_case("init") {
@@ -426,7 +445,7 @@ mod tests {
                 }
                 i += 1;
             }
-            if matches!(out.action, Action::Doctor | Action::Init | Action::McpServe | Action::Traces)
+            if matches!(out.action, Action::Doctor | Action::Init | Action::McpServe | Action::Traces | Action::Web)
                 && !prompt_parts.is_empty()
             {
                 return Err(format!("unexpected arguments: {}", prompt_parts.join(" ")));
@@ -445,8 +464,14 @@ mod tests {
             if out.tui && out.action != Action::Interactive {
                 return Err("--tui is only for interactive sessions (drop it for one-shot and subcommand runs)".into());
             }
+            if out.fullscreen && out.action != Action::Interactive {
+                return Err("--fullscreen is only for interactive sessions (drop it for one-shot and subcommand runs)".into());
+            }
+            if out.fullscreen && out.tui {
+                return Err("--fullscreen cannot be combined with --tui".into());
+            }
             if out.approved
-                && matches!(out.action, Action::Doctor | Action::Init | Action::McpServe | Action::Traces | Action::Help | Action::Version)
+                && matches!(out.action, Action::Doctor | Action::Init | Action::McpServe | Action::Traces | Action::Help | Action::Version | Action::Web)
             {
                 return Err("--yes only approves writes/edits for interactive and one-shot runs (drop it for subcommands)".into());
             }
@@ -506,12 +531,12 @@ mod tests {
         };
         let pool = [
             "--help", "-h", "--version", "-V", "--yes", "-y", "--allow-shell",
-            "--unattended", "--tui", "--mock", "--model", "--provider", "--endpoint",
+            "--unattended", "--tui", "--fullscreen", "--mock", "--model", "--provider", "--endpoint",
             "--verify", "--lessons", "--max-turns", "--model=m1", "--model=",
             "--model=--x", "--provider=mock", "--max-turns=5", "--max-turns=abc",
             "--max-turns=", "--endpoint=http://e", "--verify=make test",
             "--lessons=lessons.md", "--bogus", "-x", "-", "--", "doctor",
-            "Doctor", "DOCTOR", "traces", "init", "serve", "mcp-serve",
+            "Doctor", "DOCTOR", "traces", "init", "serve", "mcp-serve", "web", "Web",
             "help", "version", "fix", "the", "bug", "m1", "", " ", "5", "0",
             "-1", "abc", "99999999999999999999999", "--flaglike", "-h",
         ];

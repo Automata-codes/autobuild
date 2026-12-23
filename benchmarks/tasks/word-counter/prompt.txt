@@ -1,0 +1,16 @@
+Count the total number of words in a text file. The agent should read the file, count words (sequences separated by whitespace), and output just the count.
+
+Rules:
+- Words are sequences of non-whitespace characters separated by whitespace
+- Output only the integer count, nothing else
+- Handle multiple lines
+- Handle leading/trailing whitespace
+- Handle punctuation attached to words (e.g., "hello," counts as a word)
+
+Examples:
+- "Hello world" → 2
+- "  Hello   world  " → 2
+- "One two  three   four" → 4
+- "" → 0
+
+Implement a `word_count()` function in textutil.py and verify with the examples above.

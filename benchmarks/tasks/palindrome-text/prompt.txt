@@ -1,0 +1,1 @@
+Given a text file, determine if the content (case-insensitive, alphanumeric only) forms a palindrome. Output True or False.

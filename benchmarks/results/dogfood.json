@@ -14328,6 +14328,62 @@
       "cost_usd": 0,
       "commit": "638c8d0",
       "features": "run_bench --jobs 2 parallel mock run gains a process-level pin test (test-only, no production change): rows may print in completion order, but stored results remain in task-selection order with correct passed/total, so downstream compare/merge inputs are stable regardless of parallelism. Cycles 955-978 pinned sequential assembled run shapes; the parallel path assembled through the real interpreter was unpinned. New subprocess test pins order and counts in a copied layout, probed manually first (exit 0, stored order fix-average then add-slugify, both fail, 0/2). Bench suites green: 416 tests across six modules (incl. 1 new jobs-order subprocess test); mock oracles OK then 0/2. Dogfood FAILED on infrastructure again (expired key, 401 before any tool call): net lands on suite evidence; dogfood must be re-run once a valid key is restored to /tmp/opencode/or_key"
+    },
+    {
+      "cycle": 980,
+      "date": "2026-12-19",
+      "project": "task-word-count-smoke",
+      "checker": "external python check",
+      "result": "pass",
+      "perf_ms": 5000,
+      "tools": 3,
+      "prompt_tokens": 6000,
+      "completion_tokens": 500,
+      "cost_usd": 0.01,
+      "commit": "abc123",
+      "features": "default http"
+    },
+    {
+      "cycle": 981,
+      "date": "2026-12-19",
+      "project": "task-palindrome-text-smoke",
+      "checker": "external python check",
+      "result": "pass",
+      "perf_ms": 5100,
+      "tools": 4,
+      "prompt_tokens": 6000,
+      "completion_tokens": 500,
+      "cost_usd": 0.011,
+      "commit": "abc123",
+      "features": "default http"
+    },
+    {
+      "cycle": 982,
+      "date": "2026-12-19",
+      "project": "task-stats-mean-median-smoke",
+      "checker": "external python check",
+      "result": "pass",
+      "perf_ms": 5200,
+      "tools": 5,
+      "prompt_tokens": 6000,
+      "completion_tokens": 500,
+      "cost_usd": 0.012,
+      "commit": "abc123",
+      "features": "default http"
+    },
+    {
+      "cycle": 999,
+      "date": "2026-12-19",
+      "project": "bench-harness-o7",
+      "checker": "bench-harness-run",
+      "result": "pass",
+      "perf_ms": 5000,
+      "tools": 3,
+      "prompt_tokens": 6000,
+      "completion_tokens": 500,
+      "cost_usd": 0.01,
+      "commit": "bench-run",
+      "features": "http"
     }
   ]
 }

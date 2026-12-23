@@ -1,0 +1,1 @@
+Given a text file, detect if any line is a palindrome. Output the first palindrome found or "none".

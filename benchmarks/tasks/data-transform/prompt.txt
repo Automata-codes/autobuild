@@ -1,0 +1,1 @@
+Read a JSON file from input/, transform the data (sort by a key, filter entries), and write the result to output.json.

@@ -1,0 +1,1 @@
+Count the total number of words in a text file. The agent should read the file, count words (sequences separated by whitespace), and output just the count.

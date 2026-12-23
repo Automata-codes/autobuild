@@ -481,6 +481,84 @@ impl ContextLedger {
     }
 }
 
+
+/// Bounded project map for `.autobuild/repo-map.md` (P4 environment):
+/// top-level layout (depth 2, build/VCS dirs pruned), language mix by
+/// extension, and manifest/entry files an agent should read first.
+/// Pure read-only walk with hard caps; never follows symlinked dirs.
+pub fn repo_map(workspace: &std::path::Path) -> String {
+    use std::collections::BTreeMap;
+    const SKIP: [&str; 8] = ["target", ".git", "__pycache__", ".autobuild", "node_modules", ".venv", "venv", "dist"];
+    let mut dirs: Vec<String> = Vec::new();
+    let mut exts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut key_files: Vec<String> = Vec::new();
+    let mut file_count = 0usize;
+    fn walk(root: &std::path::Path, dir: &std::path::Path, depth: usize, dirs: &mut Vec<String>, exts: &mut std::collections::BTreeMap<String, usize>, key_files: &mut Vec<String>, count: &mut usize) {
+        if depth > 2 || *count > 4000 {
+            return;
+        }
+        let Ok(rd) = std::fs::read_dir(dir) else { return };
+        let mut entries: Vec<_> = rd.filter_map(|e| e.ok()).collect();
+        entries.sort_by_key(|e| e.file_name());
+        for e in entries {
+            if *count > 4000 {
+                return;
+            }
+            let name = e.file_name().to_string_lossy().into_owned();
+            if SKIP.contains(&name.as_str()) {
+                continue;
+            }
+            let ft = match e.file_type() {
+                Ok(f) => f,
+                Err(_) => continue,
+            };
+            let rel = e.path().strip_prefix(root).unwrap_or(&e.path()).display().to_string();
+            if ft.is_dir() {
+                if depth < 2 {
+                    dirs.push(format!("{rel}/"));
+                    walk(root, &e.path(), depth + 1, dirs, exts, key_files, count);
+                }
+            } else if ft.is_file() {
+                *count += 1;
+                if let Some(ext) = e.path().extension() {
+                    *exts.entry(ext.to_string_lossy().into_owned()).or_default() += 1;
+                }
+                if matches!(name.as_str(), "Cargo.toml" | "package.json" | "pyproject.toml" | "go.mod" | "pom.xml" | "build.gradle" | "README.md" | "Makefile" | "Dockerfile") && depth <= 1 {
+                    key_files.push(rel);
+                }
+            }
+        }
+    }
+    walk(workspace, workspace, 0, &mut dirs, &mut exts, &mut key_files, &mut file_count);
+    let mut top: Vec<(&String, &usize)> = exts.iter().collect();
+    top.sort_by(|a, b| b.1.cmp(a.1).then(a.0.cmp(b.0)));
+    let mut out = String::from("# Autobuild repo map\n\n");
+    out.push_str(&format!("files_scanned={file_count} (depth<=2, capped 4000)\n\n## Read first\n"));
+    if key_files.is_empty() {
+        out.push_str("(no manifest/README at depth<=1)\n");
+    } else {
+        for f in &key_files {
+            out.push_str(&format!("- {f}\n"));
+        }
+    }
+    out.push_str("\n## Languages (top extensions)\n");
+    for (ext, n) in top.iter().take(12) {
+        out.push_str(&format!("- .{ext}: {n}\n"));
+    }
+    out.push_str("\n## Top-level dirs\n");
+    if dirs.is_empty() {
+        out.push_str("(none)\n");
+    } else {
+        for d in dirs.iter().take(60) {
+            out.push_str(&format!("- {d}\n"));
+        }
+        if dirs.len() > 60 {
+            out.push_str(&format!("- … (+{} more)\n", dirs.len() - 60));
+        }
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

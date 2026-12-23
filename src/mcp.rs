@@ -186,6 +186,12 @@ fn tools_list_json() -> String {
             "grep" => ("autobuild_grep", "Search Workspace"),
             "stat_file" => ("autobuild_stat", "Stat File"),
             "run_shell" => ("autobuild_run", "Run Shell Command"),
+            "spawn_swarm" => ("autobuild_swarm", "Spawn Swarm"),
+            "web_fetch" => ("autobuild_fetch", "Fetch Web Page"),
+            "web_search" => ("autobuild_search", "Search Web"),
+            "apply_patch" => ("autobuild_patch", "Apply Patch"),
+            "git" => ("autobuild_git", "Git"),
+            "browser" => ("autobuild_browser", "Browser"),
             other => (other, other),
         };
         if i > 0 {
@@ -228,6 +234,15 @@ fn tools_list_json() -> String {
             "autobuild_edit" => "{\"destructiveHint\":true,\"openWorldHint\":false}",
             "autobuild_append" => "{\"destructiveHint\":true,\"openWorldHint\":false}",
             "autobuild_run" => "{\"destructiveHint\":true,\"openWorldHint\":true}",
+            "autobuild_swarm" => "{\"destructiveHint\":true,\"openWorldHint\":false}",
+            "autobuild_patch" => "{\"destructiveHint\":true,\"openWorldHint\":false}",
+            "autobuild_git" => "{\"destructiveHint\":false,\"openWorldHint\":false}",
+            "autobuild_browser" => {
+                "{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true}"
+            }
+            "autobuild_fetch" | "autobuild_search" => {
+                "{\"readOnlyHint\":true,\"destructiveHint\":false,\"idempotentHint\":true,\"openWorldHint\":true}"
+            }
             _ => "",
         };
         let annotations_suffix = if annotations.is_empty() {
@@ -287,7 +302,7 @@ fn extract_arguments(line: &str) -> String {
     }
 }
 
-const KNOWN_TOOLS: [&str; 8] = [
+const KNOWN_TOOLS: [&str; 14] = [
     "autobuild_list",
     "autobuild_read",
     "autobuild_stat",
@@ -296,6 +311,12 @@ const KNOWN_TOOLS: [&str; 8] = [
     "autobuild_edit",
     "autobuild_grep",
     "autobuild_run",
+    "autobuild_swarm",
+    "autobuild_fetch",
+    "autobuild_search",
+    "autobuild_patch",
+    "autobuild_git",
+    "autobuild_browser",
 ];
 
 /// Execute a tools/call against the configured workspace.
@@ -320,6 +341,12 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
         "autobuild_edit" => &["path", "find", "replace", "replace_all", "occurrence"],
         "autobuild_grep" => &["pattern", "path", "limit", "case_insensitive", "context", "word", "invert", "files_only", "max_per_file", "context_before", "context_after", "count_only", "only_matching", "files_without_match", "whole_line", "binary_as_text", "exists_only", "include", "exclude", "byte_offset", "exclude_dir", "patterns", "pattern_file", "suppress_filename"],
         "autobuild_run" => &["command", "cwd", "timeout"],
+        "autobuild_swarm" => &["task", "workers", "mode", "contracts"],
+        "autobuild_fetch" => &["url", "max_chars"],
+        "autobuild_search" => &["query", "max_results"],
+        "autobuild_patch" => &["patch"],
+        "autobuild_git" => &["action", "path", "branch", "name", "checkout", "create_branch", "limit"],
+        "autobuild_browser" => &["action", "url", "out"],
         _ => &[],
     };
     if !allowed.is_empty() {
@@ -1312,6 +1339,129 @@ fn call_tool(cfg: &crate::config::Config, name: &str, args: &str) -> Result<Stri
                 Ok((text, Some(0))) => Ok(text),
                 Ok((text, _)) => Err(text),
                 Err(e) => Err(e.to_string()),
+            }
+        }
+
+        "autobuild_fetch" => {
+            let url = required_string_arg(
+                args,
+                "autobuild_fetch",
+                "url",
+                "url",
+                "{\"url\":\"https://example.com/spec\"}",
+            )?;
+            let allowlist = crate::agent::web_allowlist(cfg);
+            if allowlist.is_empty() {
+                return Err("web_fetch: no host allowlist configured — set web_allowlist in config or AUTOBUILD_WEB_ALLOWLIST (comma-separated hosts); fetch refuses by default".to_string());
+            }
+            let resp = crate::web::fetch_url(&url, &allowlist).map_err(|e| e.to_string())?;
+            let body = if resp.content_type.as_deref().map(|c| c.contains("html")).unwrap_or(false) {
+                crate::web::html_to_text(&resp.body)
+            } else {
+                resp.body.clone()
+            };
+            Ok(format!(
+                "status {} final_url={} content_type={}\n{}",
+                resp.status,
+                resp.final_url,
+                resp.content_type.as_deref().unwrap_or("-"),
+                crate::agent::truncate(&body, 8000)
+            ))
+        }
+        "autobuild_search" => {
+            let query = required_string_arg(
+                args,
+                "autobuild_search",
+                "query",
+                "query",
+                "{\"query\":\"rust async book\"}",
+            )?;
+            let max_results = invalid_u64_arg(args, "autobuild_search", "max_results", "{}")?
+                .unwrap_or(5) as usize;
+            let results = crate::web::search(&query, &crate::agent::web_allowlist(cfg), max_results)
+                .map_err(|e| e.to_string())?;
+            if results.is_empty() {
+                return Ok(format!(
+                    "web_search: no results parsed for {query:?} (backend layout may have changed; nothing invented)"
+                ));
+            }
+            let mut out = String::new();
+            for (i, r) in results.iter().enumerate() {
+                out.push_str(&format!("[{}] {} — {}\n    {}\n", i + 1, r.title, r.url, crate::agent::truncate(&r.snippet, 300)));
+            }
+            Ok(out)
+        }
+        "autobuild_swarm" => {
+            let agent = crate::agent::Agent::new(cfg);
+            agent.spawn_swarm_tool(args, cfg.auto_approve, &|c: &crate::config::Config| {
+                crate::provider::provider_from_config(c)
+            })
+        }
+
+        "autobuild_patch" => {
+            if !cfg.auto_approve {
+                return Err("denied: patch requires the server's auto_approve config".to_string());
+            }
+            let patch = required_string_arg(args, "autobuild_patch", "patch", "patch", "{}")?;
+            let out = crate::registry::apply_patch(ws, &patch).map_err(|e| e.to_string())?;
+            Ok(format!(
+                "applied patch: {} file(s) +{}/-{} created={:?} deleted={:?}",
+                out.files_changed.len(), out.insertions, out.deletions, out.created, out.deleted
+            ))
+        }
+        "autobuild_git" => {
+            let action = required_string_arg(args, "autobuild_git", "action", "action", "{\"action\":\"status\"}")?;
+            match action.as_str() {
+                "status" => crate::git::status(ws).map_err(|e| e.to_string()),
+                "diff" => crate::git::diff(ws).map_err(|e| e.to_string()),
+                "log" => {
+                    let limit = invalid_u64_arg(args, "autobuild_git", "limit", "{}")?.unwrap_or(10).min(50) as usize;
+                    crate::git::log(ws, limit)
+                        .map(|cs| cs.iter().map(|c| format!("{} {}", c.hash, c.subject)).collect::<Vec<_>>().join("\n"))
+                        .map_err(|e| e.to_string())
+                }
+                "branches" => crate::git::branches(ws).map(|bs| bs.join("\n")).map_err(|e| e.to_string()),
+                "worktrees" => crate::git::list_worktrees(ws).map(|bs| bs.join("\n")).map_err(|e| e.to_string()),
+                "add_worktree" | "create_branch" => {
+                    if !cfg.auto_approve {
+                        return Err("denied: git mutations require the server's auto_approve config".to_string());
+                    }
+                    if action == "add_worktree" {
+                        let path = required_string_arg(args, "autobuild_git", "path", "path", "{}")?;
+                        let branch = required_string_arg(args, "autobuild_git", "branch", "branch", "{}")?;
+                        let create = crate::agent::arg_bool(args, "create_branch");
+                        crate::git::add_worktree(ws, std::path::Path::new(&path), &branch, create)
+                            .map(|abs| format!("worktree created: {}", abs.display()))
+                            .map_err(|e| e.to_string())
+                    } else {
+                        let name = required_string_arg(args, "autobuild_git", "name", "name", "{}")?;
+                        let checkout = crate::agent::arg_bool(args, "checkout");
+                        crate::git::create_branch(ws, &name, checkout)
+                            .map(|_| format!("branch created: {name}"))
+                            .map_err(|e| e.to_string())
+                    }
+                }
+                other => Err(format!("unknown git action: {other}")),
+            }
+        }
+        "autobuild_browser" => {
+            let url = required_string_arg(args, "autobuild_browser", "url", "url", "{}")?;
+            let action = crate::agent::arg_string(args, "action").unwrap_or_else(|| "load".to_string());
+            let browser = crate::browser::Browser::detect()
+                .ok_or_else(|| "no headless browser found (set AUTOBUILD_CHROME or install google-chrome/chromium)".to_string())?
+                .with_allowlist(crate::agent::web_allowlist(cfg));
+            match action.as_str() {
+                "load" => {
+                    let dom = browser.dump_dom(&url).map_err(|e| e.to_string())?;
+                    Ok(format!("url={url}\n{}", crate::agent::truncate(&crate::web::html_to_text(&dom), 8000)))
+                }
+                "screenshot" => {
+                    let out_rel = crate::agent::arg_string(args, "out").unwrap_or_else(|| ".autobuild/browser-shot.png".to_string());
+                    let abs = crate::sandbox::resolve_inside(ws, &out_rel).map_err(|e| e.to_string())?;
+                    let shot = browser.screenshot(&url, &abs).map_err(|e| e.to_string())?;
+                    Ok(format!("screenshot {} ({} bytes, {}x{})", shot.path.display(), shot.bytes, shot.width, shot.height))
+                }
+                other => Err(format!("unknown browser action: {other}")),
             }
         }
         other => Err(format!("unknown tool: {other}")),
@@ -2878,7 +3028,7 @@ mod tests {
     fn tools_list_includes_input_schema_from_definitions() {
         let r = handle_line(r#"{"id":9,"method":"tools/list"}"#).unwrap();
         assert!(r.contains("\"inputSchema\""), "tools/list lacks inputSchema:\n{r}");
-        assert_eq!(r.matches("\"name\":\"autobuild_").count(), 8, "{r}");
+        assert_eq!(r.matches("\"name\":\"autobuild_").count(), 14, "{r}");
         assert!(r.contains("\"name\":\"autobuild_edit\""), "{r}");
         assert!(r.contains("\"name\":\"autobuild_append\""), "{r}");
         assert!(r.contains("\"name\":\"autobuild_stat\""), "{r}");
@@ -2895,8 +3045,10 @@ mod tests {
         // without one they fall back to the raw autobuild_*
         // machine names. Every tool must carry one.
         let r = handle_line(r#"{"id":11,"method":"tools/list"}"#).unwrap();
-        assert_eq!(r.matches("\"title\":\"").count(), 8, "missing titles:\n{r}");
+        assert_eq!(r.matches("\"title\":\"").count(), 14, "missing titles:\n{r}");
         assert!(r.contains("\"title\":\"Append File\""), "{r}");
+        assert!(r.contains("\"title\":\"Spawn Swarm\""), "{r}");
+        assert!(r.contains("\"title\":\"Search Web\""), "{r}");
         assert!(r.contains("\"title\":\"Read File\""), "{r}");
         assert!(r.contains("\"title\":\"Stat File\""), "{r}");
         assert!(r.contains("\"title\":\"Run Shell Command\""), "{r}");
@@ -2960,16 +3112,16 @@ mod tests {
         // write/edit destructive (write idempotent), shell
         // destructive + open-world.
         let r = handle_line(r#"{"id":12,"method":"tools/list"}"#).unwrap();
-        assert_eq!(r.matches("\"readOnlyHint\":true").count(), 4, "{r}");
-        assert_eq!(r.matches("\"destructiveHint\":true").count(), 4, "{r}");
-        assert_eq!(r.matches("\"idempotentHint\":true").count(), 5, "{r}");
-        assert_eq!(r.matches("\"openWorldHint\":false").count(), 7, "{r}");
-        assert_eq!(r.matches("\"openWorldHint\":true").count(), 1, "{r}");
+        assert_eq!(r.matches("\"readOnlyHint\":true").count(), 7, "{r}");
+        assert_eq!(r.matches("\"destructiveHint\":true").count(), 6, "{r}");
+        assert_eq!(r.matches("\"idempotentHint\":true").count(), 8, "{r}");
+        assert_eq!(r.matches("\"openWorldHint\":false").count(), 10, "{r}");
+        assert_eq!(r.matches("\"openWorldHint\":true").count(), 4, "{r}");
         // Reads must explicitly say non-destructive + idempotent:
         // omitted hints take spec defaults (destructive=true,
         // idempotent=false), which would make clients prompt for
         // confirmation on read-only calls.
-        assert_eq!(r.matches("\"destructiveHint\":false").count(), 4, "{r}");
+        assert_eq!(r.matches("\"destructiveHint\":false").count(), 7, "{r}");
     }
 
     #[test]

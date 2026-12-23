@@ -14,6 +14,8 @@ AUTOBUILD  ·  Automata coding agent  (autocodes)
 USAGE
   autobuild                      interactive session
   autobuild --tui                framed terminal session
+  autobuild --fullscreen         full-screen streaming terminal session
+  autobuild web                  web UI on the event stream (AUTOBUILD_WEB_ADDR/PORT/TOKEN)
   autobuild \"<prompt>\"           one-shot task, e.g. autobuild \"list files\"
   autobuild doctor               config + workspace health
   autobuild traces               export session transcript as JSONL
@@ -110,8 +112,18 @@ fn main() -> ExitCode {
             ExitCode::SUCCESS
         }
         Action::Traces => export_traces(&cfg),
+        Action::Web => match autobuild_lib::webui::serve(&cfg) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                let mut err = std::io::stderr().lock();
+                out_line(&mut err, &format!("autobuild web: {e}"));
+                ExitCode::FAILURE
+            }
+        },
         Action::Interactive => {
-            if parsed.tui {
+            if parsed.fullscreen {
+                autobuild_lib::fullscreen::run(&cfg);
+            } else if parsed.tui {
                 session::interactive_tui(&cfg);
             } else {
                 session::interactive(&cfg);
@@ -1052,6 +1064,9 @@ fn once_to(
     let seeded = session::seed_from_store(&mut agent, &store);
     let result = agent.run(prompt, approved);
     if seeded > 0 {
+        // Same pristine-workspace rule as the transcript: events
+        // persist only where a session store already exists.
+        let _ = session::persist_events(&mut agent, &cfg.workspace);
         let _ = store.append("user", prompt);
         let _ = store.append("assistant", &result.summary);
     }
@@ -1188,6 +1203,14 @@ fn export_traces_to<W: std::io::Write>(
     ExitCode::SUCCESS
 }
 
+/// Generate `.autobuild/repo-map.md` (best-effort: maps go stale by
+/// design and `init` is the explicit regenerate action; agents read
+/// it as orientation, never as instructions).
+fn seed_repo_map(workspace: &std::path::Path) {
+    let path = workspace.join(".autobuild").join("repo-map.md");
+    let _ = std::fs::write(&path, autobuild_lib::context::repo_map(workspace));
+}
+
 fn init_project(cfg: &Config) -> std::io::Result<InitOutcome> {
     let dir = cfg.workspace.join(".autobuild");
     // Never follow a planted .autobuild symlink: create_dir_all
@@ -1221,6 +1244,7 @@ fn init_project(cfg: &Config) -> std::io::Result<InitOutcome> {
                  model=meta/muse-ember-1.1:free\nprovider=http\nallow_shell=false\n\
                  # endpoint=https://api.autobuild.local/v1/chat/completions\n",
             )?;
+            seed_repo_map(&cfg.workspace);
             Ok(InitOutcome::Created(file))
         }
         Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {

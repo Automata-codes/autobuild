@@ -292,6 +292,54 @@ impl ToolRegistry {
             },
             r#"{"type":"object","properties":{"command":{"type":"string"},"cwd":{"type":"string"}},"required":["command"]}"#,
         );
+        r.register(
+            "spawn_swarm",
+            "Run bounded worker sub-agents on contracts (explore read-only; implement/trial mutate under approval, host verifies).",
+            Capabilities::write(RiskClass::Risky),
+            r#"{"type":"object","properties":{"task":{"type":"string"},"workers":{"type":"integer"},"mode":{"type":"string"},"contracts":{"type":"array"}},"required":["contracts"]}"#,
+        );
+        r.register(
+            "web_fetch",
+            "Fetch a URL through the guarded client (SSRF/allowlist/robots) as readable text.",
+            Capabilities {
+                reads: true,
+                writes: false,
+                network: true,
+                risk: RiskClass::Safe,
+                cost: CostProfile::new(200, 500),
+            },
+            r#"{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}"#,
+        );
+        r.register(
+            "web_search",
+            "Search the web via the guarded client; fetch results before citing.",
+            Capabilities {
+                reads: true,
+                writes: false,
+                network: true,
+                risk: RiskClass::Safe,
+                cost: CostProfile::new(200, 500),
+            },
+            r#"{"type":"object","properties":{"query":{"type":"string"}},"required":["query"]}"#,
+        );
+        r.register(
+            "git",
+            "Git status/diff/log/branches/worktrees (read-only) plus approval-gated worktree/branch creation.",
+            Capabilities::write(RiskClass::Risky),
+            r#"{"type":"object","properties":{"action":{"type":"string"}},"required":["action"]}"#,
+        );
+        r.register(
+            "browser",
+            "Headless browser load (readable text) or screenshot inside the workspace.",
+            Capabilities {
+                reads: true,
+                writes: true,
+                network: true,
+                risk: RiskClass::Safe,
+                cost: CostProfile::new(400, 2000),
+            },
+            r#"{"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}"#,
+        );
         r
     }
 

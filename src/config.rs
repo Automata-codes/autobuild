@@ -218,6 +218,13 @@ impl Config {
         }
     }
 
+    /// Raw configured value for a key (canonicalized like `set`):
+    /// extension keys (`swarm_worker_model`, `web_allowlist`, …)
+    /// live here without growing typed fields.
+    pub fn value(&self, key: &str) -> Option<&str> {
+        self.values.get(&key.trim().to_ascii_lowercase()).map(|s| s.as_str())
+    }
+
     /// Environment variable holding the provider key, if any. The key
     /// itself is read at call time and never persisted by Autobuild.
     pub fn api_key(&self) -> Option<String> {

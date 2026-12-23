@@ -1,0 +1,1 @@
+Given a CSV file with two columns (name, value), compute the total of all values. The agent should read the file and output just the sum.

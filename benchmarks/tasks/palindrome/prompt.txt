@@ -1,0 +1,1 @@
+Check if a string is a palindrome (reads the same forwards and backwards, case-insensitive, ignoring non-alphanumeric). Implement a function is_palindrome(text) in textutil.py and verify with examples below.

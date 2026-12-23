@@ -145,6 +145,37 @@ pub fn tool_definitions() -> Vec<ToolDef> {
             description: "Run a shell command in the workspace root (tests/builds/git). Only when shell is enabled. Use to verify your changes. Output is truncated to a bounded head+tail with decisive failure lines excerpted, stderr lines follow under a [stderr] marker when present, and output ends with an [exit N] footer (nonzero means failure) so quiet failures stay visible; commands exceeding the timeout (per-call timeout seconds, clamped 1..=600, defaulting to the configured shell timeout) are killed.",
             parameters: r#"{"type":"object","properties":{"command":{"type":"string","description":"e.g. cargo test or python3 -m pytest -q"},"cwd":{"type":"string","description":"Optional workspace-relative subdirectory to run in (default: workspace root); must exist inside the workspace"},"timeout":{"type":"integer","description":"Per-call timeout in seconds (default: configured shell timeout; clamped 1..=600)"}},"required":["command"],"additionalProperties":false}"#,
         },
+        ToolDef {
+            name: "spawn_swarm",
+            description: "Run a swarm of bounded worker sub-agents on independent contracts and return their persisted artifact reports. Pass contracts[] (each: task required, role explore|implement, boundaries, output, paths lease) — or a single task + workers count for explore fallback. mode=trial puts implement workers in isolated git worktrees; the host runs the verify command and applies only the winning diff. Explore workers are read-only (mutations rolled back). Implement work needs turn approval.",
+            parameters: r#"{"type":"object","properties":{"task":{"type":"string"},"workers":{"type":"integer"},"mode":{"type":"string","description":"explore|implement|trial"},"contracts":{"type":"array","items":{"type":"object","properties":{"task":{"type":"string"},"role":{"type":"string"},"boundaries":{"type":"string"},"output":{"type":"string"},"paths":{"type":"array","items":{"type":"string"}}},"required":["task"]}}},"additionalProperties":false}"#,
+        },
+        ToolDef {
+            name: "web_fetch",
+            description: "Fetch an https/http URL through the guarded client (SSRF protection, host allowlist, robots.txt, size caps) and return readable text. Refuses when no web_allowlist is configured. Use web_search results' URLs, then fetch before citing.",
+            parameters: r#"{"type":"object","properties":{"url":{"type":"string"},"max_chars":{"type":"integer"}},"required":["url"],"additionalProperties":false}"#,
+        },
+        ToolDef {
+            name: "web_search",
+            description: "Search the web (DuckDuckGo HTML backend through the same guarded client) and return ranked title/URL/snippet results. Fetch a result with web_fetch before relying on or citing it.",
+            parameters: r#"{"type":"object","properties":{"query":{"type":"string"},"max_results":{"type":"integer"}},"required":["query"],"additionalProperties":false}"#,
+        },
+        ToolDef {
+            name: "apply_patch",
+            description: "Atomically apply a unified-diff multi-file patch (all-or-nothing; secret-looking patches refused). Requires turn approval. Prefer edit_file for single small changes.",
+            parameters: r#"{"type":"object","properties":{"patch":{"type":"string"}},"required":["patch"],"additionalProperties":false}"#,
+        },
+        ToolDef {
+            name: "git",
+            description: "Git operations: action=status|diff|log|branches|worktrees are read-only; add_worktree (path, branch, create_branch) and create_branch (name, checkout) mutate and need turn approval.",
+            parameters: r#"{"type":"object","properties":{"action":{"type":"string"},"path":{"type":"string"},"branch":{"type":"string"},"name":{"type":"string"},"checkout":{"type":"boolean"},"create_branch":{"type":"boolean"},"limit":{"type":"integer"}},"required":["action"],"additionalProperties":false}"#,
+        },
+        ToolDef {
+            name: "browser",
+            description: "Headless browser: action=load returns the page's readable text (URL guard + allowlist enforced); action=screenshot saves a PNG inside the workspace (out path). Needs Chrome/Chromium installed.",
+            parameters: r#"{"type":"object","properties":{"action":{"type":"string"},"url":{"type":"string"},"out":{"type":"string"}},"required":["url"],"additionalProperties":false}"#,
+        },
+
     ]
 }
 
@@ -3601,7 +3632,7 @@ mod tests {
         // brace or quote in a hand-written schema fails here
         // instead of at MCP clients or the chat payload.
         let defs = tool_definitions();
-        assert_eq!(defs.len(), 8);
+        assert_eq!(defs.len(), 14);
         for def in &defs {
             let v: serde_json::Value =
                 serde_json::from_str(&def.parameters).unwrap_or_else(|e| {
